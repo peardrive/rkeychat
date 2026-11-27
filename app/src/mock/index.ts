@@ -174,7 +174,7 @@ const noteSavedAt = new Map<string, number>(); // when a note was saved here (th
 const MAC_KEY = '67d7e652e4e9ecb555427f2e679a3797c9e0447711b6b45e0041fc0557b201a2';
 const following: string[] = [];
 const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family].map((r) => [r.topic, r]));
-peardrive.reactions[peardrive.log[6].id] = { '👍': [ME] };
+peardrive.reactions[peardrive.log[6].id] = { '👍': [ME] }; // emoji-ok: a reaction
 
 const summary = (r: MockRoom): RoomSummary => ({
   name: r.name,
