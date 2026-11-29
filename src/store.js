@@ -90,6 +90,8 @@ export class RoomStore {
         for (const line of readFileSync(p, 'utf8').split('\n').slice(-ACTIVITY_KEEP)) {
           try { if (line.trim()) this._activity.push(JSON.parse(line)) } catch {}
         }
+        // steps caught up from another device are appended late: readers expect them in time order
+        this._activity.sort((x, y) => x.ts - y.ts)
       }
     }
     return this._activity
@@ -97,7 +99,10 @@ export class RoomStore {
   addActivity (rec) {
     const a = this.activity
     if (a.some((x) => x.id === rec.id)) return false
-    a.push(rec)
+    // in time order: a late step (a catch-up) goes where it belongs, not at the end
+    let i = a.length
+    while (i > 0 && a[i - 1].ts > rec.ts) i--
+    a.splice(i, 0, rec)
     if (a.length > ACTIVITY_KEEP * 1.5) {
       this._activity = a.slice(-ACTIVITY_KEEP)
       writeFileSync(join(this.dir, 'activity.jsonl'), this._activity.map((x) => JSON.stringify(x)).join('\n') + '\n')
