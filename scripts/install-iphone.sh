@@ -34,3 +34,6 @@ fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
 rm -rf "${APP:?}" "$OUT.log"
 echo "installed on $IPHONE; the built app removed from this Mac"
+# like every ship script, end with the disk rules (one build kept): the build folder left here otherwise stops the
+# next Mac release at its lessons check (2026-11-29)
+node "$HOME/Anjou/_publishing/lessons/tools/tidy-disk/tidy-disk.mjs" --app rkeychat --apply 2>&1 | tail -1 || true
