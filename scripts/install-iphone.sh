@@ -21,7 +21,15 @@ env -u CLAUDECODE -u ELECTRON_RUN_AS_NODE xcodebuild -workspace rKeyChat.xcworks
   -destination "id=$IPHONE" -derivedDataPath "$OUT" -allowProvisioningUpdates build 2>&1 | tee "$OUT.log" | grep -E "error:|\*\* BUILD" || true
 grep -q "\*\* BUILD SUCCEEDED" "$OUT.log" || { echo "✗ the iPhone build failed; see $OUT.log" >&2; exit 1; }
 APP="$OUT/Build/Products/Release-iphoneos/rKeyChat.app"
-xcrun devicectl device install app --device "$IPHONE" "$APP" 2>&1 | grep -E "App installed|bundleID|rror" | grep -v "provisioning paramter" || true
+# an install that fails (the phone locked or dropped off mid-copy) must say so and keep the built app for a retry:
+# this line used to print "installed" whatever happened and delete the app (2026-11-29)
+INSTALL=$(xcrun devicectl device install app --device "$IPHONE" "$APP" 2>&1 || true)
+grep -E "App installed|bundleID|rror" <<<"$INSTALL" | grep -v "provisioning paramter" || true
+if ! grep -q "App installed" <<<"$INSTALL"; then
+  echo "✗ NOT installed: the iPhone refused or dropped the install (unlock it, keep it near, then retry):" >&2
+  echo "  xcrun devicectl device install app --device $IPHONE \"$APP\"" >&2
+  exit 1
+fi
 # the built app off this Mac (the build cache stays for the next build's speed; only the .app shows in Spotlight)
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
 rm -rf "${APP:?}" "$OUT.log"
