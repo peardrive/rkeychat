@@ -7,6 +7,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **An agent that is always there** (2026-11-29; Guy: "If I ever come back to a conversation, even weeks later, I want
+  it awake and ready to continue right from where we left off"). Today: Leaf Note's agent woke 13 s after his
+  message and worked for 10+ minutes, but the phone saw nothing. Steps travel only live, the answer comes only at
+  the end, and the phone is off the network in the background. Design: `docs/agent-always-ready.md`. Pieces:
+  (1) a signed "received, working" receipt that is updated and caught up like a message; (2) agents always running,
+  restarted on a crash, parked only after N idle days; (3) look for unanswered messages on every connect and restart;
+  (4) owner / member / outsider labels on every line the agent reads; (5) a line before any long job.
 - **Android release signing** (2026-11-24, first build for Guy's brother). Today the APK is debug-signed: it sideloads,
   but cannot be published and a later signed build cannot update it. Wanted: a keystore in `~/Anjou/_keys/` and the
   properties file `scripts/patch-android.mjs` reads (docs/MOBILE.md "First run and Android"); only Guy makes it.
