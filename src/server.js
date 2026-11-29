@@ -2,6 +2,7 @@
 // Everything room-scoped takes `room` (topic or name); it defaults to the first room.
 
 import { createServer } from 'node:http'
+import { cleanPlaces, placeOptions } from './places.js'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -287,12 +288,12 @@ export function serve ({ app }) {
 
     // ---- projects: a room bound to a folder, with its own seat ----
     'POST /api/projects': async (req) => {
-      const { folder, name, agent, via, home, prompt, org } = await body(req)
+      const { folder, name, agent, via, home, prompt, org, place } = await body(req)
       // on another of the owner's devices: ask it (a signed, account-gated control); here: make it now
       if (home && home !== device.ref && home !== cfg.deviceName) return { pending: true, ...(await app.requestProject({ name, home, prompt, org })) }
       if (!String(folder ?? '').trim()) {
         need(String(name ?? '').trim(), 'a project needs a folder or a name')
-        const dir = join(app.workspace(), String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
+        const dir = join(app.placeFor({ org, place }), String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
         mkdirSync(dir, { recursive: true })
         return app.createProject({ folder: dir, name, agent, via, org })
       }
@@ -303,7 +304,25 @@ export function serve ({ app }) {
     // projects this device asked other devices for and has not seen arrive: [{ id, name, asked, home, via, ts, online }]
     'GET /api/projects/pending': () => app.pendingProjects(),
     'GET /api/workspace': () => ({ workspace: app.workspace() }),
-    'POST /api/workspace': async (req) => { const { workspace } = await body(req); need(String(workspace ?? '').trim(), 'a folder'); return { workspace: saveSettings({ workspace: resolvePath(String(workspace).trim()) }).workspace } },
+    'POST /api/workspace': async (req) => { const { workspace } = await body(req); need(String(workspace ?? '').trim(), 'a folder'); return { workspace: saveSettings({ workspace: resolvePath(String(workspace).trim().replace(/^~(?=$|\/)/, homedir())), workspaceChosen: true }).workspace } },
+    // Project folders (src/places.js): the default, whether a person chose it, and the folders that serve organizations
+    'GET /api/places': (req, res, url) => ({ ...app.places(), options: url.searchParams.has('org') ? placeOptions(url.searchParams.get('org') || null, { places: loadSettings().places, workspace: app.workspace() }) : undefined }),
+    // add a folder, or change which organizations it serves: { path, orgs: [...] }
+    'POST /api/places': async (req) => {
+      const { path, orgs = [] } = await body(req)
+      const [p] = cleanPlaces([{ path, orgs }])
+      need(p, 'an absolute folder path')
+      need(existsSync(p.path), `no such folder: ${p.path}`)
+      const rest = cleanPlaces(loadSettings().places).filter((x) => x.path !== p.path)
+      saveSettings({ places: [...rest, p] })
+      return app.places()
+    },
+    'POST /api/places/remove': async (req) => {
+      const { path } = await body(req)
+      const [p] = cleanPlaces([{ path }]); need(p, 'which folder?')
+      saveSettings({ places: cleanPlaces(loadSettings().places).filter((x) => x.path !== p.path) })
+      return app.places()
+    },
     // take a room off this device (its seat and local records go; the folder on disk stays)
     'POST /api/rooms/org': async (req) => { const { room: key, org } = await body(req); need(key, 'which room?'); return app.setRoomOrg(key, org) },
     'POST /api/rooms/remove': async (req) => { const { room: key } = await body(req); need(key, 'which room?'); return app.removeRoom(key) },
