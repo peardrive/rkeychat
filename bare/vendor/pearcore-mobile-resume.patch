@@ -1,0 +1,91 @@
+From edcdf0f7b7d60b0fc2aff8166be5d0a95e9d022b Mon Sep 17 00:00:00 2001
+From: Guy Swann <100096154+TheGuySwann@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 15:42:38 -0500
+Subject: [PATCH] fix(files): a download that cannot resume is dropped, not a
+ reason to refuse opening the account
+
+---
+ src/managers/files/files.manager.js | 19 +++++++++++++++----
+ tests/managers/file.manager.test.js | 24 +++++++++++++++++++++++-
+ 2 files changed, 38 insertions(+), 5 deletions(-)
+
+diff --git a/src/managers/files/files.manager.js b/src/managers/files/files.manager.js
+index c43bb21..9a21ffe 100644
+--- a/src/managers/files/files.manager.js
++++ b/src/managers/files/files.manager.js
+@@ -1,5 +1,5 @@
+ import { createChild } from '../../logger.js';
+-import { listDownloadRecords } from "../../utils/files.utils.js";
++import { listDownloadRecords, deleteFileRecord } from "../../utils/files.utils.js";
+ import { parseFilePath } from '../../utils/parsers.utils.js';
+ import { hex, randomNonce } from '../../utils/crypto.utils.js';
+ import { FileEventBroadcaster } from './components/events.js';
+@@ -399,9 +399,20 @@ export class SpaceFileManager {
+             spaceDownloadTask.setKey(downloadKey);
+             // assign the instance to key in order to map incomming streams to dedicated task instance
+             this.downloadTasks.set(downloadKey, spaceDownloadTask);
+-            // load the download record and start the task.
+-            await spaceDownloadTask.setRecord(task);
+-            await spaceDownloadTask.start();
++            // load the download record and start the task. One download that cannot resume (its half-written file
++            // is gone: the app was reinstalled mid-download, the OS cleared it) is dropped, so the file is simply
++            // not here and is asked for again when it is wanted. It must never stop the account from opening: on
++            // 2026-11-29 one such record made rKeyChat on the iPhone fail at every start.
++            try {
++                await spaceDownloadTask.setRecord(task);
++                await spaceDownloadTask.start();
++            } catch (err) {
++                this.downloadTasks.delete(downloadKey);
++                logger.warn({ err: err?.message, registryId: task.registryId }, 'dropped a download that cannot resume');
++                try { await deleteFileRecord(this.db, task.registryId); } catch (e) {
++                    logger.warn({ err: e?.message, registryId: task.registryId }, 'could not remove the dropped download');
++                }
++            }
+         }
+     }
+ 
+diff --git a/tests/managers/file.manager.test.js b/tests/managers/file.manager.test.js
+index 3b59cb9..b1a2707 100644
+--- a/tests/managers/file.manager.test.js
++++ b/tests/managers/file.manager.test.js
+@@ -8,7 +8,7 @@ import { exampleFileList, exampleFileStack } from "../samples.js";
+ import { cleanup, createP2PNetwork, generateRandomFile, makeTempDir } from "../general.utils.js";
+ import { now } from "../../src/utils/general.utils.js";
+ import { createSpaceFileRecordSignature } from "../../src/utils/protocol.utils.js";
+-import { generateFileTreeRecord, queryFileRegistryRecords, createDownloadRecord, getTemporarySourcePathForSpaceFile, getFileRegistryRecord, getFileMetaHashFromSource } from "../../src/utils/files.utils.js";
++import { generateFileTreeRecord, queryFileRegistryRecords, createDownloadRecord, listDownloadRecords, getTemporarySourcePathForSpaceFile, getFileRegistryRecord, getFileMetaHashFromSource } from "../../src/utils/files.utils.js";
+ import { closeFile, readFile, createEmptyFile, createFileStream, deleteFile, getFileSize } from "../../src/utils/system.utils.js";
+ import { generateMerkleTree } from "../../src/utils/merkleTree.utils.js";
+ import { hex, randomNonce } from "../../src/utils/crypto.utils.js";
+@@ -602,6 +602,28 @@ describe('LocalFileRegistry', () => {
+             expect(broadcastSpy).not.toHaveBeenCalled();
+         });
+ 
++        // 2026-11-29: rKeyChat on the iPhone failed at every start. A download was cut off by a reinstall and its
++        // half-written file was gone, so resuming it threw, and that one file stopped the whole account from opening.
++        it('a download whose half-written file is gone is dropped, and opening the account carries on', async () => {
++            const { registryId } = await createDownloadRecord(db, {
++                tempFilePath: path.join(temporaryDirectory, 'gone', 'icon.png'),
++                finalDestination: path.join(temporaryDirectory, 'final.icon.png'),
++                spaceId: 1,
++                spacePath: '/',
++                spaceFilename: 'icon.png',
++                rootHash: 'c'.repeat(64),
++                leafCount: 1,
++                height: 0
++            });
++            expect((await listDownloadRecords(db)).length).toBe(1);
++            await deleteFile(path.join(temporaryDirectory, 'gone', 'icon.png')); // the reinstall took it
++
++            await expect(core.managers.spaceFiles.init()).resolves.not.toThrow();
++
++            expect(await listDownloadRecords(db)).toEqual([]);
++            expect(await getFileRegistryRecord(db, registryId)).toBeFalsy();
++        });
++
+         it('should skip registry if download record exists', async () => {
+             const topic = 'a'.repeat(64);
+ 
+-- 
+2.56.0
+
