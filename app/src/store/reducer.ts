@@ -105,6 +105,15 @@ export type Action =
 
 const MAX_ACTIVITY = 200;
 
+/** Steps of one conversation, in time order, each once, the newest MAX_ACTIVITY: live ones and those a snapshot or a
+ * catch-up brought, which can be older than what is already here. */
+export function mergeActivity(list: Rec[], incoming: Rec[]): Rec[] {
+  const seen = new Set(list.map((x) => x.id));
+  const add = incoming.filter((x) => !seen.has(x.id) && (seen.add(x.id), true));
+  if (!add.length) return list;
+  return [...list, ...add].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)).slice(-MAX_ACTIVITY);
+}
+
 function detailOf(s: RoomSnapshot): RoomDetail {
   return {
     charter: s.charter ?? { text: '', order: [], agents: {} },
@@ -212,7 +221,13 @@ export function reducer(state: State, action: Action): State {
         // The snapshot's log is the page of one conversation: only trust it when we know which.
         threads = { ...threads, [convKey(topic, action.conv)]: { items: snap.log.map((r) => ({ ...r, conv: r.conv ?? 'main' })), hasOlder: !!snap.hasOlder, loaded: true } };
       }
-      return { ...state, details, convs, rooms, threads };
+      // the steps that came with it: kept beside the live ones, so a page that was away sees how far the agent got
+      let activity = state.activity;
+      if (snap.activity?.length && action.conv !== undefined) {
+        const key = convKey(topic, action.conv);
+        activity = { ...activity, [key]: mergeActivity(activity[key] ?? [], snap.activity.map((r) => ({ ...r, conv: r.conv ?? 'main' }))) };
+      }
+      return { ...state, details, convs, rooms, threads, activity };
     }
     case 'convs': {
       const prev = state.convs[action.topic];
@@ -307,7 +322,7 @@ export function reducer(state: State, action: Action): State {
       const key = convKey(action.topic, rec.conv!);
       const list = state.activity[key] ?? [];
       if (list.some((x) => x.id === rec.id)) return state;
-      const next = [...list, rec].slice(-MAX_ACTIVITY);
+      const next = mergeActivity(list, [rec]);
       // Activity means the seat is at work; mark it thinking until the daemon says otherwise.
       const agents = { ...state.agents, [key]: { ...(state.agents[key] ?? {}), [rec.name]: (state.agents[key]?.[rec.name] ?? 'thinking') as AgentState } };
       return { ...state, activity: { ...state.activity, [key]: next }, agents };

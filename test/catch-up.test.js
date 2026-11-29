@@ -65,3 +65,39 @@ test('records that come in a catch-up batch are stored and announced once as cau
     assert.equal(caught.length, 1)
   } finally { done() }
 })
+
+// Guy, 2026-11-29: Leaf Note's agent woke 13 s after his message and worked for 15 minutes; the phone, away for most
+// of it, showed nothing. Steps went out live only. A catch-up now carries the steps of the last hours too.
+test('a catch-up carries the steps the asking device missed, and only those', async () => {
+  const { mac, phone, phoneKey, done } = await pair()
+  try {
+    await phone.room.start(); await mac.room.start()
+    const sent = []
+    mac.core.space.list = async () => [{ isSync: true, topicHash: 'feedcafe' }]
+    mac.core.messages.send = async (space, msg) => { sent.push(msg) }
+    const woke = await mac.room.activity('pear', 'woken by guy')
+    const step = await mac.room.activity('pear', 'Bash: npm test')
+    const from = { topic: 'feedcafe', publicKey: phoneKey.ref.slice(8) }
+
+    // an older peer asks without actSince: it gets no steps (and nothing else is new for it)
+    mac.core.emitter.emit('SpaceMessage', { message: from, content: envelope('hist-req', { since: 0, have: [] }) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.ok(!sent.some((m) => m.activity?.length || JSON.stringify(m).includes('"activity":[')), 'no steps for a peer that did not ask for them')
+
+    // the phone has the first step already
+    sent.length = 0
+    mac.core.emitter.emit('SpaceMessage', { message: from, content: envelope('hist-req', { since: 0, have: [], actSince: Date.now() - 3600_000, actHave: [woke.id] }) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const res = sent.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)).find((m) => JSON.stringify(m).includes(step.id))
+    assert.ok(res, 'the reply carries the missing step')
+    assert.ok(!JSON.stringify(res).includes(woke.id), 'not the one the phone has')
+
+    // the phone takes it from a catch-up batch, in time order, and says caught-up once
+    const caught = []
+    phone.room.on('caught-up', (e) => caught.push(e))
+    phone.core.emitter.emit('SpaceMessage', { message: from, content: envelope('hist-res', { records: [], activity: [step, woke] }) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(phone.room.store.activity.map((r) => r.id), [woke.id, step.id])
+    assert.deepEqual(caught, [{ added: 2 }])
+  } finally { done() }
+})

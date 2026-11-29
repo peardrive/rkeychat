@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Conversation, Rec, RoomSnapshot, RoomSummary } from '../types';
-import { convKey, initialState, reducer, type Action, type State } from './reducer';
+import { convKey, initialState, mergeActivity, reducer, type Action, type State } from './reducer';
 
 const T = 'topic-a';
 const conv = (c: Partial<Conversation> & { conv: string }): Conversation => ({ title: '', created: 1, archived: false, runtime: null, last: null, count: 0, busy: [], ...c });
@@ -201,5 +201,23 @@ describe('catching up (Guy, 2026-11-27: a reply stored on the phone never showed
     const fresh = reducer(one, { type: 'room', snapshot: snap, conv: 'main' });
     expect(fresh.threads[convKey(T, 'main')].stale).toBeUndefined();
     expect(fresh.threads[convKey(T, 'main')].items.map((x) => x.id)).toEqual(['m1', 'late']);
+  });
+});
+
+describe('steps a page was away for (2026-11-29: Leaf Note worked 15 minutes, the phone saw nothing)', () => {
+  const step = (id: string, ts: number, conv = 'main'): Rec => ({ id, kind: 'activity', ts, name: 'leaf-note-by-anjou', human: false, text: `step ${id}`, conv });
+  it('a snapshot brings the steps of its conversation, merged with the live ones in time order', () => {
+    const live = reducer(booted, { type: 'activity', topic: T, rec: step('s3', 3000) });
+    const snap = { topic: T, log: [msg('m1', 'main')], hasOlder: false, activity: [step('s1', 1000), step('s2', 2000), step('s3', 3000)] } as unknown as RoomSnapshot;
+    const s = reducer(live, { type: 'room', snapshot: snap, conv: 'main' });
+    expect(s.activity[convKey(T, 'main')].map((x) => x.id)).toEqual(['s1', 's2', 's3']);
+  });
+  it('a snapshot without a known conversation leaves the steps alone', () => {
+    const snap = { topic: T, log: [], hasOlder: false, activity: [step('s1', 1000)] } as unknown as RoomSnapshot;
+    expect(reducer(booted, { type: 'room', snapshot: snap }).activity[convKey(T, 'main')]).toBeUndefined();
+  });
+  it('a late step goes where it belongs, once', () => {
+    const merged = mergeActivity([step('a', 1000), step('c', 3000)], [step('b', 2000), step('c', 3000)]);
+    expect(merged.map((x) => x.id)).toEqual(['a', 'b', 'c']);
   });
 });

@@ -277,6 +277,8 @@ export type RoomSnapshot = {
   connections?: unknown;
   log: Rec[];
   hasOlder: boolean;
+  /** The steps of this conversation over the page (newest 300): what an agent did while this page was away. */
+  activity?: Rec[];
   // projects branch
   convs: Conversation[];
   folder: string | null;

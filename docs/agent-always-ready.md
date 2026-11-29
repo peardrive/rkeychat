@@ -85,6 +85,14 @@ it behave like an open terminal:
 6. **A long job says so at the start.** When the agent begins something that will take minutes, such as a build or a
    long test run, it posts one line saying so before it starts.
 
+### Done so far (2026-11-29)
+
+- The receipt already existed as the "woken by …" step at the start of every turn. What was missing was its reaching
+  a device that was away. A catch-up now carries the last 6 hours of steps, and opening a conversation loads its
+  steps, so the phone shows "woken by guy … (+12 earlier steps)" when it returns.
+- Leaf Note's seat moved from `~/rKeyChat/leaf-note-by-anjou` to `~/Anjou/leaf-note`, with the same key and the same
+  conversation.
+
 ### Order to build
 
 1. The receipt and its updates (2, 3): what Guy sees first.
