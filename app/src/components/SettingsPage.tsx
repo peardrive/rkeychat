@@ -7,8 +7,10 @@ import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
 import { Avatar, Button, Chip, IconButton, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, StatusPill, Text, TextField, Toggle, UpdatesPanel, useToast } from '../kit';
+import { ProjectFolders } from './ProjectFolders';
 import { runningLabel, runsFromLabel, updatesBlurb } from '../store/updates';
 import { useStore } from '../store/context';
+import { orderedRooms, orgNames } from '../store/selectors';
 import type { AgentInfo, DebugNoteInfo, DebugSpaceInfo, Person } from '../types';
 import { AgentChoices } from './SetupFlow';
 import { agentChoices } from '../store/setup';
@@ -124,7 +126,7 @@ export function SettingsPage({ phone, onBack, dock }: { phone: boolean; onBack?:
       const res = await getApi().setWorkspace({ workspace: w });
       setWorkspace(res.workspace);
       setSaved(res.workspace);
-      toast({ title: 'Workspace saved', description: res.workspace, tone: 'success' });
+      toast({ title: 'Default projects folder saved', description: res.workspace, tone: 'success' });
     } catch (e) {
       toast({ title: 'Could not save', description: (e as Error).message, tone: 'danger' });
     } finally {
@@ -151,11 +153,15 @@ export function SettingsPage({ phone, onBack, dock }: { phone: boolean; onBack?:
         <View className="w-full max-w-[720px] gap-3 self-center">
           <SettingsBlock icon="setting-2-bold" title="This device" description="its name, where projects go">
             <SettingsRow label="Name" control={value(state.me?.device ?? '—')} />
-            <SettingsRow label="Workspace folder" hint="New projects made here get a folder in it." divider={false} />
+            <SettingsRow label="Default projects folder" hint="Projects with no organization, or one with no folder of its own, get a folder in it." divider={false} />
             <View className="px-1 pb-3">
               <TextField mono size="sm" value={workspace} onChangeText={setWorkspace} onSubmitEditing={saveWorkspace} placeholder="~/rKeyChat" disabled={!canHost} trailing={<Button size="sm" variant="primary" label="Save" disabled={!canHost || workspace.trim() === saved || !workspace.trim()} loading={busy} onPress={saveWorkspace} />} />
             </View>
             <SettingsRow label="Can hold projects" hint={canHost ? 'Folders and seats live here.' : 'A phone: projects live on one of your computers.'} control={<Toggle value={canHost} onValueChange={() => {}} disabled />} divider={false} />
+          </SettingsBlock>
+
+          <SettingsBlock icon="folder" title="Project folders" description="where each organization's projects live on this computer">
+            <ProjectFolders orgs={orgNames(orderedRooms(state))} canHost={canHost} />
           </SettingsBlock>
 
           {state.updates && !state.updates.phone ? (

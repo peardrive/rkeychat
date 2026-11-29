@@ -377,3 +377,8 @@ export type UpdatesState = {
 
 /** One release in full (`GET /api/updates/release?id=`): the signed record as published. */
 export type ReleaseInfo = { app: string; channel: string; version: string; build: string; commit?: string; os: string; arch: string; ext: string; file: string; size: number; sha256: string; notes?: string; publishedAt: string; publisher: string; sig?: string; verified: boolean; signedBy: string };
+
+/** A folder on a computer that projects may live in, and the organizations it serves (Settings → Project folders). */
+export type Place = { path: string; orgs: string[]; exists?: boolean };
+/** This computer's project folders: the default (`workspace`, chosen by a person or not yet) and the others. */
+export type PlacesInfo = { workspace: string; chosen: boolean; places: Place[] };

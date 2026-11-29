@@ -39,7 +39,7 @@ export interface Actions {
   archiveConversation(topic: string, conv: string, archived: boolean): Promise<void>;
   setRuntime(topic: string, conv: string, runtime: string | null): Promise<void>;
   /** Returns the new room and the name of its project seat. */
-  createProject(opts: { folder?: string; name?: string; home?: string; prompt?: string; org?: string }): Promise<{ room: RoomSummary; seat: string } | PendingProject>;
+  createProject(opts: { folder?: string; name?: string; home?: string; prompt?: string; org?: string; place?: string }): Promise<{ room: RoomSummary; seat: string } | PendingProject>;
   renameRoom(topic: string, name: string): Promise<void>;
   setRoomOrg(topic: string, org: string | null): Promise<void>;
   removeRoom(topic: string): Promise<void>;

@@ -37,6 +37,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Project folders per organization** (2026-11-29; Guy: "under Anjou, I can give access to the Anjou folder, and
+  then when I start the project, like Leaf Note, I can designate that that's where it originates from ... prompt the
+  user to choose a place for projects to go by default"). Settings → Project folders lists the folders on this computer
+  and the organizations each serves. New project offers that organization's folders first, then the default projects
+  folder, and asks for the default until someone chooses it. A project requested from another device lands in its
+  organization's first folder there (`src/places.js`). The four seats that had landed in `~/rKeyChat` (Leaf Note, Memo,
+  Business Manager, Pearkit Studio) were moved to `~/Anjou`, with their keys and conversations.
+  Open: choosing among another computer's folders from the phone (it would need that computer to publish its list).
 - **Nothing missed while the phone slept** (2026-11-28; Guy's debug note 2026-11-27T22-19-20: a reply "never came in,
   but it is sitting on the desktop version"). The phone had the record; the screen did not. After a reconnect, a
   catch-up batch or a return from the background, the open conversation now loads again (`app/src/store/gap.ts`).

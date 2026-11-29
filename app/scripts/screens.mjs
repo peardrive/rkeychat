@@ -86,6 +86,10 @@ await shot('desktop-new-project', {
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Notes app');
     await page.getByRole('button', { name: 'Anjou', exact: true }).click();
     await page.waitForTimeout(300);
+    // Anjou has its own folder: offered first, with the default beside it, and the question until a default is chosen
+    await must(page, page.getByText('~/Anjou', { exact: true }), "the organization's folder");
+    await must(page, page.getByText('Will be created in ~/Anjou/notes-app'), 'the path under the organization folder');
+    await must(page, page.getByText('Where should projects go on this computer?'), 'the question about the default folder');
   },
 });
 await shot('desktop-profile', {
@@ -102,7 +106,21 @@ await shot('desktop-settings', {
   before: async (page) => {
     await page.getByText('Settings', { exact: true }).last().click();
     await page.waitForTimeout(700);
-    await must(page, page.getByText('Workspace folder'), 'the settings page');
+    await must(page, page.getByText('Default projects folder'), 'the settings page');
+  },
+});
+await shot('desktop-project-folders', {
+  ...desktop,
+  before: async (page) => {
+    await page.getByText('Settings', { exact: true }).last().click();
+    await page.waitForTimeout(700);
+    await page.getByText('Project folders', { exact: true }).scrollIntoViewIfNeeded();
+    await must(page, page.getByText('New projects in Anjou can go here.'), 'the Anjou folder connected');
+    await page.getByRole('textbox', { name: 'Add a project folder' }).fill('~/BitcoinAudible');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.waitForTimeout(500);
+    await must(page, page.getByText('~/BitcoinAudible', { exact: true }), 'the added folder');
+    await page.getByText('Project folders', { exact: true }).scrollIntoViewIfNeeded();
   },
 });
 
@@ -194,7 +212,7 @@ await shot('phone-note-bubble', {
     await must(page, page.locator('[data-sync-state="sending"]'), 'the sync bubble while the note goes to the Mac');
   },
 });
-await shot('phone-settings', { ...phone, before: async (page) => { await dockTo(page, 'Settings'); await must(page, page.getByText('Workspace folder'), 'the settings page'); } });
+await shot('phone-settings', { ...phone, before: async (page) => { await dockTo(page, 'Settings'); await must(page, page.getByText('Default projects folder'), 'the settings page'); } });
 await shot('phone-conversation', {
   ...phone,
   before: async (page) => {

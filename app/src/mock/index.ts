@@ -41,7 +41,9 @@ const DEVICES: Device[] = [
   { ref: 'rkey:macbook', name: 'macbook', online: true, here: false },
   { ref: 'rkey:zorin', name: 'zorin', online: false, here: false },
 ];
-let workspace = '/Users/guy/Projects';
+let workspace = '/Users/guy/rKeyChat';
+let workspaceChosen = false;
+let places: { path: string; orgs: string[]; exists?: boolean }[] = [{ path: '/Users/guy/Anjou', orgs: ['Anjou'], exists: true }];
 // projects asked of other devices: answered when a room's app note names the request
 const requests: PendingRequest[] = [];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
@@ -404,7 +406,7 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return [];
   },
-  async createProject({ folder, name, home, prompt, org, via }) {
+  async createProject({ folder, name, home, prompt, org, via, place }) {
     await sleep(LATENCY * 3);
     const dev = home ? DEVICES.find((d) => d.ref === home || d.name === home) : DEVICES[0];
     if (!dev) throw Object.assign(new Error(`no such device: ${home}`), { status: 404 });
@@ -436,7 +438,9 @@ export const mockApi: Api = {
       }
       return { pending: true as const, asked: dev.name, via: 'Family', id, online: dev.online };
     }
-    const r = make(dev, folder ?? `${workspace}/${slug(name || base)}`);
+    const forOrg = org ? places.find((p) => p.orgs.some((o) => o.toLowerCase() === org.toLowerCase())) : null;
+    const baseDir = place ?? forOrg?.path ?? workspace;
+    const r = make(dev, folder ?? `${baseDir}/${slug(name || base)}`);
     rooms.set(r.topic, r);
     setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
     return { room: summary(r), seat: 'rkeychat' };
@@ -592,8 +596,25 @@ export const mockApi: Api = {
   },
   async setWorkspace({ workspace: w }) {
     await sleep(LATENCY);
-    workspace = w;
+    workspace = w.replace(/^~(?=$|\/)/, '/Users/guy');
+    workspaceChosen = true;
     return { workspace };
+  },
+  async places() {
+    await sleep(LATENCY);
+    return { workspace, chosen: workspaceChosen, places: places.map((p) => ({ ...p })) };
+  },
+  async setPlace({ path, orgs }) {
+    await sleep(LATENCY);
+    const abs = path.replace(/^~(?=$|\/)/, '/Users/guy').replace(/\/+$/, '');
+    if (!abs.startsWith('/')) throw Object.assign(new Error('an absolute folder path'), { status: 400 });
+    places = [...places.filter((p) => p.path !== abs), { path: abs, orgs, exists: true }];
+    return { workspace, chosen: workspaceChosen, places: places.map((p) => ({ ...p })) };
+  },
+  async removePlace({ path }) {
+    await sleep(LATENCY);
+    places = places.filter((p) => p.path !== path);
+    return { workspace, chosen: workspaceChosen, places: places.map((p) => ({ ...p })) };
   },
   async bindFolder({ room: key, folder }) {
     await sleep(LATENCY);

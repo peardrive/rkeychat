@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Grant, GrantsInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -17,7 +17,7 @@ export interface Api {
   search(q: { q: string; room?: string; conv?: string; limit?: number }): Promise<{ results: SearchHit[] }>;
   activity(q: { room: string; conv?: string }): Promise<unknown>;
   /** `home` (a device ref or name) elsewhere → the daemon asks that device and answers `{ pending: true, … }`. */
-  createProject(body: { folder?: string; name?: string; home?: string; prompt?: string; org?: string; agent?: string; via?: 'acp' | 'cli' }): Promise<{ room: RoomSummary; seat: Seat | string } | PendingProject>;
+  createProject(body: { folder?: string; name?: string; home?: string; prompt?: string; org?: string; place?: string; agent?: string; via?: 'acp' | 'cli' }): Promise<{ room: RoomSummary; seat: Seat | string } | PendingProject>;
   /** The projects this device asked other devices for that no room has answered yet (the "waiting on …" rows). */
   pendingProjects(): Promise<PendingRequest[]>;
   renameRoom(body: { room: string; name: string }): Promise<unknown>;
@@ -52,6 +52,11 @@ export interface Api {
   devices(): Promise<Device[]>;
   workspace(): Promise<{ workspace: string }>;
   setWorkspace(body: { workspace: string }): Promise<{ workspace: string }>;
+  /** This computer's project folders (src/places.js). */
+  places(): Promise<PlacesInfo>;
+  /** Add a folder, or set which organizations it serves. */
+  setPlace(body: { path: string; orgs: string[] }): Promise<PlacesInfo>;
+  removePlace(body: { path: string }): Promise<PlacesInfo>;
   bindFolder(body: { room: string; folder: string }): Promise<RoomSummary>;
   react(body: { room: string; as?: string; target: string; emoji: string; on?: boolean }): Promise<Rec>;
   charter(body: { room: string } & Charter): Promise<unknown>;
@@ -153,6 +158,9 @@ export const httpApi: Api = {
   devices: () => get('devices'),
   workspace: () => get('workspace'),
   setWorkspace: (b) => post('workspace', b),
+  places: () => get('places'),
+  setPlace: (b) => post('places', b),
+  removePlace: (b) => post('places/remove', b),
   react: (b) => post('react', b),
   charter: ({ room, text, order, agents }) => post('control', { room, action: 'charter', text, order, agents }),
   renameRoom: ({ room, name }) => post('control', { room, action: 'rename', name }),
