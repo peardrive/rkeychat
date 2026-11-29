@@ -2,6 +2,7 @@
 // created or joined while the daemon runs (GUI or CLI); no restart needed.
 
 import { join, resolve, basename } from 'node:path'
+import { cleanPlaces, placeFor } from './places.js'
 
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
 const canHost = () => typeof Bare === 'undefined'
@@ -517,6 +518,12 @@ export class App extends EventEmitter {
   // Where new projects go on this device when nobody names a folder: the workspace root (a setting).
   // Not ~/Projects: that is often a person's own folder of work (it is Guy's), and a tool must not drop folders into it unasked.
   workspace () { return resolve(String(loadSettings().workspace || join(homedir(), 'rKeyChat'))) }
+  // where a new project's folder goes: the organization's folder, a chosen one, or the default (src/places.js)
+  placeFor ({ org, place } = {}) { const s = loadSettings(); return placeFor({ org, place }, { places: s.places, workspace: this.workspace() }) }
+  places () {
+    const s = loadSettings()
+    return { workspace: this.workspace(), chosen: !!s.workspaceChosen, places: cleanPlaces(s.places).map((p) => ({ ...p, exists: existsSync(p.path) })) }
+  }
 
   // A 'project' control that names this device as home: make the folder under the workspace root and the
   // project, and answer with the room's app note (`request` = the control's id). A request is marked done only
@@ -531,7 +538,9 @@ export class App extends EventEmitter {
     const finish = () => { done.push(id); if (done.length > 200) done.splice(0, done.length - 200); saveConfig(this.cfg) }
     const human = this.human
     const run = async () => {
-      const folder = join(this.workspace(), slug(req.name))
+      // the requester's organization picks the folder here, as if it were made on this device
+      let base = this.workspace(); try { base = this.placeFor({ org: req.org }) } catch {}
+      const folder = join(base, slug(req.name))
       const existing = this.cfg.rooms.find((r) => r.folder === folder || r.name === req.name)
       if (existing) {
         const room = this.rooms.get(existing.topic)?.room
