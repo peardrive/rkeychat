@@ -6,13 +6,14 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { rkc } from '../hooks';
-import { Button, Dialog, SegmentedControl, StatusDot, Text, TextField } from '../kit';
+import { Button, Chip, Dialog, SegmentedControl, StatusDot, Text, TextField } from '../kit';
 import { useStore } from '../store/context';
 import { folderName, orderDevices, orderedRooms, orgNames, slugOf } from '../store/selectors';
 import { OrgChips } from './ProjectDialogs';
-import type { Device } from '../types';
+import { chosenPlace, homePath, placeOptions } from '../store/places';
+import type { Device, PlacesInfo } from '../types';
 
-export type NewProjectSubmit = { name: string; home?: string; folder?: string; prompt?: string; org?: string };
+export type NewProjectSubmit = { name: string; home?: string; folder?: string; prompt?: string; org?: string; place?: string };
 
 export interface NewProjectDialogProps {
   open: boolean;
@@ -30,7 +31,9 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
   const [folder, setFolder] = useState('');
   const [prompt, setPrompt] = useState('');
   const [org, setOrg] = useState('');
-  const [workspace, setWorkspace] = useState('~/Projects');
+  const [places, setPlaces] = useState<PlacesInfo | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [defaultText, setDefaultText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,12 +56,27 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
     setHome('');
     if (mode === 'create') {
       actions.loadDevices().catch(() => {});
+      setPicked(null);
       getApi()
-        .workspace()
-        .then((w) => setWorkspace(w.workspace))
+        .places()
+        .then(setPlaces)
         .catch(() => {});
     }
   }, [open, prefill, mode, actions]);
+
+  // where it goes on this computer: the organization's folders, then the default projects folder
+  const options = placeOptions(org, places);
+  const place = chosenPlace(options, picked);
+  const chooseDefault = async (f?: string) => {
+    const w = (f ?? defaultText).trim();
+    if (!w) return;
+    try {
+      setPlaces(await getApi().setWorkspace({ workspace: w }).then(() => getApi().places()));
+      setDefaultText('');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const fail = (m: string) => {
     setError(m);
@@ -88,7 +106,7 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
     if (chosen && !chosen.online && !chosen.here) return fail(`${chosen.name} is offline; the request would wait.`);
     setBusy(true);
     try {
-      await onCreate({ name: n, home: chosen && !chosen.here ? chosen.ref : undefined, folder: livesHere && folder ? folder : undefined, prompt: prompt.trim() || undefined, org: org.trim() || undefined });
+      await onCreate({ name: n, home: chosen && !chosen.here ? chosen.ref : undefined, folder: livesHere && folder ? folder : undefined, place: livesHere && !folder && place ? place.path : undefined, prompt: prompt.trim() || undefined, org: org.trim() || undefined });
       onClose();
     } catch (e) {
       fail((e as Error).message);
@@ -170,7 +188,7 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
                 <View className="flex-row items-center gap-1.5">
                   <StatusDot tone={chosen.online ? 'success' : 'neutral'} size={6} />
                   <Text variant="caption" tone="subtle">
-                    Will be created on {chosen.name} in its Projects folder.
+                    Will be created on {chosen.name}, in its folder for {org.trim() || 'projects with no organization'}.
                   </Text>
                 </View>
                 {!canHostHere ? (
@@ -187,11 +205,35 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
                 <Button size="sm" variant="ghost" label="Clear" onPress={() => setFolder('')} />
               </View>
             ) : (
-              <View className="flex-row items-center gap-2">
-                <Text variant="caption" tone="subtle" numberOfLines={1} className="min-w-0 flex-1">
-                  Will be created in {workspace.replace(/^\/Users\/[^/]+/, '~')}/{slug}
-                </Text>
-                {picker ? <Button size="sm" variant="subtle" icon="folder-open" label="Choose an existing folder…" onPress={pick} /> : null}
+              <View className="gap-2">
+                {options.length > 1 ? (
+                  <View className="flex-row flex-wrap gap-1.5">
+                    {options.map((o) => (
+                      <Chip key={o.path} size="sm" icon="folder" label={o.default ? `${homePath(o.path)} · default` : homePath(o.path)} selected={place?.path === o.path} onPress={() => setPicked(o.path)} />
+                    ))}
+                  </View>
+                ) : null}
+                <View className="flex-row items-center gap-2">
+                  <Text variant="caption" tone="subtle" numberOfLines={1} className="min-w-0 flex-1">
+                    Will be created in {place ? homePath(place.path) : '…'}/{slug}
+                  </Text>
+                  {picker ? <Button size="sm" variant="subtle" icon="folder-open" label="Choose an existing folder…" onPress={pick} /> : null}
+                </View>
+                {places && !places.chosen ? (
+                  <View className="gap-1.5 rounded-field border border-overlay/[0.08] bg-overlay/5 px-3 py-2.5">
+                    <Text variant="caption" weight="semibold">
+                      Where should projects go on this computer?
+                    </Text>
+                    <Text variant="caption" tone="subtle">
+                      Projects with no organization, or one with no folder of its own, go into one folder. Nobody has chosen it yet: until then it is {homePath(places.workspace)}. Organizations get their own folders in Settings → Project folders.
+                    </Text>
+                    <TextField size="sm" mono value={defaultText} onChangeText={setDefaultText} onSubmitEditing={() => chooseDefault()} placeholder={homePath(places.workspace)} trailing={<Button size="sm" variant="primary" label="Use" disabled={!defaultText.trim()} onPress={() => chooseDefault()} />} />
+                    <View className="flex-row flex-wrap gap-1.5">
+                      {picker ? <Button size="sm" variant="subtle" icon="folder-open" label="Choose a folder…" onPress={async () => { const f = await picker?.().catch(() => null); if (f) await chooseDefault(f); }} /> : null}
+                      <Button size="sm" variant="ghost" label={`Keep ${homePath(places.workspace)}`} onPress={() => chooseDefault(places.workspace)} />
+                    </View>
+                  </View>
+                ) : null}
               </View>
             )}
           </View>
