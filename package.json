@@ -25,7 +25,7 @@
     "@agentclientprotocol/sdk": "^2.8.0",
     "@noble/hashes": "^2.4.0",
     "hyperdht": "^6.34.0",
-    "pearcore": "file:vendor/pearcore-156a268.tgz",
+    "pearcore": "file:vendor/pearcore-156a268-resume.tgz",
     "pearkit": "file:../pearkit--projects-shell",
     "qrcode": "^1.5.4",
     "rkey": "file:vendor/rkey-66862ba.tgz",
