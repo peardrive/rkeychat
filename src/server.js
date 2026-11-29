@@ -113,7 +113,10 @@ export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
     connections: room.connections(),
     // the newest page of the feed; the page asks GET /api/log for the rest as the reader scrolls
     log: newest.log,
-    hasOlder: newest.hasOlder
+    hasOlder: newest.hasOlder,
+    // the steps of this conversation over that page (the newest 300): a page that opens it mid-turn, or after being
+    // away, sees what the agent is doing instead of nothing until the answer comes
+    activity: (() => { const from = newest.log[0]?.ts ?? 0; return room.activityFor(null, 2000).filter((r) => r.conv === conv && r.ts >= from).slice(-300) })()
   }
 }
 

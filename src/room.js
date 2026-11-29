@@ -35,6 +35,8 @@ const FILE_LIMIT = 60 * 60_000 // the most a fetch may take
 const FILE_STALL = 90_000 // a fetch with nothing arriving for this long is given up and said so
 const FILE_LIST_WAIT = 20_000 // how long a fetch waits for the space's listing to show the file
 const RECENT = 48 * 3600_000 // history sync compares ids within this window
+const ACT_RECENT = 6 * 3600_000 // ...and steps within this one
+const ACT_BATCH = 400 // the newest steps a catch-up carries
 
 export class Room extends EventEmitter {
   constructor ({ core, store, room, device, root = null, participants = {} }) {
@@ -136,7 +138,10 @@ export class Room extends EventEmitter {
     this.helloTimer = setTimeout(async () => {
       if (this.chain) await this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending })
       const since = Date.now() - RECENT
-      await this.#send('hist-req', { since: Math.min(since, this.store.lastTs), have: this.store.since(since, Infinity).map((r) => r.id) })
+      // steps too (agent activity): a device that was away sees that an agent took its message and how far it got,
+      // not only the answer at the end (2026-11-29: Leaf Note worked 15 minutes and the phone saw nothing)
+      const actSince = Date.now() - ACT_RECENT
+      await this.#send('hist-req', { since: Math.min(since, this.store.lastTs), have: this.store.since(since, Infinity).map((r) => r.id), actSince, actHave: this.store.activity.filter((r) => r.ts > actSince).map((r) => r.id) })
       await this.#sendPresence()
     }, 300)
   }
@@ -484,6 +489,7 @@ export class Room extends EventEmitter {
         // per-record pushes), then one 'caught-up' so a page holding this room's threads loads them again
         let added = 0
         for (const r of content.records ?? []) if (this.#ingest(r, { quiet: true })) added++
+        for (const r of Array.isArray(content.activity) ? content.activity : []) if (this.#ingestActivity(r)) added++
         if (added) {
           if (DEBUG) console.error(`[${this.cfg.name}] caught up ${added} record(s)`)
           this.emit('caught-up', { added })
@@ -493,14 +499,18 @@ export class Room extends EventEmitter {
       case 'hist-req': {
         const have = new Set(Array.isArray(content.have) ? content.have : [])
         const records = this.store.since(Number(content.since) || 0, Infinity).filter((r) => !have.has(r.id)).slice(0, 1000)
-        if (records.length) await this.#send('hist-res', { records })
+        // a peer that asks for steps says since when and which it has (older peers don't: they get none)
+        let activity = []
+        if (Number.isFinite(content.actSince)) {
+          const actHave = new Set(Array.isArray(content.actHave) ? content.actHave : [])
+          activity = this.store.activity.filter((r) => r.ts > content.actSince && !actHave.has(r.id)).slice(-ACT_BATCH)
+        }
+        if (records.length || activity.length) await this.#send('hist-res', { records, ...(activity.length ? { activity } : {}) })
         return
       }
       case 'act': {
-        const rec = content.rec
-        const s = this.state
-        if (rec?.kind === 'activity' && rec.room === this.topic && s?.can(rec.author, SCOPES.chat) && verifyRecord(rec) && this.store.addActivity(rec)) {
-          this.emit('activity', this.view(rec))
+        if (this.#ingestActivity(content.rec)) {
+          this.emit('activity', this.view(content.rec))
           this.#busyTick()
         }
         return
@@ -521,6 +531,12 @@ export class Room extends EventEmitter {
           this.emit('presence')
         }
     }
+  }
+
+  // A step from another device, live or in a catch-up batch: kept when it is signed by a member of this room.
+  #ingestActivity (rec) {
+    const s = this.state
+    return !!(rec?.kind === 'activity' && rec.room === this.topic && s?.can(rec.author, SCOPES.chat) && verifyRecord(rec) && this.store.addActivity(rec))
   }
 
   #ingest (rec, { quiet = false } = {}) {
