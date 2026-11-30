@@ -37,6 +37,11 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Agents may run the lessons check** (2026-11-30; Guy: "The requests for approval never came in. I would approve
+  them otherwise"). Leaf Note's `_publishing/lessons/check.mjs` was refused six times as a business folder, which
+  refuses without asking, so nothing reached Guy and it stopped before building. `<workspace>/_publishing/lessons` is
+  now open; the rest of `_publishing` and every other `_` folder stays closed. The step no longer also says "nobody
+  to ask" for a refusal that never asked. Check `agents-may-run-the-lessons-check`.
 - **Code blocks copy the exact code** (2026-11-30; debug note 2026-11-30T13-50-18: "simply clicking tapping on this
   block right here should copy it ... It should never ever copy anything other than the explicit full code"). A tap on
   a code block copies the text between its fences, with a copy mark that shows for a moment on touch or hover and a

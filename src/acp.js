@@ -328,8 +328,9 @@ export class AcpProcess {
       v = 'deny'
     }
     const allowed = v === 'allow'
+    // a forbidden place was already said above; "nobody to ask" is only true when an ask had nowhere to go
     if (v !== 'ask' && !j.forbidden) this.onActivity(`${allowed ? 'allowed' : 'refused'} ${tool}: ${what}`)
-    else this.onActivity(`refused ${tool}: ${what} (nobody to ask)`)
+    else if (v === 'ask') this.onActivity(`refused ${tool}: ${what} (nobody to ask)`)
     return answer(allowed ? pick(['allow_once', 'allow_always']) : pick(['reject_once', 'reject_always']))
   }
 }
