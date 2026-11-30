@@ -3,6 +3,7 @@
 
 import { join, resolve, basename } from 'node:path'
 import { cleanPlaces, placeFor } from './places.js'
+import { trashFolder, trashRefusal } from './trash.js'
 
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
 const canHost = () => typeof Bare === 'undefined'
@@ -134,12 +135,14 @@ export class App extends EventEmitter {
     const announce = () => { if (this.rooms.has(rcfg.topic) && room.state) this.#announceStaleSeats(room) }
     room.once('chain', () => setTimeout(announce, 2000).unref?.())
     setTimeout(announce, 3500).unref?.()
-    // the owner ended this room from another device: take it off this one (its seat and records go)
+    // the owner deleted this space from another device: one of the owner's own devices takes it off itself; a
+    // member's device keeps what it has, read-only (its seats stop), until the person removes it
     room.on('closed', (rec) => {
       if (this.closing.has(rcfg.topic)) return
-      console.log(`[${rcfg.name}] closed by its owner (${rec.name}${rec.device ? `@${rec.device}` : ''}): removing it here`)
-      this.removeRoom(rcfg.topic, { closed: true }).catch((err) => console.error(`[${rcfg.name}] close:`, err.message))
+      this.#roomClosed(room, `${rec.name}${rec.device ? `@${rec.device}` : ''}`)
     })
+    // a proposal (or its answer) between the owner's devices: the pages show it under Activity
+    room.on('record', (rec) => { if (rec.kind === 'control' && (rec.action === 'propose' || rec.action === 'resolve')) this.emit('proposals-changed') })
     room.on('invite', async ({ code, from }) => {
       try {
         const inv = decodeInvite(code)
@@ -162,7 +165,7 @@ export class App extends EventEmitter {
     // arrived while the daemon was down, or failed last time)
     setTimeout(() => {
       if (!this.rooms.has(rcfg.topic)) return
-      if (room.closed() && !room.isOwner) { console.log(`[${rcfg.name}] was closed by its owner: removing it here`); this.removeRoom(rcfg.topic, { closed: true }).catch((err) => console.error(`[${rcfg.name}] close:`, err.message)); return }
+      if (room.closed() && !room.isOwner) { this.#roomClosed(room, 'its owner'); return }
       for (const r of requestsFor(room.projectRequests(), this.device.ref, { done: this.cfg.projectRequests ?? [], inflight: this.inflight })) this.#projectRequested(r.id, room)
     }, 500).unref?.()
     return room
@@ -454,6 +457,10 @@ export class App extends EventEmitter {
         name: room.cfg.name,
         topic: room.topic,
         owner: room.isOwner,
+        // one of the owner's own devices (the phone too): it may propose what only the key holder can do
+        ownerDevice: this.#ownersDevice(room),
+        // the owner deleted the space: this copy is read-only ({ by, device, ts }), else null
+        closed: (() => { const c = room.closedBy(); return c ? { by: c.name, device: c.device || null, ts: c.ts } : null })(),
         admitted: !!room.chain,
         members: active.length,
         people: active.map((p) => ({ name: p.name, role: p.role, online: p.online, local: p.local })),
@@ -595,23 +602,60 @@ export class App extends EventEmitter {
     return { asked: dev.name, via: carrier.cfg.name, id: rec.id, online: dev.online }
   }
 
-  // Take a room off this device: its seat (when it lives only here), its runners, its local records. The owner
-  // closes the room first (a signed 'close': the owner's other devices and the members drop it too); a room
-  // someone else owns is left (our keys self-revoke). With `closed`, the owner already ended it elsewhere:
-  // nothing to announce, nobody to leave. The project folder on disk is never touched.
-  async removeRoom (key, { closed = false } = {}) {
+  // Is this device's person one of the room owner's own keys (the owner's computer, the owner's phone)?
+  #ownersDevice (room) { const h = this.human; const p = h ? room.local[h] : null; return !!(p && room.isOwnerKey(p.signer.ref)) }
+
+  // The owner deleted the space somewhere else (docs/removing-and-deleting.md): the owner's devices drop it; a
+  // member's device keeps its copy, frozen: nothing more is written, its seats stop, the lists mark it.
+  #roomClosed (room, by) {
+    const topic = room.topic
+    if (!this.rooms.has(topic)) return
+    if (room.isOwner || this.#ownersDevice(room)) {
+      console.log(`[${room.cfg.name}] deleted by ${by}: removing it here`)
+      this.removeRoom(topic, { closed: true }).catch((err) => console.error(`[${room.cfg.name}] close:`, err.message))
+      return
+    }
+    console.log(`[${room.cfg.name}] deleted by ${by}: kept here to read, nothing more is written`)
+    for (const runner of this.rooms.get(topic).runners.values()) runner.stop?.()
+    room.emit('changed'); this.emit('rooms-changed')
+  }
+
+  // The paths that must survive a folder going to the Trash: the other projects' folders, the folders projects
+  // are made in, this app's data.
+  #keepPaths (topic) {
+    const s = loadSettings()
+    return [dataDir(), this.workspace(), ...cleanPlaces(s.places).map((p) => p.path), ...this.cfg.rooms.filter((x) => x.topic !== topic && x.folder).map((x) => x.folder)]
+  }
+
+  // Take a room off this device: its seat (when it lives only here), its runners, its local records.
+  //   default     this device only. A member's keys here leave the space (they self-revoke); the owner's device
+  //               announces nothing, and the others keep the space.
+  //   everyone    delete the space (a signed 'close'): only the device that holds the room's key. The owner's
+  //               other devices drop it; members keep a read-only copy marked as deleted.
+  //   closed      the owner already deleted it elsewhere: nothing to announce, nobody to leave.
+  //   files       also move the project's folder on THIS device to the Trash (never another device's: a folder
+  //               goes only when a person at its device says so). Refused before anything else happens when the
+  //               folder is not one that may go (src/trash.js).
+  async removeRoom (key, { closed = false, everyone = false, files = false } = {}) {
     const r = this.find(key)
     if (!r) throw new Error(`no room "${key}"`)
     const { room, runners } = r
     const topic = room.topic
     const human = this.human
-    if (!closed && room.isOwner && room.chain && human && room.local[human]) {
+    const folder = this.cfg.rooms.find((x) => x.topic === topic)?.folder ?? null
+    if (files) {
+      if (!folder) throw new Error('this project has no folder on this device')
+      const no = trashRefusal(folder, { keep: this.#keepPaths(topic) })
+      if (no) throw new Error(`the folder cannot go to the Trash: ${no}`)
+    }
+    if (everyone && !closed) {
+      if (!(room.isOwner && room.chain && human && room.local[human])) throw new Error('only the device that holds this space can delete it for everyone; from here it can be proposed')
       this.closing.add(topic)
       try {
         await room.close(human)
         await new Promise((resolve) => setTimeout(resolve, 1500)) // a moment for the record to reach the peers that are online
-      } catch (err) { console.error(`[${room.cfg.name}] close:`, err.message) } finally { this.closing.delete(topic) }
-    } else if (!closed && !room.isOwner && room.chain) {
+      } finally { this.closing.delete(topic) }
+    } else if (!closed && !room.isOwner && room.chain && !room.closed()) {
       for (const [name, p] of Object.entries(this.participants)) if (room.local[name] && room.state?.isActive(p.signer.ref)) await room.leave(name).catch(() => {})
       await room.leave().catch(() => {})
     }
@@ -629,8 +673,54 @@ export class App extends EventEmitter {
     }
     saveConfig(this.cfg)
     if (rcfg?.dir) rmSync(join(dataDir(), rcfg.dir), { recursive: true, force: true })
-    this.emit('rooms-changed')
-    return { removed: room.cfg.name, topic, seats, folder: rcfg?.folder ?? null }
+    // the folder last: the space is gone whatever happens here, and a folder that would not move is said, not hidden
+    let trashed = null; let folderError = null
+    if (files && folder) { try { trashed = trashFolder(folder, { keep: this.#keepPaths(topic) }).trashed } catch (err) { folderError = err.message; console.error(`[${room.cfg.name}] folder:`, err.message) } }
+    this.emit('rooms-changed'); this.emit('proposals-changed')
+    return { removed: room.cfg.name, topic, seats, folder: rcfg?.folder ?? null, everyone: !!everyone && !closed, trashed, folderError }
+  }
+
+  // ---- proposals between the owner's devices (docs/removing-and-deleting.md) ----
+
+  // Every open proposal in the rooms here, newest first: [{ id, topic, room, what, files, by, device, ts, mine,
+  // canApprove, folder, home }]. `canApprove`: this device holds the room's key, so it is the one asked.
+  proposals () {
+    const out = []
+    for (const { room } of this.rooms.values()) {
+      const mine = this.human ? room.local[this.human]?.signer.ref : null
+      for (const p of room.proposals()) out.push({ id: p.id, topic: room.topic, room: room.cfg.name, what: p.what, files: p.files, by: p.by, device: p.device, ts: p.ts, mine: p.author === mine, canApprove: room.isOwner, folder: room.isOwner ? (room.cfg.folder ?? null) : null, home: room.home()?.name ?? null })
+    }
+    return out.sort((a, b) => b.ts - a.ts)
+  }
+
+  // From one of the owner's devices that does not hold the room's key (the phone): ask the one that does to
+  // delete the space, `files`: and the project's folder there. Nothing happens until a person there approves.
+  async proposeDelete (key, { files = false } = {}) {
+    const r = this.find(key); if (!r) throw new Error(`no room "${key}"`)
+    const { room } = r
+    if (room.isOwner) throw new Error('this device holds the space: it can delete it itself')
+    if (!this.#ownersDevice(room)) throw new Error("only the owner's own devices can propose deleting a space")
+    const rec = await room.propose(this.human, { what: 'delete', files })
+    this.emit('proposals-changed')
+    return { proposed: rec.id, room: room.cfg.name, files: !!files, asked: room.home()?.name ?? null }
+  }
+
+  // Answer a proposal. 'approve' (only on the device that holds the room's key) does it: the space is deleted for
+  // everyone, and with `files` (the proposal's, unless the person here says otherwise) this device's folder goes
+  // to the Trash. 'decline' and 'withdraw' settle it with a signed note.
+  async answerProposal (key, id, { choice = 'approve', files } = {}) {
+    const r = this.find(key); if (!r) throw new Error(`no room "${key}"`)
+    const { room } = r
+    const p = room.proposals().find((x) => x.id === id)
+    if (!p) throw new Error('that proposal is no longer open')
+    if (choice === 'approve') {
+      if (!room.isOwner) throw new Error('only the device that holds this space can approve this')
+      if (p.what !== 'delete') throw new Error(`nothing here approves "${p.what}"`)
+      return this.removeRoom(room.topic, { everyone: true, files: (files ?? p.files) && !!room.cfg.folder })
+    }
+    await room.resolve(this.human, { proposal: id, choice: choice === 'withdraw' ? 'withdraw' : 'decline' })
+    this.emit('proposals-changed')
+    return { ok: true, choice }
   }
 
   // Put a room in an organization (or take it out: org null). Owner only; the note is signed and shared.

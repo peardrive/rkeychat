@@ -4,10 +4,10 @@
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { SAFE_TOP, isTouch, rkc, useSwipe } from '../hooks';
+import { SAFE_TOP, isTouch, rkc } from '../hooks';
 import { ALL_ORGS, DropZone, MenuButton, OrgTabs, Pane, PaneBody, PaneHeader, SearchField, WindowControls, useToast, type DroppedItem, type MenuItem } from '../kit';
 import { useStore } from '../store/context';
-import { filterByOrg, neighbourTab, orgTabs, writeOrgFilter, type OrgFilter } from '../store/nav';
+import { filterByOrg, orgTabs, writeOrgFilter, type OrgFilter } from '../store/nav';
 import { folderName, orderedRooms } from '../store/selectors';
 import { ActivityFeedView, MarkAllRead, RecentConversations } from './ActivityPage';
 import { DebugButton } from './DebugButton';
@@ -69,7 +69,7 @@ export function ProjectsPage({ phone, orgFilter, onOrgFilter, onNewProject, onNe
   const current = tabs.some((t) => t.key === orgFilter) ? orgFilter : 'all';
   const shown = useMemo(() => filterByOrg(rooms, current), [rooms, current]);
   const touch = isTouch();
-  const swipe = useSwipe((dir) => onOrgFilter(neighbourTab(tabs, current, dir === -1 ? 1 : -1)));
+  // no sideways swipe between organizations: a slide belongs to the rows (their actions); organizations are their tabs
 
   const plusItems: MenuItem[] = [
     { key: 'project', label: 'New project', icon: 'folder', onSelect: () => onNewProject(current !== 'all' && current !== 'none' ? { org: current } : undefined) },
@@ -99,7 +99,7 @@ export function ProjectsPage({ phone, orgFilter, onOrgFilter, onNewProject, onNe
       </View>
       <DropZone onDrop={onDrop} overlay={touch ? null : 'Drop a folder to start a project'} disabled={touch} className="min-h-0 w-full flex-1">
         <PaneBody contentClassName="px-2 pb-6 pt-1">
-          <View className="w-full max-w-[760px] self-center" {...(touch ? (swipe as object) : {})}>
+          <View className="w-full max-w-[760px] self-center">
             <ProjectList rooms={shown} query={query} grouped={current === 'all'} phone={phone} onNavigate={onNavigate} onProjectAction={onProjectAction} emptyText={current === 'all' ? undefined : 'No project here yet. Press + to start one.'} />
           </View>
           <DockSpace phone={phone} />

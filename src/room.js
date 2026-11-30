@@ -19,8 +19,12 @@ import { cleanGrantRule, describeRule } from './grants.js'
 // record kinds the chat feed never shows as lines of their own (reactions and removals are applied to the
 // messages they point at; invites are addressed to one device)
 export const FEED_SKIP = ['react', 'redact', 'invite']
-// controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone
-export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant']
+// controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone; 'propose' and
+// 'resolve' are one of the owner's devices asking for something only the device with the room's key may do
+export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve']
+// what a device may propose (docs/removing-and-deleting.md)
+export const PROPOSALS = ['delete']
+const PROPOSAL_TTL = 30 * 86_400_000
 
 const edRef = (hex) => `ed25519:${hex}`
 const PRESENCE_EVERY = 20_000
@@ -324,8 +328,10 @@ export class Room extends EventEmitter {
 
   // Every conversation of this room, from the signed 'conv' notes and the messages: the default one
   // (MAIN, "General" unless renamed) first, then the rest in the order they were made. Each:
-  // { conv, title, created, archived, runtime, last, count, busy }. Archived ones are included, flagged.
-  conversations () {
+  // { conv, title, created, archived, runtime, last, count, busy }. Archived ones are included, flagged. A deleted
+  // one (a 'conv' note with `deleted`) is left out, with its messages: they stay in the log, nothing shows them.
+  // `deleted: true` in the options lists those too, flagged (to undo one).
+  conversations ({ deleted = false } = {}) {
     const out = new Map()
     const ensure = (conv, ts) => {
       let c = out.get(conv)
@@ -339,6 +345,7 @@ export class Room extends EventEmitter {
         const c = ensure(r.conv, r.ts)
         if (r.text !== undefined && String(r.text).trim()) c.title = String(r.text).trim().slice(0, 120)
         if (r.archived !== undefined) c.archived = !!r.archived
+        if (r.deleted !== undefined && r.conv !== MAIN) c.deleted = !!r.deleted
         if (r.runtime !== undefined) c.runtime = r.runtime
         continue
       }
@@ -349,7 +356,7 @@ export class Room extends EventEmitter {
       c.last = { ts: r.ts, name: v.name, text: r.text || (r.att?.some((a) => a.kind === 'file') ? `File: ${r.att.find((a) => a.kind === 'file').name}` : r.att?.length ? 'Voice memo' : '') }
     }
     for (const [name, conv] of this.agentConv) if (out.has(conv) && this.agentState.get(name) === 'thinking') out.get(conv).busy.push(name)
-    return [...out.values()]
+    return deleted ? [...out.values()] : [...out.values()].filter((c) => !c.deleted)
   }
 
   conversation (conv) { return this.conversations().find((c) => c.conv === conv) ?? null }
@@ -372,6 +379,19 @@ export class Room extends EventEmitter {
 
   // Has the owner closed this room? (A 'close' control; only the owner's keys pass the gate for it.)
   closed () { return this.store.ordered.some((r) => r.kind === 'control' && r.action === 'close') }
+  // The close itself, viewed (who, from which device, when), or null.
+  closedBy () { const r = this.store.ordered.find((x) => x.kind === 'control' && x.action === 'close'); return r ? this.view(r) : null }
+
+  // What the owner's devices proposed and nobody settled (docs/removing-and-deleting.md), oldest first:
+  // [{ id, what, files, by, device, author, ts }]. A proposal is settled by a 'resolve' naming it, by the thing
+  // happening (the room closed), or by a month of silence.
+  proposals (now = Date.now()) {
+    if (this.closed()) return []
+    const settled = new Set(this.store.ordered.filter((r) => r.kind === 'control' && r.action === 'resolve' && r.proposal).map((r) => r.proposal))
+    return this.store.ordered
+      .filter((r) => r.kind === 'control' && r.action === 'propose' && PROPOSALS.includes(r.what) && !settled.has(r.id) && now - r.ts < PROPOSAL_TTL)
+      .map((r) => { const v = this.view(r); return { id: r.id, what: r.what, files: !!r.files, by: v.name, device: v.device, author: r.author, ts: r.ts } })
+  }
 
   // The device a project's folder lives on (docs/projects-home-and-sync.md §1), or null for a chat.
   home () { return this.appInfo()?.home ?? null }
@@ -829,6 +849,7 @@ export class Room extends EventEmitter {
   async post (name, text, { re = [], via, att, conv } = {}) {
     const p = this.local[name]
     if (!p) throw new Error(`${name} is not hosted on this device`)
+    if (this.closed()) throw new Error('the owner deleted this space; it can be read, not written')
     text = String(text ?? '').trim()
     // a reply stays in the conversation of what it answers; otherwise the one asked for, else the default
     conv = conv || (re.length ? this.store.convOf(this.store.get(re[0])) : MAIN)
@@ -1229,11 +1250,13 @@ export class Room extends EventEmitter {
 
   // Describe a conversation: a signed 'conv' note by a local human. Fields left undefined are unchanged.
   // `conv` absent: a new conversation (its id comes back in the record).
-  async setConversation (name, { conv, title, archived, runtime } = {}) {
+  // `deleted`: the conversation leaves every list (and comes back with deleted: false); never the main one.
+  async setConversation (name, { conv, title, archived, runtime, deleted } = {}) {
     conv = conv ?? newConvId()
     if (!isConvId(conv)) throw new Error('not a conversation id')
-    const rec = await this.control(name, 'conv', { conv, text: title, archived, runtime })
-    return this.conversation(conv) ?? { conv, title: title ?? 'New conversation', created: rec.ts, archived: !!archived, runtime: runtime ?? null, last: null, count: 0, busy: [] }
+    if (deleted !== undefined && conv === MAIN) throw new Error('the main conversation stays')
+    const rec = await this.control(name, 'conv', { conv, text: title, archived, runtime, deleted })
+    return this.conversations({ deleted: true }).find((c) => c.conv === conv) ?? { conv, title: title ?? 'New conversation', created: rec.ts, archived: !!archived, runtime: runtime ?? null, last: null, count: 0, busy: [] }
   }
 
   // Say which app this room belongs to and what it is to it (see proto.js 'app'). Owner-side, once per change.
@@ -1242,8 +1265,25 @@ export class Room extends EventEmitter {
     return this.control(name, 'app', { app, role, name: title, icon, home, org, request })
   }
 
-  // The owner ends the room: a signed 'close' control. Every device that sees it takes the room off itself.
+  // The owner ends the room: a signed 'close' control. The owner's own devices take the room off themselves; a
+  // member's device keeps what it has, read-only, marked as deleted by its owner (daemon.js).
   async close (name) { return this.control(name, 'close') }
+
+  // One of the owner's devices that does not hold the room's key asks for something only that device may do
+  // (delete the space; `files`: and the project's folder on its home device). Account-gated.
+  async propose (name, { what = 'delete', files = false } = {}) {
+    if (!PROPOSALS.includes(what)) throw new Error(`nothing to propose called "${what}"`)
+    const mine = this.local[name]?.signer.ref
+    const had = this.proposals().find((p) => p.what === what && p.author === mine)
+    if (had && had.files === !!files) return this.store.get(had.id)
+    return this.control(name, 'propose', { what, files: !!files })
+  }
+
+  // Settle a proposal without doing it: 'decline' (the device asked says no) or 'withdraw' (the one that asked).
+  async resolve (name, { proposal, choice = 'decline' } = {}) {
+    if (!this.proposals().some((p) => p.id === proposal)) throw new Error('no such open proposal')
+    return this.control(name, 'resolve', { proposal, choice: choice === 'withdraw' ? 'withdraw' : 'decline' })
+  }
 
   // Ask one of the owner's devices to make a project (docs/projects-home-and-sync.md §1): a signed, account-gated
   // 'project' control carried by this room; the home device acts on it when it sees it.

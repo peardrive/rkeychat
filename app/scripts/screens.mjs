@@ -1,5 +1,6 @@
 // Screenshots of the mock app (npm run dev:mock on :5180) at desktop and phone sizes → app/screens/.
-// Each shot also exercises a flow and throws when something expected is missing. Usage: node scripts/screens.mjs [baseUrl]
+// Each shot also exercises a flow and throws when something expected is missing.
+// Usage: node scripts/screens.mjs [baseUrl] [only]   (only: a pattern of shot names, e.g. 'delete|swipe')
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -11,13 +12,16 @@ mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch();
 const errors = [];
+const only = process.argv[3] ? new RegExp(process.argv[3]) : null;
 
-async function shot(name, { width, height, scheme = 'dark', before, mobile = false, permissions = [] }) {
+// `query`: the mock's scenario flags (src/mock/index.ts), e.g. 'holder=0' for a device without the owner's key
+async function shot(name, { width, height, scheme = 'dark', before, mobile = false, permissions = [], query = '' }) {
+  if (only && !only.test(name)) return;
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, permissions });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: console ${m.text().slice(0, 200)}`); });
-  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.goto(query ? `${base}?${query}` : base, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1700); // the mock's feed events (an approval, a mention) arrive within 1.5 s
   try {
     if (before) await before(page);
@@ -137,6 +141,177 @@ await shot('desktop-debug-note', {
 });
 
 const dockTo = async (page, name) => { await page.getByRole('tab', { name }).tap(); await page.waitForTimeout(600); };
+// ── Removing and deleting (docs/removing-and-deleting.md; Guy's note 2026-11-30T16-43-12) ──
+
+// A menu hangs from its row's ⋯ however it was asked for. A right click once opened it in the middle of the window.
+const hangsFrom = async (page, button, what) => {
+  const b = await button.boundingBox();
+  const m = await page.getByRole('menuitem').first().boundingBox();
+  if (!b || !m) throw new Error(`missing: ${what}`);
+  const below = m.y >= b.y + b.height - 4 && m.y <= b.y + b.height + 30;
+  const above = m.y < b.y;
+  if ((!below && !above) || Math.abs(m.x + m.width - (b.x + b.width)) > 40) throw new Error(`${what} opened at ${Math.round(m.x)},${Math.round(m.y)}, away from its ⋯ at ${Math.round(b.x)},${Math.round(b.y)}`);
+};
+const toProjects = async (page) => { await page.getByRole('radio', { name: 'Projects' }).click(); await page.waitForTimeout(400); };
+
+await shot('desktop-project-right-click', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    await page.locator('[data-project="PearDrive"]').click({ button: 'right', position: { x: 60, y: 14 } });
+    await page.waitForTimeout(300);
+    await must(page, page.getByRole('menuitem', { name: 'Delete space for everyone…' }), 'Delete space for everyone, on the device that holds the key');
+    await hangsFrom(page, page.getByRole('button', { name: 'PearDrive actions' }), "the project's right-click menu");
+  },
+});
+await shot('desktop-conversation-right-click', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    const row = page.locator('[data-conversation="Redesign the share row"]');
+    await row.click({ button: 'right', position: { x: 80, y: 14 } });
+    await page.waitForTimeout(300);
+    await must(page, page.getByRole('menuitem', { name: 'Delete' }), 'Delete in the conversation menu');
+    await must(page, page.getByRole('menuitem', { name: 'Archive' }), 'Archive in the conversation menu');
+    await hangsFrom(page, page.getByRole('button', { name: 'Redesign the share row actions' }), "the conversation's right-click menu");
+  },
+});
+await shot('desktop-conversation-more', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    const row = page.locator('[data-conversation="Redesign the share row"]');
+    await row.hover();
+    await page.waitForTimeout(200);
+    const more = page.getByRole('button', { name: 'Redesign the share row actions' });
+    if ((await more.evaluate((n) => getComputedStyle(n.parentElement).opacity)) !== '1') throw new Error('the conversation ⋯ does not show under the pointer');
+    await more.click();
+    await page.waitForTimeout(300);
+    await must(page, page.getByRole('menuitem', { name: 'Rename' }), 'Rename in the conversation menu');
+  },
+});
+await shot('desktop-delete-conversation', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    await page.locator('[data-conversation="Redesign the share row"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.waitForTimeout(300);
+    // it has messages, so it asks first
+    await must(page, page.getByText('Delete Redesign the share row?'), 'the question before deleting a conversation with messages');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.waitForTimeout(500);
+    if (await page.locator('[data-conversation="Redesign the share row"]').count()) throw new Error('the deleted conversation is still in the list');
+    await must(page, page.getByRole('button', { name: 'Undo' }), 'Undo on the deleted toast');
+  },
+});
+await shot('desktop-delete-conversation-undo', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    await page.locator('[data-conversation="Redesign the share row"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForTimeout(500);
+    await must(page, page.locator('[data-conversation="Redesign the share row"]'), 'the conversation back after Undo');
+  },
+});
+await shot('desktop-delete-space', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    await page.getByRole('button', { name: 'PearDrive actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete space for everyone…' }).click();
+    await page.waitForTimeout(300);
+    await must(page, page.getByText('Delete PearDrive for everyone?'), 'the delete-for-everyone question');
+    const files = page.getByRole('switch', { name: 'Also move the folder to the Trash' });
+    await must(page, files, 'the folder switch, on the device that holds the folder');
+    if ((await files.getAttribute('aria-checked')) === 'true') throw new Error('the folder switch starts on: files must only go when asked');
+  },
+});
+await shot('desktop-remove-space', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    await page.getByRole('button', { name: 'PearDrive actions' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from this device' }).click();
+    await page.waitForTimeout(300);
+    await must(page, page.getByText('Remove PearDrive from this device?'), 'the remove question');
+    await must(page, page.getByText(/holds its owner key/), 'the warning that this device holds the owner key');
+  },
+});
+await shot('desktop-proposal', {
+  ...desktop,
+  query: 'proposal=1',
+  before: async (page) => {
+    await must(page, page.getByText(/proposed deleting pearcast and its files/), 'the proposal under Needs you');
+    await page.getByRole('button', { name: 'Review' }).first().click();
+    await page.waitForTimeout(300);
+    await must(page, page.getByText('Delete pearcast?'), 'the proposal dialog');
+    await must(page, page.getByRole('button', { name: 'Approve and delete' }), 'Approve on the device that holds the space');
+    await must(page, page.getByRole('switch', { name: 'Move the folder to the Trash' }), 'the folder switch on the proposal');
+  },
+});
+await shot('desktop-proposal-approved', {
+  ...desktop,
+  query: 'proposal=1',
+  before: async (page) => {
+    await page.getByRole('button', { name: 'Review' }).first().click();
+    await page.getByRole('button', { name: 'Approve and delete' }).click();
+    await page.waitForTimeout(600);
+    await toProjects(page);
+    if (await page.locator('[data-project="pearcast"]').count()) throw new Error('pearcast is still listed after its deletion was approved');
+    if (await page.getByText(/proposed deleting pearcast/).count()) throw new Error('the proposal stayed in the feed after it was approved');
+  },
+});
+await shot('desktop-closed-space', {
+  ...desktop,
+  before: async (page) => {
+    await toProjects(page);
+    await must(page, page.getByText('Deleted by @jeffrey'), 'the deleted mark on a closed space');
+    await page.locator('[data-project="Cabin trip"]').click({ position: { x: 60, y: 14 } });
+    await page.waitForTimeout(600);
+    await must(page, page.locator('[data-closed]'), 'the note where the composer was');
+    if (await page.getByPlaceholder('Message Cabin trip').count()) throw new Error('a deleted space still has a composer');
+    await page.getByRole('button', { name: 'Cabin trip actions' }).click();
+    await page.waitForTimeout(300);
+    if ((await page.getByRole('menuitem').count()) !== 1) throw new Error('a deleted space offers more than removing it');
+  },
+});
+await shot('desktop-project-panel', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    const panel = page.locator('[data-project-panel]');
+    await must(page, panel, 'the project panel');
+    const p = await panel.boundingBox();
+    const debug = await page.getByRole('button', { name: /^Start a debug note/ }).first().boundingBox();
+    const files = await page.getByRole('button', { name: 'Files' }).first().boundingBox();
+    // the header is permanent and runs over the panel; the panel opens under it
+    if (p.y < 50) throw new Error(`the project panel starts at ${Math.round(p.y)}, beside the header instead of under it`);
+    if (debug.x < p.x) throw new Error('the header stops at the project panel instead of running over it');
+    // the debug button sits level with the buttons beside it, and says what it is
+    const off = Math.abs(debug.y + debug.height / 2 - (files.y + files.height / 2));
+    if (off > 1.5) throw new Error(`the debug button is ${off.toFixed(1)}px off the centre line of the header's buttons`);
+    await must(page, page.getByText('Debug', { exact: true }), 'the word on the debug button');
+    // dragged like the sidebar: 80px to the left makes it 80px wider, and it is remembered
+    const handle = page.getByRole('adjustable', { name: 'Resize the project panel' }).or(page.getByLabel('Resize the project panel'));
+    const h = await handle.first().boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 - 40, h.y + h.height / 2, { steps: 4 });
+    await page.mouse.move(h.x + h.width / 2 - 80, h.y + h.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const wider = await panel.boundingBox();
+    if (Math.abs(wider.width - p.width - 80) > 3) throw new Error(`the project panel went from ${Math.round(p.width)} to ${Math.round(wider.width)} on an 80px drag`);
+    const saved = await page.evaluate(() => localStorage.getItem('rkc.app.project-width'));
+    if (Math.abs(Number(saved) - wider.width) > 1) throw new Error(`the panel's width was not remembered (saved ${saved})`);
+  },
+});
+
 await shot('phone-home', { ...phone, before: async (page) => { await must(page, page.getByText('Needs you'), 'the Needs-you block'); await must(page, page.getByText('wants to log in'), 'the approval in Needs you'); await must(page, page.getByRole('tab', { name: 'Projects' }), 'the dock'); } });
 await shot('phone-activity', { ...phone, before: async (page) => { await dockTo(page, 'Activity'); await must(page, page.getByText('mentioned you'), 'the mention in Activity'); } });
 await shot('phone-project-menu', {
@@ -309,6 +484,112 @@ await shot('phone-profile', {
     await page.getByRole('button', { name: /^rkeychat, / }).first().tap();
     await page.waitForTimeout(500);
     await must(page, page.getByText('Role in this project'), 'the bot profile from Online');
+  },
+});
+
+// A finger sliding left on a row (the page's own touch events, as the phone sends them).
+const centred = async (page, locator) => { await locator.evaluate((n) => n.scrollIntoView({ block: 'center' })); await page.waitForTimeout(250); return locator.boundingBox(); };
+const slideLeft = async (page, locator, by = 150) => {
+  const b = await centred(page, locator); // clear of the dock
+  if (!b) throw new Error('missing: the row to slide');
+  const cdp = await page.context().newCDPSession(page);
+  const y = b.y + b.height / 2;
+  const x0 = b.x + b.width - 40;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+  for (let i = 1; i <= 6; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 - (by * i) / 6, y }] });
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(120);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(350);
+};
+await shot('phone-swipe-conversation', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await slideLeft(page, page.locator('[data-conversation="Redesign the share row"]'));
+    await must(page, page.getByRole('button', { name: 'Delete', exact: true }), 'Delete behind a conversation slid to the left');
+    await must(page, page.getByRole('button', { name: 'Archive', exact: true }), 'Archive behind a conversation slid to the left');
+    // sliding no longer changes the organization: that is the tabs' job
+    if (!(await page.getByText('Family', { exact: true }).count())) throw new Error('a slide on a row changed the organization (Family, outside Anjou, is gone)');
+    if (!(await page.getByRole('tab', { name: 'Projects' }).count())) throw new Error('the slide opened the conversation');
+  },
+});
+await shot('phone-swipe-delete', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await slideLeft(page, page.locator('[data-conversation="Redesign the share row"]'));
+    await page.getByRole('button', { name: 'Delete', exact: true }).tap();
+    await page.waitForTimeout(300);
+    await must(page, page.getByText('Delete Redesign the share row?'), 'the question before deleting from a slide');
+  },
+});
+await shot('phone-swipe-project', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await slideLeft(page, page.locator('[data-project="PearDrive"]'), 140);
+    await must(page, page.getByRole('button', { name: 'Remove', exact: true }), 'Remove behind a project slid to the left');
+    await must(page, page.getByRole('button', { name: 'More', exact: true }), 'More behind a project slid to the left');
+  },
+});
+// "More" behind a slid row opens the row's own menu, at the row's ⋯ (it once opened in the middle of the screen).
+await shot('phone-swipe-more', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await slideLeft(page, page.locator('[data-project="PearDrive"]'), 140);
+    await page.getByRole('button', { name: 'More', exact: true }).tap();
+    await page.waitForTimeout(450);
+    await must(page, page.getByRole('menuitem', { name: 'Delete space for everyone…' }), "the project's menu from More");
+    await hangsFrom(page, page.getByRole('button', { name: 'PearDrive actions' }), "the menu from a slid row's More");
+  },
+});
+await shot('phone-conversation-hold', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    const b = await centred(page, page.locator('[data-conversation="Redesign the share row"]'));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 120, y: b.y + b.height / 2 }] });
+    await page.waitForTimeout(600);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(350);
+    await must(page, page.getByRole('menuitem', { name: 'Delete' }), 'Delete after holding a conversation');
+  },
+});
+// One of the owner's devices that does not hold the key (the phone): it proposes, the Mac approves.
+await shot('phone-propose-delete', {
+  ...phone,
+  query: 'holder=0',
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await page.getByRole('button', { name: 'PearDrive actions' }).first().tap();
+    await page.waitForTimeout(400);
+    if (await page.getByRole('menuitem', { name: 'Delete space for everyone…' }).count()) throw new Error('a device without the key offers to delete the space itself');
+    await page.getByRole('menuitem', { name: 'Propose deleting the space…' }).tap();
+    await page.waitForTimeout(400);
+    await must(page, page.getByText('Propose deleting PearDrive?'), 'the proposal question');
+    await page.getByRole('button', { name: 'Propose', exact: true }).tap();
+    await page.waitForTimeout(500);
+    await dockTo(page, 'Activity');
+    await must(page, page.getByText(/^Waiting for .*deleting PearDrive/), 'the waiting line under Activity');
+  },
+});
+await shot('phone-leave-space', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    // somebody else's space: one way out, and no deleting or proposing
+    await page.getByRole('button', { name: 'Family actions' }).first().tap();
+    await page.waitForTimeout(400);
+    await must(page, page.getByRole('menuitem', { name: 'Leave this space' }), 'Leave this space, for a member');
+    for (const no of ['Delete space for everyone…', 'Propose deleting the space…', 'Remove from this device']) if (await page.getByRole('menuitem', { name: no }).count()) throw new Error(`a member is offered "${no}"`);
+    await page.getByRole('menuitem', { name: 'Leave this space' }).tap();
+    await page.waitForTimeout(400);
+    await must(page, page.getByText('Leave Family?'), 'the leave question');
   },
 });
 

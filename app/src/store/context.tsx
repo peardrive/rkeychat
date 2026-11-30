@@ -5,7 +5,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { getApi } from '../api';
 import { connectEvents } from '../events';
-import type { AgentRule, AutoLimit, Conversation, Device, PendingProject, RoomSummary, SeatChange } from '../types';
+import type { AgentRule, AutoLimit, Conversation, Device, PendingProject, RemoveResult, RoomSummary, SeatChange } from '../types';
 import { convKey, initialState, reducer, type Action, type State } from './reducer';
 import { catchUp, HIDDEN_GAP_MS } from './gap';
 import type { Seat } from '../types';
@@ -37,12 +37,23 @@ export interface Actions {
   createConversation(topic: string, title?: string, text?: string): Promise<Conversation>;
   renameConversation(topic: string, conv: string, title: string): Promise<void>;
   archiveConversation(topic: string, conv: string, archived: boolean): Promise<void>;
+  /** Delete a conversation for everyone in the project (never the main one); `deleted: false` brings it back. */
+  deleteConversation(topic: string, conv: string, deleted?: boolean): Promise<void>;
   setRuntime(topic: string, conv: string, runtime: string | null): Promise<void>;
   /** Returns the new room and the name of its project seat. */
   createProject(opts: { folder?: string; name?: string; home?: string; prompt?: string; org?: string; place?: string }): Promise<{ room: RoomSummary; seat: string } | PendingProject>;
   renameRoom(topic: string, name: string): Promise<void>;
   setRoomOrg(topic: string, org: string | null): Promise<void>;
-  removeRoom(topic: string): Promise<void>;
+  /**
+   * Take a project off this device. `everyone`: delete the space for all (the device that holds it only).
+   * `files`: also move this device's folder to the Trash. Resolves with what happened to the folder.
+   */
+  removeRoom(topic: string, opts?: { everyone?: boolean; files?: boolean }): Promise<RemoveResult>;
+  /** From an owner's device that does not hold the space: ask the one that does to delete it. */
+  proposeDelete(topic: string, files: boolean): Promise<{ asked: string | null }>;
+  /** Approve (here, when this device holds the space), decline, or withdraw a proposal. */
+  answerProposal(topic: string, id: string, choice: 'approve' | 'decline' | 'withdraw', files?: boolean): Promise<RemoveResult | null>;
+  loadProposals(): Promise<void>;
   /** Change one agent's rule in a room's charter (role, wake, backupFor, tokensPerDay), keeping the rest. */
   saveAgentRule(topic: string, name: string, rule: AgentRule): Promise<void>;
   loginGrant(topic: string): Promise<void>;
@@ -173,6 +184,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const c = await api().archiveConv({ room: topic, conv, archived });
         dispatch({ type: 'conv', topic, conv: c });
       },
+      async deleteConversation(topic, conv, deleted = true) {
+        const c = await api().deleteConv({ room: topic, conv, deleted });
+        if (deleted) {
+          const wasOpen = stateRef.current.selected.topic === topic && stateRef.current.selected.conv === conv;
+          dispatch({ type: 'convGone', topic, conv });
+          if (wasOpen) await a.select(topic, 'main');
+        } else dispatch({ type: 'conv', topic, conv: { ...c, deleted: false, archived: false } });
+      },
       async setRuntime(topic, conv, runtime) {
         const c = await api().setConvRuntime({ room: topic, conv, runtime });
         dispatch({ type: 'conv', topic, conv: c });
@@ -217,11 +236,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await api().setRoomOrg({ room: topic, org });
         dispatch({ type: 'rooms', rooms: await api().rooms() });
       },
-      async removeRoom(topic) {
-        await api().removeRoom({ room: topic });
+      async removeRoom(topic, opts = {}) {
+        const res = await api().removeRoom({ room: topic, ...opts });
         const rooms = await api().rooms();
         dispatch({ type: 'rooms', rooms });
         if (stateRef.current.selected.topic === topic) await a.select(null, null);
+        a.loadProposals().catch(() => {});
+        return res;
+      },
+      async proposeDelete(topic, files) {
+        const res = await api().proposeDelete({ room: topic, files });
+        await a.loadProposals();
+        return { asked: res.asked };
+      },
+      async answerProposal(topic, id, choice, files) {
+        const res = await api().answerProposal({ room: topic, id, choice, files });
+        dispatch({ type: 'feedRemove', id: `proposal:${id}` });
+        if (choice === 'approve') {
+          dispatch({ type: 'rooms', rooms: await api().rooms() });
+          if (stateRef.current.selected.topic === topic) await a.select(null, null);
+        }
+        await a.loadProposals().catch(() => {});
+        return 'removed' in res ? res : null;
+      },
+      async loadProposals() {
+        dispatch({ type: 'proposals', proposals: await api().proposals() });
       },
       async saveAgentRule(topic, name, rule) {
         const d = stateRef.current.details[topic];
@@ -318,6 +357,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else if (first) await actions.select(first, 'main');
       actions.loadDevices().catch(() => {});
       actions.loadPending().catch(() => {});
+      actions.loadProposals().catch(() => {});
       void actions.refreshSetup();
       void actions.refreshUpdates();
       getApi()
@@ -361,6 +401,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         actions.loadDevices().catch(() => {});
       },
       'login-ask': (ask) => dispatch({ type: 'loginAsk', ask }),
+      proposals: (proposals) => dispatch({ type: 'proposals', proposals }),
       setup: (setup) => dispatch({ type: 'setup', setup }),
       updates: (updates) => dispatch({ type: 'updates', updates }),
       claude: (login) => {
@@ -403,6 +444,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'pendingDone', id: arrived.id });
     void actions.select(arrived.topic, 'main');
   }, [state.pendingProjects, actions]);
+
+  // The conversation we were in was deleted on another device: back to the project's main one.
+  useEffect(() => {
+    const { topic, conv } = state.selected;
+    if (!state.ready || !topic || !conv || conv === 'main') return;
+    const list = state.convs[topic];
+    if (list && !list.some((c) => c.conv === conv)) void actions.select(topic, 'main');
+  }, [state.ready, state.selected, state.convs, actions]);
 
   // The room we were in went away (its owner closed it): land on the first one left.
   useEffect(() => {

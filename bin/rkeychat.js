@@ -326,7 +326,8 @@ switch (cmd) {
   case 'room': {
     const sub = pos.shift()
     if (sub === 'remove') {
-      const r = await api('POST', '/api/rooms/remove', { room: pos.join(' ') || opt.room })
+      // --everyone: delete the space (from the device that holds it); without it, this device only
+      const r = await api('POST', '/api/rooms/remove', { room: pos.join(' ') || opt.room, everyone: !!opt.everyone })
       console.log(`removed "${r.removed}"${r.seats.length ? ` and its seat @${r.seats.join(', @')}` : ''}${r.folder ? `; the folder stays: ${r.folder}` : ''}`)
       break
     }

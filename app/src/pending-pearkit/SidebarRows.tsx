@@ -13,6 +13,35 @@ import { Avatar, CountBadge, Icon, StatusDot, Text, Tooltip, cn, useSidebar, typ
 /** Touch-first device: rows grow to 44px targets. */
 const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
+// Whether a finger is on the glass right now (a mouse held down is not one).
+let fingerDown = false;
+if (typeof document !== 'undefined') {
+  const up = () => { fingerDown = false; };
+  document.addEventListener('touchstart', () => { fingerDown = true; }, { capture: true, passive: true });
+  document.addEventListener('touchend', up, true);
+  document.addEventListener('touchcancel', up, true);
+}
+
+/**
+ * Call when a held finger opens something under itself (a menu). Lifting the finger is then not a tap: the click
+ * the browser makes of it landed on the menu's backdrop and closed the menu as it appeared (2026-11-30, found by
+ * the phone-conversation-hold screenshot check). The one click that follows the lift is dropped; nothing is dropped
+ * for a mouse.
+ */
+export function holdRelease() {
+  if (!fingerDown || typeof document === 'undefined') return;
+  const stop = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+  const lifted = () => {
+    document.removeEventListener('touchend', lifted, true);
+    document.removeEventListener('touchcancel', lifted, true);
+    setTimeout(() => document.removeEventListener('click', stop, true), 80);
+  };
+  document.addEventListener('click', stop, true);
+  document.addEventListener('touchend', lifted, true);
+  document.addEventListener('touchcancel', lifted, true);
+}
+const held = (onLongPress?: (e?: unknown) => void) => (onLongPress ? (e?: unknown) => { holdRelease(); onLongPress(e); } : undefined);
+
 export interface SidebarGroupRowProps {
   seed: string;
   title: string;
@@ -23,14 +52,19 @@ export interface SidebarGroupRowProps {
   open?: boolean;
   onToggle?: () => void;
   onPress?: () => void;
-  /** A long press (or a right click) on the row: the project's actions. */
-  onLongPress?: () => void;
+  /**
+   * A long press (or a right click) on the row: the project's actions. It gets the event, so the menu can hang from
+   * the row (a right click once passed nothing, and the menu opened in the middle of the window: Guy, 2026-11-30).
+   */
+  onLongPress?: (e?: unknown) => void;
   /** A live dot on the avatar (a seat is thinking somewhere in the group). */
   live?: boolean;
+  /** Greyed: the group can be read, nothing more (a space its owner deleted). */
+  muted?: boolean;
   trailing?: React.ReactNode;
 }
 
-export function SidebarGroupRow({ seed, title, subtitle, unread = 0, selected, open = false, onToggle, onPress, onLongPress, live, trailing }: SidebarGroupRowProps) {
+export function SidebarGroupRow({ seed, title, subtitle, unread = 0, selected, open = false, onToggle, onPress, onLongPress, live, muted, trailing }: SidebarGroupRowProps) {
   const { collapsed } = useSidebar();
   const avatar = (
     <View className="relative">
@@ -64,10 +98,10 @@ export function SidebarGroupRow({ seed, title, subtitle, unread = 0, selected, o
         accessibilityLabel={title}
         accessibilityState={{ expanded: open, selected: !!selected }}
         onPress={onPress ?? onToggle}
-        onLongPress={onLongPress}
+        onLongPress={held(onLongPress)}
         delayLongPress={350}
-        className={cn('min-w-0 flex-1 flex-row items-center gap-2.5 pl-2 pr-1', touch ? 'py-2.5' : 'py-1.5', Platform.OS === 'web' && 'cursor-pointer select-none')}
-        {...(onLongPress && Platform.OS === 'web' ? ({ onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); onLongPress(); } } as object) : {})}
+        className={cn('min-w-0 flex-1 flex-row items-center gap-2.5 pl-2 pr-1', touch ? 'py-2.5' : 'py-1.5', Platform.OS === 'web' && 'cursor-pointer select-none', muted && 'opacity-50')}
+        {...(onLongPress && Platform.OS === 'web' ? ({ onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); onLongPress(e); } } as object) : {})}
       >
         {avatar}
         <View className="min-w-0 flex-1">
@@ -102,21 +136,34 @@ export interface SidebarThreadItemProps {
   live?: boolean;
   liveTone?: StatusTone;
   onPress?: () => void;
+  /** A long press (or a right click) on the row: the thread's actions. It gets the event, for the menu's place. */
+  onLongPress?: (e?: unknown) => void;
+  /**
+   * A control at the row's right end (the ⋯ of its actions), shown under the pointer in place of the time. A
+   * sibling of the row's button, never inside it. `trailingShown` keeps it up (its menu is open).
+   */
+  trailing?: React.ReactNode;
+  trailingShown?: boolean;
+  /** Greyed: it can be read, nothing more. */
+  muted?: boolean;
   /** Indent under a group head. Default true. */
   nested?: boolean;
 }
 
-export function SidebarThreadItem({ title, snippet, time, unread = 0, selected, live, liveTone = 'primary', onPress, nested = true }: SidebarThreadItemProps) {
+export function SidebarThreadItem({ title, snippet, time, unread = 0, selected, live, liveTone = 'primary', onPress, onLongPress, trailing, trailingShown, muted, nested = true }: SidebarThreadItemProps) {
   const { collapsed } = useSidebar();
   if (collapsed) return null;
   return (
+    <View {...({ dataSet: { conversation: title } } as object)} className={cn('group app-region-no-drag relative w-full rounded-md', selected ? 'bg-selected' : 'hover:bg-overlay/5')}>
     <Pressable
       accessibilityRole={Platform.OS === 'web' ? 'link' : 'button'}
       accessibilityLabel={title}
       accessibilityState={{ selected: !!selected }}
       onPress={onPress}
-      {...({ dataSet: { conversation: title } } as object)}
-      className={cn('app-region-no-drag w-full flex-row items-center gap-2 rounded-md pr-2', touch ? 'py-2' : 'py-[6px]', nested ? 'pl-[42px]' : 'pl-2.5', Platform.OS === 'web' && 'cursor-pointer select-none', selected ? 'bg-selected' : 'hover:bg-overlay/5 active:bg-overlay/[0.08]')}
+      onLongPress={held(onLongPress)}
+      delayLongPress={350}
+      className={cn('w-full flex-row items-center gap-2 rounded-md pr-2', touch ? 'py-2' : 'py-[6px]', nested ? 'pl-[42px]' : 'pl-2.5', Platform.OS === 'web' && 'cursor-pointer select-none', !selected && 'active:bg-overlay/[0.08]', muted && 'opacity-50')}
+      {...(onLongPress && Platform.OS === 'web' ? ({ onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); onLongPress(e); } } as object) : {})}
     >
       <View className="min-w-0 flex-1 gap-px">
         <View className="flex-row items-center gap-1.5">
@@ -125,7 +172,7 @@ export function SidebarThreadItem({ title, snippet, time, unread = 0, selected, 
             {title}
           </Text>
           {time ? (
-            <Text variant="micro" tone="subtle">
+            <Text variant="micro" tone="subtle" className={trailing ? (trailingShown ? 'opacity-0' : 'group-hover:opacity-0') : undefined}>
               {time}
             </Text>
           ) : null}
@@ -144,5 +191,7 @@ export function SidebarThreadItem({ title, snippet, time, unread = 0, selected, 
         ) : null}
       </View>
     </Pressable>
+      {trailing ? <View className={cn('absolute right-1.5 top-[3px]', trailingShown ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100')}>{trailing}</View> : null}
+    </View>
   );
 }

@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -12,6 +12,8 @@ export interface Api {
   createConv(body: { room: string; title: string; runtime?: string | null; text?: string }): Promise<Conversation>;
   renameConv(body: { room: string; conv: string; title: string }): Promise<Conversation>;
   archiveConv(body: { room: string; conv: string; archived: boolean }): Promise<Conversation>;
+  /** Delete a conversation (never the main one), or bring it back with `deleted: false`. */
+  deleteConv(body: { room: string; conv: string; deleted?: boolean }): Promise<Conversation>;
   setConvRuntime(body: { room: string; conv: string; runtime: string | null }): Promise<Conversation>;
   send(body: { room: string; as: string; text: string; conv: string; re?: string[] }): Promise<Rec>;
   search(q: { q: string; room?: string; conv?: string; limit?: number }): Promise<{ results: SearchHit[] }>;
@@ -23,7 +25,15 @@ export interface Api {
   renameRoom(body: { room: string; name: string }): Promise<unknown>;
   setRoomOrg(body: { room: string; org: string | null }): Promise<RoomSummary>;
   /** Takes the room off this device; the folder on disk stays. */
-  removeRoom(body: { room: string }): Promise<{ removed: boolean; topic: string; seats?: string[]; folder?: string | null }>;
+  /**
+   * Take a room off this device. `everyone`: delete the space for all (only the device that holds it). `files`:
+   * also move this device's project folder to the Trash.
+   */
+  removeRoom(body: { room: string; everyone?: boolean; files?: boolean }): Promise<RemoveResult>;
+  proposals(): Promise<Proposal[]>;
+  /** From an owner's device that does not hold the space: ask the one that does to delete it. */
+  proposeDelete(body: { room: string; files?: boolean }): Promise<{ proposed: string; room: string; files: boolean; asked: string | null }>;
+  answerProposal(body: { room: string; id: string; choice: 'approve' | 'decline' | 'withdraw'; files?: boolean }): Promise<RemoveResult | { ok: boolean; choice: string }>;
   files(room: string): Promise<FileEntry[]>;
   fetchFile(body: { room: string; hash: string }): Promise<FileEntry & { path: string }>;
   invite(room: string): Promise<{ invite: string; room: string }>;
@@ -148,6 +158,7 @@ export const httpApi: Api = {
   createConv: (b) => post('convs', b),
   renameConv: (b) => post('convs/rename', b),
   archiveConv: (b) => post('convs/archive', b),
+  deleteConv: (b) => post('convs/delete', b),
   setConvRuntime: (b) => post('convs/runtime', b),
   send: (b) => post('send', b),
   search: (q) => get('search', q),
@@ -166,6 +177,9 @@ export const httpApi: Api = {
   renameRoom: ({ room, name }) => post('control', { room, action: 'rename', name }),
   setRoomOrg: (b) => post('rooms/org', b),
   removeRoom: (b) => post('rooms/remove', b),
+  proposals: () => get('proposals'),
+  proposeDelete: (b) => post('rooms/propose', { ...b, what: 'delete' }),
+  answerProposal: (b) => post('proposals/answer', b),
   files: (room) => get('files', { room }),
   fetchFile: (b) => post('fetch', b),
   invite: (room) => get('invite', { room }),

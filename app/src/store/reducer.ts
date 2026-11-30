@@ -1,8 +1,8 @@
 /**
  * Pure app state. Everything the shell shows derives from here; pushes and API results arrive as actions.
  */
-import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, LoginAsk, OpenAsk, Participant, PendingRequest, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
-import { mentions, pushFeed, type FeedItem } from './feed';
+import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
+import { mentions, pushFeed, withProposals, type FeedItem } from './feed';
 
 export const convKey = (topic: string, conv: string) => `${topic}/${conv}`;
 
@@ -12,7 +12,7 @@ export type Thread = { items: Rec[]; hasOlder: boolean; loaded: boolean; loading
 /** A project asked of another device: shown as a "waiting on …" row until a room answers it (`topic`). */
 export type PendingEntry = { id: string; name: string; asked: string; topic?: string; online?: boolean; via?: string; ts?: number };
 
-export type RoomDetail = Pick<RoomSnapshot, 'charter' | 'seats' | 'folder' | 'app' | 'participants' | 'members' | 'reactions' | 'owner' | 'ownerDevice' | 'admitted' | 'autoCap' | 'budget'>;
+export type RoomDetail = Pick<RoomSnapshot, 'charter' | 'seats' | 'folder' | 'app' | 'participants' | 'members' | 'reactions' | 'owner' | 'ownerDevice' | 'admitted' | 'autoCap' | 'budget' | 'closed'>;
 
 export type State = {
   ready: boolean;
@@ -25,6 +25,8 @@ export type State = {
   feed: FeedItem[];
   /** Projects another device was asked to create; `topic` is set once the room shows up. */
   pendingProjects: PendingEntry[];
+  /** Deletions the owner's devices proposed and nobody settled (docs/removing-and-deleting.md). */
+  proposals: Proposal[];
   roomOrder: string[];
   rooms: Record<string, RoomSummary>;
   details: Record<string, RoomDetail>;
@@ -51,6 +53,7 @@ export const initialState: State = {
   devices: [],
   feed: [],
   pendingProjects: [],
+  proposals: [],
   roomOrder: [],
   rooms: {},
   details: {},
@@ -80,6 +83,10 @@ export type Action =
   | { type: 'asks'; asks: OpenAsk[] }
   | { type: 'loginAsk'; ask: LoginAsk }
   | { type: 'loginAsks'; asks: LoginAsk[] }
+  /** The daemon's open proposals, whole: the feed follows it. */
+  | { type: 'proposals'; proposals: Proposal[] }
+  /** A conversation was deleted (here or elsewhere): it leaves the list. */
+  | { type: 'convGone'; topic: string; conv: string }
   | { type: 'rooms'; rooms: RoomSummary[] }
   | { type: 'room'; snapshot: RoomSnapshot; conv?: string }
   | { type: 'convs'; topic: string; convs: Conversation[] }
@@ -128,6 +135,7 @@ function detailOf(s: RoomSnapshot): RoomDetail {
     owner: s.owner,
     ownerDevice: s.ownerDevice,
     admitted: s.admitted,
+    closed: s.closed ?? null,
   };
 }
 
@@ -240,9 +248,21 @@ export function reducer(state: State, action: Action): State {
           feed = pushFeed(feed, { id: `conv:${action.topic}/${c.conv}`, kind: 'conversation', ts: c.created || Date.now(), title: `New conversation: ${c.title || 'untitled'}`, where: { org: r?.app?.org ?? undefined, project: r?.name ?? '' }, topic: action.topic, conv: c.conv, unread: true });
         }
       }
+      // a conversation that left the list (deleted on some device): its "new conversation" line goes with it
+      const kept = new Set(action.convs.map((c) => c.conv));
+      if (prev?.some((c) => !kept.has(c.conv))) feed = feed.filter((f) => f.kind !== 'conversation' || f.topic !== action.topic || !f.conv || kept.has(f.conv));
       return { ...state, convs: { ...state.convs, [action.topic]: action.convs }, feed };
     }
+    case 'proposals':
+      return { ...state, proposals: action.proposals, feed: withProposals(state.feed, action.proposals, (t) => state.rooms[t]?.app?.org ?? undefined) };
+    case 'convGone': {
+      const list = state.convs[action.topic];
+      if (!list?.some((c) => c.conv === action.conv)) return state;
+      const selected = state.selected.topic === action.topic && state.selected.conv === action.conv ? { topic: action.topic, conv: 'main' } : state.selected;
+      return { ...state, convs: { ...state.convs, [action.topic]: list.filter((c) => c.conv !== action.conv) }, feed: state.feed.filter((f) => f.id !== `conv:${action.topic}/${action.conv}`), selected };
+    }
     case 'conv': {
+      if (action.conv.deleted) return reducer(state, { type: 'convGone', topic: action.topic, conv: action.conv.conv });
       const list = state.convs[action.topic] ?? [];
       const i = list.findIndex((c) => c.conv === action.conv.conv);
       const next = i >= 0 ? list.map((c, j) => (j === i ? action.conv : c)) : [...list, action.conv];
@@ -360,7 +380,8 @@ export function reducer(state: State, action: Action): State {
       return { ...state, feed: pushFeed(state.feed, { id: `ask:${a.topic}`, kind: 'approval', ts: a.at || Date.now(), title: a.room ? `wants into ${a.room}` : 'wants to log in', text: `as ${who}`, who: a.deviceName, unread: true, ask: a }) };
     }
     case 'loginAsks': {
-      let feed = state.feed.filter((x) => x.kind !== 'approval' || action.asks.some((a) => a.topic === x.ask?.topic));
+      // only the login asks are measured against this list: an agent's ask and a proposal are approvals too
+      let feed = state.feed.filter((x) => !x.id.startsWith('ask:') || action.asks.some((a) => a.topic === x.ask?.topic));
       for (const a of action.asks) {
         if (feed.some((x) => x.id === `ask:${a.topic}`)) continue;
         const who = a.names?.map((n) => n.name).join(', ') || 'somebody';

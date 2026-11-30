@@ -27,6 +27,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2026-11-24, 96688cb). Wanted: an owner's devices post their notes link as a signed control and follow each other.
 - **Seat rename**, and **one runtime per conversation** chosen from the conversation's menu (today per seat).
 
+- **What removing and deleting still lack** (2026-11-30; debug note 2026-11-30T16-43-12, the rest of "a universal
+  delete"; what is built is in Done and in `docs/removing-and-deleting.md`).
+  1. Leave a space as a person, on every device at once ("removed from the device. And then leave the space as
+     option"). Today each device leaves for itself: removing a space from a device takes that device's keys out.
+  2. Hand the owner key to another device before removing a space from the one that holds it. Today the dialog
+     warns that the key goes with it and points to Delete.
+  3. Every kind of change proposed from a signed-in device and approved on the main one ("the owner and the main
+     device have that control, whereas the sub devices and signed in devices have the ability to propose"). Today
+     only deleting a space can be proposed. Open question: which actions, and whether members may propose too.
+  4. The Trash on Windows (macOS and Linux are done; elsewhere the folder is left and the toast says so).
+  5. Erase a deleted conversation's messages from the log after a delay. Today they are hidden and can come back.
+  6. The project panel's drag handle, the slide row and the row menus move to PearKit (`app/src/pending-pearkit`).
+
 ## Later
 
 - **Feed kinds** beyond chat (wiki and media spaces as rooms of a kind).
@@ -37,6 +50,21 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Delete anything, from anywhere** (2026-11-30; debug note 2026-11-30T16-43-12: "I just need a universal delete";
+  commit COMMIT, 0.3.15). All in `docs/removing-and-deleting.md`.
+  1. Conversations: delete from the row menu, a right click, a held finger, a slide on the phone, the Conversation
+     dialog and the Archived list; a question when it has messages, Undo in the toast; gone on every device.
+  2. A right click on a row opens the menu its ⋯ opens, hanging from the ⋯ ("as if I've hit these three dots").
+     Conversation rows show a ⋯ on hover.
+  3. Spaces by role: Remove from this device and Delete space for everyone on the device that holds the key;
+     Remove and Propose deleting on the owner's other devices; Leave this space for a member.
+  4. A deleted space stays with its members to read: greyed, "@owner deleted this space on …" in place of the
+     composer, one way out (Remove from this device).
+  5. The folder: a switch in the dialog, off by default, only on the device that holds it, and to the Trash.
+  6. Proposals: the phone proposes, Activity on the Mac shows it with Review, Approve does it there.
+  7. Phone: hold a row for its menu, slide it left for its actions; sliding no longer switches organization.
+  8. The Debug button shows its word and sits level with the header's buttons; the project panel opens under the
+     header, which stays, and its edge drags like the sidebar's (width remembered).
 - **Agents may run the lessons check** (2026-11-30; Guy: "The requests for approval never came in. I would approve
   them otherwise"). Leaf Note's `_publishing/lessons/check.mjs` was refused six times as a business folder, which
   refuses without asking, so nothing reached Guy and it stopped before building. `<workspace>/_publishing/lessons` is

@@ -1,7 +1,8 @@
 /**
  * The shell. Phone: four pages behind the dock (Home, Activity, Projects, Settings); a conversation, the project
  * sheet and a profile open on top with the dock hidden. Desktop: the sidebar carries the same four as tabs and
- * the middle shows the conversation, a profile or Settings; the project on the right.
+ * the middle shows the conversation, a profile or Settings; the project panel opens inside the conversation, under
+ * its header, and is dragged wider or narrower like the sidebar.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -13,6 +14,7 @@ import { NewProjectDialog, type NewProjectSubmit } from './components/NewProject
 import { ProfilePage } from './components/ProfilePage';
 import { MoveToOrgDialog, NewOrgDialog, RemoveProjectDialog, RenameProjectDialog } from './components/ProjectDialogs';
 import { type ProjectAction } from './components/ProjectList';
+import { removalDone, type RemoveMode } from './store/removing';
 import { ProjectPane } from './components/ProjectPane';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
@@ -21,11 +23,10 @@ import { SAFE_BOTTOM, rkc, useShortcuts, useViewport, type TextInputRef } from '
 import { AppWindow, CalloutBlock, Dock, EmptyState, Pane, PaneHeader, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { feedUnread } from './store/feed';
-import { readDock, readOrgFilter, writeDock, type DockPage, type OrgFilter } from './store/nav';
+import { clampProjectWidth, readDock, readOrgFilter, readProjectWidth, writeDock, writeProjectWidth, type DockPage, type OrgFilter } from './store/nav';
 import { convTitle, orgNames, orderedRooms, selectedConv, selectedRoom } from './store/selectors';
 import { needsAgent, needsSetup } from './store/setup';
 
-const PROJECT_WIDTH = 332;
 const PROJECT_OPEN_KEY = 'rkc.app.project-open';
 
 /** What sits on top of the dock pages. */
@@ -46,7 +47,8 @@ export function App() {
 function Shell() {
   const { state, actions } = useStore();
   const { toast } = useToast();
-  const { phone, narrow } = useViewport();
+  const { phone, narrow, width: windowWidth } = useViewport();
+  const [projectWidth, setProjectWidth] = useState(readProjectWidth);
   const [dock, setDockState] = useState<DockPage>(readDock);
   const [orgFilter, setOrgFilter] = useState<OrgFilter>(readOrgFilter);
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
@@ -184,6 +186,7 @@ function Shell() {
   );
 
   const projectDialogRoom = projectDialog ? state.rooms[projectDialog.topic] : null;
+  const removeMode: RemoveMode | null = projectDialog?.action === 'remove' || projectDialog?.action === 'delete' || projectDialog?.action === 'propose' ? projectDialog.action : null;
   const dialogs = (
     <>
       <NewProjectDialog
@@ -202,13 +205,20 @@ function Shell() {
       <RenameProjectDialog open={projectDialog?.action === 'rename'} name={projectDialogRoom?.name ?? ''} onClose={() => setProjectDialog(null)} onSubmit={async (name) => { await actions.renameRoom(projectDialog!.topic, name); toast({ title: 'Renamed', description: name, tone: 'success' }); }} />
       <MoveToOrgDialog open={projectDialog?.action === 'org'} current={projectDialogRoom?.app?.org ?? null} orgs={orgNames(orderedRooms(state))} onClose={() => setProjectDialog(null)} onSubmit={async (org) => { await actions.setRoomOrg(projectDialog!.topic, org); toast({ title: org ? `Moved to ${org}` : 'Removed from its organization', tone: 'success' }); }} />
       <RemoveProjectDialog
-        open={projectDialog?.action === 'remove'}
-        name={projectDialogRoom?.name ?? ''}
-        folder={projectDialogRoom?.folder}
+        open={removeMode !== null}
+        mode={removeMode ?? 'remove'}
+        room={projectDialogRoom}
+        myRef={state.me?.ref}
         onClose={() => setProjectDialog(null)}
-        onSubmit={async () => {
-          await actions.removeRoom(projectDialog!.topic);
-          toast({ title: 'Removed from this device', description: projectDialogRoom?.folder ? 'The folder stays on disk.' : undefined });
+        onSubmit={async (files, copy) => {
+          const topic = projectDialog!.topic;
+          if (removeMode === 'propose') {
+            const { asked } = await actions.proposeDelete(topic, files);
+            toast({ title: 'Proposed', description: `Waiting for ${asked ?? 'the device that holds the space'} to approve. It is under Activity.`, tone: 'success' });
+            return;
+          }
+          const res = await actions.removeRoom(topic, { everyone: removeMode === 'delete', files });
+          toast(removalDone(removeMode ?? 'remove', copy, res));
           setOverlay({ kind: 'none' });
         }}
       />
@@ -275,7 +285,31 @@ function Shell() {
     ) : overlay.kind === 'profile' ? (
       overlayNode
     ) : state.selected.topic && state.selected.conv ? (
-      <ConversationPane phone={false} projectOpen={projectOpen} onToggleProject={toggleProject} onOpenProfile={openProfile} composerRef={composerRef} />
+      <ConversationPane
+        phone={false}
+        projectOpen={projectOpen}
+        onToggleProject={toggleProject}
+        onOpenProfile={openProfile}
+        composerRef={composerRef}
+        side={
+          projectOpen ? (
+            <ProjectPane
+              // what the sidebar leaves: at least its narrowest
+              width={clampProjectWidth(projectWidth, windowWidth - 240)}
+              onResize={(w, settled) => {
+                const next = clampProjectWidth(w, windowWidth - 240);
+                setProjectWidth(next);
+                if (settled) writeProjectWidth(next);
+              }}
+              phone={false}
+              onClose={toggleProject}
+              onChangeFolder={changeFolder}
+              onProjectAction={onProjectAction}
+              onOpenProfile={openProfile}
+            />
+          ) : null
+        }
+      />
     ) : (
       <Pane glow>
         <PaneHeader title="rKeyChat" subtitle={state.ready ? 'Pick a conversation' : 'Connecting…'} dragRegion />
@@ -292,7 +326,6 @@ function Shell() {
     <AppWindow>
       <DesktopSidebar tab={dock} onTab={setDock} orgFilter={orgFilter} onOrgFilter={setOrgFilter} onNewProject={newProject} onNewOrg={() => setOrgDialog(true)} onProjectAction={onProjectAction} onOpenProfile={openProfile} searchRef={searchRef} onSetup={openSetup} />
       {middle}
-      {projectOpen && dock !== 'settings' && overlay.kind !== 'profile' && state.selected.topic && state.selected.conv ? <ProjectPane width={PROJECT_WIDTH} phone={false} onClose={toggleProject} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} /> : null}
       {dialogs}
       <DebugSyncBubble phone={false} />
     </AppWindow>

@@ -24,6 +24,29 @@ export function writeDock(page: DockPage, store: Store | null = ls()) {
   } catch {}
 }
 
+/**
+ * The project panel beside a conversation: its width is dragged like the sidebar's and remembered. It never takes
+ * so much that the conversation is left with less than `PROJECT_PANE.leave` beside it.
+ */
+const PROJECT_WIDTH_KEY = 'rkc.app.project-width';
+export const PROJECT_PANE = { min: 280, max: 620, initial: 332, leave: 360 };
+
+/** `beside`: the width of the conversation and the panel together (the window less the sidebar). */
+export function clampProjectWidth(width: number, beside = Infinity): number {
+  const w = Number.isFinite(width) ? width : PROJECT_PANE.initial;
+  const most = Math.max(PROJECT_PANE.min, Math.min(PROJECT_PANE.max, beside - PROJECT_PANE.leave));
+  return Math.round(Math.max(PROJECT_PANE.min, Math.min(most, w)));
+}
+export function readProjectWidth(store: Store | null = ls()): number {
+  const v = Number(store?.getItem(PROJECT_WIDTH_KEY));
+  return v > 0 ? clampProjectWidth(v) : PROJECT_PANE.initial;
+}
+export function writeProjectWidth(width: number, store: Store | null = ls()) {
+  try {
+    store?.setItem(PROJECT_WIDTH_KEY, String(Math.round(width)));
+  } catch {}
+}
+
 /** `'all'`, an organization's name, or `'none'` for the projects without one. */
 export type OrgFilter = 'all' | 'none' | string;
 
@@ -55,7 +78,10 @@ export function orgTabs(rooms: RoomSummary[]): { key: OrgFilter; name: string; c
   return [{ key: 'all', name: 'All', count: rooms.length }, ...orgs, ...(none && orgs.length ? [{ key: 'none', name: 'No organization', count: none }] : [])];
 }
 
-/** The tab to the left or right of `current`, for a swipe; stays put at the ends. */
+/**
+ * The tab to the left or right of `current`; stays put at the ends. (It served a sideways swipe on the phone's
+ * project list until 2026-11-30: that swipe now shows a row's actions, and organizations are picked on their tabs.)
+ */
 export function neighbourTab(tabs: { key: OrgFilter }[], current: OrgFilter, direction: 1 | -1): OrgFilter {
   const i = Math.max(0, tabs.findIndex((t) => t.key === current));
   const j = Math.min(tabs.length - 1, Math.max(0, i + direction));

@@ -1,12 +1,19 @@
 /**
- * The store's feed items as PearKit `ActivityItem`s, and the approval dialog an approval opens.
+ * The store's feed items as PearKit `ActivityItem`s, and the dialog an approval opens: a device knocking, an
+ * agent's permission, or a proposal to delete a space (approved only on the device that holds it).
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Dialog, Text, type ActivityItem } from '../kit';
+import { Button, Dialog, Text, Toggle, useToast, type ActivityItem } from '../kit';
+import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
+import { proposalCopy } from '../store/removing';
+import type { Proposal } from '../types';
 
-export function toActivityItems(feed: FeedItem[], grant: (topic: string) => void, answer?: (topic: string, ask: string, choice: string) => void): ActivityItem[] {
+/** True for the feed lines that open the dialog rather than a conversation. */
+export const opensDialog = (f: FeedItem | undefined | null) => !!f && (f.kind === 'approval' || !!f.proposal);
+
+export function toActivityItems(feed: FeedItem[], grant: (topic: string) => void, answer?: (topic: string, ask: string, choice: string) => void, review?: (f: FeedItem) => void): ActivityItem[] {
   return feed.map((f) => ({
     id: f.id,
     ts: f.ts,
@@ -16,13 +23,14 @@ export function toActivityItems(feed: FeedItem[], grant: (topic: string) => void
     who: f.who ? { id: f.who, name: f.who, agent: f.whoAgent } : undefined,
     where: f.where,
     unread: f.unread,
-    action: f.kind === 'approval' && f.ask ? { label: 'Let in', onPress: () => grant(f.ask!.topic) } : f.kind === 'approval' && f.permission && answer ? { label: 'Allow once', onPress: () => answer(f.permission!.topic, f.permission!.id, 'allow_once') } : undefined,
+    action: f.proposal ? (review ? { label: f.proposal.canApprove ? 'Review' : 'See', onPress: () => review(f) } : undefined) : f.kind === 'approval' && f.ask ? { label: 'Let in', onPress: () => grant(f.ask!.topic) } : f.kind === 'approval' && f.permission && answer ? { label: 'Allow once', onPress: () => answer(f.permission!.topic, f.permission!.id, 'allow_once') } : undefined,
   }));
 }
 
 export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
   const ask = item?.ask;
   const perm = item?.permission;
+  if (item?.proposal) return <ProposalDialog proposal={item.proposal} onClose={onClose} />;
   if (perm) {
     const say = (choice: string) => { onAnswer?.(perm.topic, perm.id, choice); onClose(); };
     return (
@@ -77,6 +85,57 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
           </Text>
         </View>
       ) : null}
+    </Dialog>
+  );
+}
+
+/**
+ * A proposal to delete a space. On the device that holds the space: approve (with the folder switch, off unless the
+ * proposer asked for the files too) or decline. On the device that made it: wait, or take it back.
+ */
+function ProposalDialog({ proposal: p, onClose }: { proposal: Proposal; onClose: () => void }) {
+  const { actions } = useStore();
+  const { toast } = useToast();
+  const [files, setFiles] = useState(p.files);
+  const [busy, setBusy] = useState<string | null>(null);
+  const copy = proposalCopy(p);
+  const say = async (choice: 'approve' | 'decline' | 'withdraw') => {
+    setBusy(choice);
+    try {
+      const res = await actions.answerProposal(p.topic, p.id, choice, choice === 'approve' ? files : undefined);
+      if (choice === 'approve') {
+        toast(res?.folderError ? { title: 'Space deleted for everyone', description: `The folder was not moved to the Trash: ${res.folderError}`, tone: 'warning' } : { title: 'Space deleted for everyone', description: res?.trashed ? 'The folder is in the Trash.' : undefined, tone: 'success' });
+      } else toast({ title: choice === 'decline' ? 'Declined' : 'Proposal taken back', description: `${p.room} stays as it is.` });
+      onClose();
+    } catch (e) {
+      toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' });
+      setBusy(null);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      icon="alert-circle"
+      title={copy.title}
+      description={copy.description}
+      actions={
+        p.canApprove ? (
+          <>
+            <Button label="Decline" variant="ghost" loading={busy === 'decline'} disabled={!!busy} onPress={() => void say('decline')} />
+            <Button label="Approve and delete" variant="danger" loading={busy === 'approve'} disabled={!!busy} onPress={() => void say('approve')} />
+          </>
+        ) : p.mine ? (
+          <>
+            <Button label="Close" variant="ghost" onPress={onClose} />
+            <Button label="Take it back" variant="secondary" loading={busy === 'withdraw'} onPress={() => void say('withdraw')} />
+          </>
+        ) : (
+          <Button label="Close" variant="ghost" onPress={onClose} />
+        )
+      }
+    >
+      {p.canApprove && p.folder ? <Toggle value={files} onValueChange={setFiles} label="Move the folder to the Trash" description={`${p.folder}. It can be put back from the Trash.`} /> : null}
     </Dialog>
   );
 }

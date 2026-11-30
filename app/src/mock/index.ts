@@ -4,7 +4,7 @@
  */
 import { ApiError, type Api } from '../api';
 import type { EventHandlers, EventSink } from '../events';
-import type { Grant, AgentRule, AutoLimit, Budget, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { Grant, AgentRule, AutoLimit, Budget, ClosedBy, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -27,7 +27,17 @@ type MockRoom = {
   participants: { name: string; role: 'human' | 'agent'; online: boolean; local: boolean }[];
   autoCap?: AutoLimit | null;
   budget?: Budget;
+  /** false: somebody else's space (this device is a member of it). */
+  mine?: boolean;
+  /** Its owner deleted it: this copy is read-only. */
+  closed?: ClosedBy | null;
 };
+
+const QUERY = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+/** ?holder=0: this device is one of the owner's but does not hold the spaces (a phone): it can only propose deleting one. */
+const HOLDER = QUERY.get('holder') !== '0';
+/** The conversations a list shows: a deleted one is in none. */
+const liveConvs = (r: MockRoom) => [...r.convs.values()].filter((c) => !c.deleted);
 
 const freshBudget = (): Budget => ({ paused: false, unlimited: false, until: null, rounds: 3, limit: 3, remaining: 3, agents: { paused: [], limits: {}, posts: {} } });
 
@@ -170,6 +180,20 @@ const family = room({
   log: [msg('jeffrey', 'Dinner Sunday?', min(400), 'main'), msg(ME, 'Yes. I will bring the bread.', min(395), 'main')],
 });
 family.participants = family.participants.filter((p) => p.role === 'human');
+family.mine = false; // Jeffrey's space: this device is a member, so it can leave, not delete
+
+// somebody else's space, deleted by its owner: this device keeps a copy to read
+const cabin = room({
+  name: 'Cabin trip',
+  folder: null,
+  seats: [],
+  charter: '',
+  convs: [{ conv: 'main', title: 'General', created: min(90000) }],
+  log: [msg('jeffrey', 'Booked: the 14th to the 17th. Bring boots.', min(80000), 'main'), msg(ME, 'I have the stove.', min(79990), 'main')],
+});
+cabin.participants = cabin.participants.filter((p) => p.role === 'human');
+cabin.mine = false;
+cabin.closed = { by: 'jeffrey', device: 'jeffreys-macbook', ts: min(1500) };
 
 const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: number; where?: Record<string, unknown>; audio?: string | null }[] = [
   { id: '2026-11-18T21-04-12', startedAt: new Date(min(1300)).toISOString(), seconds: 41, steps: 12, where: { page: 'conversation', project: 'PearDrive', conversation: 'Redesign the share row' }, audio: 'note.webm' },
@@ -178,17 +202,21 @@ const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: num
 const noteSavedAt = new Map<string, number>(); // when a note was saved here (the sync bubble's clock); older notes count as long fetched
 const MAC_KEY = '0431eed5ea51a96bb00eb76482a30f0a050c5625fd98bc6fc73fa15f61bfa3da';
 const following: string[] = [];
-const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family].map((r) => [r.topic, r]));
+const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, cabin].map((r) => [r.topic, r]));
+// ?proposal=1: the phone proposed deleting pearcast and its files; this device holds it and answers
+let mockProposals: Proposal[] = QUERY.get('proposal') === '1' && HOLDER ? [{ id: 'p0001', topic: pearcast.topic, room: pearcast.name, what: 'delete', files: true, by: ME, device: "Guy's iPhone", ts: min(4), mine: false, canApprove: true, folder: pearcast.folder, home: DEVICE }] : [];
 peardrive.reactions[peardrive.log[6].id] = { '👍': [ME] }; // emoji-ok: a reaction
 
 const summary = (r: MockRoom): RoomSummary => ({
   name: r.name,
   topic: r.topic,
-  owner: true,
+  owner: r.mine !== false && HOLDER,
   admitted: true,
   folder: r.folder,
   app: r.app,
-  convs: [...r.convs.values()].map(({ conv, title, archived, last, count }) => ({ conv, title, archived, last, count })),
+  convs: liveConvs(r).map(({ conv, title, archived, last, count }) => ({ conv, title, archived, last, count })),
+  ownerDevice: r.mine !== false,
+  closed: r.closed ?? null,
 });
 // a picture with real bytes for the tiles and the viewer: a small PNG drawn on a canvas (react-native-web's image
 // loader does not take an SVG data URL)
@@ -242,8 +270,8 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
   return {
     name: r.name,
     topic: r.topic,
-    owner: true,
-    ownerDevice: true,
+    owner: r.mine !== false && HOLDER,
+    ownerDevice: r.mine !== false,
     admitted: true,
     participants: r.participants,
     members: r.participants.map((x) => ({ name: x.name, scope: x.role === 'human' ? ['chat', 'admin'] : ['chat', 'agent'] })),
@@ -251,7 +279,8 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
     charter: r.charter,
     log: p.log,
     hasOlder: p.hasOlder,
-    convs: [...r.convs.values()],
+    convs: liveConvs(r),
+    closed: r.closed ?? null,
     folder: r.folder,
     app: r.app,
     seats: r.seats,
@@ -279,7 +308,7 @@ export function mockEventSource(handlers: EventHandlers): EventSink {
     peardrive.log.push(m);
     emit('record', { topic: peardrive.topic, rec: m });
     refreshConvs(peardrive);
-    emit('convs', { topic: peardrive.topic, convs: [...peardrive.convs.values()] });
+    emit('convs', { topic: peardrive.topic, convs: liveConvs(peardrive) });
   }, 1400);
   return {
     close() {
@@ -297,7 +326,7 @@ const find = (key: string) => {
 
 function pushConvs(r: MockRoom) {
   refreshConvs(r);
-  emit('convs', { topic: r.topic, convs: [...r.convs.values()] });
+  emit('convs', { topic: r.topic, convs: liveConvs(r) });
 }
 
 async function reply(r: MockRoom, conv: string, text: string) {
@@ -341,7 +370,7 @@ export const mockApi: Api = {
   },
   async convs(key) {
     await sleep(LATENCY);
-    return [...find(key).convs.values()];
+    return liveConvs(find(key));
   },
   async createConv({ room: key, title, runtime, text }) {
     await sleep(LATENCY);
@@ -372,6 +401,16 @@ export const mockApi: Api = {
     setTimeout(() => pushConvs(r), 50);
     return c;
   },
+  async deleteConv({ room: key, conv, deleted = true }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    if (conv === 'main') throw new ApiError(400, 'the main conversation stays');
+    const c = r.convs.get(conv)!;
+    c.deleted = deleted;
+    c.archived = deleted;
+    setTimeout(() => pushConvs(r), 50);
+    return { ...c };
+  },
   async setConvRuntime({ room: key, conv, runtime }) {
     await sleep(LATENCY);
     const r = find(key);
@@ -383,6 +422,7 @@ export const mockApi: Api = {
   async send({ room: key, as, text, conv, re }) {
     await sleep(LATENCY + 120);
     const r = find(key);
+    if (r.closed) throw new ApiError(400, 'the owner deleted this space; it can be read, not written');
     const m = msg(as, text, Date.now(), conv || 'main', { re: re ?? [] });
     r.log.push(m);
     setTimeout(() => {
@@ -472,12 +512,40 @@ export const mockApi: Api = {
     setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
     return summary(r);
   },
-  async removeRoom({ room: key }) {
+  async removeRoom({ room: key, everyone, files }) {
     await sleep(LATENCY);
     const r = find(key);
+    if (everyone && !(r.mine !== false && HOLDER)) throw new ApiError(400, 'only the device that holds this space can delete it for everyone; from here it can be proposed');
+    if (files && !r.folder) throw new ApiError(400, 'this project has no folder on this device');
     rooms.delete(r.topic);
-    setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
-    return { removed: true, topic: r.topic, seats: r.seats.map((s) => s.name), folder: r.folder };
+    mockProposals = mockProposals.filter((p) => p.topic !== r.topic);
+    setTimeout(() => { emit('rooms', [...rooms.values()].map(summary)); emit('proposals', mockProposals); }, 50);
+    return { removed: true, topic: r.topic, seats: r.seats.map((s) => s.name), folder: r.folder, everyone: !!everyone, trashed: files && r.folder ? `/Users/guy/.Trash/${r.folder.split('/').pop()}` : null, folderError: null };
+  },
+  async proposals() {
+    await sleep(LATENCY);
+    return mockProposals;
+  },
+  async proposeDelete({ room: key, files }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    if (r.mine !== false && HOLDER) throw new ApiError(400, 'this device holds the space: it can delete it itself');
+    if (r.mine === false) throw new ApiError(400, "only the owner's own devices can propose deleting a space");
+    const home = r.app?.home?.name ?? 'macbook';
+    const had = mockProposals.find((p) => p.topic === r.topic && p.files === !!files);
+    const p: Proposal = had ?? { id: `p${id().slice(1, 9)}`, topic: r.topic, room: r.name, what: 'delete', files: !!files, by: ME, device: DEVICE, ts: Date.now(), mine: true, canApprove: false, folder: null, home };
+    if (!had) mockProposals = [p, ...mockProposals];
+    setTimeout(() => emit('proposals', mockProposals), 50);
+    return { proposed: p.id, room: r.name, files: !!files, asked: home };
+  },
+  async answerProposal({ room: key, id: pid, choice, files }) {
+    await sleep(LATENCY);
+    const p = mockProposals.find((x) => x.id === pid);
+    if (!p) throw new ApiError(400, 'that proposal is no longer open');
+    if (choice === 'approve') return mockApi.removeRoom({ room: key, everyone: true, files: (files ?? p.files) && !!find(key).folder });
+    mockProposals = mockProposals.filter((x) => x.id !== pid);
+    setTimeout(() => emit('proposals', mockProposals), 50);
+    return { ok: true, choice };
   },
   async files(key) {
     await sleep(LATENCY);
