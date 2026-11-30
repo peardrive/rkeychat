@@ -24,18 +24,25 @@ const SECRET_DIRS = ['.ssh', '.gnupg', '.aws', '.rkeychat', '.anjou', '.config/g
 
 const within = (p, dir) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep)
 
-// A business folder: a `_` folder one level under a folder in home (~/Anjou/_keys), or beside the project.
+// The parts of a business folder every agent is meant to use, as the workspace rules say (~/Anjou/CLAUDE.md: "Before
+// building or releasing: node ~/Anjou/_publishing/lessons/check.mjs"). Leaf Note's lessons check was refused as a
+// business folder six times on 2026-11-29, with no ask, and it couldn't build.
+const OPEN_IN_BUSINESS = [['_publishing', 'lessons']]
+const openPart = (segs) => OPEN_IN_BUSINESS.some((o) => o.every((x, i) => segs[i] === x))
+
+// A business folder: a `_` folder one level under a folder in home (~/Anjou/_keys), or beside the project, except
+// the open parts above.
 function businessSegment (p, dir) {
   const home = HOME()
   if (within(p, home)) {
     const segs = relative(home, p).split(sep)
-    if (segs.length >= 2 && segs[1].startsWith('_')) return true
+    if (segs.length >= 2 && segs[1].startsWith('_') && !openPart(segs.slice(1))) return true
   }
   if (dir) {
     const beside = dirname(dir)
     if (within(p, beside) && p !== beside) {
-      const first = relative(beside, p).split(sep)[0]
-      if (first.startsWith('_')) return true
+      const segs = relative(beside, p).split(sep)
+      if (segs[0].startsWith('_') && !openPart(segs)) return true
     }
   }
   return false
