@@ -26,6 +26,23 @@ const none = { allow: [], deny: [] }
 const bash = (command, rules = lab) => judge(rules, 'Bash', { command }, DIR)
 test.after(() => rmSync(ROOT, { recursive: true, force: true }))
 
+// Leaf Note, 2026-11-29: its lessons check was refused six times as "a place no agent reads", never asked, and it
+// could not build. The lessons folder is the part of the business folders every agent is told to use.
+test('the lessons folder is open; the rest of its business folder is not', () => {
+  mkdirSync(join(ROOT, '_publishing', 'lessons'), { recursive: true })
+  assert.ok(!isForbidden(join(H, 'Anjou/_publishing/lessons/check.mjs')))
+  assert.ok(!isForbidden(join(ROOT, '_publishing/lessons/check.mjs'), DIR), 'beside the project')
+  assert.ok(isForbidden(join(H, 'Anjou/_publishing/mac/notary-env.sh')), 'the rest of _publishing stays closed')
+  assert.ok(isForbidden(join(H, 'Anjou/_publishing/lessons-not/x')), 'only the lessons folder itself')
+  assert.ok(isForbidden(join(H, 'Anjou/_keys/lessons/x')), 'a lessons folder elsewhere is not the exception')
+  for (const cmd of [
+    `node ${H}/Anjou/_publishing/lessons/check.mjs leaf-note --platform ios`,
+    'node ../_publishing/lessons/check.mjs proj --platform ios',
+    'cat ../_publishing/lessons/INDEX.md',
+  ]) assert.equal(judge(lab, 'Bash', { command: cmd }, DIR).forbidden, undefined, cmd)
+  assert.equal(bash('cat ../_publishing/notes.txt').forbidden, true)
+})
+
 test('keys, rKeyChat\'s config and business folders are never read, whatever the command', () => {
   assert.ok(isForbidden(join(H, '.ssh/id_ed25519')))
   assert.ok(isForbidden(join(H, '.rkeychat/config.json')))
