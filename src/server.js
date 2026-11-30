@@ -90,6 +90,7 @@ export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
   return {
     name: room.cfg.name,
     topic: room.topic,
+    closed: (() => { const c = room.closedBy(); return c ? { by: c.name, device: c.device || null, ts: c.ts } : null })(),
     owner: room.isOwner,
     // this device's human key is one of the owner's own (the root, or enrolled directly under it): it may answer
     // an agent's ask and write the other account-gated controls. True on the owner's phone too; `owner` is not.
@@ -195,6 +196,7 @@ export function serve ({ app }) {
   for (const r of app.rooms.values()) wire(r)
   app.on('room-added', (r) => { wire(r); pushRooms() })
   app.on('rooms-changed', pushRooms)
+  app.on('proposals-changed', () => pushSoon('proposals', 'proposals', () => app.proposals()))
   app.on('room-renamed', ({ room }) => { push('room', () => snapshot(room)); pushRooms() })
   app.on('login-ask', (ask) => push('login-ask', ask))
   app.on('login-progress', (p) => push('login-progress', p))
@@ -277,6 +279,14 @@ export function serve ({ app }) {
       need(isConvId(conv) && conv !== MAIN, 'the main conversation stays')
       return room.setConversation(localHuman(), { conv, archived: !!archived })
     },
+    // delete a conversation: it leaves every list, here and on the other devices (deleted: false brings it back).
+    // It is archived in the same note, so a device on an older version hides it too.
+    'POST /api/convs/delete': async (req) => {
+      const { room: key, conv, deleted = true } = await body(req)
+      const { room } = pick(key)
+      need(isConvId(conv) && conv !== MAIN, 'the main conversation stays')
+      return room.setConversation(localHuman(), { conv, deleted: !!deleted, archived: !!deleted })
+    },
     'POST /api/convs/runtime': async (req) => {
       const { room: key, conv, runtime = null } = await body(req)
       const { room, runners } = pick(key)
@@ -325,7 +335,17 @@ export function serve ({ app }) {
     },
     // take a room off this device (its seat and local records go; the folder on disk stays)
     'POST /api/rooms/org': async (req) => { const { room: key, org } = await body(req); need(key, 'which room?'); return app.setRoomOrg(key, org) },
-    'POST /api/rooms/remove': async (req) => { const { room: key } = await body(req); need(key, 'which room?'); return app.removeRoom(key) },
+    // (docs/removing-and-deleting.md) `everyone`: delete the space, from the device that holds it; `files`: also move
+    // this device's project folder to the Trash
+    'POST /api/rooms/remove': async (req) => { const { room: key, everyone = false, files = false } = await body(req); need(key, 'which room?'); return app.removeRoom(key, { everyone: !!everyone, files: !!files }) },
+    // one of the owner's other devices proposes deleting the space; the device that holds it answers
+    'GET /api/proposals': () => app.proposals(),
+    'POST /api/rooms/propose': async (req) => { const { room: key, what = 'delete', files = false } = await body(req); need(key, 'which room?'); need(what === 'delete', 'only a deletion can be proposed'); return app.proposeDelete(key, { files: !!files }) },
+    'POST /api/proposals/answer': async (req) => {
+      const { room: key, id, choice = 'approve', files } = await body(req)
+      need(key, 'which room?'); need(id, 'which proposal?'); need(['approve', 'decline', 'withdraw'].includes(choice), 'approve, decline or withdraw')
+      return app.answerProposal(key, id, { choice, files: files === undefined ? undefined : !!files })
+    },
     'POST /api/rooms/folder': async (req) => {
       const { room: key, folder } = await body(req)
       const { room } = pick(key)
