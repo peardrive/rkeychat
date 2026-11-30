@@ -1,14 +1,17 @@
 /**
  * The project (the ⋯ of a conversation): name, prompt, folder and home, organization, seats, members, invite
- * link, archived conversations, remove. A sheet on the phone, the right pane on a desktop.
+ * link, archived conversations, and taking it away (what this device may do: removalRole). A sheet on the phone.
+ * On a desktop it is a panel inside the conversation, under its header, with a drag bar on its left edge.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP, rkc } from '../hooks';
-import { Avatar, Button, Chip, DangerZone, Divider, EmptyState, Icon, IconButton, LinkField, Pane, PaneBody, PaneHeader, SectionLabel, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type StatusTone } from '../kit';
+import { Avatar, Button, Chip, DangerZone, Divider, EmptyState, Icon, IconButton, LinkField, Pane, PaneBody, PaneHeader, ResizeHandle, SectionLabel, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type StatusTone } from '../kit';
 import { useStore } from '../store/context';
-import { archivedConvs, convTitle, homeOf, orgOf, selectedRoom, thinkingIn } from '../store/selectors';
+import { archivedConvs, convTitle, homeOf, orgOf, removalRole, selectedRoom, thinkingIn } from '../store/selectors';
+import { PROJECT_PANE } from '../store/nav';
+import { closedNotice } from '../store/removing';
 import { roundsLine } from '../store/budget';
 import type { AgentState, Seat } from '../types';
 import type { ProjectAction } from './ProjectList';
@@ -16,6 +19,8 @@ import { ProjectAccess } from './ProjectAccess';
 
 export interface ProjectPaneProps {
   width?: number;
+  /** Desktop: the drag bar asks for a width. `settled`: the drag ended (or it was a key press / a reset): save it. */
+  onResize?: (width: number, settled: boolean) => void;
   phone: boolean;
   onClose: () => void;
   onChangeFolder: () => void;
@@ -25,7 +30,7 @@ export interface ProjectPaneProps {
 
 const seatTone: Record<AgentState, StatusTone> = { idle: 'success', thinking: 'primary', waiting: 'warning', error: 'danger', offline: 'neutral' };
 
-export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAction, onOpenProfile }: ProjectPaneProps) {
+export function ProjectPane({ width, onResize, phone, onClose, onChangeFolder, onProjectAction, onOpenProfile }: ProjectPaneProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -118,23 +123,56 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
     return p && p.online === false ? 'offline' : 'idle';
   };
 
-  const header = (
+  // The phone's sheet has its own header. The desktop panel has none: it sits under the conversation's bar, whose ⋯
+  // opens and closes it.
+  const header = phone ? (
     <PaneHeader
       title="Project"
       subtitle={room?.name}
-      size={phone ? 'display' : 'title'}
-      style={phone ? ({ paddingTop: `calc(16px + ${SAFE_TOP})` } as never) : undefined}
-      leading={phone ? <IconButton icon="chevron-left" size="sm" hitSlop={10} accessibilityLabel="Back" onPress={onClose} className="-ml-1 mr-1" /> : undefined}
-      actions={phone ? undefined : [{ icon: 'close', label: 'Hide project', onPress: onClose }]}
+      size="display"
+      style={{ paddingTop: `calc(16px + ${SAFE_TOP})` } as never}
+      leading={<IconButton icon="chevron-left" size="sm" hitSlop={10} accessibilityLabel="Back" onPress={onClose} className="-ml-1 mr-1" />}
     />
-  );
+  ) : null;
+
+  // the drag bar on the panel's left edge: dragging left makes it wider
+  const drag = useRef({ from: width ?? PROJECT_PANE.initial, last: width ?? PROJECT_PANE.initial });
+  const frame = (pane: React.ReactNode) =>
+    phone ? (
+      pane
+    ) : (
+      <View className="relative h-full shrink-0" style={{ width }} {...({ dataSet: { projectPanel: '' } } as object)}>
+        {pane}
+        {onResize && width ? (
+          <ResizeHandle
+            orientation="vertical"
+            thickness={12}
+            barLength="75%"
+            onResizeStart={() => {
+              drag.current = { from: width, last: width };
+            }}
+            onResize={(delta) => {
+              drag.current.last = drag.current.from - delta;
+              onResize(drag.current.last, false);
+            }}
+            onResizeEnd={() => onResize(drag.current.last, true)}
+            onReset={() => onResize(PROJECT_PANE.initial, true)}
+            onStep={(direction) => onResize(width - direction * 16, true)}
+            accessibilityLabel="Resize the project panel"
+            accessibilityValue={{ min: PROJECT_PANE.min, max: PROJECT_PANE.max, now: width }}
+            className="absolute bottom-0 top-0 z-10"
+            style={{ left: -6 }}
+          />
+        ) : null}
+      </View>
+    );
 
   if (!room) {
-    return (
-      <Pane width={width} surface="pane" className="border-l border-overlay/[0.06]">
+    return frame(
+      <Pane surface="pane" className={phone ? undefined : 'border-l border-overlay/[0.06]'}>
         {header}
         <EmptyState icon="folder" title="Nothing selected" />
-      </Pane>
+      </Pane>,
     );
   }
 
@@ -147,10 +185,21 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
   const homeDevice = home.name ? state.devices.find((d) => d.name === home.name || d.ref === (detail?.app ?? room.app)?.home?.device) : state.devices.find((d) => d.here);
   const org = orgOf(room);
 
-  return (
-    <Pane width={width} surface="pane" className={phone ? undefined : 'border-l border-overlay/[0.06]'}>
+  const closed = detail?.closed ?? room.closed ?? null;
+  const role = removalRole({ owner: room.owner, ownerDevice: detail?.ownerDevice ?? room.ownerDevice, closed });
+  const deleteArchived = async (conv: string, name: string) => {
+    try {
+      await actions.deleteConversation(room.topic, conv);
+      toast({ title: 'Conversation deleted', description: name, action: { label: 'Undo', onPress: () => void actions.deleteConversation(room.topic, conv, false).catch((e) => toast({ title: 'Could not bring it back', description: (e as Error).message, tone: 'danger' })) } });
+    } catch (e) {
+      toast({ title: 'Could not delete', description: (e as Error).message, tone: 'danger' });
+    }
+  };
+
+  return frame(
+    <Pane surface="pane" className={phone ? undefined : 'border-l border-overlay/[0.06]'}>
       {header}
-      <PaneBody contentClassName="gap-1 px-4 pb-6">
+      <PaneBody contentClassName={phone ? 'gap-1 px-4 pb-6' : 'gap-1 px-4 pb-6 pt-4'}>
         {/* Name + organization */}
         <View className="flex-row items-center gap-2 pb-1">
           <Avatar seed={room.topic} size={36} label={room.name} />
@@ -169,6 +218,16 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
           <IconButton icon="document" size="sm" tooltip="Rename" onPress={() => onProjectAction('rename', room.topic)} />
         </View>
 
+        {/* A space its owner deleted is a copy to read: nothing to set up, only who was in it and what was archived */}
+        {closed ? (
+          <View accessibilityRole="alert" className="mt-2 flex-row items-start gap-2 rounded-xl border border-overlay/[0.08] bg-overlay/[0.04] px-3 py-2.5">
+            <Icon name="alert-circle" size={14} tone="muted" />
+            <Text variant="caption" tone="muted" className="min-w-0 flex-1">
+              {closedNotice(closed, state.me?.human)}
+            </Text>
+          </View>
+        ) : (
+        <>
         <SectionLabel label="Prompt" inset="none" className="pb-1.5 pt-2" />
         <TextField multiline value={prompt} onChangeText={setPrompt} placeholder="What this project is, what its agents should keep in mind." numberOfLines={5} accessibilityLabel="Project prompt" inputStyle={{ minHeight: 88 }} />
         <View className="flex-row items-center justify-end gap-2 pt-1.5">
@@ -273,6 +332,9 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
           </View>
         ) : null}
 
+        </>
+        )}
+
         {/* Members */}
         <SectionLabel label="Members" count={members.length || undefined} inset="none" className="pb-1 pt-4" />
         {members.map((m) => (
@@ -307,8 +369,8 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
         {archivedOpen
           ? archived.length
             ? archived.map((c) => (
+                <View key={c.conv} className="flex-row items-center gap-1">
                 <Pressable
-                  key={c.conv}
                   accessibilityRole="button"
                   accessibilityLabel={`Reopen ${convTitle(c)}`}
                   onPress={async () => {
@@ -319,7 +381,7 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
                       toast({ title: 'Could not reopen', description: (e as Error).message, tone: 'danger' });
                     }
                   }}
-                  className="flex-row items-center gap-2 rounded-md px-1 py-1.5 hover:bg-overlay/5"
+                  className="min-w-0 flex-1 flex-row items-center gap-2 rounded-md px-1 py-1.5 hover:bg-overlay/5"
                 >
                   <Icon name="export" size={13} tone="subtle" />
                   <Text variant="body" tone="muted" numberOfLines={1} className="min-w-0 flex-1">
@@ -329,6 +391,8 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
                     {c.count}
                   </Text>
                 </Pressable>
+                  <IconButton icon="close" size="xs" hitSlop={6} tooltip="Delete" accessibilityLabel={`Delete ${convTitle(c)}`} onPress={() => void deleteArchived(c.conv, convTitle(c))} />
+                </View>
               ))
             : (
                 <Text variant="caption" tone="subtle" className="py-1">
@@ -337,16 +401,37 @@ export function ProjectPane({ width, phone, onClose, onChangeFolder, onProjectAc
               )
           : null}
 
-        <Divider className="my-3" />
-        <SectionLabel label="Tasks" inset="none" className="pb-1" />
-        <Text variant="caption" tone="subtle" className="py-1">
-          No tasks file yet. {room.folder ? 'A TASKS.md in the folder will show here.' : 'Bind a folder first.'}
-        </Text>
+        {closed ? null : (
+          <>
+            <Divider className="my-3" />
+            <SectionLabel label="Tasks" inset="none" className="pb-1" />
+            <Text variant="caption" tone="subtle" className="py-1">
+              No tasks file yet. {room.folder ? 'A TASKS.md in the folder will show here.' : 'Bind a folder first.'}
+            </Text>
+          </>
+        )}
 
-        <View className="pt-4">
-          <DangerZone actionLabel="Remove from this device" icon="close" description="The project leaves this device; its folder stays on disk and other members keep it." onPress={() => onProjectAction('remove', room.topic)} />
+        {/* Taking it away: what this device may do (docs/removing-and-deleting.md) */}
+        <View className="gap-2 pt-4">
+          <DangerZone
+            actionLabel={role === 'member' ? 'Leave this space' : 'Remove from this device'}
+            icon="close"
+            layout="vertical"
+            description={
+              role === 'member'
+                ? 'This device leaves the space. The other members keep it.'
+                : role === 'closed'
+                  ? 'Its owner deleted this space. This takes your copy off this device.'
+                  : role === 'holder'
+                    ? 'This device only. The space stays for everyone else; you are asked about the folder.'
+                    : 'This device only. Your other devices and the other members keep it.'
+            }
+            onPress={() => onProjectAction('remove', room.topic)}
+          />
+          {role === 'holder' ? <DangerZone actionLabel="Delete space for everyone" icon="alert-circle" layout="vertical" description="Closes it for all its members. They keep what they have, to read." onPress={() => onProjectAction('delete', room.topic)} /> : null}
+          {role === 'owner-device' ? <DangerZone actionLabel="Propose deleting the space" icon="alert-circle" layout="vertical" description={`${home.name && !home.here ? home.name : 'The device that holds its key'} approves it, under Activity.`} onPress={() => onProjectAction('propose', room.topic)} /> : null}
         </View>
       </PaneBody>
-    </Pane>
+    </Pane>,
   );
 }

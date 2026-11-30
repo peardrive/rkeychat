@@ -10,7 +10,7 @@ import { feedUnread, type FeedItem } from '../store/feed';
 import { recentConversations, type RecentConversation } from '../store/home';
 import { convTitle, thinkingIn, unreadIn } from '../store/selectors';
 import { shortTime } from '../time';
-import { ApprovalDialog, toActivityItems } from './feed';
+import { ApprovalDialog, opensDialog, toActivityItems } from './feed';
 
 /** The recent conversations as rows: project · conversation, the last line, the time, unread and live marks. */
 export function RecentList({ items, onNavigate }: { items: RecentConversation[]; onNavigate?: () => void }) {
@@ -68,10 +68,10 @@ export function ActivityFeedView({ onNavigate, compact }: { onNavigate?: () => v
   const grant = useCallback((topic: string) => actions.loginGrant(topic).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const deny = useCallback((topic: string) => actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const answer = useCallback((topic: string, ask: string, choice: string) => actions.answerAsk(topic, ask, choice).then(() => toast({ title: choice.startsWith('allow') ? 'Allowed' : 'Denied', tone: 'success' })).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
-  const rows = useMemo(() => toActivityItems(state.feed, grant, answer), [state.feed, grant, answer]);
+  const rows = useMemo(() => toActivityItems(state.feed, grant, answer, setApproval), [state.feed, grant, answer]);
   const open = (item: ActivityItem) => {
     const f = state.feed.find((x) => x.id === item.id);
-    if (f?.kind === 'approval') return setApproval(f);
+    if (f && opensDialog(f)) return setApproval(f);
     void actions.openFeedItem(item.id);
     onNavigate?.();
   };

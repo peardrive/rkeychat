@@ -50,6 +50,23 @@ export function visibleConvs(s: State, topic: string): Conversation[] {
   return list.filter((c) => !c.archived).sort((a, b) => (a.conv === 'main' ? -1 : b.conv === 'main' ? 1 : (b.last?.ts ?? b.created) - (a.last?.ts ?? a.created)));
 }
 
+/**
+ * What this device may do to take a project away (docs/removing-and-deleting.md):
+ * `holder` has the owner's key (it can delete the space for everyone); `owner-device` is another of the owner's
+ * devices (it can propose that); a `member` can only leave; a `closed` space was deleted by its owner and what is
+ * here is a copy to read.
+ */
+export type RemovalRole = 'holder' | 'owner-device' | 'member' | 'closed';
+export function removalRole(r: Pick<RoomSummary, 'owner' | 'ownerDevice' | 'closed'> | null | undefined): RemovalRole {
+  if (r?.closed) return 'closed';
+  if (r?.owner) return 'holder';
+  if (r?.ownerDevice) return 'owner-device';
+  return 'member';
+}
+
+/** True when this device holds the project's folder (so it is the one that can put it in the Trash). */
+export const holdsFolder = (r: Pick<RoomSummary, 'folder' | 'app'> | null | undefined, me?: string | null) => !!r?.folder && homeOf(r as RoomSummary, me ?? undefined).here;
+
 export const archivedConvs = (s: State, topic: string) => (s.convs[topic] ?? []).filter((c) => c.archived);
 
 export const unreadIn = (s: State, topic: string, conv: string) => s.unread[convKey(topic, conv)] ?? 0;

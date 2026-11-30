@@ -71,7 +71,10 @@ export async function makeMessage (signer, { room, text, mentions = [], re = [],
 // room, role = what the room is to it: 'chat' | 'project', name, icon) is the signed note
 // PearDrive's "My Apps" asks for, so a space can say which app it belongs to. 'project' (name, home, text, org)
 // asks one of the owner's devices to make a project; the answering room's 'app' note carries `request` (that
-// record's id). 'close' (owner only) says the room is finished: every device drops it.
+// record's id). 'close' (owner only) says the room is finished: the owner's devices drop it, a member's device keeps
+// a read-only copy marked as deleted. 'propose' (what: 'delete', files) is one of the owner's devices asking the
+// device that holds the room's key to do that; 'resolve' (proposal, choice: 'decline' | 'withdraw') settles one
+// without doing it. 'conv' also carries `deleted` (the conversation leaves every list).
 // Permissions (docs/project-agents.md "Asking a person"): an agent's 'ask' record (kind 'ask', below) is answered
 // by an 'answer' control { ask: <the ask's id>, choice } from one of the owner's own keys only (account-gated).
 export const ASK_CHOICES = ['allow_once', 'allow_always', 'reject_once', 'reject_always']
@@ -121,7 +124,7 @@ function cleanAuto (auto, { grant = false } = {}) {
   return out
 }
 
-export async function makeControl (signer, { room, action, n, until, agent, style, text, order, agents, name, conv, archived, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, ts = Date.now() }) {
+export async function makeControl (signer, { room, action, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
     kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
     text: text === undefined ? undefined : String(text).slice(0, 8000),
@@ -131,6 +134,8 @@ export async function makeControl (signer, { room, action, n, until, agent, styl
     // a 'conv' control names its conversation outright (MAIN included: the default one can be renamed)
     conv: conv === undefined ? undefined : String(conv).slice(0, 32),
     archived: archived === undefined ? undefined : !!archived,
+    // a 'conv' control: the conversation is deleted (it leaves every list; false brings it back)
+    deleted: deleted === undefined ? undefined : !!deleted,
     runtime: runtime === undefined ? undefined : runtime === null ? null : String(runtime).slice(0, 80),
     app: app === undefined ? undefined : String(app).slice(0, 40),
     role: role === undefined ? undefined : String(role).slice(0, 20),
@@ -150,7 +155,12 @@ export async function makeControl (signer, { room, action, n, until, agent, styl
     auto: auto === undefined ? undefined : cleanAuto(auto),
     // a 'grant' control: a rule the project's agents may use without asking (src/grants.js), or its withdrawal
     rule: rule === undefined ? undefined : String(rule).slice(0, 600),
-    revoke: revoke ? true : undefined
+    revoke: revoke ? true : undefined,
+    // a 'propose' control: what one of the owner's devices asks the device holding the room's key to do ('delete';
+    // `files`: and the project's folder on its home device); a 'resolve' names the proposal it settles
+    what: what === undefined ? undefined : String(what).slice(0, 20),
+    files: files === undefined ? undefined : !!files,
+    proposal: proposal === undefined ? undefined : String(proposal).slice(0, 32)
   })
 }
 

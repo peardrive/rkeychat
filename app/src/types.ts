@@ -14,6 +14,8 @@ export type Conversation = {
   last: { ts: number; name: string; text: string } | null;
   count: number;
   busy: string[]; // seat names with a turn in flight here
+  /** Deleted (docs/removing-and-deleting.md): the daemon leaves these out of its lists; set on the answer to a delete. */
+  deleted?: boolean;
 };
 
 export type ConvSummary = Pick<Conversation, 'conv' | 'title' | 'archived' | 'last' | 'count'>;
@@ -168,7 +170,24 @@ export type RoomSummary = {
   app: AppRecord;
   convs: ConvSummary[];
   unread?: number;
+  /** This device's human key is one of the owner's own (the phone included). */
+  ownerDevice?: boolean;
+  /** The owner deleted this space: this copy can be read, not written. */
+  closed?: ClosedBy | null;
 };
+
+/** Who deleted a space, from which device, when. */
+export type ClosedBy = { by: string; device?: string | null; ts: number };
+
+/**
+ * One of the owner's devices asked the device that holds the space to delete it (and, with `files`, the project's
+ * folder there). `mine`: this device asked; `canApprove`: this device holds the space. `folder`: the folder here,
+ * when this device can approve.
+ */
+export type Proposal = { id: string; topic: string; room: string; what: 'delete'; files: boolean; by: string; device?: string | null; ts: number; mine: boolean; canApprove: boolean; folder?: string | null; home?: string | null };
+
+/** What removing a room answered: `trashed` is where its folder went, `folderError` why it stayed. */
+export type RemoveResult = { removed: boolean; topic: string; seats?: string[]; folder?: string | null; everyone?: boolean; trashed?: string | null; folderError?: string | null };
 
 export type Attachment = {
   hash: string;
@@ -266,6 +285,8 @@ export type RoomSnapshot = {
   /** This device's human key is one of the owner's own (the phone included): it may answer an agent's ask. */
   ownerDevice?: boolean;
   root?: string | null;
+  /** The owner deleted this space (a member's copy stays, read-only). */
+  closed?: ClosedBy | null;
   admitted: boolean;
   participants: Participant[];
   members: Member[];
@@ -336,6 +357,8 @@ export type Events = {
   updates: UpdatesState;
   /** Records came into a room in a catch-up batch (after a reconnect or a restart): its threads are to be loaded again. */
   resync: { topic: string; added: number };
+  /** The open proposals changed (one was made, settled, or its space was deleted). */
+  proposals: Proposal[];
 };
 
 export type EventName = keyof Events;

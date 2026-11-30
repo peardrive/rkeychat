@@ -1,12 +1,14 @@
 /**
  * A conversation: one glass bar at the top (chat · files · ⋯), the messages as bubbles, who is thinking, the
- * composer. A tap on a message shows reply / copy / + and the six most-used emoji; selecting text offers a
+ * composer. The bar is permanent and runs the whole width; the project panel (`side`) opens under it, beside the
+ * messages (Guy, 2026-11-30). In a space its owner deleted, the messages are greyed and a note stands where the
+ * composer was. A tap on a message shows reply / copy / + and the six most-used emoji; selecting text offers a
  * quote-reply of just the selection.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
-import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, GlassBar, GlassBarButton, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage } from '../kit';
+import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, GlassBar, GlassBarButton, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { shareAttachment } from './FilesView';
 import type { Rec } from '../types';
@@ -15,6 +17,7 @@ import { bumpEmoji, readEmojiCounts, saveEmojiCounts, topEmoji } from '../store/
 import { collapseActivity, inThread, mergeThread, pairAsks, toChatMessage } from '../store/mapping';
 import { convKey } from '../store/reducer';
 import { convTitle, selectedConv, selectedRoom, selectedThread, thinkingIn } from '../store/selectors';
+import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
 import { DebugButton } from './DebugButton';
 import { setConversationTab } from '../debugNotes';
@@ -28,6 +31,8 @@ export interface ConversationPaneProps {
   onBack?: () => void;
   onOpenProfile: (name: string) => void;
   composerRef: React.RefObject<TextInputRef | null>;
+  /** The project panel, on a desktop: drawn under the bar, to the right of the messages. */
+  side?: React.ReactNode;
 }
 
 const STEPS_KEY = 'rkc.app.all-steps';
@@ -35,7 +40,7 @@ const BAR = 56;
 
 type Reply = { id: string; name: string; text: string; quote?: string };
 
-export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, onOpenProfile, composerRef }: ConversationPaneProps) {
+export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, onOpenProfile, composerRef, side }: ConversationPaneProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -163,6 +168,19 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
     }
   };
 
+  const remove = async () => {
+    if (!topic || !convId || !conv) return;
+    const name = convTitle(conv);
+    try {
+      await actions.deleteConversation(topic, convId);
+      toast({ title: 'Conversation deleted', description: name, action: { label: 'Undo', onPress: () => void actions.deleteConversation(topic, convId, false).catch((e) => toast({ title: 'Could not bring it back', description: (e as Error).message, tone: 'danger' })) } });
+    } catch (e) {
+      toast({ title: 'Could not delete', description: (e as Error).message, tone: 'danger' });
+    }
+  };
+
+  // a space its owner deleted: what is here can be read, nothing more
+  const closed = (topic ? state.details[topic]?.closed : null) ?? room?.closed ?? null;
   const title = convTitle(conv);
   // Under the composer: the home bar's inset while the keyboard is down; with the keyboard up the inset is covered,
   // so only a hair of space, and the field sits right on the keyboard.
@@ -187,7 +205,7 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
         </Pressable>
         <View className="flex-row items-center gap-1 app-region-no-drag">
           {buttons}
-          <DebugButton className="ml-1" />
+          <DebugButton className="ml-1" expanded={!phone} />
         </View>
       </GlassBar>
     </View>
@@ -221,6 +239,8 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
           <GlassBarButton icon="more-fill" accessibilityLabel="Project" active={projectOpen} onPress={onToggleProject} />
         </>,
       )}
+      <View className="min-h-0 flex-1 flex-row">
+      <View className="min-w-0 flex-1">
       {tab === 'files' ? (
         <FilesView topic={topic!} />
       ) : !thread?.loaded ? (
@@ -228,7 +248,7 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
           <ActivityIndicator />
         </View>
       ) : (
-        <View className="min-h-0 flex-1">
+        <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}>
           <MessageList
             look="bubbles"
             messages={messages}
@@ -279,8 +299,16 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
           />
         </View>
       )}
-      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={(a) => shareAttachment(a, toast)} insets={viewerInsets()} />
-      {tab === 'chat' ? (
+      {tab === 'chat' && closed ? (
+        <View className="px-3" style={composerStyle}>
+          <View accessibilityRole="alert" className="flex-row items-center gap-2 rounded-xl border border-overlay/[0.08] bg-overlay/[0.04] px-3 py-2.5" {...({ dataSet: { closed: '' } } as object)}>
+            <Icon name="alert-circle" size={14} tone="muted" />
+            <Text variant="caption" tone="muted" className="min-w-0 flex-1">
+              {closedNotice(closed, state.me?.human)}
+            </Text>
+          </View>
+        </View>
+      ) : tab === 'chat' ? (
         <View className="gap-1 px-3" style={composerStyle}>
           {/* the status line only when there is something to say: otherwise the messages run right down to the field */}
           {thinking.length || hasSteps ? (
@@ -323,6 +351,10 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
           />
         </View>
       ) : null}
+      </View>
+      {side}
+      </View>
+      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={(a) => shareAttachment(a, toast)} insets={viewerInsets()} />
       <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
       <Dialog
         open={renaming}
@@ -331,6 +363,7 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
         title="Conversation"
         actions={
           <>
+            <Button label="Delete" variant="ghost" disabled={convId === 'main'} onPress={() => { setRenaming(false); void remove(); }} />
             <Button label="Archive" variant="ghost" disabled={convId === 'main'} onPress={() => { setRenaming(false); void archive(); }} />
             <Button label="Runtime…" variant="ghost" onPress={() => { setRenaming(false); setRuntimeOpen(true); }} />
           </>

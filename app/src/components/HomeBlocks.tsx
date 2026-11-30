@@ -12,7 +12,7 @@ import { needsYou, onlineNow, orgSummaries, recentConversations } from '../store
 import { orderedRooms } from '../store/selectors';
 import type { Person } from '../types';
 import { RecentList } from './ActivityPage';
-import { ApprovalDialog, toActivityItems } from './feed';
+import { ApprovalDialog, opensDialog, toActivityItems } from './feed';
 
 export interface HomeBlocksProps {
   /** Open Projects, filtered to an organization (or all). */
@@ -44,10 +44,10 @@ export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNa
   const deny = useCallback((topic: string) => actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const answer = useCallback((topic: string, ask: string, choice: string) => actions.answerAsk(topic, ask, choice).then(() => toast({ title: choice.startsWith('allow') ? 'Allowed' : 'Denied', tone: 'success' })).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const needs = useMemo(() => needsYou(state.feed), [state.feed]);
-  const needsItems = useMemo(() => toActivityItems(needs, grant, answer), [needs, grant, answer]);
+  const needsItems = useMemo(() => toActivityItems(needs, grant, answer, setApproval), [needs, grant, answer]);
   const openItem = (item: ActivityItem) => {
     const f = state.feed.find((x) => x.id === item.id);
-    if (f?.kind === 'approval') return setApproval(f);
+    if (f && opensDialog(f)) return setApproval(f);
     void actions.openFeedItem(item.id);
     onNavigate?.();
   };

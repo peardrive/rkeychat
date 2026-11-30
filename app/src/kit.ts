@@ -64,6 +64,7 @@ export {
   SidebarItem,
   SidebarSection,
   SidebarSpacer,
+  ResizeHandle,
   SidebarToggle,
   StatusDot,
   StatusPill,
@@ -108,3 +109,7 @@ export type { FileState } from './pending-pearkit/FileList';
 
 // Pending in PearKit: sidebar rows with two lines (a group head with avatar + subtitle; a thread with a snippet).
 export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRows';
+
+// Pending in PearKit: a list row that slides left to show its actions (a phone's Delete / Archive / More).
+export { SwipeRow, swipeOffset, swipeRest } from './pending-pearkit/SwipeRow';
+export type { SwipeAction } from './pending-pearkit/SwipeRow';

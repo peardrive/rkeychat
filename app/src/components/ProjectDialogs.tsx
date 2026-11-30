@@ -1,9 +1,11 @@
 /**
- * Small dialogs on a project: rename, move to an organization, remove from this device, new organization.
+ * Small dialogs on a project: rename, move to an organization, remove / delete / propose deleting, new organization.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Chip, Dialog, Text, TextField } from '../kit';
+import { Button, Chip, Dialog, Text, TextField, Toggle } from '../kit';
+import { removalCopy, type RemovalCopy, type RemoveMode } from '../store/removing';
+import type { RoomSummary } from '../types';
 
 function useDialogState<T>(open: boolean, initial: T): [T, React.Dispatch<React.SetStateAction<T>>, string | null, (e: string | null) => void, boolean, (b: boolean) => void] {
   const [v, setV] = useState(initial);
@@ -76,12 +78,22 @@ export function OrgChips({ orgs, value, onChange }: { orgs: string[]; value: str
   );
 }
 
-export function RemoveProjectDialog({ open, name, folder, onClose, onSubmit }: { open: boolean; name: string; folder?: string | null; onClose: () => void; onSubmit: () => Promise<void> }) {
-  const [, , error, setError, busy, setBusy] = useDialogState(open, null);
+/**
+ * Taking a project away: from this device, for everyone, or as a proposal to the device that can (removalCopy has
+ * the words for each). The folder switch is off until the person turns it on, and is only offered where this
+ * device may decide about the folder.
+ */
+export function RemoveProjectDialog({ open, mode, room, myRef, onClose, onSubmit }: { open: boolean; mode: RemoveMode; room: RoomSummary | null | undefined; myRef?: string | null; onClose: () => void; onSubmit: (files: boolean, copy: RemovalCopy) => Promise<void> }) {
+  const [files, setFiles, error, setError, busy, setBusy] = useDialogState(open, false);
+  // the words are kept while the dialog closes (the room is gone from the list by then)
+  const last = useRef<RemovalCopy | null>(null);
+  if (open && room) last.current = removalCopy(mode, room, myRef);
+  const copy = last.current;
   const submit = async () => {
+    if (!copy) return;
     setBusy(true);
     try {
-      await onSubmit();
+      await onSubmit(files, copy);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -89,17 +101,14 @@ export function RemoveProjectDialog({ open, name, folder, onClose, onSubmit }: {
     }
   };
   return (
-    <Dialog open={open} onClose={onClose} icon="alert-circle" title={`Remove ${name}?`} description="Removes it from this device; the folder stays." actions={<><Button label="Cancel" variant="ghost" onPress={onClose} /><Button label="Remove" variant="danger" loading={busy} onPress={submit} /></>}>
-      <View className="gap-1.5">
-        {folder ? (
+    <Dialog open={open && !!copy} onClose={onClose} icon="alert-circle" title={copy?.title ?? ''} description={copy?.description} actions={<><Button label="Cancel" variant="ghost" onPress={onClose} /><Button label={copy?.confirm ?? 'Remove'} variant={mode === 'propose' ? 'primary' : 'danger'} loading={busy} onPress={submit} /></>}>
+      <View className="gap-2">
+        {copy?.files ? <Toggle value={files} onValueChange={setFiles} label={copy.files.label} description={copy.files.description} /> : null}
+        {copy?.folderNote ? (
           <Text variant="caption" tone="muted">
-            {folder} is not deleted. Its seat on this device stops.
+            {copy.folderNote}
           </Text>
-        ) : (
-          <Text variant="caption" tone="muted">
-            Other members keep the project; you can be invited back.
-          </Text>
-        )}
+        ) : null}
         {error ? (
           <Text variant="caption" tone="danger">
             {error}
