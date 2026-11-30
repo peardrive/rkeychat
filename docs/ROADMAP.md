@@ -51,7 +51,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 ## Done
 
 - **Delete anything, from anywhere** (2026-11-30; debug note 2026-11-30T16-43-12: "I just need a universal delete";
-  commit COMMIT, 0.3.15). All in `docs/removing-and-deleting.md`.
+  commit 6c2ca02, 0.3.15). All in `docs/removing-and-deleting.md`.
   1. Conversations: delete from the row menu, a right click, a held finger, a slide on the phone, the Conversation
      dialog and the Archived list; a question when it has messages, Undo in the toast; gone on every device.
   2. A right click on a row opens the menu its ⋯ opens, hanging from the ⋯ ("as if I've hit these three dots").
