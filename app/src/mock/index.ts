@@ -115,6 +115,8 @@ const peardrive = room({
     msg('rkeychat', 'Yes. PearKit already has `ShareRow` with exactly that layout. I will replace the custom row in `ShareList.tsx` and delete the old styles.\n\n- `ShareRow` takes `name`, `meta`, `thumbnail`, `status`, `progress`\n- the favourite star becomes `onFavorite`', min(297), 'a1b2c3d4e5f60718'),
     act('rkeychat', 'edited src/renderer/ShareList.tsx', min(296), 'a1b2c3d4e5f60718'),
     act('rkeychat', 'ran npm test: 48 passed', min(295), 'a1b2c3d4e5f60718'),
+    // a code block whose one line is wider than a phone (Guy's note 2026-11-30T13-50-18: it showed cut off, and copying must give the whole command)
+    msg('rkeychat', 'The pre-build check was refused. This is the command:\n\n```\ncd /Users/guy/Anjou/leaf-note && /opt/homebrew/bin/node ../_publishing/lessons/check.mjs leaf-note --platform ios\n```\n\nRun it and send me what it prints.', min(296), 'a1b2c3d4e5f60718'),
     msg('rkeychat', 'Done: 1 file changed, 140 lines removed. Screenshot in `screens/share-row.png`. Want the progress bar to use the `transfer` gradient?', min(294), 'a1b2c3d4e5f60718'),
     msg(ME, 'Yes, the transfer gradient. And truncate long file names in the middle.', min(2), 'a1b2c3d4e5f60718'),
     act('rkeychat', 'reading src/renderer/ShareList.tsx', min(1), 'a1b2c3d4e5f60718'),

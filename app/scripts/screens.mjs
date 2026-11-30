@@ -12,8 +12,8 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const errors = [];
 
-async function shot(name, { width, height, scheme = 'dark', before, mobile = false }) {
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile });
+async function shot(name, { width, height, scheme = 'dark', before, mobile = false, permissions = [] }) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, permissions });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: console ${m.text().slice(0, 200)}`); });
@@ -220,6 +220,26 @@ await shot('phone-conversation', {
     await openRedesign(page, true);
     await must(page, page.getByRole('button', { name: 'Back' }), 'a back control on the conversation page');
     if (await page.getByRole('tab', { name: 'Projects' }).count()) throw new Error('the dock is still showing over a conversation');
+  },
+});
+// Guy's note 2026-11-30T13-50-18: tapping a code block copies the exact code (never a shortened or reformatted one),
+// shows every line, and does not open the message's actions.
+await shot('phone-code-copy', {
+  ...phone,
+  permissions: ['clipboard-read', 'clipboard-write'],
+  before: async (page) => {
+    const CMD = 'cd /Users/guy/Anjou/leaf-note && /opt/homebrew/bin/node ../_publishing/lessons/check.mjs leaf-note --platform ios';
+    await dockTo(page, 'Projects');
+    await openRedesign(page, true);
+    const block = page.getByLabel('code. Tap to copy').first();
+    await must(page, block, 'the code block as a tap-to-copy button');
+    await block.scrollIntoViewIfNeeded();
+    await must(page, page.getByText('leaf-note --platform ios'), 'the end of the long command on screen');
+    await block.tap();
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(() => navigator.clipboard.readText());
+    if (got !== CMD) throw new Error(`a tapped code block copied ${JSON.stringify(got)}, not the exact command`);
+    if (await page.getByRole('button', { name: 'React 👍' }).count()) throw new Error('tapping a code block opened the message actions'); // emoji-ok: the reaction button's name
   },
 });
 await shot('phone-project', {

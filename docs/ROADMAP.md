@@ -37,6 +37,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Code blocks copy the exact code** (2026-11-30; debug note 2026-11-30T13-50-18: "simply clicking tapping on this
+  block right here should copy it ... It should never ever copy anything other than the explicit full code"). A tap on
+  a code block copies the text between its fences, with a copy mark that shows for a moment on touch or hover and a
+  tick once copied; it no longer opens the message's actions. Every fence form (```` ```bash title ````, `~~~`, four
+  backticks) is now read as code; before, those became text and lost `*`, `_` and `\`. Every line is shown, wrapped.
+  PearKit 3cd0391; check `code-blocks-copy-the-exact-code`; screenshot check `phone-code-copy`.
 - **Project folders per organization** (2026-11-29; Guy: "under Anjou, I can give access to the Anjou folder, and
   then when I start the project, like Leaf Note, I can designate that that's where it originates from ... prompt the
   user to choose a place for projects to go by default"). Settings → Project folders lists the folders on this computer
