@@ -3,7 +3,7 @@
  */
 import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
 import { mentions, pushFeed, withProposals, type FeedItem } from './feed';
-import { nextTransfer, transferKey, type Transfer } from '../files';
+import { nextTransfer, transferKey, withoutTransfer, type Transfer } from '../files';
 
 export const convKey = (topic: string, conv: string) => `${topic}/${conv}`;
 
@@ -91,6 +91,7 @@ export type Action =
   | { type: 'proposals'; proposals: Proposal[] }
   /** The daemon's word on one download: how far it is, or that the file is here. */
   | { type: 'fileProgress'; topic: string; hash: string; percent: number; done?: boolean; at?: number }
+  | { type: 'fileRemoved'; topic: string; hash: string }
   /** A conversation was deleted (here or elsewhere): it leaves the list. */
   | { type: 'convGone'; topic: string; conv: string }
   | { type: 'rooms'; rooms: RoomSummary[] }
@@ -284,6 +285,8 @@ export function reducer(state: State, action: Action): State {
       for (const a of action.asks) feed = pushFeed(feed, askFeedItem(state, a.topic, { ...a, conv: a.conv ?? 'main' }));
       return { ...state, feed };
     }
+    case 'fileRemoved':
+      return { ...state, transfers: withoutTransfer(state.transfers, action.topic, action.hash) };
     case 'fileProgress':
       return { ...state, transfers: { ...state.transfers, [transferKey(action.topic, action.hash)]: nextTransfer(state.transfers[transferKey(action.topic, action.hash)], action, action.at) } };
     case 'record': {

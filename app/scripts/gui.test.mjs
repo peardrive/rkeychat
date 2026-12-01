@@ -510,9 +510,16 @@ test('attachments: a picture drops into the conversation as a tile, three as a g
     await page.getByRole('tab', { name: 'Files' }).click();
     await page.getByText('sync-trace.log').waitFor();
     // a touch on a file that is here opens it
-    await page.getByRole('button', { name: /^share-row\.png, Active/ }).click();
+    await page.getByRole('button', { name: /^share-row\.png, on this device$/ }).click();
     await page.getByLabel(/^Viewing share-row\.png/).waitFor();
     await page.keyboard.press('Escape');
+    // a document too: Markdown is drawn, nothing is copied as a link
+    await page.getByRole('button', { name: /^app-spaces-standard\.md, on this device$/ }).click();
+    await page.getByLabel('Reading app-spaces-standard.md').waitFor();
+    await page.getByRole('heading', { name: 'App spaces: the standard' }).waitFor();
+    assert.equal(await page.getByText('Link copied').count(), 0, 'a touch on a file does not copy a link');
+    await page.keyboard.press('Escape');
+    await page.getByLabel('Reading app-spaces-standard.md').waitFor({ state: 'detached' });
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

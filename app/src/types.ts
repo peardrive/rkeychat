@@ -363,6 +363,8 @@ export type Events = {
   proposals: Proposal[];
   /** A shared file is coming down to this device: 0 to 100, then once more with `done` when it is here. */
   'file-progress': { topic: string; hash: string; percent: number; done?: boolean };
+  /** A file was taken off this device (its bytes stay with whoever else has them). */
+  'file-removed': { topic: string; hash: string };
 };
 
 export type EventName = keyof Events;

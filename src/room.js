@@ -7,13 +7,15 @@
 
 import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
-import { extname } from 'node:path'
+import { dirname, extname } from 'node:path'
 import { Chain, enroll, revoke, unban, consent } from 'rkey'
+import { queryFileRegistryRecords } from 'pearcore/src/utils/files.utils.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
 import { RoomSearch } from './search.js'
 import { imageSize } from './image-size.js'
+import { KEEP_AT_ONCE, KEEP_SOON, fileAttachments, isInside, wantedFiles } from './file-keep.js'
 import { cleanGrantRule, describeRule } from './grants.js'
 
 // record kinds the chat feed never shows as lines of their own (reactions and removals are applied to the
@@ -67,7 +69,9 @@ export class Room extends EventEmitter {
     this.agentConv = new Map() // name -> the conversation its current/last turn was in
     // name -> Set of record ids it chose not to answer; kept on disk so a restart doesn't re-offer them
     this.passed = new Map(Object.entries(store.readJSON('passed.json', {})).map(([n, ids]) => [n, new Set(ids)]))
-    this.fetching = new Map() // root -> in-flight fetch
+    this.fetching = new Map()
+    this.fileFailures = new Map() // hash → { n, at }: downloads the room started on its own that failed (file-keep.js)
+    this.keeping = 0 // downloads the room is running on its own right now // root -> in-flight fetch
     const entries = store.readJSON('chain.json', null)
     this.chain = entries ? new Chain(entries) : null
   }
@@ -80,8 +84,9 @@ export class Room extends EventEmitter {
   async start () {
     const { emitter } = this.core
     emitter.on('SpaceMessage', (e) => this.#onSpaceMessage(e).catch((err) => this.emit('error', err)))
-    emitter.on('Connection', ({ topics }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles() } })
-    emitter.on('SpaceHashList', ({ topics }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles() } })
+    // a device connected, or said what it holds: files that had nobody to ask may have somebody now
+    emitter.on('Connection', ({ topics }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles(); this.keepFilesSoon() } })
+    emitter.on('SpaceHashList', ({ topics }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles(); this.keepFilesSoon() } })
     emitter.on('SpaceSync', () => this.#hello())
     if (DEBUG) {
       emitter.on('Reject', (ctx) => console.error('[pearcore reject]', JSON.stringify(ctx).slice(0, 300)))
@@ -112,9 +117,10 @@ export class Room extends EventEmitter {
     this.applyRename()
     this.startedAt = Date.now()
     this.#hello()
+    this.keepFilesSoon(KEEP_SOON * 3)
   }
 
-  stop () { clearInterval(this.timer); clearInterval(this.syncTimer); this._search?.close() }
+  stop () { clearInterval(this.timer); clearInterval(this.syncTimer); clearTimeout(this.keepTimer); this.stopped = true; this._search?.close() }
 
   // this room's message search (search.js); its index opens on the first search, not at startup
   get search () { return (this._search ??= new RoomSearch(this)) }
@@ -571,11 +577,9 @@ export class Room extends EventEmitter {
     if (rec.kind === 'control' && rec.action === 'answer') this.emit('answer', this.view(rec))
     // one of the owner's devices changed a seat's settings (or its host said how it now runs): the host applies it
     if (rec.kind === 'control' && rec.action === 'seat' && rec.agent) this.emit('seat', this.view(rec))
-    // a debug note shared from another device (a phone, mostly): fetch its files now, while that device is
-    // awake, so a helper can read them later from here. Phones don't; they're the ones sleeping.
-    if (!quiet && rec.kind === 'msg' && rec.via === 'note' && typeof Bare === 'undefined') {
-      for (const a of rec.att ?? []) if (a.kind === 'file' && !this.localFile(a.hash)) setTimeout(() => this.fetchFile(a).catch(() => {}), 1500)
-    }
+    // a file was shared: it comes down to this device on its own (keepFiles), like every file of the room. A debug
+    // note from a phone is among them: its files are fetched while the phone is awake, for a helper to read later.
+    if (rec.kind === 'msg' && rec.att?.some((a) => a.kind === 'file')) this.keepFilesSoon(quiet ? KEEP_SOON : 1500)
     return true
   }
 
@@ -994,6 +998,7 @@ export class Room extends EventEmitter {
     }
     if (!root) throw new Error('indexing produced no root')
     this.store.rememberFile(root, localPath)
+    this.store.markFileRemoved(root, false) // shared again after being taken off this device: it is here
     const mime = mimeOf(name)
     // a picture says its shape, so a chat lays its gallery out before the bytes arrive (src/image-size.js)
     const dims = mime.startsWith('image/') ? imageSize(localPath) : null
@@ -1015,10 +1020,14 @@ export class Room extends EventEmitter {
   }
 
   // Fetch a shared file from the space. Resolves to the local path.
-  async fetchFile (att) {
+  // `own`: the room is bringing it down by itself (keepFiles), so a file its owner took off this device stays off;
+  // a person asking for it again lifts that.
+  async fetchFile (att, { own = false } = {}) {
     const have = this.localFile(att.hash)
     if (have) return have
     if (this.blocked().hashes.has(att.hash)) throw new Error('that file was removed from this room by an admin')
+    if (own && this.store.removedFiles().has(att.hash)) throw new Error('that file was removed from this device')
+    if (!own) this.store.markFileRemoved(att.hash, false)
     if (this.fetching.has(att.hash)) return this.fetching.get(att.hash)
     const job = (async () => {
       const browser = await this.#browser()
@@ -1071,6 +1080,76 @@ export class Room extends EventEmitter {
     })()
     this.fetching.set(att.hash, job)
     try { return await job } finally { this.fetching.delete(att.hash) }
+  }
+
+  // ---------- every file of the room, on this device ----------
+
+  // The room's files, one per hash (a removed message's files are not among them).
+  files () {
+    const { ids } = this.blocked()
+    return fileAttachments(this.store.ordered.filter((r) => r.kind === 'msg' && r.att?.length && !ids.has(r.id)))
+  }
+
+  // Look soon at what is missing: after a new file, when a device connects or says what it holds, at the start.
+  keepFilesSoon (ms = KEEP_SOON) {
+    if (this.stopped || this.keepTimer) return
+    this.keepTimer = setTimeout(() => { this.keepTimer = null; this.keepFiles() }, ms)
+    this.keepTimer.unref?.()
+  }
+
+  // Bring down what is not here, a few at a time (file-keep.js says which). Never throws.
+  keepFiles () {
+    if (this.stopped) return []
+    let wanted = []
+    try {
+      wanted = wantedFiles(this.files(), {
+        here: (h) => !!this.localFile(h),
+        blocked: this.blocked().hashes,
+        removed: this.store.removedFiles(),
+        fetching: (h) => this.fetching.has(h),
+        providers: (a) => this.providersOf(a).length,
+        failed: this.fileFailures,
+      })
+    } catch (err) { if (DEBUG) console.error('[files] keep:', err.message); return [] }
+    const started = []
+    for (const att of wanted) {
+      if (this.keeping >= KEEP_AT_ONCE) break
+      this.keeping++
+      started.push(att)
+      this.fetchFile(att, { own: true })
+        .then(() => { this.fileFailures.delete(att.hash) })
+        .catch(() => { const f = this.fileFailures.get(att.hash); this.fileFailures.set(att.hash, { n: (f?.n ?? 0) + 1, at: Date.now() }) })
+        .finally(() => { this.keeping--; this.keepFilesSoon(500) })
+    }
+    return started
+  }
+
+  // Take a file off this device: this device stops offering it, the room forgets where it was, and its bytes are
+  // deleted when they are the room's own copy. An original shared from a folder of the person's is never touched.
+  // The room does not bring it back on its own; asking for it again does (fetchFile).
+  async removeLocalFile (att) {
+    if (this.fetching.has(att.hash)) throw new Error('that file is still downloading')
+    const path = this.store.fileIndex()[att.hash] ?? null
+    this.store.markFileRemoved(att.hash)
+    let offered = 0
+    try {
+      const space = (await this.core.space.list()).find((s) => s.topicHash === this.topic)
+      const reg = this.core.managers?.spaceFiles?.localFileRegistry
+      if (space && reg?.db) {
+        for (const row of await queryFileRegistryRecords(reg.db, { spaceId: space.id, rootHash: att.hash })) { await reg.delete({ registryId: row.id }); offered++ }
+      }
+    } catch (err) { console.error(`[files] ${att.name}: still listed as held here (${err.message})`) }
+    this.store.forgetFile(att.hash)
+    let deleted = false
+    const own = `${this.store.dir}/files`
+    if (path && isInside(own, path)) {
+      try { fsSync.rmSync(path, { force: true }); deleted = true } catch (err) { console.error(`[files] ${att.name}: ${err.message}`) }
+      // its folder (files/<root>/, files/incoming/<id>/) when nothing else is in it
+      try { const dir = dirname(path); if (isInside(own, dir) && fsSync.readdirSync(dir).length === 0) fsSync.rmdirSync(dir) } catch {}
+    }
+    console.log(`[files] ${att.name} taken off this device (${deleted ? 'its copy deleted' : path ? 'the original left where it is' : 'it was not here'}; ${offered} record(s) withdrawn)`)
+    this.emit('file-removed', { hash: att.hash, deleted })
+    return { hash: att.hash, removed: true, deleted, kept: !deleted && path ? path : null }
   }
 
   // Everything this room knows about a key: its enroll op (with the key's own

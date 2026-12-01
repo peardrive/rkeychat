@@ -36,6 +36,12 @@ export interface Api {
   answerProposal(body: { room: string; id: string; choice: 'approve' | 'decline' | 'withdraw'; files?: boolean }): Promise<RemoveResult | { ok: boolean; choice: string }>;
   files(room: string): Promise<FileEntry[]>;
   fetchFile(body: { room: string; hash: string }): Promise<FileEntry & { path: string }>;
+  /**
+   * Take a shared file off this device. `deleted`: its bytes were the room's own copy and are gone; `kept`: the path
+   * of an original shared from a folder of the person's, which is never touched. It is not downloaded again on its
+   * own; `fetchFile` brings it back.
+   */
+  removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
   invite(room: string): Promise<{ invite: string; room: string }>;
   people(): Promise<{ local: Person[]; known: Person[] }>;
   agents(): Promise<AgentInfo[]>;
@@ -182,6 +188,7 @@ export const httpApi: Api = {
   answerProposal: (b) => post('proposals/answer', b),
   files: (room) => get('files', { room }),
   fetchFile: (b) => post('fetch', b),
+  removeFile: (b) => post('files/remove', b),
   invite: (room) => get('invite', { room }),
   people: () => get('people'),
   agents: () => get('agents'),
