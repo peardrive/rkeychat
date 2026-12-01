@@ -402,6 +402,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       'login-ask': (ask) => dispatch({ type: 'loginAsk', ask }),
       proposals: (proposals) => dispatch({ type: 'proposals', proposals }),
+      'file-progress': ({ topic, hash, percent, done }) => dispatch({ type: 'fileProgress', topic, hash, percent, done, at: Date.now() }),
       setup: (setup) => dispatch({ type: 'setup', setup }),
       updates: (updates) => dispatch({ type: 'updates', updates }),
       claude: (login) => {

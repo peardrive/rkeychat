@@ -5,10 +5,10 @@
 import React, { useEffect } from 'react';
 import { SAFE_BOTTOM } from '../hooks';
 import { bubbleFor, dismissBubble, startDebugSync, useDebugSync } from '../debugSync';
-import { SyncBubble } from '../kit';
+import { SyncBubble, dockSpace } from '../kit';
 
 /** Above the dock or a composer on the phone; above a composer on the desktop. */
-const PHONE_OFFSET = 86;
+const PHONE_OFFSET = dockSpace('edge', 'lg') + 10;
 const DESKTOP_OFFSET = 72;
 
 export function DebugSyncBubble({ phone }: { phone: boolean }) {

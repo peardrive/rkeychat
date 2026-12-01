@@ -18,19 +18,18 @@ import { removalDone, type RemoveMode } from './store/removing';
 import { ProjectPane } from './components/ProjectPane';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
-import { getConversationTab, setDebugWhere } from './debugNotes';
+import { setDebugWhere } from './debugNotes';
 import { SAFE_BOTTOM, rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
 import { AppWindow, CalloutBlock, Dock, EmptyState, Pane, PaneHeader, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { feedUnread } from './store/feed';
-import { clampProjectWidth, readDock, readOrgFilter, readProjectWidth, writeDock, writeProjectWidth, type DockPage, type OrgFilter } from './store/nav';
+import { conversationPageName, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
 import { convTitle, orgNames, orderedRooms, selectedConv, selectedRoom } from './store/selectors';
 import { needsAgent, needsSetup } from './store/setup';
 
-const PROJECT_OPEN_KEY = 'rkc.app.project-open';
 
 /** What sits on top of the dock pages. */
-type Overlay = { kind: 'none' } | { kind: 'conversation' } | { kind: 'project' } | { kind: 'profile'; topic: string; name: string };
+type Overlay = { kind: 'none' } | { kind: 'conversation' } | { kind: 'profile'; topic: string; name: string };
 
 export function App() {
   return (
@@ -47,15 +46,12 @@ export function App() {
 function Shell() {
   const { state, actions } = useStore();
   const { toast } = useToast();
-  const { phone, narrow, width: windowWidth } = useViewport();
-  const [projectWidth, setProjectWidth] = useState(readProjectWidth);
+  const { phone } = useViewport();
   const [dock, setDockState] = useState<DockPage>(readDock);
   const [orgFilter, setOrgFilter] = useState<OrgFilter>(readOrgFilter);
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
-  const [projectOpen, setProjectOpen] = useState(() => {
-    const saved = localStorage.getItem(PROJECT_OPEN_KEY);
-    return saved ? saved === '1' : window.innerWidth >= 1040;
-  });
+  // which of a conversation's three tabs is open (chat · files · the project's settings); a new conversation opens on its chat
+  const [tab, setTab] = useState<ConversationTab>('chat');
   const [dialog, setDialog] = useState<{ mode: 'create' | 'rebind'; prefill?: { name?: string; folder?: string; org?: string } } | null>(null);
   const [orgDialog, setOrgDialog] = useState(false);
   // first run: the flow stands in for the whole shell until finished or skipped; later, Home's notice reopens it
@@ -71,19 +67,17 @@ function Shell() {
     setOverlay({ kind: 'none' });
   }, []);
 
-  useEffect(() => {
-    if (narrow && !localStorage.getItem(PROJECT_OPEN_KEY)) setProjectOpen(false);
-  }, [narrow]);
-
   // Debug notes are stamped with where the app is.
-  const whereRef = useRef({ state, dock, overlay, phone });
-  whereRef.current = { state, dock, overlay, phone };
+  const whereRef = useRef({ state, dock, overlay, phone, tab });
+  whereRef.current = { state, dock, overlay, phone, tab };
   useEffect(() => {
     setDebugWhere(() => {
-      const { state: s, dock: d, overlay: o } = whereRef.current;
+      const { state: s, dock: d, overlay: o, phone: ph, tab: t } = whereRef.current;
       const room = selectedRoom(s);
       const conv = selectedConv(s);
-      const page = o.kind === 'conversation' ? (getConversationTab() === 'files' ? 'files' : 'conversation') : o.kind === 'project' ? 'project' : o.kind === 'profile' ? 'profile' : d;
+      // a desktop shows the conversation whenever one is selected and neither Settings nor a profile covers it
+      const inConversation = o.kind === 'conversation' || (!ph && o.kind === 'none' && d !== 'settings' && !!conv);
+      const page = o.kind === 'profile' ? 'profile' : inConversation ? conversationPageName(t) : d;
       return { page, org: room?.app?.org ?? null, project: room?.name ?? null, conversation: conv ? convTitle(conv) : null };
     });
   }, []);
@@ -94,6 +88,7 @@ function Shell() {
     const key = state.selected.topic && state.selected.conv ? `${state.selected.topic}/${state.selected.conv}` : null;
     if (key && key !== lastConv.current && lastConv.current !== null) setOverlay({ kind: 'conversation' });
     if (key && lastConv.current === null && !phone) setOverlay({ kind: 'conversation' });
+    if (key !== lastConv.current) setTab('chat');
     lastConv.current = key;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selected]);
@@ -101,16 +96,7 @@ function Shell() {
   const goConversation = useCallback(() => setOverlay({ kind: 'conversation' }), []);
   const closeOverlay = useCallback(() => setOverlay({ kind: 'none' }), []);
 
-  const toggleProject = useCallback(() => {
-    if (phone) {
-      setOverlay((o) => (o.kind === 'project' ? { kind: 'conversation' } : { kind: 'project' }));
-      return;
-    }
-    setProjectOpen((o) => {
-      localStorage.setItem(PROJECT_OPEN_KEY, o ? '0' : '1');
-      return !o;
-    });
-  }, [phone]);
+  const toggleProject = useCallback(() => setTab(toggleSettingsTab), []);
 
   const createProject = useCallback(
     async (p: NewProjectSubmit) => {
@@ -227,10 +213,10 @@ function Shell() {
 
   const unread = feedUnread(state.feed);
   const dockItems: DockItem[] = [
-    { key: 'home', icon: 'home', label: 'Home' },
-    { key: 'activity', icon: 'bell-fill', label: 'Activity', badge: unread || undefined },
-    { key: 'projects', icon: 'folder-fill', label: 'Projects' },
-    { key: 'settings', icon: 'setting-2-bold', label: 'Settings' },
+    { key: 'home', icon: 'house-solid', label: 'Home' },
+    { key: 'activity', icon: 'bell-solid', label: 'Activity', badge: unread || undefined },
+    { key: 'projects', icon: 'folder-solid', label: 'Projects' },
+    { key: 'settings', icon: 'gear-solid', label: 'Settings' },
   ];
 
   const pageNode = (dockPage: DockPage) =>
@@ -244,11 +230,11 @@ function Shell() {
       <SettingsPage phone={phone} dock />
     );
 
+  const projectSettings = <ProjectPane phone={phone} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} />;
+
   const overlayNode =
     overlay.kind === 'conversation' ? (
-      <ConversationPane phone={phone} projectOpen={phone ? false : projectOpen} onToggleProject={toggleProject} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} />
-    ) : overlay.kind === 'project' ? (
-      <ProjectPane phone onClose={() => setOverlay({ kind: 'conversation' })} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} />
+      <ConversationPane phone={phone} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} />
     ) : overlay.kind === 'profile' ? (
       <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onBack={() => setOverlay(state.selected.topic && state.selected.conv && !phone ? { kind: 'conversation' } : { kind: 'none' })} />
     ) : null;
@@ -270,7 +256,7 @@ function Shell() {
       <AppWindow>
         <View className="relative min-h-0 flex-1">
           {overlayNode ?? pageNode(dock)}
-          {overlay.kind === 'none' ? <Dock items={dockItems} value={dock} onChange={(k) => setDock(k as DockPage)} inset={`calc(10px + ${SAFE_BOTTOM})`} /> : null}
+          {overlay.kind === 'none' ? <Dock items={dockItems} value={dock} onChange={(k) => setDock(k as DockPage)} placement="edge" size="lg" labels={false} inset={SAFE_BOTTOM} /> : null}
           <DebugSyncBubble phone />
         </View>
         {dialogs}
@@ -285,31 +271,7 @@ function Shell() {
     ) : overlay.kind === 'profile' ? (
       overlayNode
     ) : state.selected.topic && state.selected.conv ? (
-      <ConversationPane
-        phone={false}
-        projectOpen={projectOpen}
-        onToggleProject={toggleProject}
-        onOpenProfile={openProfile}
-        composerRef={composerRef}
-        side={
-          projectOpen ? (
-            <ProjectPane
-              // what the sidebar leaves: at least its narrowest
-              width={clampProjectWidth(projectWidth, windowWidth - 240)}
-              onResize={(w, settled) => {
-                const next = clampProjectWidth(w, windowWidth - 240);
-                setProjectWidth(next);
-                if (settled) writeProjectWidth(next);
-              }}
-              phone={false}
-              onClose={toggleProject}
-              onChangeFolder={changeFolder}
-              onProjectAction={onProjectAction}
-              onOpenProfile={openProfile}
-            />
-          ) : null
-        }
-      />
+      <ConversationPane phone={false} tab={tab} onTab={setTab} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} />
     ) : (
       <Pane glow>
         <PaneHeader title="rKeyChat" subtitle={state.ready ? 'Pick a conversation' : 'Connecting…'} dragRegion />

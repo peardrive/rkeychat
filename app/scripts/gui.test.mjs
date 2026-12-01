@@ -190,8 +190,8 @@ test('phone: the project pane sets the rounds per message; the line follows (202
   const { page, ctx, errors } = await open();
   try {
     await openThread(page);
-    await page.getByRole('button', { name: 'Project' }).first().tap();
-    await page.getByRole('button', { name: 'Back' }).first().waitFor({ timeout: 4000 });
+    await page.getByRole('tab', { name: 'Project settings' }).tap();
+    await page.locator('[data-project-settings]').waitFor({ timeout: 4000 });
     await page.getByText(/Rounds: 3 rounds per message/).first().waitFor({ timeout: 4000 });
     const field = page.getByRole('textbox', { name: 'Rounds per message' });
     await field.fill('5');
@@ -313,7 +313,7 @@ test('an agent asks for a permission: the card sits in the conversation; Allow o
     assert.match(await card.textContent(), /min left/);
     const allow = card.getByRole('button', { name: 'Allow once' });
     assert.ok(await allow.isVisible(), 'the owner\'s device sees the three answers');
-    assert.ok(await card.getByRole('button', { name: 'Deny' }).isVisible());
+    assert.ok(await card.getByRole('button', { name: 'Refuse' }).isVisible());
     // Needs you lists it too
     await page.getByRole('button', { name: 'Back' }).first().tap();
     await page.getByRole('tab', { name: 'Home' }).tap();
@@ -507,9 +507,10 @@ test('attachments: a picture drops into the conversation as a tile, three as a g
     await page.getByRole('toolbar').first().waitFor();
     assert.equal(await page.getByLabel(/^Viewing/).count(), 0, 'a long press does not open the viewer');
     await page.keyboard.press('Escape');
-    await page.getByLabel('Files').click();
+    await page.getByRole('tab', { name: 'Files' }).click();
     await page.getByText('sync-trace.log').waitFor();
-    await page.getByRole('button', { name: 'Open' }).first().click();
+    // a touch on a file that is here opens it
+    await page.getByRole('button', { name: /^share-row\.png, Active/ }).click();
     await page.getByLabel(/^Viewing share-row\.png/).waitFor();
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);

@@ -3,6 +3,7 @@
  */
 import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
 import { mentions, pushFeed, withProposals, type FeedItem } from './feed';
+import { nextTransfer, transferKey, type Transfer } from '../files';
 
 export const convKey = (topic: string, conv: string) => `${topic}/${conv}`;
 
@@ -43,6 +44,8 @@ export type State = {
   claudeLogin: ClaudeLoginState | null;
   /** The update channel (null until fetched; docs/updates.md). */
   updates: UpdatesState | null;
+  /** Shared files coming down to this device, by `${topic}/${hash}` (files.ts): the files page draws its bars from it. */
+  transfers: Record<string, Transfer>;
 };
 
 export const initialState: State = {
@@ -66,6 +69,7 @@ export const initialState: State = {
   setup: null,
   claudeLogin: null,
   updates: null,
+  transfers: {},
 };
 
 export type Action =
@@ -85,6 +89,8 @@ export type Action =
   | { type: 'loginAsks'; asks: LoginAsk[] }
   /** The daemon's open proposals, whole: the feed follows it. */
   | { type: 'proposals'; proposals: Proposal[] }
+  /** The daemon's word on one download: how far it is, or that the file is here. */
+  | { type: 'fileProgress'; topic: string; hash: string; percent: number; done?: boolean; at?: number }
   /** A conversation was deleted (here or elsewhere): it leaves the list. */
   | { type: 'convGone'; topic: string; conv: string }
   | { type: 'rooms'; rooms: RoomSummary[] }
@@ -278,6 +284,8 @@ export function reducer(state: State, action: Action): State {
       for (const a of action.asks) feed = pushFeed(feed, askFeedItem(state, a.topic, { ...a, conv: a.conv ?? 'main' }));
       return { ...state, feed };
     }
+    case 'fileProgress':
+      return { ...state, transfers: { ...state.transfers, [transferKey(action.topic, action.hash)]: nextTransfer(state.transfers[transferKey(action.topic, action.hash)], action, action.at) } };
     case 'record': {
       const rec = { ...action.rec, conv: action.rec.conv ?? 'main' };
       if (rec.kind === 'activity') return reducer(state, { type: 'activity', topic: action.topic, rec });

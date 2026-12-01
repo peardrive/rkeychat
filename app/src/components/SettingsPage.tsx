@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
 import { Avatar, Button, Chip, IconButton, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, StatusPill, Text, TextField, Toggle, UpdatesPanel, useToast } from '../kit';
+import { DockSpace } from './HomePage';
 import { ProjectFolders } from './ProjectFolders';
 import { runningLabel, runsFromLabel, updatesBlurb } from '../store/updates';
 import { useStore } from '../store/context';
@@ -327,7 +328,7 @@ export function SettingsPage({ phone, onBack, dock }: { phone: boolean; onBack?:
             </Text>
             <Button size="sm" variant="ghost" label="Classic page" onPress={() => window.location.assign('/')} />
           </View>
-          {dock ? <View style={{ height: 92 }} /> : null}
+          {dock ? <DockSpace phone /> : null}
         </View>
       </PaneBody>
     </Pane>

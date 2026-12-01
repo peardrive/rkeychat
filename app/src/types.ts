@@ -35,6 +35,8 @@ export type AppRecord = {
 
 /** A file shared in a room (`GET /api/files?room=`). `local`: the bytes are on this device. */
 export type FileEntry = { hash: string; kind?: 'file'; name: string; path?: string; mime?: string; size?: number; by: string; ts: number; local: boolean; providers: number
+  /** The daemon is downloading it right now (its progress comes as `file-progress`). */
+  fetching?: boolean;
   /** A picture's size in px, when the daemon read it. */
   w?: number;
   h?: number;
@@ -359,6 +361,8 @@ export type Events = {
   resync: { topic: string; added: number };
   /** The open proposals changed (one was made, settled, or its space was deleted). */
   proposals: Proposal[];
+  /** A shared file is coming down to this device: 0 to 100, then once more with `done` when it is here. */
+  'file-progress': { topic: string; hash: string; percent: number; done?: boolean };
 };
 
 export type EventName = keyof Events;

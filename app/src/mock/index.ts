@@ -238,7 +238,18 @@ const PIC = (hue: number, w = 640, h = 480): string => {
 peardrive.files = [
   { hash: 'a1f9c2d4e5b6a7c8d9e0f1a2b3c4d5e6', kind: 'file', name: 'share-row.png', mime: 'image/png', size: 184320, by: 'rkeychat', ts: min(294), local: true, providers: 2, w: 1280, h: 800, url: PIC(90, 1280, 800) },
   { hash: 'b2e8d3c5f6a7b8c9d0e1f2a3b4c5d6e7', kind: 'file', name: 'sync-trace.log', mime: 'text/plain', size: 52311, by: 'jeffrey', ts: min(138), local: false, providers: 1 },
+  // the gallery's pictures and its pdf, here; a recording on its way (the page shows its bar); a zip nobody online
+  // has; a video and a sheet still on the other devices
+  { hash: 'c3e1a2b4d5f60718293a4b5c6d7e8f90', kind: 'file', name: 'row-a.png', mime: 'image/png', size: 120_000, by: 'rkeychat', ts: min(293), local: true, providers: 2, w: 800, h: 600, url: PIC(20, 800, 600) },
+  { hash: 'd4f2b3c5e6071829304b5c6d7e8f9a01', kind: 'file', name: 'row-b.png', mime: 'image/png', size: 130_000, by: 'rkeychat', ts: min(293), local: true, providers: 2, w: 800, h: 600, url: PIC(200, 800, 600) },
+  { hash: 'f6b4d5e708192a3b4c5d6e7f8a9b0c23', kind: 'file', name: 'measurements.pdf', mime: 'application/pdf', size: 48_000, by: 'rkeychat', ts: min(292), local: true, providers: 2, url: 'data:application/pdf;base64,JVBERi0=' },
+  { hash: '0a1b2c3d4e5f60718293a4b5c6d7e8f9', kind: 'file', name: 'standup-2026-11-30.m4a', mime: 'audio/mp4', size: 18_400_000, by: 'jeffrey', ts: min(64), local: false, providers: 1, fetching: true },
+  { hash: '1b2c3d4e5f60718293a4b5c6d7e8f9a0', kind: 'file', name: 'walkthrough.mp4', mime: 'video/mp4', size: 212_000_000, by: 'amir', ts: min(52), local: false, providers: 2 },
+  { hash: '2c3d4e5f60718293a4b5c6d7e8f9a0b1', kind: 'file', name: 'transfer-speeds.csv', mime: 'text/csv', size: 9_120, by: 'amir', ts: min(47), local: false, providers: 2 },
+  { hash: '3d4e5f60718293a4b5c6d7e8f9a0b1c2', kind: 'file', name: 'old-build.zip', mime: 'application/zip', size: 96_300_000, by: 'jeffrey', ts: min(2900), local: false, providers: 0 },
 ];
+/** The recording that is on its way when the app opens: the daemon says how far it is. */
+const ON_ITS_WAY = { hash: '0a1b2c3d4e5f60718293a4b5c6d7e8f9', percent: 48 };
 // the message that shared a picture, found by its words (an index moved once when the ask was added, and the picture
 // landed on an activity line nobody could see, 2026-11-25)
 const shared = peardrive.log.find((r) => r.kind === 'msg' && r.text?.startsWith('Done: 1 file changed'))!;
@@ -301,6 +312,8 @@ export function mockEventSource(handlers: EventHandlers): EventSink {
   setTimeout(() => handlers.onOpen?.(false), 20);
   // The seat in the PearDrive redesign conversation is already thinking.
   setTimeout(() => emit('agent-state', { topic: peardrive.topic, name: 'rkeychat', conv: 'a1b2c3d4e5f60718', state: 'thinking' }), 400);
+  // A recording is being downloaded: the files page shows its bar.
+  setTimeout(() => emit('file-progress', { topic: peardrive.topic, hash: ON_ITS_WAY.hash, percent: ON_ITS_WAY.percent }), 300);
   // Someone at the door, and a mention, so the home feed has something to show.
   setTimeout(() => emit('login-ask', { topic: 'ask-1', device: 'rkey:phone2', deviceName: 'guy-phone', names: [{ name: 'guy', role: 'human' }], room: null, action: 'login', at: Date.now() }), 900);
   setTimeout(() => {
@@ -551,12 +564,26 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return [...find(key).files].sort((a, b) => b.ts - a.ts);
   },
+  // like the daemon: says how far it is while it downloads, answers when the file is here, and gives the reason
+  // when nobody online has it
   async fetchFile({ room: key, hash }) {
-    await sleep(LATENCY * 4);
     const r = find(key);
     const f = r.files.find((x) => x.hash.startsWith(hash));
     if (!f) throw Object.assign(new Error('no such file in this room'), { status: 404 });
-    f.local = true;
+    if (!f.local && f.providers === 0) {
+      await sleep(LATENCY * 2);
+      throw new ApiError(504, 'nobody online has this file right now (0 of 2 members are online)');
+    }
+    if (!f.local) {
+      f.fetching = true;
+      for (const percent of [4, 22, 47, 71, 93]) {
+        emit('file-progress', { topic: r.topic, hash: f.hash, percent });
+        await sleep(LATENCY * 1.5);
+      }
+      f.local = true;
+      f.fetching = false;
+      emit('file-progress', { topic: r.topic, hash: f.hash, percent: 100, done: true });
+    }
     return { ...f, path: `/Users/guy/.rkeychat/cache/${f.hash.slice(0, 12)}-${f.name}` };
   },
   async invite(key) {

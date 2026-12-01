@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { swipeOffset, swipeRest } from '../pending-pearkit/swipe';
 import type { Conversation, Proposal, RoomSummary } from '../types';
 import { proposalFeedItem, withProposals, type FeedItem } from './feed';
-import { PROJECT_PANE, clampProjectWidth, readProjectWidth, writeProjectWidth } from './nav';
+import { CONVERSATION_TABS, conversationPageName, toggleSettingsTab } from './nav';
 import { initialState, reducer, type Action, type State } from './reducer';
 import { closedNotice, proposalCopy, removalCopy, removalDone } from './removing';
 import { holdsFolder, removalRole } from './selectors';
@@ -180,28 +180,22 @@ describe('a row that slides under a finger', () => {
   });
 });
 
-describe('the project panel\'s width', () => {
-  const mem = () => {
-    const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-  };
-  it('stays between its narrowest and widest', () => {
-    expect(clampProjectWidth(100)).toBe(PROJECT_PANE.min);
-    expect(clampProjectWidth(5000)).toBe(PROJECT_PANE.max);
-    expect(clampProjectWidth(400.4)).toBe(400);
-    expect(clampProjectWidth(Number.NaN)).toBe(PROJECT_PANE.initial);
+describe('the tabs of a conversation', () => {
+  it('are chat, files and the project\'s settings, in that order, each with a name and a solid icon', () => {
+    expect(CONVERSATION_TABS.map((t) => t.key)).toEqual(['chat', 'files', 'settings']);
+    for (const t of CONVERSATION_TABS) {
+      expect(t.label.length).toBeGreaterThan(0);
+      expect(t.icon).toMatch(/-solid$/);
+    }
   });
-  it('leaves the conversation room in a small window, and is never narrower than its least', () => {
-    expect(clampProjectWidth(600, 800)).toBe(800 - PROJECT_PANE.leave);
-    expect(clampProjectWidth(600, 500)).toBe(PROJECT_PANE.min);
+  it('⌘I opens the settings from anywhere, and goes back to the chat from them', () => {
+    expect(toggleSettingsTab('chat')).toBe('settings');
+    expect(toggleSettingsTab('files')).toBe('settings');
+    expect(toggleSettingsTab('settings')).toBe('chat');
   });
-  it('is remembered', () => {
-    const s = mem();
-    expect(readProjectWidth(s)).toBe(PROJECT_PANE.initial);
-    writeProjectWidth(412.6, s);
-    expect(readProjectWidth(s)).toBe(413);
-    s.setItem('rkc.app.project-width', 'bogus');
-    expect(readProjectWidth(s)).toBe(PROJECT_PANE.initial);
-    expect(readProjectWidth(null)).toBe(PROJECT_PANE.initial);
+  it('tells a debug note which page it was made on', () => {
+    expect(conversationPageName('chat')).toBe('conversation');
+    expect(conversationPageName('files')).toBe('files');
+    expect(conversationPageName('settings')).toBe('project');
   });
 });

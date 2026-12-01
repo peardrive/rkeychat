@@ -113,8 +113,8 @@ function UpdateBanner() {
 /** Settings at the bottom left: a row when the sidebar is open, the gear alone when it is collapsed. */
 function SettingsEntry({ active, onPress }: { active: boolean; onPress: () => void }) {
   const { collapsed } = useSidebar();
-  if (collapsed) return <IconButton icon="setting-2-bold" size="sm" active={active} tooltip={{ label: 'Settings', placement: 'right' }} onPress={onPress} />;
-  return <SidebarItem label="Settings" icon="setting-2-bold" selected={active} onPress={onPress} />;
+  if (collapsed) return <IconButton icon="gear-solid" size="sm" active={active} tooltip={{ label: 'Settings', placement: 'right' }} onPress={onPress} />;
+  return <SidebarItem label="Settings" icon="gear-solid" selected={active} onPress={onPress} />;
 }
 
 function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => void; unread: number }) {
@@ -122,9 +122,9 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
   if (collapsed) {
     return (
       <View className="items-center gap-1">
-        <IconButton icon="home" size="sm" active={tab === 'home'} tooltip={{ label: 'Home', placement: 'right' }} onPress={() => onTab('home')} />
-        <IconButton icon="bell-fill" size="sm" active={tab === 'activity'} tooltip={{ label: `Activity${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('activity')} />
-        <IconButton icon="folder-fill" size="sm" active={tab === 'projects'} tooltip={{ label: 'Projects', placement: 'right' }} onPress={() => onTab('projects')} />
+        <IconButton icon="house-solid" size="sm" active={tab === 'home'} tooltip={{ label: 'Home', placement: 'right' }} onPress={() => onTab('home')} />
+        <IconButton icon="bell-solid" size="sm" active={tab === 'activity'} tooltip={{ label: `Activity${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('activity')} />
+        <IconButton icon="folder-solid" size="sm" active={tab === 'projects'} tooltip={{ label: 'Projects', placement: 'right' }} onPress={() => onTab('projects')} />
       </View>
     );
   }
@@ -138,9 +138,9 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
         value={tab}
         onChange={(v) => onTab(v as DockPage)}
         options={[
-          { value: 'home', icon: 'home', accessibilityLabel: 'Home' },
-          { value: 'activity', icon: 'bell-fill', label: unread ? String(unread) : undefined, accessibilityLabel: 'Activity' },
-          { value: 'projects', icon: 'folder-fill', accessibilityLabel: 'Projects' },
+          { value: 'home', icon: 'house-solid', accessibilityLabel: 'Home' },
+          { value: 'activity', icon: 'bell-solid', label: unread ? String(unread) : undefined, accessibilityLabel: 'Activity' },
+          { value: 'projects', icon: 'folder-solid', accessibilityLabel: 'Projects' },
         ]}
       />
     </View>

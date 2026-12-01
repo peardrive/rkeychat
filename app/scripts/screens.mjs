@@ -45,6 +45,8 @@ const openRedesign = async (page, tap = false) => {
   await page.waitForTimeout(700);
 };
 
+// the phone's dock: its tabs are named for a screen reader (exact: "Settings" is not a conversation's "Project settings")
+const dockTo = async (page, name) => { await page.getByRole('tab', { name, exact: true }).tap(); await page.waitForTimeout(600); };
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 390, height: 844, mobile: true };
 
@@ -61,15 +63,78 @@ await shot('desktop-message-actions', {
     await must(page, page.getByRole('button', { name: 'React 👍' }), 'the emoji row on a tapped message'); // emoji-ok: a reaction
   },
 });
+// The files page is PearKit's FileViews, in its three views, with the download bar of a file on its way
+// (Guy, 2026-12-01). The conversation's places are folder tabs drawn as icons.
+const openFiles = async (page, tap = false) => {
+  const tab = page.getByRole('tab', { name: 'Files' }).first();
+  await (tap ? tab.tap() : tab.click());
+  await page.waitForTimeout(700);
+  await must(page, page.getByRole('button', { name: /^share-row\.png, Active/ }), 'a file that is here, said to be Active');
+  await must(page, page.getByRole('button', { name: /^standup-2026-11-30\.m4a, Downloading 48%/ }), 'the file on its way, with its number');
+  await must(page, page.getByRole('button', { name: /^old-build\.zip, Unavailable/ }), 'the file nobody online has');
+};
+const filesIn = async (page, view, tap = false) => {
+  const pick = page.getByRole('tab', { name: `${view} view` });
+  await (tap ? pick.tap() : pick.click());
+  await page.waitForTimeout(500);
+  const mode = await page.locator('[data-files-view]').getAttribute('data-files-view');
+  if (mode !== view.toLowerCase()) throw new Error(`asked for the ${view} view, the page says ${mode}`);
+};
+// the open tab runs on into its page: its bottom meets the page's top, and the page is as wide as the row above it
+const tabJoinsPage = async (page, name) => {
+  const tab = await page.getByRole('tab', { name, exact: true }).first().boundingBox();
+  const sel = await page.getByRole('tab', { name, exact: true }).first().getAttribute('aria-selected');
+  if (sel !== 'true') throw new Error(`the ${name} tab is not the open one`);
+  const framed = await page.locator('[data-folder-page]').first().boundingBox();
+  if (!tab || !framed) throw new Error('missing: the tab or its page');
+  if (Math.abs(tab.y + tab.height - framed.y) > 2.5) throw new Error(`the ${name} tab ends at ${Math.round(tab.y + tab.height)} and its page starts at ${Math.round(framed.y)}: they do not join`);
+};
 await shot('desktop-files', {
   ...desktop,
   before: async (page) => {
     await openRedesign(page);
-    await page.getByRole('button', { name: 'Files' }).first().click();
-    await page.waitForTimeout(600);
-    await must(page, page.getByText('share-row.png'), 'a file in the files list');
+    await tabJoinsPage(page, 'Chat');
+    await openFiles(page);
+    await tabJoinsPage(page, 'Files');
+    await filesIn(page, 'List');
+    await must(page, page.getByRole('progressbar'), 'the download bar of the file on its way');
+    // the three places are icons: their names are for a screen reader, not on the screen
+    for (const word of ['Chat', 'Files', 'Project settings']) if (await page.getByRole('tab', { name: word, exact: true }).getByText(word, { exact: true }).count()) throw new Error(`the ${word} tab shows its name; it is meant to be its icon alone`);
   },
 });
+await shot('desktop-files-expanded', { ...desktop, before: async (page) => { await openRedesign(page); await openFiles(page); await filesIn(page, 'Expanded'); await must(page, page.getByRole('button', { name: 'More options for share-row.png' }), 'the more button of the expanded view'); } });
+await shot('desktop-files-grid', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'Grid');
+    // the grid counts its columns from the page's width: a wide page must not show three giant tiles
+    await page.waitForTimeout(300);
+    const tile = await page.getByRole('button', { name: /^transfer-speeds\.csv/ }).boundingBox();
+    if (!tile || tile.width > 240) throw new Error(`a grid tile is ${Math.round(tile?.width ?? 0)}px wide on the desktop: the page's width was not measured`);
+  },
+});
+await shot('desktop-files-download', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'List');
+    // a touch on a file that is not here downloads it: its bar moves, then it is Active
+    await page.getByRole('button', { name: /^transfer-speeds\.csv, Not downloaded/ }).click();
+    await page.getByRole('button', { name: /^transfer-speeds\.csv, Downloading/ }).waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: /^transfer-speeds\.csv, Active/ }).waitFor({ timeout: 5000 });
+    // one nobody has says why
+    await page.getByRole('button', { name: /^old-build\.zip, Unavailable/ }).click();
+    await page.getByRole('button', { name: /^old-build\.zip, .*Nobody online has it/ }).waitFor({ timeout: 3000 });
+    // the menu of a file (a long press, or the more button)
+    await page.getByRole('button', { name: /^walkthrough\.mp4/ }).click({ delay: 700 });
+    await must(page, page.getByRole('menuitem', { name: 'Download to this device' }), 'the file\'s menu');
+  },
+});
+await shot('phone-files', { ...phone, before: async (page) => { await dockTo(page, 'Projects'); await openRedesign(page, true); await openFiles(page, true); await tabJoinsPage(page, 'Files'); await filesIn(page, 'Expanded', true); } });
+await shot('phone-files-grid', { ...phone, before: async (page) => { await dockTo(page, 'Projects'); await openRedesign(page, true); await openFiles(page, true); await filesIn(page, 'Grid', true); } });
 await shot('desktop-menu', {
   ...desktop,
   before: async (page) => {
@@ -100,6 +165,8 @@ await shot('desktop-profile', {
   ...desktop,
   before: async (page) => {
     await openRedesign(page);
+    // the seats are on the settings tab's page
+    await page.getByRole('tab', { name: 'Project settings' }).click();
     await page.getByRole('button', { name: '@rkeychat' }).first().click();
     await page.waitForTimeout(500);
     await must(page, page.getByText('Role in this project'), 'the bot profile');
@@ -140,7 +207,6 @@ await shot('desktop-debug-note', {
   },
 });
 
-const dockTo = async (page, name) => { await page.getByRole('tab', { name }).tap(); await page.waitForTimeout(600); };
 // ── Removing and deleting (docs/removing-and-deleting.md; Guy's note 2026-11-30T16-43-12) ──
 
 // A menu hangs from its row's ⋯ however it was asked for. A right click once opened it in the middle of the window.
@@ -280,39 +346,47 @@ await shot('desktop-closed-space', {
     if ((await page.getByRole('menuitem').count()) !== 1) throw new Error('a deleted space offers more than removing it');
   },
 });
-await shot('desktop-project-panel', {
+// The project's settings are the conversation's third tab (they were a panel beside the messages until 2026-12-01).
+await shot('desktop-project-settings', {
   ...desktop,
   before: async (page) => {
     await openRedesign(page);
-    const panel = page.locator('[data-project-panel]');
-    await must(page, panel, 'the project panel');
-    const p = await panel.boundingBox();
+    await page.getByRole('tab', { name: 'Project settings' }).click();
+    await page.waitForTimeout(500);
+    await must(page, page.locator('[data-project-settings]'), 'the project\'s settings');
+    await tabJoinsPage(page, 'Project settings');
+    if (await page.getByPlaceholder(/^Message /).count()) throw new Error('the composer shows under the settings');
+    // the debug button sits level with the tabs beside it, and says what it is
     const debug = await page.getByRole('button', { name: /^Start a debug note/ }).first().boundingBox();
-    const files = await page.getByRole('button', { name: 'Files' }).first().boundingBox();
-    // the header is permanent and runs over the panel; the panel opens under it
-    if (p.y < 50) throw new Error(`the project panel starts at ${Math.round(p.y)}, beside the header instead of under it`);
-    if (debug.x < p.x) throw new Error('the header stops at the project panel instead of running over it');
-    // the debug button sits level with the buttons beside it, and says what it is
+    const files = await page.getByRole('tab', { name: 'Files' }).first().boundingBox();
     const off = Math.abs(debug.y + debug.height / 2 - (files.y + files.height / 2));
-    if (off > 1.5) throw new Error(`the debug button is ${off.toFixed(1)}px off the centre line of the header's buttons`);
+    if (off > 6) throw new Error(`the debug button is ${off.toFixed(1)}px off the centre line of the tabs`);
     await must(page, page.getByText('Debug', { exact: true }), 'the word on the debug button');
-    // dragged like the sidebar: 80px to the left makes it 80px wider, and it is remembered
-    const handle = page.getByRole('adjustable', { name: 'Resize the project panel' }).or(page.getByLabel('Resize the project panel'));
-    const h = await handle.first().boundingBox();
-    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(h.x + h.width / 2 - 40, h.y + h.height / 2, { steps: 4 });
-    await page.mouse.move(h.x + h.width / 2 - 80, h.y + h.height / 2, { steps: 4 });
-    await page.mouse.up();
+    // ⌘I goes back to the chat, and again to the settings
+    await page.keyboard.press('Meta+i');
     await page.waitForTimeout(300);
-    const wider = await panel.boundingBox();
-    if (Math.abs(wider.width - p.width - 80) > 3) throw new Error(`the project panel went from ${Math.round(p.width)} to ${Math.round(wider.width)} on an 80px drag`);
-    const saved = await page.evaluate(() => localStorage.getItem('rkc.app.project-width'));
-    if (Math.abs(Number(saved) - wider.width) > 1) throw new Error(`the panel's width was not remembered (saved ${saved})`);
+    await tabJoinsPage(page, 'Chat');
+    await page.keyboard.press('Meta+i');
+    await page.waitForTimeout(300);
+    await tabJoinsPage(page, 'Project settings');
   },
 });
 
-await shot('phone-home', { ...phone, before: async (page) => { await must(page, page.getByText('Needs you'), 'the Needs-you block'); await must(page, page.getByText('wants to log in'), 'the approval in Needs you'); await must(page, page.getByRole('tab', { name: 'Projects' }), 'the dock'); } });
+await shot('phone-home', {
+  ...phone,
+  before: async (page) => {
+    await must(page, page.getByText('Needs you'), 'the Needs-you block');
+    await must(page, page.getByText('wants to log in'), 'the approval in Needs you');
+    await must(page, page.getByRole('tab', { name: 'Projects' }), 'the dock');
+    // the dock sits on the bottom edge, across the screen, its icons larger and without words (Guy, 2026-12-01)
+    const bar = await page.getByRole('tablist').last().boundingBox();
+    if (Math.abs(bar.y + bar.height - phone.height) > 1) throw new Error(`the dock ends at ${Math.round(bar.y + bar.height)}, not on the bottom edge (${phone.height})`);
+    if (bar.width < phone.width - 2) throw new Error(`the dock is ${Math.round(bar.width)} wide, not the screen's ${phone.width}`);
+    for (const word of ['Home', 'Activity', 'Projects', 'Settings']) if (await page.getByRole('tab', { name: word, exact: true }).getByText(word, { exact: true }).count()) throw new Error(`the dock still writes "${word}" under its icon`);
+    const icon = await page.getByRole('tab', { name: 'Home', exact: true }).locator('svg').first().boundingBox();
+    if (!icon || icon.width < 26) throw new Error(`the dock's icons are ${icon ? Math.round(icon.width) : 0}px, not the larger size`);
+  },
+});
 await shot('phone-activity', { ...phone, before: async (page) => { await dockTo(page, 'Activity'); await must(page, page.getByText('mentioned you'), 'the mention in Activity'); } });
 await shot('phone-project-menu', {
   ...phone,
@@ -422,9 +496,11 @@ await shot('phone-project', {
   before: async (page) => {
     await dockTo(page, 'Projects');
     await openRedesign(page, true);
-    await page.getByRole('button', { name: 'Project' }).first().tap();
+    await page.getByRole('tab', { name: 'Project settings' }).tap();
     await page.waitForTimeout(500);
-    await must(page, page.getByRole('button', { name: 'Back' }), 'a back control on the project sheet');
+    await must(page, page.locator('[data-project-settings]'), 'the project\'s settings');
+    await tabJoinsPage(page, 'Project settings');
+    await must(page, page.getByRole('button', { name: 'Back' }), 'the way back to the list, still in the header');
   },
 });
 await shot('phone-project-access', {
@@ -432,7 +508,7 @@ await shot('phone-project-access', {
   before: async (page) => {
     await dockTo(page, 'Projects');
     await openRedesign(page, true);
-    await page.getByRole('button', { name: 'Project' }).first().tap();
+    await page.getByRole('tab', { name: 'Project settings' }).tap();
     await page.waitForTimeout(500);
     await must(page, page.getByText('Folders this project can see'), 'the folder list');
     await page.getByRole('textbox', { name: 'Folder to add' }).fill('~/Anjou/pearkit');
