@@ -6,6 +6,7 @@ import './globals.js'
 import fs from 'fs'
 import path from 'path'
 import assets from './assets.js'
+import { trimLog } from './boot-log.js'
 
 // inside the app argv is just our args; from the command line it starts with bare and the script
 const args = typeof BareKit !== 'undefined' ? Bare.argv : Bare.argv.slice(2)
@@ -18,6 +19,7 @@ const PORT = Number(args[2]) || (sim ? 24455 : 4455)
 
 // boot markers: when the app dies before it can talk, this file says how far it got
 const bootLog = path.join(docs, 'boot.log')
+if (trimLog(bootLog)) fs.appendFileSync(bootLog, `${new Date().toISOString()} (older lines dropped: the log had passed 8 MB)\n`)
 const mark = (m) => { try { fs.appendFileSync(bootLog, `${new Date().toISOString()} ${m}\n`) } catch {} }
 try { Bare.on('uncaughtException', (e) => mark(`UNCAUGHT ${e?.stack ?? e}`)); Bare.on('unhandledRejection', (e) => mark(`UNHANDLED ${e?.stack ?? e}`)) } catch (e) { mark('no Bare.on: ' + e?.message) }
 try { process.on('uncaughtException', (e) => mark(`P-UNCAUGHT ${e?.stack ?? e}`)); process.on('unhandledRejection', (e) => mark(`P-UNHANDLED ${e?.stack ?? e}`)) } catch (e) { mark('no process.on: ' + e?.message) }
