@@ -124,6 +124,26 @@ export class RoomStore {
     mkdirSync(join(this.dir, 'files'), { recursive: true })
     writeFileSync(join(this.dir, 'files', 'index.json'), JSON.stringify(idx, null, 2))
   }
+  // the index no longer knows the file; answers where it was
+  forgetFile (root) {
+    const idx = this.fileIndex(); const had = idx[root] ?? null
+    if (had == null) return null
+    delete idx[root]
+    writeFileSync(join(this.dir, 'files', 'index.json'), JSON.stringify(idx, null, 2))
+    return had
+  }
+  // files the owner of this device took off it (files/removed.json): the room does not bring them back on its own
+  removedFiles () {
+    if (!this._removed) { const list = this.readJSON(join('files', 'removed.json'), []); this._removed = new Set(Array.isArray(list) ? list : []) }
+    return this._removed
+  }
+  markFileRemoved (root, removed = true) {
+    const set = this.removedFiles()
+    if (set.has(root) === !!removed) return
+    if (removed) set.add(root); else set.delete(root)
+    mkdirSync(join(this.dir, 'files'), { recursive: true })
+    this.writeJSON(join('files', 'removed.json'), [...set])
+  }
   hasBlob (hash) { return /^[0-9a-f]{64}$/.test(hash) && existsSync(this.blobPath(hash)) }
   putBlob (bytes, expected) {
     const hash = createHash('sha256').update(bytes).digest('hex')

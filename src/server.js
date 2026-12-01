@@ -181,6 +181,7 @@ export function serve ({ app }) {
     room.on('fork', (f) => push('fork', { topic: t, seq: f.seq }))
     room.on('file-progress', (p) => push('file-progress', { topic: t, ...p }))
     room.on('file', (f) => push('file-progress', { topic: t, hash: f.hash, percent: 100, done: true }))
+    room.on('file-removed', (f) => push('file-removed', { topic: t, hash: f.hash }))
   }
   // pearcore-level counters for the debug route (what arrives, what gets rejected)
   const pcEvents = { rejections: {} }
@@ -753,6 +754,14 @@ export function serve ({ app }) {
       need(att, 'no such file in this room', 404)
       return { ...att, path: await room.fetchFile(att) }
     },
+    // Take a file off this device (its bytes stay with whoever else has them); the room does not bring it back.
+    'POST /api/files/remove': async (req) => {
+      const { room: key, hash, root } = await body(req)
+      const { room } = pick(key)
+      const att = fileAtt(room, String(root ?? hash ?? ''))
+      need(att, 'no such file in this room', 404)
+      return room.removeLocalFile(att)
+    },
     'GET /api/files': (req, res, url) => {
       const { room } = pick(url.searchParams.get('room'))
       const seen = new Map()
@@ -946,6 +955,8 @@ export function serve ({ app }) {
     const att = r && fileAtt(r.room, root)
     if (!att) { res.writeHead(404); return res.end() }
     if (r.room.blocked().hashes.has(att.hash)) { res.writeHead(410); return res.end('removed from this room') }
+    // a file its owner took off this device is not brought back by a page that merely draws it
+    if (!r.room.localFile(att.hash) && r.room.store.removedFiles().has(att.hash)) { res.writeHead(404); return res.end('removed from this device') }
     let path
     try { path = await r.room.fetchFile(att) } catch (err) { console.error(`[files] ${att.name} for the page: ${err.message}`); res.writeHead(404); return res.end(err.message) }
     const { statSync, createReadStream } = await import('node:fs')
