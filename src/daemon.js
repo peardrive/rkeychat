@@ -34,7 +34,9 @@ function checkVia (via) {
 }
 
 async function openCore (cfg) {
-  const core = await createCore({ rootPath: join(dataDir(), 'pearcore') })
+  // RKEYCHAT_BOOTSTRAP ('host:port'): the one meeting point this copy is given. Only the practice profile of a test
+  // build sets it (scripts/start.sh --practice, scripts/practice-network.mjs), so that copy never reaches the real network.
+  const core = await createCore({ rootPath: join(dataDir(), 'pearcore'), bootstrap: process.env.RKEYCHAT_BOOTSTRAP || null })
   // pearcore (through c8633de) attaches its file-watcher handlers unbound, so the
   // first change to a shared file crashes the process. Bind them before it starts watching.
   const reg = core.managers?.spaceFiles?.localFileRegistry

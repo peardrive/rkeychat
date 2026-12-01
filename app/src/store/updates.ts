@@ -21,8 +21,9 @@ export function runningLabel(u: UpdatesState): string {
   return [u.running.version, u.running.build ? `build ${u.running.build}` : null, u.running.commit].filter(Boolean).join(' · ');
 }
 
-/** Where this copy runs from, for the row's hint: the app, the AppImage, or "the source tree at …". */
+/** Where this copy runs from, for the row's hint: the app, the AppImage, a test build with its mark, or "the source tree at …". */
 export function runsFromLabel(u: UpdatesState): string {
+  if (u.running.mark) return `a test build from source (${u.running.mark})${u.running.practice ? `, practice profile "${u.running.practice}"` : ''}, at ${u.running.from}`;
   return u.running.source ? `the source tree at ${u.running.from}` : u.running.from;
 }
 

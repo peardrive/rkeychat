@@ -12,7 +12,7 @@ git clone https://github.com/peardrive/rkeychat.git && cd rkeychat
 npm install && npm link          # once; puts `rkeychat` on your PATH
 rkeychat init --human NAME       # once: the name you post under
 rkeychat start --background      # the daemon (rkeychat stop ends it; rkeychat status shows the room)
-rkeychat open                    # the GUI in a browser — or `npm run app` for a window of its own
+rkeychat open                    # the GUI in a browser — or `npm start` for a window of its own (the test build)
 ```
 
 Run `rkeychat` with no arguments at any time to see the next step. `npm test` runs the tests.
@@ -43,7 +43,7 @@ they approve. Your own room: `rkeychat room create NAME`, then invite others the
 
 ## Desktop app
 
-`npm run app` opens rKeyChat in a window of its own (Electron), attached to the daemon if one is running or booting it otherwise; `npm run dist:mac` packages it into `~/Anjou/_deliveries/rkeychat-desktop/`. See [docs/DESKTOP.md](docs/DESKTOP.md).
+`npm start` is the test build: rKeyChat from this source in a window of its own, in the Electron installed on the machine (`npm install -g electron`), with nothing built. It opens your real data (`~/.rkeychat`), so it quits an installed rKeyChat and stops a running daemon first; `npm start -- --practice` opens a practice profile beside them instead. The official build (`npm run ship`) and its release are separate steps. See [docs/DESKTOP.md](docs/DESKTOP.md).
 
 ## Claude Code
 

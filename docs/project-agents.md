@@ -5,7 +5,7 @@ the thing we are working on … almost like we have a key right there inside the
 
 A **project agent** is a Claude Code conversation that belongs to one project folder and has its own
 seat in rKeyChat rooms. Mention `@peardrive` and the PearDrive folder answers, with that folder's
-CLAUDE.md, memory and graph, from whichever device hosts it. Nothing is carried between sessions by a
+rule file (`AGENTS.md`, which `CLAUDE.md` links to), memory and graph, from whichever device hosts it. Nothing is carried between sessions by a
 person any more.
 
 ## Set one up

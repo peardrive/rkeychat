@@ -36,6 +36,12 @@ describe('the updates state, read for the page', () => {
     expect(noticeOf(null)).toBeNull();
   });
 
+  it('a test build says so, with its branch and commit, and names its practice profile', () => {
+    const running = { version: '0.3.15', build: null, commit: null, from: '/Users/me/rKeyChat', source: true, desktop: true, mark: 'projects, 4ed629c' };
+    expect(runsFromLabel(base({ running }))).toBe('a test build from source (projects, 4ed629c), at /Users/me/rKeyChat');
+    expect(runsFromLabel(base({ running: { ...running, practice: 'one' } }))).toBe('a test build from source (projects, 4ed629c), practice profile "one", at /Users/me/rKeyChat');
+  });
+
   it('the running copy is written with what it knows, and says when it runs from a source tree', () => {
     expect(runningLabel(base())).toBe('0.3.1 · build 2026-11-25.1 · abc1234');
     expect(runningLabel(base({ running: { version: '0.3.1', build: null, commit: null, from: '/x', source: true, desktop: false } }))).toBe('0.3.1');

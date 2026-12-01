@@ -372,7 +372,8 @@ export type EventName = keyof Events;
 /* ───────────── in-app updates (docs/updates.md; pearkit/updates) ───────────── */
 
 /** What the running copy says about itself (src/version.js). */
-export type RunningVersion = { version: string; build: string | null; commit: string | null; from: string; source: boolean; desktop: boolean };
+// mark: a test build (`npm start`) names its branch and commit; practice: the practice profile it opened, if any
+export type RunningVersion = { version: string; build: string | null; commit: string | null; from: string; source: boolean; desktop: boolean; mark?: string | null; practice?: string | null };
 
 export type UpdateVersionInfo = { id: string; version: string; build: string; at: number; size: number | null; notes: string; file: string };
 

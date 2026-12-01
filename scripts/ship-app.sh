@@ -11,10 +11,14 @@
 # puts the build on the update channel, so every other rKeyChat offers "Update to <version>".
 #
 # ONE rKeyChat ON THIS MAC (Guy, 2026-11-25). The installed app runs its own daemon (in-process) on the device's
-# port. A daemon left running from the source tree (`rkeychat start --background`, `npm run app`) holds that port,
+# port. A daemon left running from the source tree (`rkeychat start --background`, a test build) holds that port,
 # and the installed app would attach to it and show the OLD code with the new icon: that is why "where is our
 # local rKeyChat instance" had no simple answer. So this script stops any daemon on the port before it opens the
 # new app, and the previous bundle never stays beside the new one in /Applications.
+#
+# A SHIP IS A COMMIT, AND IT IS GUY'S WORD (~/Anjou/_publishing/start-and-ship.md, 2026-12-01). This is the official
+# build; a change is tried and shown with the test build (`npm start`), which builds nothing. So this script refuses
+# work that is not committed, and no agent runs it to look at a change.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$HERE"
@@ -23,6 +27,16 @@ for a in "$@"; do case "$a" in --build-only) BUILD_ONLY=1 ;; --no-bump) BUMP=0 ;
 [[ "$(uname -s)" == Darwin ]] || { echo "ship-app.sh installs on macOS; on Linux use npm run dist:linux" >&2; exit 2; }
 APP_ID="rkeychat-desktop"
 DELIVERIES="$HOME/Anjou/_deliveries/rkeychat-desktop"
+
+# What is shipped is a commit, so anyone can find what a version holds. A file git does not know yet counts too: it
+# would go into the package unrecorded. (The version bump below is this script's own commit.)
+DIRTY="$(git status --porcelain 2>/dev/null || true)"
+if [[ -n "$DIRTY" ]]; then
+  echo "ship: there is work here that is not committed:" >&2
+  head -12 <<<"$DIRTY" >&2
+  echo "ship: commit it first (a ship is a commit). To try it without a build: npm start" >&2
+  exit 1
+fi
 
 # ONE BUILD KEPT (~/Anjou/_publishing/disk.md, Guy 2026-11-26): a build needs room, and every ship ends by removing the
 # versions it replaced. Refuse to start with less than 15 GB free: a Mac build and its copies take about 3 GB, and a
@@ -36,7 +50,7 @@ fi
 if [[ -f "$HOME/Anjou/_publishing/lessons/check.mjs" ]]; then
   node "$HOME/Anjou/_publishing/lessons/check.mjs" rKeyChat --release || { echo "ABORT: the lessons check failed (above); nothing was built" >&2; exit 1; }
 fi
-# a clone that is behind origin ships old code (CLAUDE.md): refuse
+# a clone that is behind origin ships old code (~/Anjou/AGENTS.md): refuse
 git fetch -q origin 2>/dev/null || echo "WARN: could not fetch origin; shipping what is here"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if git rev-parse -q --verify "origin/$BRANCH" >/dev/null 2>&1 && [[ -n "$(git log --oneline "HEAD..origin/$BRANCH" 2>/dev/null)" ]]; then
@@ -81,9 +95,12 @@ fi
 SIG="$(codesign -dv "$BUILT" 2>&1 || true)"
 grep -q '^TeamIdentifier=[A-Z0-9]\{10\}$' <<<"$SIG" || { echo "ABORT: the build is not signed by a publisher; not installing it" >&2; exit 1; }
 
-# 4. quit the running rKeyChat app, and stop a daemon running from a source tree on the device's port
-osascript -e 'tell application id "com.rkeychat.app" to quit' >/dev/null 2>&1 || true
-for _ in $(seq 1 20); do pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null || break; sleep 0.5; done
+# 4. quit the running rKeyChat app, and stop a daemon running from a source tree on the device's port (a test build's
+#    too). The app is told to quit only when its process was seen: the sentence STARTS an app that is not running.
+if pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null; then
+  osascript -e 'tell application id "com.rkeychat.app" to quit' >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null || break; sleep 0.5; done
+fi
 pkill -f 'rKeyChat.app/Contents/MacOS/rKeyChat' 2>/dev/null || true
 node bin/rkeychat.js stop >/dev/null 2>&1 || true
 for _ in $(seq 1 20); do curl -s -m 1 "http://127.0.0.1:$(node -p "try{require(require('os').homedir()+'/.rkeychat/config.json').port||4455}catch{4455}")/api/rooms" >/dev/null 2>&1 || break; sleep 0.5; done
