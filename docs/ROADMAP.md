@@ -50,6 +50,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **The phone app starts again, and a bundle that cannot start is refused** (2026-11-30; Guy's screenshot: "Something
+  went wrong starting up: … 'node:child_process' does not provide an export named 'spawnSync'"; rkeychat--mobile
+  c790815 and 114b32a). 0.3.15's `src/trash.js` imported a name the phone's stand-in for `child_process` did not
+  have, and one missing name stops the whole daemon from loading.
+  1. The stand-in has `spawnSync` (it answers "not available on this device").
+  2. `npm run bundle` on the phone now loads the daemon under Bare on the Mac before it packs
+     (`bare/link-check.mjs`): the same sentence the phone would show stops the build instead.
+  3. Every bundle refreshes the installed copies of the stand-ins (they were copies made at install time; the pino
+     fix had never reached a phone).
+  4. The phone's boot log is cut back at each start, so the Mac can always pull it (it had passed the 20 MB the cable
+     copy allows).
+
 - **Delete anything, from anywhere** (2026-11-30; debug note 2026-11-30T16-43-12: "I just need a universal delete";
   commit 6c2ca02, 0.3.15). All in `docs/removing-and-deleting.md`.
   1. Conversations: delete from the row menu, a right click, a held finger, a slide on the phone, the Conversation
