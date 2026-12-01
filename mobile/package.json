@@ -41,7 +41,7 @@
     "android": "npm run bundle && expo run:android",
     "ios": "npm run bundle && expo run:ios",
     "web": "expo start --web",
-    "bundle": "cd ../bare && node sync-core.js && node build-assets.js && node_modules/bare/bin/bare pack.cjs --preset mobile --defer sherpa-onnx-node -o ../mobile/app.bundle.mjs app.js"
+    "bundle": "cd ../bare && node sync-core.js && node_modules/bare/bin/bare link-check.mjs && node build-assets.js && node_modules/bare/bin/bare pack.cjs --preset mobile --defer sherpa-onnx-node -o ../mobile/app.bundle.mjs app.js"
   },
   "private": true
 }
