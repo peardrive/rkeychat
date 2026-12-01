@@ -756,7 +756,7 @@ export function serve ({ app }) {
     'GET /api/files': (req, res, url) => {
       const { room } = pick(url.searchParams.get('room'))
       const seen = new Map()
-      for (const r of room.log()) for (const a of r.att ?? []) if (a.kind === 'file' && !seen.has(a.hash)) seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length })
+      for (const r of room.log()) for (const a of r.att ?? []) if (a.kind === 'file' && !seen.has(a.hash)) seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash) })
       return [...seen.values()]
     },
 
