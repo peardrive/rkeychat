@@ -75,7 +75,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 - **The files page on PearKit, real tabs, solid icons, the dock on the edge** (2026-12-01; Guy: "the file viewer
   for the rkeychat rooms. Right now is a generic list with little options or interactivity. This is the perfect
-  place to lean on pearkit"; commit: see `git log -1 -- app/src/components/FilesView.tsx`).
+  place to lean on pearkit"; commit `feaa6a7`, PearKit `95bfc13` on `feat/chat-shell`).
   1. Files: PearKit's `FileViews` in its three looks (list, expanded, grid; the choice is remembered), with
      PearKit's own words and progress pie. A file shared in the space that is not on this device says "Not
      downloaded"; a touch downloads it and the bar moves with the daemon's own numbers (`file-progress`, and
