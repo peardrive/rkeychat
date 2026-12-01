@@ -54,6 +54,44 @@ await shot('desktop-home', { ...desktop, before: async (page) => { await must(pa
 await shot('desktop-activity', { ...desktop, before: async (page) => { await page.getByRole('radio', { name: 'Activity' }).click(); await page.waitForTimeout(400); await must(page, page.getByText('mentioned you'), 'the mention in Activity'); } });
 await shot('desktop-dark', { ...desktop, before: openRedesign });
 await shot('desktop-light', { ...desktop, scheme: 'light', before: openRedesign });
+// The gap in the page's lit edge is the open tab, at any window width (Guy, 2026-12-01: the gap stayed where it
+// was while the tabs moved with the window). PearKit's row draws the edge in pieces, each with a name to find it by.
+const edgeMeetsTab = async (page, width) => {
+  const at = await page.evaluate(() => {
+    const box = (e) => { const r = e?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, top: r.top } : null; };
+    const list = document.querySelector('[aria-label="Chat, files, project settings"]');
+    const piece = (id) => box(document.querySelector('[data-testid="pk-folder-edge-' + id + '"]'));
+    return { tab: box(list?.querySelector('[role="tab"][aria-selected="true"]')), strip: box(list), framed: box(document.querySelector('[data-folder-page]')?.parentElement), before: piece('before'), after: piece('after'), leading: piece('leading'), trailing: piece('trailing') };
+  });
+  for (const [k, v] of Object.entries(at)) if (!v) throw new Error(`missing at ${width} wide: the tabs' ${k}`);
+  const near = (a, b, what) => { if (Math.abs(a - b) > 1) throw new Error(`at ${width} wide ${what}: ${Math.round(a * 10) / 10} against ${Math.round(b * 10) / 10}`); };
+  near(at.before.right, at.tab.left, 'the edge does not stop at the open tab\'s left side');
+  near(at.after.left, at.tab.right, 'the edge does not start again at the open tab\'s right side');
+  near(at.leading.right, at.strip.left, 'the edge breaks between the title and the tabs');
+  near(at.trailing.left, at.strip.right, 'the edge breaks between the tabs and the debug button');
+  near(at.leading.left, at.framed.left + 13, 'the edge does not reach the page\'s top-left corner');
+  near(at.trailing.right, at.framed.right - 13, 'the edge does not reach the page\'s top-right corner');
+  near(at.before.top, at.framed.top, 'the edge is not in the page\'s first row');
+  return at.tab.left;
+};
+await shot('desktop-tabs-travel', {
+  width: 1100,
+  height: 700,
+  before: async (page) => {
+    await openRedesign(page);
+    const narrow = await edgeMeetsTab(page, 1100);
+    await page.setViewportSize({ width: 1600, height: 700 });
+    await page.waitForTimeout(500);
+    const wide = await edgeMeetsTab(page, 1600);
+    if (wide - narrow < 400) throw new Error(`the tabs did not move with the window (${Math.round(narrow)} then ${Math.round(wide)})`);
+    await page.getByRole('tab', { name: 'Project settings', exact: true }).click();
+    await page.waitForTimeout(400);
+    await edgeMeetsTab(page, 1600);
+    await page.setViewportSize({ width: 900, height: 700 });
+    await page.waitForTimeout(500);
+    await edgeMeetsTab(page, 900);
+  },
+});
 await shot('desktop-message-actions', {
   ...desktop,
   before: async (page) => {
