@@ -93,7 +93,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **Shared files are simply here: no "Active", a tick, a touch opens** (2026-12-01; debug note
   2026-12-01T12-57-44: "everything is basically always active … I don't even want to worry about that", "all the
   files and everything should just be default downloaded. And then … I can individually delete them", "I want to
-  click to open it"; commit COMMIT_HERE, PearKit `4fa658d` on `feat/chat-shell`).
+  click to open it"; commit `242c060`, PearKit `4fa658d` on `feat/chat-shell`).
   1. Words: nothing says "Active" or "Unavailable". A file on this device shows a small white tick; one that is not
      says "Not downloaded" (dimmed when nobody online has it). PearKit: `FileViewItem.here`, off by default.
   2. Default download: every file shared in a conversation comes down on every device on its own, two at a time,
