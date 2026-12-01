@@ -5,7 +5,9 @@
  *
  * 2026-11-19: everything from rounds 1 and 2 (Chat, Menu, Toast, DropZone, Toggle, SegmentedControl, MarkdownText,
  * ActivityFeed, GlassBar, EmojiPicker, ProfileCard, SettingsBlock) is used from PearKit directly.
- * Dock, OrgTabs and the Home blocks came with cfe787f. Still stand-ins: the two-line sidebar rows and the file rows.
+ * Dock, OrgTabs and the Home blocks came with cfe787f. 2026-12-01: the files page is PearKit's FileViews (the
+ * stand-in file rows are gone) and the conversation's places are FolderTabs. Still stand-ins: the two-line sidebar
+ * rows and the swipe row.
  */
 export {
   AccessList,
@@ -25,12 +27,15 @@ export {
   DangerZone,
   DebugNotesButton,
   Dock,
+  dockSpace,
   Dialog,
   Divider,
   DropZone,
   EmojiBar,
   EmojiPicker,
   EmptyState,
+  FileViews,
+  FolderTabs,
   GlassBar,
   GlassBarButton,
   HomeBlock,
@@ -78,6 +83,7 @@ export {
   Tooltip,
   UpdateNotice,
   UpdatesPanel,
+  ViewSwitcher,
   WindowControls,
   cn,
   copyToClipboard,
@@ -101,11 +107,7 @@ export {
   useToast,
   withAlpha,
 } from 'pearkit';
-export type { AccessItem, ActivityItem, ActivityKind, AskAnswer, AskChoice, ChatAttachment, ChatMessage, ColorToken, DockItem, DroppedItem, IconName, IconSource, MenuItem, NetworkState, OrgTabItem, PaneHeaderAction, PresencePerson, ProfileSection, StatusTone, SyncState, ToastOptions, UpdateChannelState, UpdateRelease, UpdateVersion, UpdatesStatus } from 'pearkit';
-
-// Pending in PearKit: the file rows of a project (projects-home-and-sync.md §3).
-export { FileList, FileRow } from './pending-pearkit/FileList';
-export type { FileState } from './pending-pearkit/FileList';
+export type { AccessItem, ActivityItem, ActivityKind, AskAnswer, AskChoice, ChatAttachment, ChatMessage, ColorToken, DockItem, DroppedItem, IconName, IconSource, FileViewColors, FileViewItem, FileViewMode, FolderTab, MenuItem, NetworkState, OrgTabItem, PaneHeaderAction, PresencePerson, ProfileSection, StatusTone, SyncState, ToastOptions, UpdateChannelState, UpdateRelease, UpdateVersion, UpdatesStatus } from 'pearkit';
 
 // Pending in PearKit: sidebar rows with two lines (a group head with avatar + subtitle; a thread with a snippet).
 export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRows';

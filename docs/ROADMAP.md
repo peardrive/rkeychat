@@ -38,17 +38,57 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      only deleting a space can be proposed. Open question: which actions, and whether members may propose too.
   4. The Trash on Windows (macOS and Linux are done; elsewhere the folder is left and the toast says so).
   5. Erase a deleted conversation's messages from the log after a delay. Today they are hidden and can come back.
-  6. The project panel's drag handle, the slide row and the row menus move to PearKit (`app/src/pending-pearkit`).
+  6. The slide row and the row menus move to PearKit (`app/src/pending-pearkit`). (The project panel's drag handle
+     left this line on 2026-12-01: the panel became the settings tab, see Done and "The project beside the chat".)
+
+- **The files page, the tabs and the dock: what the first round left** (2026-12-01; Guy: "let's do a solid round for
+  these items and then I'll investigate and see what else I could improve upon or remove a weird friction").
+  1. PearKit: the round's work sits on `feat/chat-shell` (the solid icon set, `FolderTabs` with icons after a
+     title, the `Dock` on the edge). `FolderTabs` itself is already on `main` under
+     `src/components/frame/FolderTabs/`; `Dock` is not. Guy checks and pushes to main.
+  2. The media player draws its own glyphs (`MediaPlayer/PlayerIcon.tsx`) and the rest of the shell still uses
+     the outline set. Open question: does every icon in the app become the solid family, or only navigation?
+  3. The files page: sort and filter (name, size, who, here or not), a search field, and choosing several files at
+     once. Today the order is the room's, newest first.
+  4. A file can be downloaded but not removed from this device again, and the page does not say how much room the
+     downloaded files take.
+  5. A document that is here (a PDF, a log, a table) is saved or its link copied; pictures, video and recordings
+     open in the viewer. Wanted: a reader in the app for text and PDF.
+  6. The phone's look of all this is proven in the mock and in screenshots only until the next phone install.
+  7. PearKit: about thirty parts still state selected / expanded / checked / disabled only through
+     `accessibilityState`, which the web build no longer writes into the page (lesson
+     `the-open-tab-was-not-told-to-the-page`). Each needs its `aria-…` line.
 
 ## Later
 
 - **Feed kinds** beyond chat (wiki and media spaces as rooms of a kind).
 - **An MCP server for seats**, so an agent can read the room, its files and the other seats as tools.
 - **Network / peers block** on Home: who is connected, which device hosts which seat.
+- **The project beside the chat** (built 2026-11-30 as a side panel that opened under the header with an edge to
+  drag; replaced 2026-12-01 by the settings tab when the header's buttons became tabs, so a conversation has one
+  place for chat, files and settings). Wanted, if the tab proves too far from the chat: on a wide window, the
+  settings page beside the chat again. Open question: does Guy miss seeing both at once?
 - **Pending PearKit components** (see `app/src/kit.ts`): everything the shell still draws itself moves into PearKit.
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **The files page on PearKit, real tabs, solid icons, the dock on the edge** (2026-12-01; Guy: "the file viewer
+  for the rkeychat rooms. Right now is a generic list with little options or interactivity. This is the perfect
+  place to lean on pearkit"; commit: see `git log -1 -- app/src/components/FilesView.tsx`).
+  1. Files: PearKit's `FileViews` in its three looks (list, expanded, grid; the choice is remembered), with
+     PearKit's own words and progress pie. A file shared in the space that is not on this device says "Not
+     downloaded"; a touch downloads it and the bar moves with the daemon's own numbers (`file-progress`, and
+     `fetching` in `GET /api/files` so a page opened mid-download shows it); "Download all" when several wait; one
+     nobody online holds says so. Rules in `app/src/files.ts`, tests in `files.test.ts`.
+  2. Tabs: the header's three buttons are PearKit `FolderTabs` (the pearcast design: the open tab is fused into
+     its page and its lit edge runs on round the page), icons only, after the conversation's title. The project's
+     settings are the third tab's page on the phone and the desktop; ⌘I goes there and back.
+  3. Icons: a third PearKit set in the media player's family (Phosphor fill, names ending `-solid`), on the tabs,
+     the dock and the desktop sidebar.
+  4. Dock: attached to the bottom edge, full width, larger (27 px icons), no words under them.
+  5. PearKit: tabs, dock buttons and the view switcher now write `aria-selected` (react-native-web 0.21 stopped
+     doing it from `accessibilityState`, so a screen reader could not tell which was open).
 
 - **The phone app starts again, and a bundle that cannot start is refused** (2026-11-30; Guy's screenshot: "Something
   went wrong starting up: … 'node:child_process' does not provide an export named 'spawnSync'"; rkeychat--mobile

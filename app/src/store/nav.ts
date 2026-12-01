@@ -25,27 +25,21 @@ export function writeDock(page: DockPage, store: Store | null = ls()) {
 }
 
 /**
- * The project panel beside a conversation: its width is dragged like the sidebar's and remembered. It never takes
- * so much that the conversation is left with less than `PROJECT_PANE.leave` beside it.
+ * The three places of a conversation, drawn as folder tabs above its page (icons only; the names are what a screen
+ * reader says). The project's settings were a panel beside the messages until 2026-12-01; they are the third tab now.
  */
-const PROJECT_WIDTH_KEY = 'rkc.app.project-width';
-export const PROJECT_PANE = { min: 280, max: 620, initial: 332, leave: 360 };
+export type ConversationTab = 'chat' | 'files' | 'settings';
+export const CONVERSATION_TABS = [
+  { key: 'chat', label: 'Chat', icon: 'chat-solid' },
+  { key: 'files', label: 'Files', icon: 'files-solid' },
+  { key: 'settings', label: 'Project settings', icon: 'sliders-solid' },
+] as const satisfies readonly { key: ConversationTab; label: string; icon: string }[];
 
-/** `beside`: the width of the conversation and the panel together (the window less the sidebar). */
-export function clampProjectWidth(width: number, beside = Infinity): number {
-  const w = Number.isFinite(width) ? width : PROJECT_PANE.initial;
-  const most = Math.max(PROJECT_PANE.min, Math.min(PROJECT_PANE.max, beside - PROJECT_PANE.leave));
-  return Math.round(Math.max(PROJECT_PANE.min, Math.min(most, w)));
-}
-export function readProjectWidth(store: Store | null = ls()): number {
-  const v = Number(store?.getItem(PROJECT_WIDTH_KEY));
-  return v > 0 ? clampProjectWidth(v) : PROJECT_PANE.initial;
-}
-export function writeProjectWidth(width: number, store: Store | null = ls()) {
-  try {
-    store?.setItem(PROJECT_WIDTH_KEY, String(Math.round(width)));
-  } catch {}
-}
+/** ⌘I, and the phone's way in: the settings when they are not shown, back to the chat when they are. */
+export const toggleSettingsTab = (tab: ConversationTab): ConversationTab => (tab === 'settings' ? 'chat' : 'settings');
+
+/** What a debug note calls the page a conversation's tab shows. */
+export const conversationPageName = (tab: ConversationTab): 'conversation' | 'files' | 'project' => (tab === 'files' ? 'files' : tab === 'settings' ? 'project' : 'conversation');
 
 /** `'all'`, an organization's name, or `'none'` for the projects without one. */
 export type OrgFilter = 'all' | 'none' | string;

@@ -1,16 +1,16 @@
 /**
- * The project (the ⋯ of a conversation): name, prompt, folder and home, organization, seats, members, invite
- * link, archived conversations, and taking it away (what this device may do: removalRole). A sheet on the phone.
- * On a desktop it is a panel inside the conversation, under its header, with a drag bar on its left edge.
+ * The project: name, prompt, folder and home, organization, seats, members, invite link, archived conversations,
+ * and taking it away (what this device may do: removalRole). It is the page of a conversation's third tab (the
+ * sliders), on the phone and on a desktop alike; until 2026-12-01 it was a sheet on the phone and a panel beside
+ * the messages on a desktop.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
-import { SAFE_TOP, rkc } from '../hooks';
-import { Avatar, Button, Chip, DangerZone, Divider, EmptyState, Icon, IconButton, LinkField, Pane, PaneBody, PaneHeader, ResizeHandle, SectionLabel, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type StatusTone } from '../kit';
+import { rkc } from '../hooks';
+import { Avatar, Button, Chip, DangerZone, Divider, EmptyState, Icon, IconButton, LinkField, Pane, PaneBody, SectionLabel, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type StatusTone } from '../kit';
 import { useStore } from '../store/context';
 import { archivedConvs, convTitle, homeOf, orgOf, removalRole, selectedRoom, thinkingIn } from '../store/selectors';
-import { PROJECT_PANE } from '../store/nav';
 import { closedNotice } from '../store/removing';
 import { roundsLine } from '../store/budget';
 import type { AgentState, Seat } from '../types';
@@ -18,11 +18,7 @@ import type { ProjectAction } from './ProjectList';
 import { ProjectAccess } from './ProjectAccess';
 
 export interface ProjectPaneProps {
-  width?: number;
-  /** Desktop: the drag bar asks for a width. `settled`: the drag ended (or it was a key press / a reset): save it. */
-  onResize?: (width: number, settled: boolean) => void;
   phone: boolean;
-  onClose: () => void;
   onChangeFolder: () => void;
   onProjectAction: (action: ProjectAction, topic: string) => void;
   onOpenProfile: (name: string) => void;
@@ -30,7 +26,7 @@ export interface ProjectPaneProps {
 
 const seatTone: Record<AgentState, StatusTone> = { idle: 'success', thinking: 'primary', waiting: 'warning', error: 'danger', offline: 'neutral' };
 
-export function ProjectPane({ width, onResize, phone, onClose, onChangeFolder, onProjectAction, onOpenProfile }: ProjectPaneProps) {
+export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProfile }: ProjectPaneProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -123,54 +119,17 @@ export function ProjectPane({ width, onResize, phone, onClose, onChangeFolder, o
     return p && p.online === false ? 'offline' : 'idle';
   };
 
-  // The phone's sheet has its own header. The desktop panel has none: it sits under the conversation's bar, whose ⋯
-  // opens and closes it.
-  const header = phone ? (
-    <PaneHeader
-      title="Project"
-      subtitle={room?.name}
-      size="display"
-      style={{ paddingTop: `calc(16px + ${SAFE_TOP})` } as never}
-      leading={<IconButton icon="chevron-left" size="sm" hitSlop={10} accessibilityLabel="Back" onPress={onClose} className="-ml-1 mr-1" />}
-    />
-  ) : null;
-
-  // the drag bar on the panel's left edge: dragging left makes it wider
-  const drag = useRef({ from: width ?? PROJECT_PANE.initial, last: width ?? PROJECT_PANE.initial });
-  const frame = (pane: React.ReactNode) =>
-    phone ? (
-      pane
-    ) : (
-      <View className="relative h-full shrink-0" style={{ width }} {...({ dataSet: { projectPanel: '' } } as object)}>
-        {pane}
-        {onResize && width ? (
-          <ResizeHandle
-            orientation="vertical"
-            thickness={12}
-            barLength="75%"
-            onResizeStart={() => {
-              drag.current = { from: width, last: width };
-            }}
-            onResize={(delta) => {
-              drag.current.last = drag.current.from - delta;
-              onResize(drag.current.last, false);
-            }}
-            onResizeEnd={() => onResize(drag.current.last, true)}
-            onReset={() => onResize(PROJECT_PANE.initial, true)}
-            onStep={(direction) => onResize(width - direction * 16, true)}
-            accessibilityLabel="Resize the project panel"
-            accessibilityValue={{ min: PROJECT_PANE.min, max: PROJECT_PANE.max, now: width }}
-            className="absolute bottom-0 top-0 z-10"
-            style={{ left: -6 }}
-          />
-        ) : null}
-      </View>
-    );
+  // No header of its own: it is the page of the conversation's settings tab, under the conversation's name.
+  // A wide window keeps it to a readable column.
+  const frame = (pane: React.ReactNode) => (
+    <View className="min-h-0 w-full flex-1 items-center" {...({ dataSet: { projectSettings: '' } } as object)}>
+      <View className="min-h-0 w-full max-w-[720px] flex-1">{pane}</View>
+    </View>
+  );
 
   if (!room) {
     return frame(
-      <Pane surface="pane" className={phone ? undefined : 'border-l border-overlay/[0.06]'}>
-        {header}
+      <Pane surface="transparent">
         <EmptyState icon="folder" title="Nothing selected" />
       </Pane>,
     );
@@ -197,9 +156,8 @@ export function ProjectPane({ width, onResize, phone, onClose, onChangeFolder, o
   };
 
   return frame(
-    <Pane surface="pane" className={phone ? undefined : 'border-l border-overlay/[0.06]'}>
-      {header}
-      <PaneBody contentClassName={phone ? 'gap-1 px-4 pb-6' : 'gap-1 px-4 pb-6 pt-4'}>
+    <Pane surface="transparent">
+      <PaneBody contentClassName={phone ? 'gap-1 px-3 pb-8 pt-3' : 'gap-1 px-5 pb-8 pt-4'}>
         {/* Name + organization */}
         <View className="flex-row items-center gap-2 pb-1">
           <Avatar seed={room.topic} size={36} label={room.name} />

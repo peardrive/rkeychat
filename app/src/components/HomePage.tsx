@@ -4,8 +4,8 @@
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { SAFE_TOP, isTouch, rkc } from '../hooks';
-import { ALL_ORGS, DropZone, MenuButton, OrgTabs, Pane, PaneBody, PaneHeader, SearchField, WindowControls, useToast, type DroppedItem, type MenuItem } from '../kit';
+import { SAFE_BOTTOM, SAFE_TOP, isTouch, rkc } from '../hooks';
+import { ALL_ORGS, DropZone, dockSpace, MenuButton, OrgTabs, Pane, PaneBody, PaneHeader, SearchField, WindowControls, useToast, type DroppedItem, type MenuItem } from '../kit';
 import { useStore } from '../store/context';
 import { filterByOrg, orgTabs, writeOrgFilter, type OrgFilter } from '../store/nav';
 import { folderName, orderedRooms } from '../store/selectors';
@@ -14,9 +14,13 @@ import { DebugButton } from './DebugButton';
 import { HomeBlocks } from './HomeBlocks';
 import { ProjectList, type ProjectAction } from './ProjectList';
 
-/** Space the dock takes at the bottom of a page. */
-export const DOCK_SPACE = 92;
-export const DockSpace = ({ phone }: { phone: boolean }) => (phone ? <View style={{ height: DOCK_SPACE }} /> : null);
+/**
+ * Space the dock takes at the bottom of a page: the bar on the bottom edge (larger icons, no words; Guy,
+ * 2026-12-01), a little air above it, and the phone's own bottom inset, which the bar also covers.
+ */
+export const DOCK_SPACE = dockSpace('edge', 'lg') + 12;
+export const dockRoom = `calc(${DOCK_SPACE}px + ${SAFE_BOTTOM})`;
+export const DockSpace = ({ phone }: { phone: boolean }) => (phone ? <View style={{ height: dockRoom } as never} /> : null);
 
 const headerStyle = (phone: boolean) => (phone ? ({ paddingTop: `calc(16px + ${SAFE_TOP})` } as never) : undefined);
 

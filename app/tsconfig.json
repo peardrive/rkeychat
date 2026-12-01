@@ -17,6 +17,8 @@
       "pearkit": ["../../pearkit--projects-shell/src/index.ts"],
       "pearkit/sync": ["../../pearkit--projects-shell/src/components/SyncBubble/syncState.ts"],
       "pearkit/asks": ["../../pearkit--projects-shell/src/components/Chat/askLogic.ts"],
+      "pearkit/files": ["../../pearkit--projects-shell/src/components/FileViews/fileViewLogic.ts"],
+      "pearkit/share-state": ["../../pearkit--projects-shell/src/components/ShareState/shareState.ts"],
       "react-native": ["../../pearkit--projects-shell/node_modules/react-native/types_generated/index.d.ts"]
     }
   },

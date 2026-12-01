@@ -7,13 +7,6 @@ import { getApi } from './api';
 import { describeFrom, whereFrom, type WhereInput } from './debug/where';
 
 let whereNow: () => WhereInput = () => ({ page: 'home' });
-let conversationTab: 'chat' | 'files' = 'chat';
-
-/** The conversation screen says which of its tabs is showing. */
-export function setConversationTab(tab: 'chat' | 'files') {
-  conversationTab = tab;
-}
-export const getConversationTab = () => conversationTab;
 
 /** The app tells the notes where it is (App.tsx keeps this current). */
 export function setDebugWhere(fn: () => WhereInput) {

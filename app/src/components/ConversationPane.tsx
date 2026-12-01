@@ -1,14 +1,16 @@
 /**
- * A conversation: one glass bar at the top (chat · files · ⋯), the messages as bubbles, who is thinking, the
- * composer. The bar is permanent and runs the whole width; the project panel (`side`) opens under it, beside the
- * messages (Guy, 2026-11-30). In a space its owner deleted, the messages are greyed and a note stands where the
- * composer was. A tap on a message shows reply / copy / + and the six most-used emoji; selecting text offers a
- * quote-reply of just the selection.
+ * A conversation: its name, then three folder tabs drawn as icons (chat · files · the project's settings), and the
+ * open tab's page under them, framed by the lit edge that runs on from the tab (PearKit FolderTabs, the tabs of
+ * pearcast; Guy, 2026-12-01). The chat page is the messages as bubbles, who is thinking and the composer; the
+ * files page is FilesView; the settings page is the project (`settings`), which before was a panel beside the
+ * messages. In a space its owner deleted, the messages are greyed and a note stands where the composer was. A tap
+ * on a message shows reply / copy / + and the six most-used emoji; selecting text offers a quote-reply of just the
+ * selection.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
-import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, GlassBar, GlassBarButton, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage } from '../kit';
+import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { shareAttachment } from './FilesView';
 import type { Rec } from '../types';
@@ -20,19 +22,23 @@ import { convTitle, selectedConv, selectedRoom, selectedThread, thinkingIn } fro
 import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
 import { DebugButton } from './DebugButton';
-import { setConversationTab } from '../debugNotes';
+import { CONVERSATION_TABS, type ConversationTab } from '../store/nav';
 
-export type ConversationTab = 'chat' | 'files';
+export type { ConversationTab };
+
+/** The three places of a conversation. The names are read by a screen reader; the tabs show the icons alone. */
+const TABS: FolderTab[] = CONVERSATION_TABS.map((t) => ({ value: t.key, label: t.label, icon: t.icon }));
 
 export interface ConversationPaneProps {
   phone: boolean;
-  projectOpen: boolean;
-  onToggleProject: () => void;
+  /** The open tab, kept by the shell (⌘I opens the settings; a debug note says which page it was made on). */
+  tab: ConversationTab;
+  onTab: (tab: ConversationTab) => void;
   onBack?: () => void;
   onOpenProfile: (name: string) => void;
   composerRef: React.RefObject<TextInputRef | null>;
-  /** The project panel, on a desktop: drawn under the bar, to the right of the messages. */
-  side?: React.ReactNode;
+  /** The page of the settings tab: the project. */
+  settings?: React.ReactNode;
 }
 
 const STEPS_KEY = 'rkc.app.all-steps';
@@ -40,7 +46,7 @@ const BAR = 56;
 
 type Reply = { id: string; name: string; text: string; quote?: string };
 
-export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, onOpenProfile, composerRef, side }: ConversationPaneProps) {
+export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, composerRef, settings }: ConversationPaneProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -52,11 +58,6 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
   const touch = isTouch();
   const keyboard = useKeyboardOpen();
 
-  const [tab, setTabState] = useState<ConversationTab>('chat');
-  const setTab = (t: ConversationTab) => {
-    setTabState(t);
-    setConversationTab(t);
-  };
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -71,7 +72,6 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
     setDraft(key ? drafts.current[key] ?? '' : '');
     setReply(null);
     setRenaming(false);
-    setTab('chat');
   }, [key]);
   const changeDraft = (t: string) => {
     setDraft(t);
@@ -186,14 +186,15 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
   // so only a hair of space, and the field sits right on the keyboard.
   const composerStyle = phone ? ({ paddingBottom: keyboard ? 4 : `calc(8px + ${SAFE_BOTTOM})` } as never) : { paddingBottom: 10 };
   // The glass bar is absolute inside a box of its own height, so it reads as a pinned bar under the safe area.
-  const barBox = phone ? ({ height: `calc(${BAR}px + ${SAFE_TOP})` } as never) : { height: BAR };
+  const barBox = phone ? ({ height: `calc(${BAR}px + ${SAFE_TOP})`, paddingTop: SAFE_TOP } as never) : { height: BAR };
   const back = onBack ? <IconButton icon="chevron-left" size="sm" hitSlop={10} accessibilityLabel="Back" onPress={onBack} className="-ml-1 app-region-no-drag" /> : undefined;
 
-  const bar = (titleText: string, subtitle?: string, buttons?: React.ReactNode) => (
-    <View className="relative w-full" style={barBox}>
+  // the bar of a pane with no conversation in it: no tabs, there is nothing for them to open
+  const bar = (titleText: string, subtitle?: string) => (
+    <View className="relative w-full" style={phone ? ({ height: `calc(${BAR}px + ${SAFE_TOP})` } as never) : { height: BAR }}>
       <GlassBar inset={phone ? SAFE_TOP : 0} className="app-region-drag">
         {back}
-        <Pressable accessibilityRole="button" accessibilityLabel="Conversation" onPress={() => room && setRenaming(true)} className={`min-w-0 flex-1 app-region-no-drag ${Platform.OS === 'web' ? 'cursor-pointer' : ''}`}>
+        <View className="min-w-0 flex-1">
           <Text variant={phone ? 'body-lg' : 'title'} numberOfLines={1}>
             {titleText}
           </Text>
@@ -202,9 +203,8 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
               {subtitle}
             </Text>
           ) : null}
-        </Pressable>
+        </View>
         <View className="flex-row items-center gap-1 app-region-no-drag">
-          {buttons}
           <DebugButton className="ml-1" expanded={!phone} />
         </View>
       </GlassBar>
@@ -228,21 +228,46 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
     );
   }
 
+  // Before the tabs: the way back (a phone), the conversation's name (a press renames it), and what is left of the
+  // row, which is where the window is dragged from on a desktop.
+  const leading = (
+    <View className="min-w-0 flex-1 flex-row items-center gap-1">
+      {back}
+      <Pressable accessibilityRole="button" accessibilityLabel="Conversation" onPress={() => setRenaming(true)} className={`min-w-0 shrink app-region-no-drag ${Platform.OS === 'web' ? 'cursor-pointer' : ''}`}>
+        <Text variant={phone ? 'body-lg' : 'title'} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text variant="caption" tone="subtle" numberOfLines={1}>
+          {room.name}
+        </Text>
+      </Pressable>
+      <View className="min-w-0 flex-1 self-stretch app-region-drag" />
+    </View>
+  );
+
   return (
     <Pane glow>
-      {bar(
-        title,
-        room.name,
-        <>
-          <GlassBarButton icon="message-fill" accessibilityLabel="Chat" active={tab === 'chat'} onPress={() => setTab('chat')} />
-          <GlassBarButton icon="document-fill" accessibilityLabel="Files" active={tab === 'files'} onPress={() => setTab('files')} />
-          <GlassBarButton icon="more-fill" accessibilityLabel="Project" active={projectOpen} onPress={onToggleProject} />
-        </>,
-      )}
-      <View className="min-h-0 flex-1 flex-row">
-      <View className="min-w-0 flex-1">
-      {tab === 'files' ? (
-        <FilesView topic={topic!} />
+      <FolderTabs
+        tabs={TABS}
+        value={tab}
+        onChange={(t) => onTab(t as ConversationTab)}
+        iconOnly
+        iconSize={phone ? 20 : 18}
+        padded={false}
+        accessibilityLabel="Chat, files, project settings"
+        leading={leading}
+        trailing={<DebugButton className="mb-1 self-end app-region-no-drag" expanded={!phone} />}
+        className={phone ? 'min-h-0 flex-1 px-1' : 'min-h-0 flex-1 px-2 pb-2'}
+        rowClassName={phone ? 'pl-2 pr-1' : 'pl-2 pr-1'}
+        rowStyle={barBox}
+        pageClassName="min-h-0 flex-1 overflow-hidden"
+      >
+      {/* one pixel in from the page's frame, and clipped to its corners, so what scrolls never covers the lit edge */}
+      <View className="m-px min-h-0 flex-1 overflow-hidden rounded-[11px]" {...({ dataSet: { folderPage: tab } } as object)}>
+      {tab === 'settings' ? (
+        settings
+      ) : tab === 'files' ? (
+        <FilesView topic={topic!} phone={phone} />
       ) : !thread?.loaded ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator />
@@ -348,12 +373,13 @@ export function ConversationPane({ phone, projectOpen, onToggleProject, onBack, 
             replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
             onCancelReply={() => setReply(null)}
             disabled={!state.me?.human}
+            // the field sits on the page, not on a band of its own
+            className="border-t-0 bg-transparent"
           />
         </View>
       ) : null}
       </View>
-      {side}
-      </View>
+      </FolderTabs>
       <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={(a) => shareAttachment(a, toast)} insets={viewerInsets()} />
       <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
       <Dialog

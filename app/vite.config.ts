@@ -20,6 +20,8 @@ export default defineConfig({
       // the pure rules of a few PearKit pieces, importable without the components (unit tests run in Node)
       { find: /^pearkit\/sync$/, replacement: path.resolve(here, '../../pearkit--projects-shell/src/components/SyncBubble/syncState.ts') },
       { find: /^pearkit\/asks$/, replacement: path.resolve(here, '../../pearkit--projects-shell/src/components/Chat/askLogic.ts') },
+      { find: /^pearkit\/files$/, replacement: path.resolve(here, '../../pearkit--projects-shell/src/components/FileViews/fileViewLogic.ts') },
+      { find: /^pearkit\/share-state$/, replacement: path.resolve(here, '../../pearkit--projects-shell/src/components/ShareState/shareState.ts') },
     ],
     // pearkit lives behind a symlink with its own node_modules: one React, one RNW, one NativeWind.
     dedupe: ['react', 'react-dom', 'react-native', 'react-native-web', 'nativewind', 'react-native-css-interop', 'react-native-svg'],
