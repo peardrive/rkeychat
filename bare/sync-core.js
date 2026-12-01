@@ -36,3 +36,25 @@ for (const f of fs.readdirSync(to).filter((n) => n.endsWith('.js') && n !== 'acp
   }
 }
 console.log('synced', from, '->', to, '(acp.js stubbed)')
+
+// The shims (./shims/*) are installed into node_modules as COPIES (.npmrc install-links): an edit to a shim reached
+// no bundle until the next clean install. The pino fix of 2026-11 never shipped that way, and spawnSync added to the
+// child_process shim on 2026-11-30 would not have either. So every bundle refreshes the installed copies first.
+const here = path.dirname(new URL(import.meta.url).pathname)
+const meta = (dir) => { try { const p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); return `${p.name}@${p.version}` } catch { return null } }
+const mods = path.join(here, 'node_modules')
+const installed = fs.existsSync(mods) ? fs.readdirSync(mods).filter((n) => !n.startsWith('.') && !n.startsWith('@')).map((n) => path.join(mods, n)) : []
+for (const name of fs.readdirSync(path.join(here, 'shims'))) {
+  const shim = path.join(here, 'shims', name)
+  const id = meta(shim)
+  if (!id) continue
+  for (const dir of installed.filter((d) => meta(d) === id)) {
+    for (const f of fs.readdirSync(shim, { withFileTypes: true })) {
+      if (!f.isFile() || f.name === 'package-lock.json') continue
+      const a = fs.readFileSync(path.join(shim, f.name)); const d = path.join(dir, f.name)
+      if (fs.existsSync(d) && a.equals(fs.readFileSync(d))) continue
+      fs.writeFileSync(d, a)
+      console.log(`shim refreshed: ${path.relative(here, d)} (the installed copy was older than shims/${name}/${f.name})`)
+    }
+  }
+}
