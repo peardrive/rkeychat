@@ -97,11 +97,13 @@ grep -q '^TeamIdentifier=[A-Z0-9]\{10\}$' <<<"$SIG" || { echo "ABORT: the build 
 
 # 4. quit the running rKeyChat app, and stop a daemon running from a source tree on the device's port (a test build's
 #    too). The app is told to quit only when its process was seen: the sentence STARTS an app that is not running.
-if pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null; then
+#    Seen, and ended, by its executable (ps -axo comm), never by command lines (scripts/installed-app.sh says why).
+. "$HERE/scripts/installed-app.sh"
+if installed_rkeychat_running; then
   osascript -e 'tell application id "com.rkeychat.app" to quit' >/dev/null 2>&1 || true
-  for _ in $(seq 1 20); do pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null || break; sleep 0.5; done
+  for _ in $(seq 1 20); do installed_rkeychat_running || break; sleep 0.5; done
 fi
-pkill -f 'rKeyChat.app/Contents/MacOS/rKeyChat' 2>/dev/null || true
+for LEFT in $(installed_rkeychat_pids); do kill "$LEFT" 2>/dev/null || true; done
 node bin/rkeychat.js stop >/dev/null 2>&1 || true
 for _ in $(seq 1 20); do curl -s -m 1 "http://127.0.0.1:$(node -p "try{require(require('os').homedir()+'/.rkeychat/config.json').port||4455}catch{4455}")/api/rooms" >/dev/null 2>&1 || break; sleep 0.5; done
 
