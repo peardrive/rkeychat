@@ -231,9 +231,10 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   }
 
   // Before the tabs: the way back (a phone), the conversation's name (a press renames it), and what is left of the
-  // row, which is where the window is dragged from on a desktop.
+  // row, which is where the window is dragged from on a desktop. The distance from the row's ends is kept here and
+  // on the debug button, not on the row: the row carries the page's top edge and is as wide as the page.
   const leading = (
-    <View className="min-w-0 flex-1 flex-row items-center gap-1">
+    <View className="min-w-0 flex-1 flex-row items-center gap-1 pl-2">
       {back}
       <Pressable accessibilityRole="button" accessibilityLabel="Conversation" onPress={() => setRenaming(true)} className={`min-w-0 shrink app-region-no-drag ${Platform.OS === 'web' ? 'cursor-pointer' : ''}`}>
         <Text variant={phone ? 'body-lg' : 'title'} numberOfLines={1}>
@@ -258,9 +259,8 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         padded={false}
         accessibilityLabel="Chat, files, project settings"
         leading={leading}
-        trailing={<DebugButton className="mb-1 self-end app-region-no-drag" expanded={!phone} />}
+        trailing={<DebugButton className="mb-1 mr-1 self-end app-region-no-drag" expanded={!phone} />}
         className={phone ? 'min-h-0 flex-1 px-1' : 'min-h-0 flex-1 px-2 pb-2'}
-        rowClassName={phone ? 'pl-2 pr-1' : 'pl-2 pr-1'}
         rowStyle={barBox}
         pageClassName="min-h-0 flex-1 overflow-hidden"
       >

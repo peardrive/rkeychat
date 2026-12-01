@@ -80,6 +80,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   7. PearKit: about thirty parts still state selected / expanded / checked / disabled only through
      `accessibilityState`, which the web build no longer writes into the page (lesson
      `the-open-tab-was-not-told-to-the-page`). Each needs its `aria-…` line.
+  8. The tabs' new build (2026-12-01, see Done "The tabs: the gap in the lit edge travels with the open tab") is a
+     proposal on `feat/chat-shell` until Guy has looked at it in the test build. PearKit's `main` still carries the
+     earlier build under `src/components/frame/FolderTabs/`, where the page draws the gap from a measurement: the
+     new build replaces it there when Guy takes the branch to main. Open question: the row now asks its user for no
+     side padding (inset the title and the trailing button instead); is that rule acceptable for every app, or
+     should the component take the two distances as numbers?
 
 - **Shared files: what the second round left** (2026-12-01; debug note 2026-12-01T12-57-44, the rest of "all the
   files and everything should just be default downloaded" and "I want to be able to open these").
@@ -111,6 +117,24 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **The tabs: the gap in the lit edge travels with the open tab** (2026-12-01; Guy: "the tab system has the blank
+  areas of the green outline stuck in a specific distance rather than traveling with the tab itself as i make the
+  window bigger. This is a design structure problem of the component itself. Come up with a new design to ensure the
+  tab and gap and outline all travel together and then propose a new build for the tabs in pearkit"; commit
+  `COMMIT`, PearKit `0489397` on `feat/chat-shell`). Measured before: at 1100 wide the open tab and the gap both
+  at 845 to 895; at 1500 wide the tab at 1245 to 1295, the gap still at 845 to 895. The gap was drawn by the page
+  from a measurement of where the tabs were, and a wider window only moves the tabs (the title before them takes the
+  width), which the web reports to nobody.
+  1. PearKit `FolderTabs`, a new build: the top edge belongs to the row of tabs. The open tab carries the edge away
+     from itself to both sides, the title's cell and the debug button's cell carry it on to the corners, and the page
+     draws only its corners, sides and bottom (`FolderTabPage openTop`). Nothing is measured; the gap is the tab.
+     Its story "The edge travels with the open tab" tests itself at three widths.
+  2. Here: the row lost its side padding (the row is now as wide as the page); the title and the debug button keep
+     their own distance (`ConversationPane.tsx`). `desktop-tabs-travel` in `app/scripts/screens.mjs` widens the
+     window to 1600, changes the tab, narrows to 900, and throws when a piece of the edge is not at the open tab.
+  3. Lesson `a-join-drawn-from-a-measurement-stayed-behind`. Proven in the mock and in Storybook; the test build
+     shows it at its next start. `app/dist` not made again, no ship, the phone not touched.
 
 - **The start and the ship find the installed app by its executable** (2026-12-01; Guy, after the first try: "rKeyChat
   Beta did not start (code 1)"). The start looked for the installed app with `pgrep -f` on its path, which also finds
