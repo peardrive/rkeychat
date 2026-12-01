@@ -30,7 +30,7 @@ And the updater "should be available in PearKit as a main module that we want ev
 - **The way back**: when the new build's daemon does not start, the app says so and offers "Go back to the previous
   version" (the swap in reverse; the failed build is set aside under `failed.noindex/`, and that version is written to
   `~/.rkeychat/updates/failed-start.json` so the copy gone back to does not offer it again).
-- **A source tree** (`npm run app`, `rkeychat start`) has nothing to swap: Install says where the file is.
+- **A test build** (`npm start`) and `rkeychat start` have nothing to swap: Install says where the file is. The test build's process is in the global Electron or in the "rKeyChat Beta" launcher, and an update installed "into the bundle this process is in" would replace that; so the window asks `electron/updater.js`, which answers with a place only for the shipped app (never for `Electron.app`, a run marked from source, or a bundle holding `Contents/Resources/test-build.json`).
 - **A phone** has no desktop build: the module is a stub there, and Settings shows no Updates block.
 
 ## Routes
@@ -50,7 +50,10 @@ npm run release -- --notes "what changed"  sign a record beside every installer 
 git push origin v<version>                 the Linux build on GitHub Actions (.github/workflows/linux.yml); download its artifacts into the folder, then release again
 ```
 
-`scripts/ship-app.sh` writes `src/build.json` (the build counter and commit the running copy reports; git-ignored),
+A ship is Guy's word for one version, and a release is his word again (`~/Anjou/_publishing/start-and-ship.md`); a
+change is tried with the test build, `npm start`, never with a ship. `scripts/ship-app.sh` refuses work that is not
+committed (a file git does not know counts), so every shipped version is a commit, and ends by keeping one build
+(`tidy-disk`). It writes `src/build.json` (the build counter and commit the running copy reports; git-ignored),
 stops any daemon running from a source tree on the device's port before opening the new app (an installed app
 attaches to a daemon already on the port and would show the old code with the new icon), leaves nothing beside the
 app in /Applications, and records the install in `~/.anjou/versions.json` under `rkeychat-desktop`.

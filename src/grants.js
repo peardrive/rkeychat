@@ -24,7 +24,7 @@ const SECRET_DIRS = ['.ssh', '.gnupg', '.aws', '.rkeychat', '.anjou', '.config/g
 
 const within = (p, dir) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep)
 
-// The parts of a business folder every agent is meant to use, as the workspace rules say (~/Anjou/CLAUDE.md: "Before
+// The parts of a business folder every agent is meant to use, as the workspace rules say (~/Anjou/AGENTS.md: "Before
 // building or releasing: node ~/Anjou/_publishing/lessons/check.mjs"). Leaf Note's lessons check was refused as a
 // business folder six times on 2026-11-29, with no ask, and it couldn't build.
 const OPEN_IN_BUSINESS = [['_publishing', 'lessons']]

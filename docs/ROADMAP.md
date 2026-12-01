@@ -7,6 +7,24 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Test build, ship, release: what is left here** (2026-12-01; Guy: an app is run in exactly one of three ways,
+  "the same overall icon, but just a little indicator in the bottom right", "it wont help in testing really if it
+  isn't pulling from the same set of keys and spaces"). Today: `npm start` is the test build and "rKeyChat Beta" is
+  in `~/Applications` (Done, below); proven on the practice profile only. Left, each on its own:
+  (1) Guy's first run on the real data: double click "rKeyChat Beta" (it quits the installed rKeyChat and stops the
+  daemon the room agents listen on, for that moment), and the microphone allowed once under the Beta name;
+  (2) two practice profiles (`--practice`, `--practice=two`) meeting on the practice network: built, not yet tried;
+  (3) the phone: no development build with the BETA mark on its icon (`rkeychat--mobile`; not built until Guy asks;
+  leaf-note's finding on real data and a Beta beside the app on an iPhone applies here too);
+  (4) the foundation in the project folders rKeyChat makes (`AGENTS.md` and the link, for every kind of agent):
+  the block for it is in `~/Anjou/_publishing/start-and-ship-blocks.md`, not started until Guy hands it over;
+  (5) Pearkit's `installedAt()` should itself give a test build no place to install (finding appended to
+  `~/Anjou/_publishing/start-and-ship-findings.md`); until then `electron/updater.js` answers first;
+  (6) `lab-report-2026-11-08.md` at the repo's root is not tracked and not this work's: the ship now refuses
+  uncommitted work, so the next ship stops on it until Guy says keep (commit), move or ignore.
+  Open question: should the test build on the real data leave a running `rkeychat start` daemon alone and attach to
+  it, as the installed app does? Today it stops it, so the window always shows this source.
+
 - **An agent that is always there** (2026-11-29; Guy: "If I ever come back to a conversation, even weeks later, I want
   it awake and ready to continue right from where we left off"). Today: Leaf Note's agent woke 13 s after his
   message and worked for 10+ minutes, but the phone saw nothing. Steps travel only live, the answer comes only at
@@ -89,6 +107,30 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **`npm start` is the test build; "rKeyChat Beta" is its icon** (2026-12-01; Guy's decision for every app: test
+  build, ship, release, "Is this a test build, a ship or a release?"; the standard is
+  `~/Anjou/_publishing/start-and-ship.md`, PearDrive the model). Before: no `start`; `npm run app` ran `electron .`
+  in the repo's own Electron on the real data, with no mark, fell back to a child daemon because the database module
+  was compiled for plain Node, and Pearkit's updater would have named the Electron bundle as the place to install.
+  1. `scripts/start.sh`: the one global Electron (`node_modules/.bin` off the PATH), the database module compiled
+     outside the repo into `.start/sqlite` (`electron/from-source.cjs` hands it over; `node_modules` stays Node's),
+     the shell bundled into `.start/shell` when its source changed (`app/dist` untouched), the mark, then `exec` of
+     the launcher's Electron. `"app": "electron ."` removed.
+  2. The mark "from source · branch, commit": the window title, a label at the top of the page, Settings › Updates
+     ("a test build from source (…)"; `runningInfo().mark`).
+  3. `-- --practice`: `~/.rkeychat-practice/<name>/` with its own data, keys, port, window data, projects folder and
+     a network on this Mac only (`scripts/practice-network.mjs`, pearcore's `bootstrap`); runs beside the installed
+     app. `-- --check` opens no window. `RKEYCHAT_SHOT=<file>` has a test build save a picture of its own window.
+  4. No place to install an update in a test build: `electron/updater.js` (`installedAt`), `test/updater.test.js`.
+  5. The Beta icon: `~/Applications/rKeyChat Beta.app` from the shared tool (`--if-stale --print-path`, the
+     say-fault trap, one tile in the Dock).
+  6. The ship refuses uncommitted work and tells the app to quit only when its process was seen; nothing else about
+     it changed, and it was not run. `AGENTS.md` holds the rules (`CLAUDE.md` is a link to it); README,
+     `docs/DESKTOP.md`, `docs/updates.md` say the same.
+  Proven: `npm start -- --check`; the practice window twice (mark in the title, the page and `/api/state`; port 4455,
+  the installed app and `~/.rkeychat` untouched; quit by process number, the network helper ended with it); 127 unit
+  tests, 160 shell tests, the lessons check 40 passed, 0 failed. Not proven: the real data (Guy's first run).
 
 - **Shared files are simply here: no "Active", a tick, a touch opens** (2026-12-01; debug note
   2026-12-01T12-57-44: "everything is basically always active … I don't even want to worry about that", "all the

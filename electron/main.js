@@ -12,9 +12,17 @@
  *   2. none is running — boot it inside this process (src/daemon.js bootDaemon). The
  *      packaged app does this; native modules were rebuilt for Electron's Node ABI
  *      by scripts/build-app.sh.
- *   3. the in-process boot fails on a native module compiled for plain Node (the dev
- *      tree, `npm run app` without a rebuild) — spawn `node bin/rkeychat.js start` as
- *      a child instead and attach to that. The child is stopped with the app.
+ *   3. the in-process boot fails on a native module compiled for plain Node (Electron
+ *      started on the source by hand, without the start script) — spawn
+ *      `node bin/rkeychat.js start` as a child instead and attach to that. The child is
+ *      stopped with the app.
+ *
+ * Run from source this is THE TEST BUILD: `npm start` (scripts/start.sh), in the one global
+ * Electron, with electron/from-source.cjs loaded first. The start script quits the installed
+ * app and stops a daemon left on the port, so the test build always boots the daemon itself
+ * (2) from the source as it is. Its window says so (FROM_SOURCE below), it opens the real
+ * data unless the start was given --practice, and it is given no place to install an update
+ * (electron/updater.js). The official build is `npm run ship`, on Guy's word only.
  *
  * On macOS closing the window leaves rKeyChat in the dock, daemon still up; the dock
  * icon reopens it. Quit stops a daemon this process owns (2 or 3), never one it only
@@ -26,8 +34,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readFileSync, mkdirSync, writeFileSync, createWriteStream, statSync, rmSync } from 'node:fs'
 import { loadConfig, migrate, newConfig, addParticipant, saveConfig, dataDir } from '../src/config.js'
-// the swap and the way back are pearkit's (pearkit/electron), the same for every Anjou desktop app
-import { installUpdate, installedAt, previousAt, revertUpdate } from 'pearkit/electron'
+// the swap and the way back are pearkit's (pearkit/electron), the same for every Anjou desktop app; WHERE an update
+// may go is asked here (electron/updater.js): the shipped app's bundle, and nowhere in a test build
+import { installUpdate, previousAt, revertUpdate } from 'pearkit/electron'
+import { installedAt, fromSource, NOT_INSTALLED_HERE } from './updater.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(HERE, '..')
@@ -42,6 +52,42 @@ const RUNNING_VERSION = () => { try { return JSON.parse(readFileSync(path.join(R
 // which page the window opens: the projects shell at /app/ (default since 2026-11-24, the first build handed to
 // someone else) or the classic room page at / (`RKEYCHAT_SHELL=room` or `--room`)
 const SHELL = process.argv.includes('--room') || process.env.RKEYCHAT_SHELL === 'room' ? 'room' : 'app'
+
+// THE TEST BUILD names itself (~/Anjou/_publishing/start-and-ship.md): "from source", the branch, the commit, set by
+// scripts/start.sh. The title bar is hidden on macOS, so the same words are also put in the page (markWindow).
+const FROM_SOURCE = fromSource()
+const PRACTICE = process.env.RKEYCHAT_PRACTICE || null
+const WINDOW_TITLE = FROM_SOURCE ? `rKeyChat, test build from source (${FROM_SOURCE})${PRACTICE ? `, practice profile "${PRACTICE}"` : ''}` : 'rKeyChat'
+const MARK_TEXT = FROM_SOURCE ? `from source · ${FROM_SOURCE}${PRACTICE ? ` · practice "${PRACTICE}"` : ''}` : ''
+// A practice profile keeps its window's own storage and its own single-instance lock (start.sh --practice), so it
+// opens beside the installed app. Before the lock is asked for, below.
+if (process.env.RKEYCHAT_WINDOW_DATA) app.setPath('userData', process.env.RKEYCHAT_WINDOW_DATA)
+
+const MARK_CSS = '#rkc-from-source{position:fixed;z-index:2147483647;left:50%;top:5px;transform:translateX(-50%);pointer-events:none;font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.02em;color:#f5d48a;background:rgba(24,20,10,.78);border:1px solid rgba(245,212,138,.4);border-radius:999px;padding:0 8px;white-space:nowrap}'
+function markWindow () {
+  if (!FROM_SOURCE || !win) return
+  const wc = win.webContents
+  wc.insertCSS(MARK_CSS).catch(() => {})
+  wc.executeJavaScript(`(() => { if (document.getElementById('rkc-from-source')) return; const el = document.createElement('div'); el.id = 'rkc-from-source'; el.textContent = ${JSON.stringify(MARK_TEXT)}; document.body.appendChild(el) })()`).catch(() => {})
+  pictureOnce()
+}
+
+// A test build can take a picture of its own window: RKEYCHAT_SHOT=<file.png> npm start -- --practice. An agent
+// looks at a change this way; a picture of the screen needs a permission the terminal does not have, and would show
+// more than this window. Never in the shipped app (FROM_SOURCE is null there).
+let pictured = false
+function pictureOnce () {
+  const file = process.env.RKEYCHAT_SHOT
+  if (!FROM_SOURCE || !file || pictured) return
+  pictured = true
+  setTimeout(async () => {
+    try {
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(file, (await win.webContents.capturePage()).toPNG())
+      console.log(`[desktop] the window's picture is at ${file}`)
+    } catch (err) { console.warn('[desktop] no picture of the window:', err?.message) }
+  }, Number(process.env.RKEYCHAT_SHOT_AFTER_MS) || 4000)
+}
 
 async function daemonUp (timeoutMs = 800) {
   try { return (await fetch(`${origin()}/api/rooms`, { signal: AbortSignal.timeout(timeoutMs) })).ok } catch { return false }
@@ -65,7 +111,7 @@ function createWindow ({ setup = false } = {}) {
     height: 840,
     minWidth: 360, // narrow enough to be a phone: below 721 px the page takes its phone layout
     minHeight: 480,
-    title: 'rKeyChat',
+    title: WINDOW_TITLE,
     backgroundColor: '#0f1115', // close to the UI's own background: no white flash
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     // Windows/Linux: no File · Edit · View · Window bar over the app. Alt still shows it, and its shortcuts
@@ -87,6 +133,10 @@ function createWindow ({ setup = false } = {}) {
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(origin()) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url) }
   })
+  if (FROM_SOURCE) {
+    win.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(WINDOW_TITLE) })
+    win.webContents.on('did-finish-load', markWindow)
+  }
   win.on('closed', () => { win = null })
 }
 
@@ -134,7 +184,7 @@ function teeDaemonLog () {
       try { out.write(`${new Date().toISOString()} ${args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? a.stack || a.message : JSON.stringify(a))).join(' ')}\n`) } catch {}
     }
     console.log = wrap(console.log.bind(console)); console.error = wrap(console.error.bind(console)); console.warn = wrap(console.warn.bind(console))
-    console.log(`[desktop] rKeyChat ${RUNNING_VERSION()} started; the daemon runs in-process`)
+    console.log(`[desktop] rKeyChat ${RUNNING_VERSION()} started; the daemon runs in-process${FROM_SOURCE ? ` (TEST BUILD from source: ${FROM_SOURCE}${PRACTICE ? `, practice profile "${PRACTICE}"` : ', on the real data'})` : ''}`)
   } catch (err) { console.warn('[desktop] no daemon.log:', err.message) }
 }
 
@@ -153,6 +203,8 @@ async function bootInProcess (cfg) {
   // The previous bundle is kept under ~/.rkeychat/updates/previous.noindex (out of Spotlight's sight), the new
   // build is asked to load its native modules first, and a build that cannot is refused, not installed.
   d.app.on('update-install', ({ path: file, version, resolve, reject }) => {
+    // a test build is inside the global Electron or the "rKeyChat Beta" launcher: pearkit would put the new build THERE
+    if (!installedAt()) return reject(new Error(NOT_INSTALLED_HERE(file)))
     installUpdate({ file, version, identifier: 'com.rkeychat.app', keepDir: UPDATES_DIR(), preflightModules: ['better-sqlite3', 'sodium-native'] })
       .then(() => { resolve(); quitting = true; setTimeout(() => app.quit(), 500) })
       .catch((err) => { console.error('[updates] install:', err.message); reject(err) })
@@ -160,7 +212,7 @@ async function bootInProcess (cfg) {
   console.log(`rkeychat ${cfg.deviceName} (desktop, in-process) → ${origin()}`)
 }
 
-// 3: the dev tree. Plain `node` runs the daemon exactly as `rkeychat start` would.
+// 3: the source, with no database module for this Electron. Plain `node` runs the daemon exactly as `rkeychat start` would.
 async function bootChild (cfg) {
   const proc = spawn('node', [path.join(ROOT, 'bin', 'rkeychat.js'), 'start'], {
     cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined }
@@ -206,6 +258,8 @@ async function ensureDaemon () {
         const choice = dialog.showMessageBoxSync({ type: 'error', title: 'rKeyChat could not start', message: 'rKeyChat could not start', detail: `${String(err?.message || err)}\n\nThe version you had before is still here.`, buttons: ['Go back to the previous version', 'Quit'], defaultId: 0, cancelId: 1 })
         if (choice === 0) {
           try { mkdirSync(UPDATES_DIR(), { recursive: true }); writeFileSync(path.join(UPDATES_DIR(), 'failed-start.json'), JSON.stringify({ version: RUNNING_VERSION(), reason: String(err?.message || err).slice(0, 400), at: Date.now() })) } catch {}
+          // `prev` is only ever set for the shipped app (installedAt() is null in a test build), so pearkit's own
+          // installedAt() names the same bundle here
           try { await revertUpdate({ keepDir: UPDATES_DIR() }); quitting = true; app.quit(); return false } catch (e) { console.error('[updates] going back:', e.message) }
         }
       } else dialog.showErrorBox('rKeyChat could not start', String(err?.stack || err))

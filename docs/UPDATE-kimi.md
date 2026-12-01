@@ -27,6 +27,6 @@ If you unzipped somewhere other than `~`, run the same commands in that folder. 
   device by link: `rkeychat notes`, `rkeychat notes share ID --room ROOM`, `rkeychat notes pull LINK`.
 - Project agents: `rkeychat agent init NAME` inside a repo gives that folder its own seat and a Claude Code
   conversation per room. See docs/project-agents.md.
-- Desktop app (Electron) with `npm run app`; see docs/DESKTOP.md.
+- Desktop app (Electron): `npm start` runs it from source (the test build); see docs/DESKTOP.md.
 - Many sync fixes: a message with an empty optional field is no longer dropped, missed gossip is caught by a
   resync every 60 s, attachments travel by hash.

@@ -7,9 +7,9 @@
     "rkeychat": "bin/rkeychat.js"
   },
   "scripts": {
+    "start": "bash scripts/start.sh",
     "test": "node --test test/*.test.js",
     "app:build": "npm --prefix app run build",
-    "app": "electron .",
     "dist:mac": "bash scripts/build-app.sh mac",
     "dist:linux": "bash scripts/build-app.sh linux",
     "dist": "bash scripts/build-app.sh",
