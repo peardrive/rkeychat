@@ -110,7 +110,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 - **`npm start` is the test build; "rKeyChat Beta" is its icon** (2026-12-01; Guy's decision for every app: test
   build, ship, release, "Is this a test build, a ship or a release?"; the standard is
-  `~/Anjou/_publishing/start-and-ship.md`, PearDrive the model). Before: no `start`; `npm run app` ran `electron .`
+  `~/Anjou/_publishing/start-and-ship.md`, PearDrive the model; commit `b3c8b17`). Before: no `start`; `npm run app` ran `electron .`
   in the repo's own Electron on the real data, with no mark, fell back to a child daemon because the database module
   was compiled for plain Node, and Pearkit's updater would have named the Electron bundle as the place to install.
   1. `scripts/start.sh`: the one global Electron (`node_modules/.bin` off the PATH), the database module compiled
