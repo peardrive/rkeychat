@@ -122,7 +122,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   areas of the green outline stuck in a specific distance rather than traveling with the tab itself as i make the
   window bigger. This is a design structure problem of the component itself. Come up with a new design to ensure the
   tab and gap and outline all travel together and then propose a new build for the tabs in pearkit"; commit
-  `COMMIT`, PearKit `0489397` on `feat/chat-shell`). Measured before: at 1100 wide the open tab and the gap both
+  `fee9f17`, PearKit `0489397` on `feat/chat-shell`). Measured before: at 1100 wide the open tab and the gap both
   at 845 to 895; at 1500 wide the tab at 1245 to 1295, the gap still at 845 to 895. The gap was drawn by the page
   from a measurement of where the tabs were, and a wider window only moves the tabs (the title before them takes the
   width), which the web reports to nobody.
