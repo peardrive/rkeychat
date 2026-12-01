@@ -159,12 +159,14 @@ fi
 #     room store, a move of folders) is tried on the practice profile first; the ship has no further guard to keep.
 unset RKEYCHAT_DATA RKEYCHAT_PORT RKEYCHAT_BOOTSTRAP RKEYCHAT_PRACTICE RKEYCHAT_WINDOW_DATA
 PORT="$(node -p "try{JSON.parse(require('fs').readFileSync(require('os').homedir()+'/.rkeychat/config.json','utf8')).port||4455}catch{4455}")"
-# never told to quit unless its process was seen: the sentence STARTS an app that is not running
-if pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null; then
+# never told to quit unless its process was seen: the sentence STARTS an app that is not running. Seen by its
+# executable (ps -axo comm), not by command lines (scripts/installed-app.sh says why).
+. "$HERE/scripts/installed-app.sh"
+if installed_rkeychat_running; then
   echo "npm start: quitting the installed rKeyChat (one copy uses ~/.rkeychat at a time)"
   osascript -e 'tell application id "com.rkeychat.app" to quit' >/dev/null 2>&1 || true
-  for _ in $(seq 1 60); do pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null || break; sleep 0.5; done
-  if pgrep -f 'rKeyChat.app/Contents/MacOS/rKeyChat' >/dev/null; then
+  for _ in $(seq 1 60); do installed_rkeychat_running || break; sleep 0.5; done
+  if installed_rkeychat_running; then
     echo "npm start: the installed rKeyChat did not quit. Quit it, then start again." >&2; exit 1
   fi
 fi

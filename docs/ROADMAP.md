@@ -10,9 +10,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **Test build, ship, release: what is left here** (2026-12-01; Guy: an app is run in exactly one of three ways,
   "the same overall icon, but just a little indicator in the bottom right", "it wont help in testing really if it
   isn't pulling from the same set of keys and spaces"). Today: `npm start` is the test build and "rKeyChat Beta" is
-  in `~/Applications` (Done, below); proven on the practice profile only. Left, each on its own:
-  (1) Guy's first run on the real data: double click "rKeyChat Beta" (it quits the installed rKeyChat and stops the
-  daemon the room agents listen on, for that moment), and the microphone allowed once under the Beta name;
+  in `~/Applications` (Done, below). Left, each on its own:
+  (1) the real data: opened for Guy on 2026-12-01, 4:56 pm, by the Beta icon, on his word ("open the new one so i
+  can test"); 13 rooms, the mark "projects, 299274d", the Lab listener attached again (Done, below: the start finds
+  the installed app by its executable). Still Guy's: his walk through it, and the microphone allowed once under the
+  Beta name. To look into: the installed 0.3.15 had stopped by itself at 4:19 pm with no line of its own; the last
+  thing in `~/.rkeychat/daemon.log` is pearcore's "Error: tree is required" (a peer's file-tree request,
+  `files.protocol.js:236`), which also came three times at 3:43 pm without stopping it. Cause not known;
   (2) two practice profiles (`--practice`, `--practice=two`) meeting on the practice network: built, not yet tried;
   (3) the phone: no development build with the BETA mark on its icon (`rkeychat--mobile`; not built until Guy asks;
   leaf-note's finding on real data and a Beta beside the app on an iPhone applies here too);
@@ -107,6 +111,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **The start and the ship find the installed app by its executable** (2026-12-01; Guy, after the first try: "rKeyChat
+  Beta did not start (code 1)"). The start looked for the installed app with `pgrep -f` on its path, which also finds
+  any process that NAMES the path: it found the agent's own waiting command, told an app that was not running to
+  quit, waited 30 s and gave up. Now `scripts/installed-app.sh` (sourced by `start.sh` and `ship-app.sh`) reads
+  `ps -axo pid=,comm=` and keeps the executable itself; the ship ends what is left by process number instead of
+  `pkill -f`. `test/installed-app.test.js`; lesson `a-process-is-found-by-its-executable`; PearDrive's and
+  PearDrop's scripts have the same lines (reported in `start-and-ship-findings.md`, not changed from here).
 
 - **`npm start` is the test build; "rKeyChat Beta" is its icon** (2026-12-01; Guy's decision for every app: test
   build, ship, release, "Is this a test build, a ship or a release?"; the standard is
