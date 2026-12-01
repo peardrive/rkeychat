@@ -1,16 +1,26 @@
 /**
  * The files page's rules, without the components: where a shared file stands on this device, and what PearKit's
- * file views are told about it. The words are PearKit's universal ones (`describeShareState`): "Active" for a
- * file that is here, "Downloading 48%" with its bar and pie while it comes down.
+ * file views are told about it. Every shared file comes down to every device on its own, so a file is either on
+ * this device (a small tick, no word: there is nothing to pause or stop here, so nothing is "Active") or it is
+ * "Not downloaded". While it comes down it says PearKit's "Downloading 48%", with its bar and pie.
  */
 import { describeShareState } from 'pearkit/share-state';
 import { fileViewFrom, fileViewKindOf, type FileViewItem, type FileViewMode } from 'pearkit/files';
+import { documentKindOf } from './pending-pearkit/document';
 import type { FileEntry } from './types';
 
 /** One download as the daemon last told it (`file-progress`). `at`: when that was, in ms. */
 export type Transfer = { percent: number; done: boolean; at: number };
 
 export const transferKey = (topic: string, hash: string) => `${topic}/${hash}`;
+
+/** A file was taken off this device: the download that said it had arrived is forgotten. */
+export function withoutTransfer<T>(transfers: Record<string, T>, topic: string, hash: string): Record<string, T> {
+  const key = transferKey(topic, hash);
+  if (!(key in transfers)) return transfers;
+  const { [key]: _gone, ...rest } = transfers;
+  return rest;
+}
 
 /** The store's next word on a download. A file that arrived stays arrived: a late number does not undo it. */
 export function nextTransfer(had: Transfer | undefined, ev: { percent: number; done?: boolean }, at = Date.now()): Transfer {
@@ -24,8 +34,8 @@ export function nextTransfer(had: Transfer | undefined, ev: { percent: number; d
  * Where a file stands:
  *  - `here`: its bytes are on this device.
  *  - `downloading`: the daemon is bringing it down.
- *  - `away`: somebody online has it; a touch downloads it.
- *  - `offline`: nobody online has it right now.
+ *  - `away`: not here, and somebody online has it (it was removed from this device, or is about to come down).
+ *  - `offline`: not here, and nobody online has it right now.
  *  - `failed`: a download that was asked for here gave up; `note` says why.
  */
 export type FileStanding = 'here' | 'downloading' | 'away' | 'offline' | 'failed';
@@ -65,10 +75,8 @@ export function failureNote(message: string | null | undefined): string {
 export function fileViewItemOf(f: FileEntry, situation: FileSituation & { detail?: string | null; thumbnail?: string | null } = {}): FileViewItem<FileEntry> {
   const standing = fileStanding(f, situation);
   const base = { id: f.hash, name: f.name, kind: f.mime?.startsWith('image/') ? ('image' as const) : f.mime?.startsWith('video/') ? ('video' as const) : f.mime?.startsWith('audio/') ? ('audio' as const) : fileViewKindOf(f.name), detail: situation.detail ?? null, extra: f };
-  if (standing === 'here') {
-    const v = describeShareState({ kind: 'active' });
-    return { ...base, status: v.label, shortStatus: v.shortLabel, tone: v.tone, thumbnail: situation.thumbnail ?? null };
-  }
+  // here: the tick says it, and no word
+  if (standing === 'here') return { ...base, here: true, thumbnail: situation.thumbnail ?? null };
   if (standing === 'downloading') {
     const percent = situation.transfer && !situation.transfer.done ? situation.transfer.percent : 0;
     const v = describeShareState({ kind: 'downloading', percent });
@@ -78,18 +86,58 @@ export function fileViewItemOf(f: FileEntry, situation: FileSituation & { detail
     const v = describeShareState({ kind: 'attention', note: failureNote(situation.failed) });
     return { ...base, status: v.label, shortStatus: 'Failed', tone: v.tone };
   }
-  if (standing === 'away') return { ...base, status: 'Not downloaded', shortStatus: 'Not here', tone: 'plain' };
-  return { ...base, status: 'Unavailable', shortStatus: 'Unavailable', tone: 'plain', dim: true };
+  // not here: one phrase, whoever has it. A file nobody online has is dimmed: a touch can not bring it down now.
+  return { ...base, status: NOT_DOWNLOADED, shortStatus: NOT_DOWNLOADED, tone: 'plain', dim: standing === 'offline' };
 }
 
-/** "6 files · 2 not on this device": the line over the files. */
-export function filesSummary(standings: FileStanding[]): string {
+/** The one phrase for a file whose bytes are not on this device. */
+export const NOT_DOWNLOADED = 'Not downloaded';
+
+/**
+ * What a touch on a file that is here opens: PearKit's media viewer (a picture, film, sound), the document viewer
+ * (Markdown, text), or the document viewer's "no preview" page. A touch always opens the file; it never copies a link.
+ */
+export type FileOpens = 'media' | 'document' | 'none';
+
+export function fileOpens(f: Pick<FileEntry, 'name' | 'mime'>, viewable: boolean): FileOpens {
+  if (viewable) return 'media';
+  return documentKindOf(f) ? 'document' : 'none';
+}
+
+/**
+ * "6 files · 2 not downloaded · 48 MB on this device": the line over the files. `held`: what the files that are
+ * here take on this device, already in words ("48 MB"); left out, the line does not say.
+ */
+export function filesSummary(standings: FileStanding[], held?: string | null): string {
   const n = standings.length;
   const away = standings.filter((s) => s !== 'here').length;
   const coming = standings.filter((s) => s === 'downloading').length;
-  const head = `${n} file${n === 1 ? '' : 's'}`;
-  if (!away) return head;
-  return coming === away ? `${head} · ${coming} downloading` : `${head} · ${away} not on this device`;
+  const parts = [`${n} file${n === 1 ? '' : 's'}`];
+  if (away) parts.push(coming === away ? `${coming} downloading` : `${away} not downloaded`);
+  if (held && away < n) parts.push(`${held} on this device`);
+  return parts.join(' · ');
+}
+
+/** The bytes the files that are here take on this device. */
+export function bytesHere(files: Pick<FileEntry, 'size'>[], standings: FileStanding[]): number {
+  return files.reduce((sum, f, i) => sum + (standings[i] === 'here' ? f.size ?? 0 : 0), 0);
+}
+
+/**
+ * What the page asks before a file is taken off this device. `others`: how many other devices online hold it
+ * (the list counts this one among its holders when the file is here).
+ */
+export function removeCopy(f: Pick<FileEntry, 'name' | 'providers'>): { title: string; description: string; confirm: string; last: boolean } {
+  const others = Math.max(0, (f.providers ?? 0) - 1);
+  const last = others === 0;
+  return {
+    title: `Remove ${f.name} from this device?`,
+    description: last
+      ? 'No other device online has this file right now. If none of them kept it, removing it here takes it from everyone.'
+      : 'It stays in the conversation, and can be downloaded again while another device has it.',
+    confirm: 'Remove',
+    last,
+  };
 }
 
 const VIEW_KEY = 'rkc.app.files-view';

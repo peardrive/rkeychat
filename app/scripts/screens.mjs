@@ -69,9 +69,11 @@ const openFiles = async (page, tap = false) => {
   const tab = page.getByRole('tab', { name: 'Files' }).first();
   await (tap ? tab.tap() : tab.click());
   await page.waitForTimeout(700);
-  await must(page, page.getByRole('button', { name: /^share-row\.png, Active/ }), 'a file that is here, said to be Active');
+  // a file that is here has a tick and no word; nothing on the page says "Active" (Guy, 2026-12-01)
+  await must(page, page.getByRole('button', { name: /^share-row\.png, on this device$/ }), 'a file that is here, told as on this device');
   await must(page, page.getByRole('button', { name: /^standup-2026-11-30\.m4a, Downloading 48%/ }), 'the file on its way, with its number');
-  await must(page, page.getByRole('button', { name: /^old-build\.zip, Unavailable/ }), 'the file nobody online has');
+  await must(page, page.getByRole('button', { name: /^old-build\.zip, Not downloaded/ }), 'the file nobody online has');
+  for (const word of ['Active', 'Unavailable', 'Download all']) if (await page.getByText(word, { exact: true }).count()) throw new Error(`the files page still says "${word}"`);
 };
 const filesIn = async (page, view, tap = false) => {
   const pick = page.getByRole('tab', { name: `${view} view` });
@@ -121,16 +123,116 @@ await shot('desktop-files-download', {
     await openRedesign(page);
     await openFiles(page);
     await filesIn(page, 'List');
-    // a touch on a file that is not here downloads it: its bar moves, then it is Active
+    // a touch on a file that is not here downloads it: its bar moves, then it is here
     await page.getByRole('button', { name: /^transfer-speeds\.csv, Not downloaded/ }).click();
     await page.getByRole('button', { name: /^transfer-speeds\.csv, Downloading/ }).waitFor({ timeout: 3000 });
-    await page.getByRole('button', { name: /^transfer-speeds\.csv, Active/ }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: /^transfer-speeds\.csv, on this device$/ }).waitFor({ timeout: 5000 });
     // one nobody has says why
-    await page.getByRole('button', { name: /^old-build\.zip, Unavailable/ }).click();
+    await page.getByRole('button', { name: /^old-build\.zip, Not downloaded/ }).click();
     await page.getByRole('button', { name: /^old-build\.zip, .*Nobody online has it/ }).waitFor({ timeout: 3000 });
     // the menu of a file (a long press, or the more button)
     await page.getByRole('button', { name: /^walkthrough\.mp4/ }).click({ delay: 700 });
     await must(page, page.getByRole('menuitem', { name: 'Download to this device' }), 'the file\'s menu');
+  },
+});
+// A touch on a file that is here opens it (Guy, 2026-12-01: "I want to click to open it"): Markdown drawn as
+// Markdown, a log as text, and nothing is ever copied as a link.
+const openDocument = async (page, name, tap = false) => {
+  const row = page.getByRole('button', { name: new RegExp(`^${name.replace(/\./g, '\\.')}, on this device$`) });
+  await (tap ? row.tap() : row.click());
+  await page.getByLabel(`Reading ${name}`).waitFor({ timeout: 3000 });
+  if (await page.getByText('Link copied').count()) throw new Error('a touch on a file copied a link');
+};
+await shot('desktop-file-markdown', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'List');
+    await openDocument(page, 'app-spaces-standard.md');
+    await must(page, page.getByRole('heading', { name: 'App spaces: the standard' }), 'the Markdown file\'s heading, drawn as a heading');
+    await must(page, page.getByRole('button', { name: 'Save a copy' }), 'the save button on a computer');
+    if (await page.getByText('# App spaces').count()) throw new Error('the Markdown is shown as its source');
+  },
+});
+await shot('desktop-file-text', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'List');
+    await openDocument(page, 'sync-trace.log');
+    await must(page, page.getByText(/peer zorin slow: 41 kB\/s/).first(), 'the log\'s lines');
+    // Escape closes the reader, and the page is under it as it was
+    await page.keyboard.press('Escape');
+    await page.getByLabel('Reading sync-trace.log').waitFor({ state: 'detached', timeout: 2000 });
+    await openDocument(page, 'sync-trace.log');
+  },
+});
+await shot('desktop-file-no-preview', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'List');
+    await openDocument(page, 'measurements.pdf');
+    await must(page, page.getByText('No preview for this kind of file'), 'the page for a kind with no reader');
+  },
+});
+// A file is taken off this device from its menu, after a question; it then says "Not downloaded", and a touch
+// brings it back.
+await shot('desktop-file-remove', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'Expanded');
+    await page.getByRole('button', { name: 'More options for sync-trace.log' }).click();
+    await must(page, page.getByRole('menuitem', { name: 'Open' }), 'Open in the menu of a file that is here');
+    await must(page, page.getByRole('menuitem', { name: 'Save a copy' }), 'Save a copy on a computer');
+    if (await page.getByRole('menuitem', { name: /link/i }).count()) throw new Error('the menu still offers a link');
+    await page.getByRole('menuitem', { name: 'Remove from this device' }).click();
+    await must(page, page.getByText('Remove sync-trace.log from this device?'), 'the question before a file is removed');
+  },
+});
+await shot('desktop-file-removed', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await openFiles(page);
+    await filesIn(page, 'Expanded');
+    await page.getByRole('button', { name: 'More options for sync-trace.log' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from this device' }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('button', { name: /^sync-trace\.log, Not downloaded/ }).waitFor({ timeout: 3000 });
+    await must(page, page.getByText('Removed from this device'), 'the word that it was removed');
+    // asked for again, it comes back
+    await page.getByRole('button', { name: /^sync-trace\.log, Not downloaded/ }).click();
+    await page.getByRole('button', { name: /^sync-trace\.log, on this device$/ }).waitFor({ timeout: 6000 });
+  },
+});
+await shot('phone-file-markdown', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await openRedesign(page, true);
+    await openFiles(page, true);
+    await openDocument(page, 'app-spaces-standard.md', true);
+    await must(page, page.getByRole('heading', { name: 'App spaces: the standard' }), 'the Markdown file on the phone');
+    // a phone has nowhere to save a copy to yet, and a copied link was of no use: no such button
+    if (await page.getByRole('button', { name: 'Save a copy' }).count()) throw new Error('the phone offers Save a copy');
+  },
+});
+await shot('phone-file-menu', {
+  ...phone,
+  before: async (page) => {
+    await dockTo(page, 'Projects');
+    await openRedesign(page, true);
+    await openFiles(page, true);
+    await filesIn(page, 'Expanded', true);
+    await page.getByRole('button', { name: 'More options for app-spaces-standard.md' }).tap();
+    await must(page, page.getByRole('menuitem', { name: 'Remove from this device' }), 'the phone\'s menu of a file that is here');
+    for (const gone of ['Copy its link', 'Save a copy']) if (await page.getByRole('menuitem', { name: gone }).count()) throw new Error(`the phone's menu still offers "${gone}"`);
   },
 });
 await shot('phone-files', { ...phone, before: async (page) => { await dockTo(page, 'Projects'); await openRedesign(page, true); await openFiles(page, true); await tabJoinsPage(page, 'Files'); await filesIn(page, 'Expanded', true); } });

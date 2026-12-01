@@ -50,14 +50,31 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      the outline set. Open question: does every icon in the app become the solid family, or only navigation?
   3. The files page: sort and filter (name, size, who, here or not), a search field, and choosing several files at
      once. Today the order is the room's, newest first.
-  4. A file can be downloaded but not removed from this device again, and the page does not say how much room the
-     downloaded files take.
-  5. A document that is here (a PDF, a log, a table) is saved or its link copied; pictures, video and recordings
-     open in the viewer. Wanted: a reader in the app for text and PDF.
+  4. (Shipped 2026-12-01, see Done "Shared files are simply here": remove from this device, and the room the
+     files take.)
+  5. (Shipped 2026-12-01 for Markdown and text, see the same Done entry. PDF moved to "Shared files: what the
+     second round left".)
   6. The phone's look of all this is proven in the mock and in screenshots only until the next phone install.
   7. PearKit: about thirty parts still state selected / expanded / checked / disabled only through
      `accessibilityState`, which the web build no longer writes into the page (lesson
      `the-open-tab-was-not-told-to-the-page`). Each needs its `aria-…` line.
+
+- **Shared files: what the second round left** (2026-12-01; debug note 2026-12-01T12-57-44, the rest of "all the
+  files and everything should just be default downloaded" and "I want to be able to open these").
+  1. Everything shared now comes down on every device, the phone too, whatever its size and on mobile data. Open
+     question for Guy: a size above which the phone waits for a touch, or Wi-Fi only?
+  2. A PDF has no reader yet: the page says "No preview for this kind of file" (with "Save a copy" on a computer).
+     Tables in a Markdown file are shown as their source lines (PearKit's `MarkdownText` has no tables).
+  3. A phone has no way to hand a file out of the app (the link copy is gone, as asked; "Save a copy" is offered on
+     a computer only). Wanted: the system share sheet, which needs a native piece in `rkeychat--mobile`.
+  4. A picture in the chat whose file was removed from this device: its tile was not looked at. Wanted: the tile
+     says "Not downloaded" and a touch brings it back, as on the files page.
+  5. "Remove from this device" withdraws this device's offer of the file and deletes the room's own copy; a file
+     shared from a folder on this computer keeps its original. The warning "no other device online has this file"
+     only knows the devices online now. Wanted: know who keeps a copy, not only who is online.
+  6. `DocumentViewer` and its rules (`app/src/pending-pearkit/document.ts`) move into PearKit beside `MediaViewer`.
+     The "markdown vault" Guy remembered is Leaf Note (`~/Anjou/leaf-note`), a native app: nothing in it can be
+     used in this shell, so the reader was built on PearKit's `MarkdownText`.
 
 ## Later
 
@@ -72,6 +89,24 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **Shared files are simply here: no "Active", a tick, a touch opens** (2026-12-01; debug note
+  2026-12-01T12-57-44: "everything is basically always active … I don't even want to worry about that", "all the
+  files and everything should just be default downloaded. And then … I can individually delete them", "I want to
+  click to open it"; commit COMMIT_HERE, PearKit `4fa658d` on `feat/chat-shell`).
+  1. Words: nothing says "Active" or "Unavailable". A file on this device shows a small white tick; one that is not
+     says "Not downloaded" (dimmed when nobody online has it). PearKit: `FileViewItem.here`, off by default.
+  2. Default download: every file shared in a conversation comes down on every device on its own, two at a time,
+     with a growing wait after a failure (`src/file-keep.js`, `Room.keepFiles`). "Download all" is gone.
+  3. Remove from this device: in the file's menu, after a question. The daemon withdraws the device's offer in
+     pearcore, deletes the room's copy (never an original outside the room's folder) and remembers the choice, so
+     the file is not fetched again until someone asks for it (`POST /api/files/remove`, `Room.removeLocalFile`).
+     The page's first line says how much the files here take.
+  4. A touch opens: pictures, video and sound in PearKit's `MediaViewer` (its media player); Markdown drawn as
+     Markdown and logs, code and tables of text as text in a new `DocumentViewer` (staged in
+     `app/src/pending-pearkit`). PearKit: `MarkdownText softBreaks`, off by default, so a document wrapped at a
+     column reads as paragraphs.
+  5. No link is copied anywhere: the menu and the viewers offer "Save a copy" on a computer and nothing on a phone.
 
 - **The files page on PearKit, real tabs, solid icons, the dock on the edge** (2026-12-01; Guy: "the file viewer
   for the rkeychat rooms. Right now is a generic list with little options or interactivity. This is the perfect

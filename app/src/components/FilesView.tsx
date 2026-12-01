@@ -1,14 +1,19 @@
 /**
- * The files shared in a project, newest first: PearKit's file views (list, expanded, grid), each file with where
- * it stands on this device. A file that is elsewhere downloads on a touch, and shows the same "Downloading 48%"
- * line, bar and pie as everywhere else in the kit, fed by the daemon's `file-progress`.
+ * The files shared in a project, newest first: PearKit's file views (list, expanded, grid). Every shared file
+ * comes down to this device on its own (the daemon's file-keep.js), so a file is here (a small tick) or it is
+ * "Not downloaded"; while it comes down it shows the same "Downloading 48%" line, bar and pie as everywhere else
+ * in the kit, fed by the daemon's `file-progress`.
+ *
+ * A touch on a file opens it: a picture, film or sound in PearKit's media viewer, Markdown and text in the
+ * document viewer. A file can be taken off this device again from its menu, one at a time.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { getApi } from '../api';
-import { Button, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
-import { rkc, viewerInsets } from '../hooks';
-import { failureNote, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, transferKey, writeFilesView, type FileStanding } from '../files';
+import { Button, Dialog, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
+import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
+import { isTouch, rkc, viewerInsets } from '../hooks';
+import { bytesHere, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, transferKey, writeFilesView, type FileStanding } from '../files';
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
 import { shortTime } from '../time';
@@ -18,19 +23,25 @@ export function fileUrl(f: Pick<FileEntry, 'hash' | 'name'>, topic?: string | nu
   return `/api/file/${f.hash.slice(0, 16)}/${encodeURIComponent(f.name)}${topic ? `?room=${encodeURIComponent(topic)}` : ''}`;
 }
 
-/** Hand a file out of the app: the desktop opens a download in the system browser; a phone copies its link. */
-export function shareAttachment(a: ChatAttachment, toast: (o: { title: string; description?: string; duration?: number }) => void) {
-  if (!a.url) return;
-  const dl = `${a.url}${a.url.includes('?') ? '&' : '?'}dl=1`;
-  if (rkc()?.desktop || (typeof window !== 'undefined' && !('ontouchstart' in window))) window.open(dl, '_blank');
-  else void copyToClipboard(dl).then((ok) => toast({ title: ok ? 'Link copied' : 'Could not copy', description: a.name, duration: 1500 }));
+/**
+ * Can a file be handed out of the app here? On a computer, yes: a download in the system browser. On a phone
+ * there is no way yet (the link that was copied there was of no use to anybody), so nothing offers it.
+ */
+export function canSaveCopy(): boolean {
+  return !!rkc()?.desktop || !isTouch();
+}
+
+/** Save a copy of a file outside the app (a computer only: `canSaveCopy`). */
+export function saveCopy(a: Pick<ChatAttachment, 'url'>) {
+  if (!a.url || !canSaveCopy()) return;
+  window.open(`${a.url}${a.url.includes('?') ? '&' : '?'}dl=1`, '_blank');
 }
 
 /** While a download shows, the list is asked again this often: a download the daemon gave up on leaves the page. */
 const RECHECK_MS = 20_000;
 
 export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const { toast } = useToast();
   const theme = useTheme();
   const [files, setFiles] = useState<{ list: FileEntry[]; at: number } | null>(null);
@@ -38,6 +49,9 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const [asked, setAsked] = useState<Record<string, boolean>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [viewing, setViewing] = useState<number | null>(null);
+  const [reading, setReading] = useState<FileEntry | null>(null);
+  const [removing, setRemoving] = useState<FileEntry | null>(null);
+  const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<FileEntry | null>(null);
   const [mode, setMode] = useState<FileViewMode>(() => readFilesView());
   const [width, setWidth] = useState(0);
@@ -109,6 +123,23 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     }
   }, [topic, toast]);
 
+  // off this device: the room's copy goes, the others keep theirs, and it is not brought back on its own
+  const remove = useCallback(async (f: FileEntry) => {
+    setBusy(true);
+    try {
+      const out = await getApi().removeFile({ room: topic, hash: f.hash });
+      dispatch({ type: 'fileRemoved', topic, hash: f.hash });
+      setFiles((had) => (had ? { ...had, list: had.list.map((x) => (x.hash === f.hash ? { ...x, local: false, fetching: false, providers: Math.max(0, x.providers - 1) } : x)) } : had));
+      toast({ title: 'Removed from this device', description: out.kept ? `${f.name}. The original stays where it was shared from.` : f.name, duration: 2500 });
+      setRemoving(null);
+      void load();
+    } catch (e) {
+      toast({ title: `Could not remove ${f.name}`, description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  }, [topic, toast, dispatch, load]);
+
   // the same attachments the chat shows, so the viewer and its pages are the same here
   const attachments = useMemo(() => list.map((f) => attachmentOf({ hash: f.hash, kind: 'file', name: f.name, mime: f.mime, size: f.size, w: f.w, h: f.h, url: f.url }, topic)), [list, topic]);
   const viewable = useMemo(() => new Set(viewableAttachments(attachments).map((v) => v.index)), [attachments]);
@@ -121,9 +152,10 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     const standing = now.standings[i];
     if (i < 0 || standing === 'downloading') return;
     if (standing !== 'here') return void download(f);
-    if (now.viewable.has(i)) setViewing(i);
-    else shareAttachment(now.attachments[i]!, toast);
-  }, [download, toast]);
+    // a file that is here always opens: it is in the conversation to be looked at
+    if (fileOpens(f, now.viewable.has(i)) === 'media') setViewing(i);
+    else setReading(f);
+  }, [download]);
 
   if (!files) {
     return (
@@ -141,7 +173,9 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
       thumbnail: standings[i] === 'here' && f.mime?.startsWith('image/') ? f.url ?? fileUrl(f, topic) : null,
     }),
   );
-  const waiting = list.filter((_, i) => standings[i] === 'away' || standings[i] === 'failed');
+  const held = bytesHere(list, standings);
+  const readingAtt = reading ? attachments[list.findIndex((x) => x.hash === reading.hash)] ?? null : null;
+  const asking = removing ? removeCopy(removing) : null;
 
   const menuItems = (f: FileEntry): MenuItem[] => {
     const i = list.findIndex((x) => x.hash === f.hash);
@@ -149,8 +183,9 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     const att = attachments[i];
     const out: MenuItem[] = [];
     if (standing === 'here') {
-      if (viewable.has(i)) out.push({ key: 'open', label: 'Open', icon: 'image', onSelect: () => setViewing(i) });
-      if (att) out.push({ key: 'save', label: rkc()?.desktop ? 'Save a copy' : 'Copy its link', icon: 'download-solid', onSelect: () => shareAttachment(att, toast) });
+      out.push({ key: 'open', label: 'Open', icon: viewable.has(i) ? 'image' : 'document', onSelect: () => open(f) });
+      if (att && canSaveCopy()) out.push({ key: 'save', label: 'Save a copy', icon: 'download-solid', onSelect: () => saveCopy(att) });
+      out.push({ key: 'remove', label: 'Remove from this device', icon: 'close', danger: true, onSelect: () => setRemoving(f) });
     } else if (standing !== 'downloading') {
       out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', icon: 'download-solid', disabled: standing === 'offline', onSelect: () => void download(f) });
     }
@@ -160,10 +195,9 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
 
   const header = (
     <View className={phone ? 'flex-row items-center gap-2 px-3 pb-2 pt-3' : 'flex-row items-center gap-2 px-4 pb-2 pt-3'}>
-      <Text variant="caption" tone="muted" className="min-w-0 flex-1" numberOfLines={1}>
-        {filesSummary(standings)}
+      <Text variant="caption" tone="muted" className="min-w-0 flex-1" numberOfLines={2}>
+        {filesSummary(standings, held ? formatBytes(held) : null)}
       </Text>
-      {waiting.length > 1 ? <Button size="sm" variant="subtle" icon="download-solid" label="Download all" onPress={() => waiting.forEach((f) => void download(f, true))} /> : null}
       <ViewSwitcher value={mode} onChange={(m) => { setMode(m); writeFilesView(m); }} size={28} color={theme.colors.muted} accent={theme.colors.primary} onAccent={theme.colors['primary-foreground']} track={withAlpha(theme.colors.overlay, 0.08)} />
     </View>
   );
@@ -195,7 +229,28 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
         />
       )}
       <Menu open={menu !== null} onClose={() => setMenu(null)} items={menu ? menuItems(menu) : []} />
-      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={(a) => shareAttachment(a, toast)} insets={viewerInsets()} />
+      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={canSaveCopy() ? saveCopy : undefined} shareLabel="Save a copy" insets={viewerInsets()} />
+      <DocumentViewer
+        open={reading !== null}
+        item={readingAtt}
+        onClose={() => setReading(null)}
+        onSave={canSaveCopy() ? saveCopy : undefined}
+        onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
+        insets={viewerInsets()}
+      />
+      <Dialog
+        open={removing !== null}
+        onClose={() => (busy ? undefined : setRemoving(null))}
+        icon="alert-circle"
+        title={asking?.title ?? ''}
+        description={asking?.description}
+        actions={
+          <>
+            <Button label="Cancel" variant="ghost" disabled={busy} onPress={() => setRemoving(null)} />
+            <Button label={asking?.confirm ?? 'Remove'} variant="danger" loading={busy} onPress={() => removing && void remove(removing)} />
+          </>
+        }
+      />
     </View>
   );
 }

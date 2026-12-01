@@ -3,7 +3,7 @@
  * how a download's progress reaches the page (the daemon's `file-progress`).
  */
 import { describe, expect, it } from 'vitest';
-import { failureNote, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, nextTransfer, readFilesView, transferKey } from './files';
+import { bytesHere, failureNote, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, nextTransfer, readFilesView, removeCopy, transferKey } from './files';
 import { initialState, reducer } from './store/reducer';
 import type { FileEntry } from './types';
 
@@ -56,9 +56,12 @@ describe('where a file stands', () => {
 });
 
 describe('what the file views are given', () => {
-  it('a file that is here: PearKit\'s word for it, and its picture', () => {
+  it('a file that is here: the tick, its picture, and no word (nothing here is "Active": everything shared always is)', () => {
     const item = fileViewItemOf(file({ local: true, name: 'row.png', mime: 'image/png' }), { detail: '120 KB', thumbnail: 'blob:x' });
-    expect(item).toMatchObject({ id: 'abc123', name: 'row.png', kind: 'image', status: 'Active', detail: '120 KB', thumbnail: 'blob:x' });
+    expect(item).toMatchObject({ id: 'abc123', name: 'row.png', kind: 'image', here: true, detail: '120 KB', thumbnail: 'blob:x' });
+    expect(item.status).toBeUndefined();
+    expect(item.shortStatus).toBeUndefined();
+    expect(JSON.stringify(item)).not.toMatch(/Active/);
     expect(item.download).toBeUndefined();
     expect(item.extra?.hash).toBe('abc123');
   });
@@ -73,9 +76,11 @@ describe('what the file views are given', () => {
   it('never asks for the picture of a file that is not here (that would download it)', () => {
     expect(fileViewItemOf(file({ mime: 'image/png' }), { thumbnail: 'http://x/y.png' }).thumbnail).toBeUndefined();
   });
-  it('a file that is not here says so; one nobody has is dimmed', () => {
-    expect(fileViewItemOf(file({ providers: 2 }))).toMatchObject({ status: 'Not downloaded', shortStatus: 'Not here' });
-    expect(fileViewItemOf(file({ providers: 0 }))).toMatchObject({ status: 'Unavailable', dim: true });
+  it('a file that is not here says "Not downloaded", whoever has it; one nobody online has is dimmed', () => {
+    const away = fileViewItemOf(file({ providers: 2 }));
+    expect(away).toMatchObject({ status: 'Not downloaded', shortStatus: 'Not downloaded', dim: false });
+    expect(away.here).toBeUndefined();
+    expect(fileViewItemOf(file({ providers: 0 }))).toMatchObject({ status: 'Not downloaded', dim: true });
   });
   it('a failed download says why, in a few words', () => {
     expect(fileViewItemOf(file(), { failed: 'nobody online has this file right now (0 of 2)' }).status).toContain('Nobody online has it');
@@ -92,13 +97,52 @@ describe('what the file views are given', () => {
   });
 });
 
+describe('a touch on a file that is here', () => {
+  it('opens it: media in the media viewer, words in the document viewer, anything else on the no-preview page', () => {
+    expect(fileOpens(file({ name: 'row.png', mime: 'image/png' }), true)).toBe('media');
+    expect(fileOpens(file({ name: 'app-spaces-standard.md', mime: 'text/markdown' }), false)).toBe('document');
+    expect(fileOpens(file({ name: 'sync-trace.log', mime: 'text/plain' }), false)).toBe('document');
+    expect(fileOpens(file({ name: 'old-build.zip', mime: 'application/zip' }), false)).toBe('none');
+    expect(fileOpens(file({ name: 'notes.pdf', mime: 'application/pdf' }), false)).toBe('none');
+  });
+});
+
+describe('taking a file off this device', () => {
+  it('asks first, and says when no other device online has it', () => {
+    // the list counts this device among the holders of a file that is here
+    const shared = removeCopy(file({ name: 'plan.md', local: true, providers: 3 }));
+    expect(shared).toMatchObject({ title: 'Remove plan.md from this device?', confirm: 'Remove', last: false });
+    expect(shared.description).toMatch(/downloaded again while another device has it/);
+    const only = removeCopy(file({ name: 'plan.md', local: true, providers: 1 }));
+    expect(only.last).toBe(true);
+    expect(only.description).toMatch(/No other device online has this file right now/);
+  });
+  it('forgets the download that said it had arrived, so the page no longer shows it as here', () => {
+    let s = reducer(initialState, { type: 'fileProgress', topic: 't1', hash: 'abc123', percent: 100, done: true, at: 200 });
+    expect(fileStanding(file(), { transfer: s.transfers[transferKey('t1', 'abc123')], listAt: 1 })).toBe('here');
+    s = reducer(s, { type: 'fileRemoved', topic: 't1', hash: 'abc123' });
+    expect(s.transfers[transferKey('t1', 'abc123')]).toBeUndefined();
+    expect(fileStanding(file(), { transfer: s.transfers[transferKey('t1', 'abc123')], listAt: 1 })).toBe('away');
+    // a file that was never downloaded here: nothing changes
+    expect(reducer(s, { type: 'fileRemoved', topic: 't1', hash: 'zzz' }).transfers).toBe(s.transfers);
+  });
+});
+
 describe('the line over the files, the view and the grid', () => {
   it('counts the files and what is not here', () => {
     expect(filesSummary([])).toBe('0 files');
     expect(filesSummary(['here'])).toBe('1 file');
-    expect(filesSummary(['here', 'away', 'offline'])).toBe('3 files · 2 not on this device');
+    expect(filesSummary(['here', 'away', 'offline'])).toBe('3 files · 2 not downloaded');
     expect(filesSummary(['here', 'downloading', 'downloading'])).toBe('3 files · 2 downloading');
-    expect(filesSummary(['away', 'downloading'])).toBe('2 files · 2 not on this device');
+    expect(filesSummary(['away', 'downloading'])).toBe('2 files · 2 not downloaded');
+  });
+  it('says what the files that are here take on this device', () => {
+    const list = [{ size: 1000 }, { size: 500 }, { size: undefined }, { size: 9000 }];
+    expect(bytesHere(list, ['here', 'here', 'here', 'away'])).toBe(1500);
+    expect(filesSummary(['here', 'here'], '48 MB')).toBe('2 files · 48 MB on this device');
+    expect(filesSummary(['here', 'away'], '48 MB')).toBe('2 files · 1 not downloaded · 48 MB on this device');
+    // nothing is here: there is nothing to weigh
+    expect(filesSummary(['away', 'offline'], '0 B')).toBe('2 files · 2 not downloaded');
   });
   it('remembers the view, and falls back to PearKit\'s default on anything else', () => {
     expect(readFilesView(() => 'grid')).toBe('grid');

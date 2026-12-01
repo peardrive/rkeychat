@@ -10,9 +10,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
-import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab } from '../kit';
+import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
-import { shareAttachment } from './FilesView';
+import { canSaveCopy, saveCopy } from './FilesView';
+import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
 import type { Rec } from '../types';
 import { useStore } from '../store/context';
 import { bumpEmoji, readEmojiCounts, saveEmojiCounts, topEmoji } from '../store/emoji';
@@ -92,6 +93,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   // every attachment of the thread, for the viewer to page through; the pressed one opens it
   const attachments = useMemo(() => threadAttachments(messages), [messages]);
   const [viewing, setViewing] = useState<number | null>(null);
+  const [reading, setReading] = useState<ChatAttachment | null>(null);
   useEffect(() => setViewing(null), [key]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const [answering, setAnswering] = useState<string | null>(null);
@@ -305,8 +307,9 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             }}
             onOpenAttachment={(a) => {
               const i = attachmentIndex(attachments, a);
+              // a touch opens the file: media in the media viewer, everything else in the document viewer
               if (i >= 0 && viewableAttachments(attachments).some((v) => v.index === i)) setViewing(i);
-              else shareAttachment(a, toast);
+              else setReading(a);
             }}
             onLinkPress={(url) => void window.open(url, '_blank')}
             header={
@@ -380,7 +383,15 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
       ) : null}
       </View>
       </FolderTabs>
-      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={(a) => shareAttachment(a, toast)} insets={viewerInsets()} />
+      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={canSaveCopy() ? saveCopy : undefined} shareLabel="Save a copy" insets={viewerInsets()} />
+      <DocumentViewer
+        open={reading !== null}
+        item={reading}
+        onClose={() => setReading(null)}
+        onSave={canSaveCopy() ? saveCopy : undefined}
+        onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
+        insets={viewerInsets()}
+      />
       <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
       <Dialog
         open={renaming}

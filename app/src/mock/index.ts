@@ -235,9 +235,40 @@ const PIC = (hue: number, w = 640, h = 480): string => {
   g.fill();
   return c.toDataURL('image/png');
 };
+// documents, to open in the reader: a standard in Markdown, a log and a sheet as text
+const WORDS = (type: string, text: string) => `data:${type};charset=utf-8,${encodeURIComponent(text)}`;
+const STANDARD_MD = `# App spaces: the standard
+
+Every app keeps what it shares in **one space per project**. A space is a pearcore space: the files in it reach
+every device that joined, and nothing is paused or stopped by hand.
+
+## What goes where
+
+- \`chat/\`: files shared in a conversation
+- \`notes/\`: debug notes, one folder per recording
+- \`releases/\`: builds, each with its record
+
+## Rules
+
+1. A file shared in a conversation comes down to every device on its own.
+2. A device may remove its copy; the others keep theirs.
+3. Nothing secret goes in a space that is shared outside the team.
+
+> A file is shared because it is needed in the conversation. It should open with one touch.
+
+\`\`\`js
+const space = await core.space.create({ spaceName: 'rkeychat:PearDrive' })
+await drive.addFile('chat/plan.md', '/Users/guy/Anjou/plan.md')
+\`\`\`
+
+See [the roadmap](https://example.com/roadmap) for what is next.
+`;
+const TRACE_LOG = Array.from({ length: 60 }, (_, i) => `2026-11-30T09:${String(10 + (i % 50)).padStart(2, '0')}:${String((i * 7) % 60).padStart(2, '0')}Z [sync] peer zorin ${i % 9 === 4 ? 'slow: 41 kB/s, retry in 5 s' : `chunk ${i * 16}..${i * 16 + 15} ok (${(1.2 + (i % 5) / 10).toFixed(1)} MB/s)`}`).join('\n');
+const SPEEDS_CSV = 'device,direction,mbps\nmacbook,up,38.2\nmacbook,down,41.0\nzorin,up,4.1\nzorin,down,6.3\nmini,up,35.9\nmini,down,40.2\n';
 peardrive.files = [
+  { hash: '9f8e7d6c5b4a39281706f5e4d3c2b1a0', kind: 'file', name: 'app-spaces-standard.md', mime: 'text/markdown', size: STANDARD_MD.length, by: 'guy', ts: min(30), local: true, providers: 3, url: WORDS('text/markdown', STANDARD_MD) },
   { hash: 'a1f9c2d4e5b6a7c8d9e0f1a2b3c4d5e6', kind: 'file', name: 'share-row.png', mime: 'image/png', size: 184320, by: 'rkeychat', ts: min(294), local: true, providers: 2, w: 1280, h: 800, url: PIC(90, 1280, 800) },
-  { hash: 'b2e8d3c5f6a7b8c9d0e1f2a3b4c5d6e7', kind: 'file', name: 'sync-trace.log', mime: 'text/plain', size: 52311, by: 'jeffrey', ts: min(138), local: false, providers: 1 },
+  { hash: 'b2e8d3c5f6a7b8c9d0e1f2a3b4c5d6e7', kind: 'file', name: 'sync-trace.log', mime: 'text/plain', size: TRACE_LOG.length, by: 'jeffrey', ts: min(138), local: true, providers: 2, url: WORDS('text/plain', TRACE_LOG) },
   // the gallery's pictures and its pdf, here; a recording on its way (the page shows its bar); a zip nobody online
   // has; a video and a sheet still on the other devices
   { hash: 'c3e1a2b4d5f60718293a4b5c6d7e8f90', kind: 'file', name: 'row-a.png', mime: 'image/png', size: 120_000, by: 'rkeychat', ts: min(293), local: true, providers: 2, w: 800, h: 600, url: PIC(20, 800, 600) },
@@ -245,7 +276,7 @@ peardrive.files = [
   { hash: 'f6b4d5e708192a3b4c5d6e7f8a9b0c23', kind: 'file', name: 'measurements.pdf', mime: 'application/pdf', size: 48_000, by: 'rkeychat', ts: min(292), local: true, providers: 2, url: 'data:application/pdf;base64,JVBERi0=' },
   { hash: '0a1b2c3d4e5f60718293a4b5c6d7e8f9', kind: 'file', name: 'standup-2026-11-30.m4a', mime: 'audio/mp4', size: 18_400_000, by: 'jeffrey', ts: min(64), local: false, providers: 1, fetching: true },
   { hash: '1b2c3d4e5f60718293a4b5c6d7e8f9a0', kind: 'file', name: 'walkthrough.mp4', mime: 'video/mp4', size: 212_000_000, by: 'amir', ts: min(52), local: false, providers: 2 },
-  { hash: '2c3d4e5f60718293a4b5c6d7e8f9a0b1', kind: 'file', name: 'transfer-speeds.csv', mime: 'text/csv', size: 9_120, by: 'amir', ts: min(47), local: false, providers: 2 },
+  { hash: '2c3d4e5f60718293a4b5c6d7e8f9a0b1', kind: 'file', name: 'transfer-speeds.csv', mime: 'text/csv', size: SPEEDS_CSV.length, by: 'amir', ts: min(47), local: false, providers: 2, url: WORDS('text/csv', SPEEDS_CSV) },
   { hash: '3d4e5f60718293a4b5c6d7e8f9a0b1c2', kind: 'file', name: 'old-build.zip', mime: 'application/zip', size: 96_300_000, by: 'jeffrey', ts: min(2900), local: false, providers: 0 },
 ];
 /** The recording that is on its way when the app opens: the daemon says how far it is. */
@@ -582,9 +613,22 @@ export const mockApi: Api = {
       }
       f.local = true;
       f.fetching = false;
+      f.providers += 1; // this device holds it now
       emit('file-progress', { topic: r.topic, hash: f.hash, percent: 100, done: true });
     }
     return { ...f, path: `/Users/guy/.rkeychat/cache/${f.hash.slice(0, 12)}-${f.name}` };
+  },
+  // like the daemon: the copy on this device goes, the others keep theirs
+  async removeFile({ room: key, hash }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    const f = r.files.find((x) => x.hash.startsWith(hash));
+    if (!f) throw Object.assign(new Error('no such file in this room'), { status: 404 });
+    if (f.fetching) throw new ApiError(400, 'that file is still downloading');
+    f.local = false;
+    f.providers = Math.max(0, f.providers - 1);
+    emit('file-removed', { topic: r.topic, hash: f.hash });
+    return { hash: f.hash, removed: true, deleted: true, kept: null };
   },
   async invite(key) {
     await sleep(LATENCY);
