@@ -512,6 +512,29 @@ await shot('desktop-project-settings', {
   },
 });
 
+// Inviting someone: one button, and what it gives is a pearcore:// link, good once (docs/links.md). No other
+// kind of link or code is on the page, before or after.
+await shot('desktop-project-invite', {
+  ...desktop,
+  before: async (page) => {
+    await openRedesign(page);
+    await page.getByRole('tab', { name: 'Project settings' }).click();
+    await page.waitForTimeout(500);
+    const oldTag = new RegExp('\\b' + 'rk' + '[a-z]1\\.');
+    const settings = page.locator('[data-project-settings]');
+    if (oldTag.test(await settings.innerText())) throw new Error('an old link code is on the project\'s settings');
+    await must(page, page.getByTestId('project-invite'), 'the Invite someone button');
+    await page.getByTestId('project-invite').click();
+    await page.waitForTimeout(500);
+    const shown = page.getByTestId('project-invitation');
+    await must(page, shown, 'the invitation');
+    const text = await shown.innerText();
+    if (!/pearcore:\/\//.test(text)) throw new Error(`the invitation is not a pearcore:// link: ${text.slice(0, 80)}`);
+    if (oldTag.test(text)) throw new Error('the invitation shows an old link code');
+    if (!/Good once, for (an hour|\d+ minutes)/.test(text)) throw new Error(`the invitation does not say how long it is good for: ${text.slice(0, 200)}`);
+    await shown.scrollIntoViewIfNeeded();
+  },
+});
 await shot('phone-home', {
   ...phone,
   before: async (page) => {

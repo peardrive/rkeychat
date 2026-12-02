@@ -66,6 +66,13 @@ export type AgentInfo = {
 /** A device asking to log in or join (`login-ask` push); answered with /api/login/grant|deny. */
 export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; room?: string | null; action: 'room' | 'login'; at: number; expires?: number };
 
+/**
+ * An invitation (`POST /api/login/offer`): a pearcore:// link for one room, good once, until `expires`, approved by
+ * the owner when a device uses it. `topic` names it for cancel, grant and deny. It is the only link or code a person
+ * is given (docs/links.md).
+ */
+export type Invitation = { code: string; topic: string; expires: number; room: string | null; action: 'room' | 'login' };
+
 /** A saved debug note (`GET /api/debug/notes` → notes[]): note.json plus where it is. */
 export type DebugNoteInfo = { id: string; startedAt?: string; seconds?: number; steps?: number; app?: string; where?: Record<string, unknown>; noAudio?: string; audio?: string | null; dir?: string; from?: string };
 export type DebugSpaceInfo = { dir: string; sharelink: string | null; topic?: string | null; count: number; error?: string; /** The other devices whose notes this one follows (fetched whenever they are heard from). */ following?: string[] };

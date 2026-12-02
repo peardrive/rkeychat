@@ -1,10 +1,10 @@
 /**
- * The project: name, prompt, folder and home, organization, seats, members, invite link, archived conversations,
+ * The project: name, prompt, folder and home, organization, seats, members, inviting someone, archived conversations,
  * and taking it away (what this device may do: removalRole). It is the page of a conversation's third tab (the
  * sliders), on the phone and on a desktop alike; until 2026-12-01 it was a sheet on the phone and a panel beside
  * the messages on a desktop.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
 import { rkc } from '../hooks';
@@ -13,7 +13,8 @@ import { useStore } from '../store/context';
 import { archivedConvs, convTitle, homeOf, orgOf, removalRole, selectedRoom, thinkingIn } from '../store/selectors';
 import { closedNotice } from '../store/removing';
 import { roundsLine } from '../store/budget';
-import type { AgentState, Seat } from '../types';
+import { invitationLine, readInvitation } from '../store/invitation';
+import type { AgentState, Invitation, Seat } from '../types';
 import type { ProjectAction } from './ProjectList';
 import { ProjectAccess } from './ProjectAccess';
 
@@ -36,7 +37,10 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
   const [prompt, setPrompt] = useState(charter);
   const [saving, setSaving] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const [invite, setInvite] = useState<string | null>(null);
+  // the invitation made from this page: a pearcore:// link, good once, for an hour (store/invitation.ts)
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [inviting, setInviting] = useState<'making' | 'cancelling' | null>(null);
+  const [, tick] = useState(0);
   // the room's cap on Auto: the most any seat here runs without asking, per grant
   const cap = detail?.autoCap ?? null;
   const [capMin, setCapMin] = useState(cap?.minutes ? String(cap.minutes) : '');
@@ -82,18 +86,53 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
       setSavingCap(false);
     }
   };
+  // An invitation belongs to the project it was made for: another project's page starts without one. (It stays
+  // good on the daemon until it is used, cancelled or an hour old: `rkeychat invitations` lists them.)
+  useEffect(() => setInvitation(null), [topic]);
+  // the minutes under the link count down, and the link goes when its hour is over
   useEffect(() => {
-    setInvite(null);
-    if (!topic || !room?.owner) return;
-    let alive = true;
-    getApi()
-      .invite(topic)
-      .then((r) => alive && setInvite(r.invite))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [topic, room?.owner]);
+    if (!invitation) return;
+    const left = invitation.expires - Date.now();
+    if (left <= 0) return setInvitation(null);
+    const t = setTimeout(() => tick((n) => n + 1), Math.min(left, 30_000));
+    return () => clearTimeout(t);
+  });
+  // a device used it: it waits under Activity. Once that is answered the invitation is finished either way
+  // (let in: it was good once; declined: the daemon closes it), so the link leaves the page.
+  const knocking = !!invitation && state.feed.some((x) => x.id === `ask:${invitation.topic}`);
+  const knocked = useRef(false);
+  useEffect(() => {
+    if (knocking) knocked.current = true;
+    else if (knocked.current) {
+      knocked.current = false;
+      setInvitation(null);
+    }
+  }, [knocking]);
+  const invite = async () => {
+    if (!topic || inviting) return;
+    setInviting('making');
+    try {
+      const made = readInvitation(await getApi().offerInvitation(topic));
+      if (!made) throw new Error('rKeyChat did not answer with an invitation link');
+      setInvitation(made);
+    } catch (e) {
+      toast({ title: 'Could not make an invitation', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setInviting(null);
+    }
+  };
+  const cancelInvitation = async () => {
+    if (!invitation || inviting) return;
+    setInviting('cancelling');
+    try {
+      await getApi().cancelInvitation(invitation.topic);
+    } catch {
+      // already used, cancelled or run out: it is gone either way
+    } finally {
+      setInvitation(null);
+      setInviting(null);
+    }
+  };
 
   const dirty = prompt !== charter;
   const save = async () => {
@@ -310,13 +349,25 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
             Only you so far.
           </Text>
         ) : null}
-        {invite ? (
-          <View className="pt-2">
-            <LinkField value={invite} onCopy={async (v) => { const ok = await copyToClipboard(v); toast({ title: ok ? 'Invite copied' : 'Could not copy; long-press the link', duration: 1500 }); }} />
-            <Text variant="micro" tone="subtle" className="pt-1">
-              Send this to someone to let them in; you approve their device when it knocks.
-            </Text>
-          </View>
+        {room.owner ? (
+          invitation ? (
+            <View className="pt-2" testID="project-invitation">
+              <LinkField value={invitation.code} onCopy={(_v, ok) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 })} />
+              <View className="flex-row items-start pt-1" style={{ gap: 8 }}>
+                <Text variant="micro" tone="subtle" className="min-w-0 flex-1">
+                  {invitationLine(invitation, { knocking })}
+                </Text>
+                <Button label="Cancel it" variant="ghost" size="sm" loading={inviting === 'cancelling'} onPress={() => void cancelInvitation()} />
+              </View>
+            </View>
+          ) : (
+            <View className="flex-row items-center pt-2" style={{ gap: 8 }}>
+              <Button label="Invite someone" variant="secondary" size="sm" loading={inviting === 'making'} onPress={() => void invite()} testID="project-invite" />
+              <Text variant="micro" tone="subtle" className="min-w-0 flex-1">
+                Makes a link that is good once, for an hour.
+              </Text>
+            </View>
+          )
         ) : null}
 
         {/* Archived */}

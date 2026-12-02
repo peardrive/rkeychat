@@ -630,10 +630,15 @@ export const mockApi: Api = {
     emit('file-removed', { topic: r.topic, hash: f.hash });
     return { hash: f.hash, removed: true, deleted: true, kept: null };
   },
-  async invite(key) {
+  async offerInvitation(key) {
     await sleep(LATENCY);
     const r = find(key);
-    return { invite: `rkeychat-invite:${r.topic.slice(0, 40)}…`, room: r.name };
+    // the shape of the real thing: a pearcore link (base58 after the prefix), an hour, a topic to cancel it by
+    return { code: `pearcore://3mJr7AoUXx2Wqd${(hex() + hex() + hex()).replace(/[0-9]/g, 'K')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, room: r.name, action: 'room' };
+  },
+  async cancelInvitation(topic) {
+    await sleep(LATENCY);
+    return { cancelled: topic };
   },
   async people() {
     await sleep(LATENCY);

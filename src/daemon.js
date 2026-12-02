@@ -18,11 +18,13 @@ import { createCore } from 'pearcore/src/core.js'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, readKeyFile } from './config.js'
 import { RoomStore } from './store.js'
-import { Room, joinRequest } from './room.js'
+import { Room } from './room.js'
 import { AgentRunner, askSettings } from './agents.js'
 import { parseTools, resolveTools, describeTools } from './tools.js'
 import { providerSettings, checkPermissionMode, checkModel, checkProviderName, checkBaseUrl, checkAutoLimit, describeProviders, describeRun, MODE_WORDS, PERMISSION_MODES } from './seat-settings.js'
-import { serve, decodeInvite, encodeInvite } from './server.js'
+import { serve } from './server.js'
+import { roomCard, readCard } from './room-card.js'
+import { cardFrom } from './old-room-code.js'
 import { SCOPES } from './proto.js'
 import { Login } from './login.js'
 
@@ -145,11 +147,11 @@ export class App extends EventEmitter {
     })
     // a proposal (or its answer) between the owner's devices: the pages show it under Activity
     room.on('record', (rec) => { if (rec.kind === 'control' && (rec.action === 'propose' || rec.action === 'resolve')) this.emit('proposals-changed') })
-    room.on('invite', async ({ code, from }) => {
+    room.on('invite', async ({ card, code, from }) => {
       try {
-        const inv = decodeInvite(code)
+        const inv = cardFrom({ card, code })
         if (this.rooms.has(inv.topic) || inv.root !== rcfg.root) return
-        await this.joinRoom(code)
+        await this.joinRoom(inv)
         console.log(`joined "${inv.name}" (invited via "${from}")`)
       } catch (err) { console.error('[invite]', err.message) }
     })
@@ -160,7 +162,7 @@ export class App extends EventEmitter {
     }
     this.rooms.set(rcfg.topic, { room, runners })
     // a config key that the room doesn't know is the silent way an agent goes deaf: say so
-    const check = () => { for (const [name, p] of Object.entries(participants)) { const ref = room.local[name]?.signer.ref; if (room.state && ref && !room.state.isActive(ref)) console.error(`[${rcfg.name}] WARNING: ${name}'s key on this device (${ref.slice(0, 24)}…) is ${room.state.status(ref)} here; it can't post or be woken. rkeychat request --room "${rcfg.name}" and have the owner approve it.`) } }
+    const check = () => { for (const [name, p] of Object.entries(participants)) { const ref = room.local[name]?.signer.ref; if (room.state && ref && !room.state.isActive(ref)) console.error(`[${rcfg.name}] WARNING: ${name}'s key on this device (${ref.slice(0, 24)}…) is ${room.state.status(ref)} here; it can't post or be woken. Ask the owner for an invitation to "${rcfg.name}" and use it here: rkeychat room join LINK.`) } }
     room.on('chain', check); setTimeout(check, 3000).unref?.()
     this.emit('room-added', this.rooms.get(rcfg.topic))
     // what this room already holds for us: a close we missed, or project requests still to honour (one that
@@ -175,8 +177,8 @@ export class App extends EventEmitter {
 
   // A project agent: a Claude Code conversation that lives in `dir`, with its own key
   // in `dir/.rkeychat/agent.json`. Added live — no daemon restart — and signed into
-  // every room this device owns right away; rooms owned elsewhere need the usual
-  // `rkeychat request` + approval, like any new key on this device.
+  // every room this device owns right away; rooms owned elsewhere need an invitation
+  // from their owner (rkeychat room join LINK) and the owner's yes, like any new key on this device.
   async addAgent ({ name, dir, permissionMode = 'acceptEdits', tools, model = null, via = 'cli', rooms = null }) {
     name = String(name ?? '').trim().toLowerCase()
     permissionMode = checkPermissionMode(permissionMode ?? 'acceptEdits')
@@ -820,7 +822,7 @@ export class App extends EventEmitter {
         if (!session) continue
         try {
           await target.approve({ device: { ref: d.key, name: devName, consent: d.consent }, participants: [{ ref: session.key, name: human, role: 'human', consent: session.consent }] }, { asOwner: true })
-          await source.sendInvite(d.key, encodeInvite(target.cfg), target.cfg.name)
+          await source.sendInvite(d.key, roomCard(target.cfg))
           mine.add(d.key); added.push(devName)
         } catch (err) { console.error(`[${target.cfg.name}] ${devName}:`, err.message) }
       }
@@ -860,12 +862,13 @@ export class App extends EventEmitter {
       device: { ref: device.key, name: device.label.replace(/^device:/, ''), consent: device.consent },
       participants: [{ ref: participant.key, name, role, consent: participant.consent, account }]
     })
-    await source.sendInvite(device.key, encodeInvite(target.cfg), target.cfg.name)
+    await source.sendInvite(device.key, roomCard(target.cfg))
     return { added: name, via: source.cfg.name }
   }
 
-  async joinRoom (invite) {
-    const inv = decodeInvite(invite)
+  // Open a room this device has been let into, from the room's card (room-card.js).
+  async joinRoom (card) {
+    const inv = readCard(card)
     if (this.rooms.has(inv.topic)) throw new Error(`already in "${inv.name}"`)
     const rcfg = { ...inv, dir: `rooms/${inv.topic.slice(0, 16)}` }
     const list = await this.core.space.list()
@@ -873,11 +876,7 @@ export class App extends EventEmitter {
     this.cfg.rooms.push(rcfg)
     saveConfig(this.cfg)
     const room = await this.#open(rcfg)
-    return { room, request: await this.request(room) }
-  }
-
-  request (room) {
-    return joinRequest({ root: room.cfg.root, deviceName: this.cfg.deviceName, device: this.device, participants: this.participants, state: room.state })
+    return { room }
   }
 }
 

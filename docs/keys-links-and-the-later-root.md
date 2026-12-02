@@ -2,7 +2,7 @@
 
 *2026-10-06. Claude, for Guy. Answers to the three things in today's message that aren't just UI: why the
 revoked-key pile exists and how much of it is really necessary, what it takes to put a root **above** a key that
-already has a life, and what should replace `rkc1.` / `rkr1.` / `rkl1.`*
+already has a life, and what should replace the three pasted codes of that time (done since: docs/links.md)*
 
 ---
 
@@ -100,8 +100,8 @@ and every room it's in gets the new root. Two taps, no re-adding anything.
 
 ## 3. One link type, two flows
 
-Today there are three hand-rolled base64url blobs: `rkc1.` (room invite, pasted), `rkr1.` (join request, pasted
-*back* — the step you hate), `rkl1.` (login, already a QR). The login one is already the shape you described: a
+Today there are three hand-rolled base64url blobs, each with its own short tag: the room invite (pasted), the
+join request (pasted *back* — the step you hate), and the login (already a QR). The login one is already the shape you described: a
 throwaway pearcore space, a one-time token, a QR, everything in band. `src/login.js` does it today.
 
 **So the answer is to generalize `login.js`, not to invent a link format.** One **pairing link**, one mechanism,

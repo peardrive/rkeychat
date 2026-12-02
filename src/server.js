@@ -33,18 +33,6 @@ import { folderFor } from './grants.js'
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
 // the new shell's build (app/dist), served at /app/
 const APP_DIR = resolvePath(process.env.RKEYCHAT_APP || join(dirname(fileURLToPath(import.meta.url)), '..', 'app', 'dist'))
-const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
-const unb64 = (s) => JSON.parse(Buffer.from(String(s).trim(), 'base64url').toString('utf8'))
-
-import { encodeInvite, decodeInvite } from './invite.js'
-export { encodeInvite, decodeInvite }
-export const encodeRequest = (req) => 'rkr1.' + b64(req)
-export function decodeRequest (code) {
-  const s = String(code ?? '').trim()
-  if (!s.startsWith('rkr1.')) throw new Error('that isn\'t a join request (they start with rkr1.)')
-  return unb64(s.slice(5))
-}
-
 async function rawBody (req, limit = MAX_BLOB) {
   const chunks = []; let n = 0
   for await (const c of req) { n += c.length; if (n > limit) { const e = new Error('too large'); e.status = 413; throw e } chunks.push(c) }
@@ -470,11 +458,6 @@ export function serve ({ app }) {
       }
       return app.addMember(room.topic, name)
     },
-    'POST /api/rooms/join': async (req) => {
-      const { invite } = await body(req)
-      const { room, request } = await app.joinRoom(invite)
-      return { room: snapshot(room), request: encodeRequest(request) }
-    },
 
     'POST /api/send': async (req) => {
       const { room: key, as = localHuman(), text, re = [], pass = false, via, att, conv } = await body(req)
@@ -636,21 +619,6 @@ export function serve ({ app }) {
       return notes.unfollow(host)
     },
 
-    'GET /api/invite': (req, res, url) => {
-      const { room } = pick(url.searchParams.get('room'))
-      need(room.isOwner, 'only the room\'s owner can invite')
-      return { invite: encodeInvite(room.cfg), room: room.cfg.name }
-    },
-    'GET /api/request': async (req, res, url) => {
-      const { room } = pick(url.searchParams.get('room'))
-      return { request: encodeRequest(await app.request(room)), room: room.cfg.name }
-    },
-    'POST /api/approve': async (req) => {
-      const { room: key, code } = await body(req)
-      const { room } = pick(key)
-      need(room.isOwner, 'only the room\'s owner can approve')
-      return { enrolled: await room.approve(decodeRequest(code)), room: room.cfg.name }
-    },
     'POST /api/unban': async (req) => {
       const { room: key, ref } = await body(req)
       const { room } = pick(key)
@@ -898,10 +866,12 @@ export function serve ({ app }) {
 
     'POST /api/stop': () => { setTimeout(() => process.kill(process.pid, 'SIGTERM'), 100); return { ok: true } },
 
-    // ---- logging a new device in (see login.js) ----
+    // ---- invitations: letting someone into a room, logging a new device in (login.js) ----
+    // An invitation is a pearcore:// link, good once, for an hour, approved by the owner when it is used. It is the
+    // only link or code a person is ever given (docs/links.md): there is no route that hands out anything else.
     'POST /api/login/offer': async (req) => {
       need(!isRemote(req), 'start this from the device that holds the account', 403)
-      // with `room`, the code invites to that room alone; without, it logs a device in
+      // with `room`, the link invites to that room alone; without, it logs a device in
       const { room } = await body(req).catch(() => ({}))
       const o = await app.login.offer({ room })
       return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
@@ -912,7 +882,7 @@ export function serve ({ app }) {
     'POST /api/login/cancel': async (req) => { const { topic } = await body(req); return app.login.cancel(topic) },
     'POST /api/login/claim': async (req) => {
       const { code } = await body(req)
-      need(code, 'paste or scan a code')
+      need(code, 'paste or scan an invitation (a pearcore:// link)')
       return app.login.claim(code)
     },
     'GET /api/login': () => ({ pending: app.login.pending() }),

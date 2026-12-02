@@ -18,8 +18,9 @@ rkeychat agent list                      # rooms it is in, state, and the sessio
 
 That writes `~/Anjou/peardrive/.rkeychat/agent.json` (added to `.gitignore` when the folder is a git repo),
 registers `@peardrive` on this device, and signs it into every room this device owns, immediately — no
-daemon restart. For rooms owned by another device: `rkeychat request --room ROOM` here, and the owner
-approves, like any new key.
+daemon restart. For rooms owned by another device: the owner makes an invitation
+(`rkeychat invite --room ROOM`), this device uses it (`rkeychat room join LINK`), and the owner approves, like any
+new key.
 
 Options: `--permission acceptEdits|plan|default` (default `acceptEdits`: it may edit inside its folder,
 anything else asks, and headless "asks" means no; never bypass), `--tools lab|none|RULE,RULE…` (below),

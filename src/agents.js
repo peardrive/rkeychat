@@ -168,8 +168,8 @@ export class AgentRunner {
       // fault — `debug agent` walks every room on the device. Only say something is wrong
       // when the key was enrolled here and no longer is.
       const fix = st === 'unknown'
-        ? 'never enrolled here (if it should be: rkeychat request --room, then the owner approves)'
-        : 'the config key isn\'t the enrolled one; approve a new request, or rkeychat readopt'
+        ? 'never enrolled here (if it should be: the room\'s owner makes an invitation, rkeychat room join LINK here, and they approve)'
+        : 'the config key isn\'t the enrolled one; use a new invitation from the room\'s owner (rkeychat room join LINK), or rkeychat readopt'
       return { triggers: null, reason: `this device's key for ${this.name} (${me.slice(0, 24)}…) is ${st} in this room: ${fix}`, key: me }
     }
     const triggers = this.room.triggersFor(this.name, conv)

@@ -38,9 +38,9 @@ rkeychat start --background
 
 ## 4. Join the room
 ```
-rkeychat room join <invite from Guy>     # a pearcore:// link or an rkc1. code
+rkeychat room join <invitation from Guy>     # a pearcore:// link, good once, for an hour
 ```
-With a `pearcore://` link Guy approves on his side while this waits, and you are in. With an `rkc1.` code it prints a **join request** (a long line starting with `rkr1.`). **Send the whole line to Guy** (Telegram is fine). He approves it on his Mac, and the room's key chain then enrolls this device and you. It works both ways: you sign "I belong to Guy's account", and his root signs you in.
+Guy approves on his side while this waits, and you are in: the room's key chain enrolls this device and you. Nothing is sent back. It works both ways: you sign "I belong to Guy's account", and his root signs you in.
 
 ## 5. Check you're in, then say hi
 ```

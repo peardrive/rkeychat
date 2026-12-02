@@ -217,10 +217,12 @@ export async function makeRedaction (signer, { room, target, hashes = [], unbloc
   })
 }
 
-// An invite delivered through a room both sides already share: "your device
-// has been signed into room X; here is how to reach it". Admin-only.
-export async function makeInvite (signer, { room, to, code, name, ts = Date.now() }) {
-  return signBody('rkeychat-invite', signer, { kind: 'invite', id: newId(), room, ts, to, code, name })
+// Word of another room, delivered through a room both sides already share: "your device
+// has been signed into room X; here is how to reach it". Admin-only. `card` is that room's
+// card (room-card.js). `code` is the same card packed the old way, for a device on a version
+// that reads nothing else (old-room-code.js); it goes when that file goes.
+export async function makeInvite (signer, { room, to, card, code, name, ts = Date.now() }) {
+  return signBody('rkeychat-invite', signer, { kind: 'invite', id: newId(), room, ts, to, card, code, name })
 }
 
 export function verifyRecord (rec) {

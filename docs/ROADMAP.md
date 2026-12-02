@@ -29,6 +29,43 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Open question: should the test build on the real data leave a running `rkeychat start` daemon alone and attach to
   it, as the installed app does? Today it stops it, so the window always shows this source.
 
+- **Adding a peer, a friend, an agent: a much better way** (2026-12-02; Guy: "We have to do a bunch to get the peer
+  and add friends or add agents process much better"). Today: one kind of link (Done, "One kind of link"), made in
+  the project's settings, used on the classic page or with `rkeychat room join`, approved under Activity. What the
+  two-device runs of 2026-12-02 showed is still rough, each a piece of its own:
+  1. The shell has no place to USE an invitation: no paste field and no scanner in `app/` (the classic page and
+     the CLI have them). Wanted: "Join with an invitation" on Home, and the QR beside the link in "Invite someone".
+  2. The first contact takes 12 to 40 seconds on a network of two devices before the owner is asked, and the
+     person joining sees only "waiting for the other device". Wanted: say what is happening (found the other
+     device / it is asking its person / approved). Where the seconds go is known (the network is asked before the
+     owner's notice has landed, then again at 4, 10, 20 s); the owner's device could also dial the other way.
+  3. A key removed from a room cannot come back for an hour (rKey's rule, `REENROLL_COOLDOWN`). Both people are
+     now told "too soon" (before, the joining one was told "approved"). Open question for Guy: is an hour right
+     when the owner himself says yes again?
+  4. A device that asked first holds the invitation until the owner answers: a second device with the same link
+     waits in silence until then. Wanted: it is told somebody is already at the door.
+  5. Agents: a seat is added from the project's settings on the device that owns the room; an agent on another
+     person's device comes in with that person's invitation. Open: what Guy wants "add an agent" to be from the
+     phone, and for an agent on a box with no screen (today: `rkeychat room join LINK` on that box).
+  6. Friends: no list of people across rooms. `POST /api/rooms/add` puts someone who is already in one of your
+     rooms into another without a link (proven between two devices 2026-12-02), but only the classic page offers it.
+- **Delete the old room code** (2026-12-02; Guy's answer to the one question of "One kind of link": two steps).
+  Today `src/old-room-code.js` still packs a room's card the old way, beside the card, in the two messages devices
+  send each other, because the phone, the Mac Mini and friends' copies read nothing else until they update. When
+  every device runs a version with the card (the phone after its `src/` copy is brought over and installed; the
+  Mini; Amir, Jeffrey, the brother): delete that file, its three callers (`src/login.js`, `src/room.js`,
+  `src/daemon.js`), `code` in `makeInvite` and `invites` in `login-ok`, and the allowance in
+  `test/one-kind-of-link.test.js`. Open question for Guy: who tells that the friends' copies have updated?
+- **The old links outside this repo** (2026-12-02, found while removing them here; not this repo's to change):
+  pearcast (`docs/APP-SPACES-CLI.md`, `docs/SPEC.md`, `docs/ISSUES.md`, `spikes/capture/src/tools/space-modal.js`
+  still takes an old tag for an invite, and the engine vendored into pearcast-mobile); the worktree
+  `~/Anjou/rkeychat--login` (branch `login`); `~/Anjou/rkeychat--mobile` until its `src/` copy is brought over
+  before the next phone bundle; `lab-report-2026-11-08.md` at this repo's root (not tracked, Guy's word awaited).
+- **The link's prefix is one decision in one place** (2026-12-02; Guy: "we *could* use something like rKeyChat://
+  or rKey://"). Kept `pearcore://`: every link made so far has it and a second prefix would be a second kind of
+  link. Every reader here accepts any prefix. If a tap on a link should open rKeyChat by itself, that is the day
+  to change it: the prefix pearcore is asked to write, and the system's link handler (`docs/links.md`, "The prefix").
+
 - **An agent that is always there** (2026-11-29; Guy: "If I ever come back to a conversation, even weeks later, I want
   it awake and ready to continue right from where we left off"). Today: Leaf Note's agent woke 13 s after his
   message and worked for 10+ minutes, but the phone saw nothing. Steps travel only live, the answer comes only at
@@ -117,6 +154,37 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **One kind of link: the old tagged codes are gone** (2026-12-02; Guy: "in the latest version of rKeyChat I STILL
+  have [the old tagged] keys in the settings ... We need to remove ALL reference to those old link types ... so we
+  never have this conflict again"; commit `PENDING`). Why they were still there: the invitation was added beside
+  the codes in October and never in place of them. The project's settings asked the daemon's oldest route for "the
+  invite"; the classic page offered "Send a code instead"; the CLI kept `request` and `approve`; the README and
+  three setup documents described pasting codes back and forth.
+  1. Everything a person sees, types or reads is the invitation: a `pearcore://` link, good once, for an hour,
+     approved by the owner. The project's settings have "Invite someone" (the link, how long it is good, "Cancel
+     it"); the classic page and the CLI take a link and nothing else; the routes that made and read the codes are
+     gone; `rkeychat request` and `approve` answer with the one way there is. The rule: `docs/links.md`.
+  2. What devices tell each other became plain data, a room's card (`src/room-card.js`). For devices not yet
+     updated the old code still travels beside it, from one file, `src/old-room-code.js` (Next, "Delete the old
+     room code"). `test/one-kind-of-link.test.js` fails when an old tag shows up in any other file of the source,
+     the shell, the documents or the tests.
+  3. Found on the way, by letting two practice devices meet: **the owner's yes never arrived.** The joining
+     device sent its request once and the yes waited for it to come again; the person joining waited three minutes
+     and was told there was no answer. Both ends mended (`src/login.js`, `test/invitation-yes.test.js`): the yes
+     lets the waiting device in at once, on the request that was shown; a waiting device repeats its request; a
+     yes the room cannot carry out is told to both people with the reason.
+  4. Found the same way: **an invitation used the moment it was made found nobody** in 2 of 7 runs ("0 peers" for
+     three minutes, then "no answer"). The device that used it now asks the network again at 4, 10, 20, 40, 80 and
+     130 s while nobody is there (the relationship PearDrive's engine was mended for on 2026-12-01).
+  5. Proven: unit tests (`test/room-card.test.js`, `test/invitation-yes.test.js`); the screenshot flow
+     `desktop-project-invite`; two-device meetings on a practice network: this source with itself, and with the
+     last commit's code as owner and as guest (invite, yes, messages both ways, a second room opened from a card);
+     the last commit with itself (the yes never arrives: older than this work); and on a network that holds every
+     notice back 8 s (this source asked after 12 s; the last commit's guest never). Lessons
+     `a-replaced-link-format-stayed-on-screen-for-weeks`, `an-approved-invitation-waited-for-a-request-sent-once`,
+     `an-invitation-used-at-once-found-nobody`. The test build shows it at its next start. `app/dist` not made
+     again, no ship, the phone not touched.
 
 - **The tabs: the gap in the lit edge travels with the open tab** (2026-12-01; Guy: "the tab system has the blank
   areas of the green outline stuck in a specific distance rather than traveling with the tab itself as i make the

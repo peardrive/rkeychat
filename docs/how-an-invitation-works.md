@@ -78,7 +78,8 @@ after all.
 - On joining, the host sends `{action, root, name, roomName}` in band as its first message; the scanner replies
   with its join request. No token: holding the link was the proof, and single-use stays where it already is, on
   the host.
-- `rkp1.` stays decodable for a release so codes already handed out keep working.
+- The older pairing code stayed decodable for a release so codes already handed out kept working. (It is gone;
+  since 2026-12-02 a pearcore link is the only kind there is: docs/links.md.)
 
 ## 5. The gap: "the user we're expecting"
 
@@ -100,3 +101,20 @@ key starts with ab12…"* on your screen, and no further.
 It should show what we know about them (device name, key fingerprint, whether you've seen that key before), be
 the only path to granting, and time out rather than defaulting to yes. That's the next thing I build on this,
 and it matters more than the link format.
+
+## 2026-12-02: the yes goes through, and it is given to what was shown
+
+Found by letting two practice devices meet: the owner said yes and the other device waited three minutes and gave
+up. The joining device sent its request once; the yes only set a mark and waited for the request to come again.
+Both ends are mended (`src/login.js`, `test/invitation-yes.test.js`):
+
+- The owner's device keeps the request it showed its person and lets that device in **at the moment of the yes**.
+  The yes belongs to that request: a different one sent afterwards by the same device does not take its place, and
+  another device holding the same link is told the invitation is taken.
+- The joining device sends its request again with every knock that is answered, so a yes also arrives when the
+  owner's device runs the older version.
+- When the room cannot carry the yes out (rKey keeps a removed key out for an hour; a name that is taken), both
+  people are told why, in the room's words. Before, the joining device was told it had been approved.
+- An invitation used the moment it is made is asked for on the network before the owner's notice has landed
+  there. While nobody is found, the joining device asks again at 4, 10, 20, 40, 80 and 130 seconds (`LOOK_AGAIN`).
+  Before, it could show "0 peers" for three minutes and give up.
