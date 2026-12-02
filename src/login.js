@@ -5,7 +5,7 @@
 // name, that space's link, and a one-time token. The new device (B) scans it,
 // mints its keys, joins the login space and posts its join request there with
 // the token. A checks the token, enrolls B under the root into every room A is
-// in, answers with the room invites, and tears the login space down. B joins
+// in, answers with the rooms' cards, and tears the login space down. B joins
 // the rooms and is admitted at once: it's already in every chain.
 //
 // What crosses the login space is public keys, consents and signed ops; the
@@ -18,13 +18,16 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { digest, verifySig } from 'rkey'
 import { envelope, isOurs } from './proto.js'
 import { joinRequest } from './room.js'
-import { encodeInvite, decodeInvite } from './invite.js'
+import { roomCard } from './room-card.js'
+import { oldRoomCode, cardFrom, cardsAnswered } from './old-room-code.js'
 import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
 
 // How long an invitation stays answerable. Long enough to send someone the link and
 // let them get to it; short enough that one you forgot about dies by itself. It is
 // used-once whatever happens, and the host can cancel any of them early.
 const TTL = 60 * 60_000
+// Seconds after an invitation is used at which the network is asked again, while nobody has been found on it.
+export const LOOK_AGAIN = [4, 10, 20, 40, 80, 130]
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const unb64 = (s) => JSON.parse(Buffer.from(s, 'base64url').toString())
 
@@ -136,14 +139,61 @@ export class Login {
       .map(([topic, o]) => ({ ...o.asked, topic, expires: o.expires }))
   }
 
-  // Say yes. The waiting device is still knocking every three seconds, so the next
-  // knock goes through and nothing has to be scanned again.
-  grant (topic) {
+  // Say yes. The device at the door is let in at once, on the request the person was shown: nothing waits for
+  // another knock and nothing has to be scanned again. (Until 2026-12-02 a yes only set a mark and waited for the
+  // request to come again, and a waiting device sent its request once: the yes never arrived, and the join gave
+  // up after three minutes. Lesson an-approved-invitation-waited-for-a-request-sent-once.)
+  async grant (topic) {
     const key = this.#offerKey(topic)
     const o = this.offers.get(key)
     if (!o?.asked) throw new Error('nobody is waiting on that invitation')
     o.granted = true
+    let why = null
+    if (o.request) try { why = await this.#letIn(key, o, o.asked.device, o.request) } catch (err) { console.error('[login]', err.message) }
+    // the room refused what its owner approved: the owner is told as plainly as the waiting device
+    if (why) throw new Error(`${o.asked.deviceName} was not let in: ${why}`)
     return { granted: o.asked.deviceName, room: o.roomName }
+  }
+
+  // Sign the device into what the invitation is for, and tell it where the rooms are. Answers with the reason
+  // when it could not be done (the waiting device has been told), with nothing when it was.
+  async #letIn (topic, o, device, request) {
+    const owned = [...this.app.rooms.values()].filter(({ room }) => room.isOwner && (!o.room || room.topic === o.room))
+    if (o.room && !owned.length) { await this.#refuse(o, 'that room is gone'); return 'that room is gone' }
+    const first = !o.used
+    o.used = device // before anything is awaited: from here on the invitation is this device's and nobody else's
+    o.done = true
+    // The request may come several times (the waiting device repeats it until it is answered): it is signed in
+    // once, and every repeat gets the same answer.
+    o.letIn ??= (async () => {
+      const rooms = []; let why = null
+      for (const { room } of owned) {
+        // a login code says "this device is me"; a room invite says "this device may join this room", nothing more
+        try { await room.approve(request, { asOwner: !o.room }); rooms.push(roomCard(room.cfg)) } catch (err) { why ??= err.message; console.error(`[login] ${room.cfg.name}:`, err.message) }
+      }
+      return { rooms, why }
+    })()
+    const { rooms, why } = await o.letIn
+    // A short grace for the same device to ask again and be answered again, then the space is gone for good.
+    clearTimeout(o.linger)
+    o.linger = setTimeout(() => this.#close(topic), 30_000)
+    o.linger.unref?.()
+    // The owner said yes and the room said no (a key removed less than an hour ago, a name already taken): the
+    // waiting device is told why, in the room's own words, and is not told it is in.
+    if (!rooms.length && why) {
+      if (first) console.log(`[login] ${request?.device?.name ?? 'a device'} was not let in: ${why}`)
+      await this.#refuse(o, why)
+      return why
+    }
+    // `rooms` is what this version reads; `invites` is the same cards packed the old way, for a device on a
+    // version that reads nothing else (old-room-code.js), and goes when that file goes
+    await this.app.core.messages.send(o.space, envelope('login-ok', { rooms, invites: rooms.map(oldRoomCode), name: o.name }))
+    if (first) {
+      const who = request?.device?.name ?? 'a device'
+      console.log(o.room ? `[login] ${who} was let into ${o.roomName}` : `[login] ${who} logged in to ${rooms.length} room(s)`)
+      this.app.emit('login', { device: who, rooms: rooms.length, room: o.roomName ?? null })
+    }
+    return null
   }
 
   async deny (topic) {
@@ -196,17 +246,23 @@ export class Login {
     // build the request comes back in `hello`.
     const hi = () => app.core.messages.send(space, envelope('handover-hi', { proof, device: app.device.ref })).catch(() => {})
     let sent = 0
+    // Finding the other device takes two steps that do not wait for one another: each device says "I am on this
+    // topic" and asks who else is. A link used the moment it was made is asked for before the owner's notice has
+    // landed on the network, nobody is found, and the network library asks again only every ten minutes: the
+    // person saw "0 peers" for three minutes and "no answer" (2 of 7 two-device runs, 2026-12-02; the same
+    // relationship as lesson two-devices-that-asked-together-found-nobody). So while nobody is here, ask again.
+    const looks = LOOK_AGAIN.map((s) => { const t = setTimeout(() => { if (!this.#peers(topic)) this.#lookAgain(topic) }, s * 1000); t.unref?.(); return t })
     const every = setInterval(() => { hi(); if (++sent % 5 === 0) step(`waiting for the other device (${this.#peers(topic)} here of ${this.#peers()} peers, ${sent * 3}s)`) }, 3000)
     hi()
     try {
-      const { invites, name } = await answer
-      step(`approved; joining ${invites.length} room${invites.length === 1 ? '' : 's'}`)
+      const { rooms, name } = await answer
+      step(`approved; joining ${rooms.length} room${rooms.length === 1 ? '' : 's'}`)
       const joined = []
-      for (const c of invites) {
+      for (const r of rooms) {
         try {
-          const inv = decodeInvite(c)
+          const inv = cardFrom(r)
           if (app.rooms.has(inv.topic)) continue
-          await app.joinRoom(c)
+          await app.joinRoom(inv)
           joined.push(inv.name)
         } catch (err) { console.error('[login] join', err.message) }
       }
@@ -216,6 +272,7 @@ export class Login {
       throw err
     } finally {
       clearInterval(every)
+      for (const t of looks) clearTimeout(t)
       this.claims.delete(topic)
       this.progress = null
       // The handover space has done its job. Leave promptly — the conversation
@@ -252,6 +309,14 @@ export class Login {
     const made = addParticipant(app.cfg, name, { role: 'human' })
     console.log(`[login] this device is now @${name} (${made.ref.slice(0, 20)}…)`)
     saveConfig(app.cfg)
+  }
+
+  // Ask the network once more who is on a topic, and say once more that this device is. It touches no connection.
+  #lookAgain (topic) {
+    try {
+      const d = this.app.core.managers?.connection?.discoveryMap?.[topic]
+      if (d?.refresh) { console.log('[login] nobody here yet: asking the network again'); d.refresh({ client: true, server: true }).catch(() => {}) }
+    } catch {}
   }
 
   // peers we hold a connection to; with a topic, only those that announced that space
@@ -300,54 +365,50 @@ export class Login {
           // what the request asks for, by name and role: the person approving must see it (audit H1)
           const names = (content.request?.participants ?? []).map((p) => ({ name: String(p.name ?? '?').slice(0, 80), role: p.role === 'human' ? 'human' : 'agent' }))
           o.asked = { device, deviceName: content.request?.device?.name ?? 'a device', names, room: o.roomName, action: o.room ? 'room' : 'login', at: Date.now() }
+          o.request = content.request // what the yes will be given to: the request these names were read from
           this.app.emit('login-ask', { ...o.asked, topic })
           console.log(`[login] ${o.asked.deviceName} (${device.slice(8, 20)}…) wants ${o.roomName ? `into "${o.roomName}"` : 'to log in'} as ${names.map((n) => `${n.name} (${n.role})`).join(', ') || 'nobody'} — waiting for you`)
         }
         return // nothing is granted until the host grants it
       }
-      const invites = []
-      const owned = [...this.app.rooms.values()].filter(({ room }) => room.isOwner && (!o.room || room.topic === o.room))
-      if (o.room && !owned.length) return this.#refuse(o, 'that room is gone')
-      for (const { room } of owned) {
-        // a login code says "this device is me"; a room invite says "this device may join this room", nothing more
-        try { await room.approve(content.request, { asOwner: !o.room }); invites.push(encodeInvite(room.cfg)) } catch (err) { console.error(`[login] ${room.cfg.name}:`, err.message) }
-      }
-      const first = !o.used
-      o.used = device
-      o.done = true
-      await this.app.core.messages.send(o.space, envelope('login-ok', { invites, name: o.name }))
-      if (first) {
-        const who = content.request?.device?.name ?? 'a device'
-        console.log(o.room ? `[login] ${who} was let into ${o.roomName}` : `[login] ${who} logged in to ${invites.length} room(s)`)
-        this.app.emit('login', { device: who, rooms: invites.length, room: o.roomName ?? null })
-      }
-      // A short grace for the same device to re-ask, then the space is gone for good.
-      clearTimeout(o.linger)
-      o.linger = setTimeout(() => this.#close(topic), 30_000)
-      o.linger.unref?.()
-      return
+      // The yes was given to one device, for the request its person was shown. A request that comes again from
+      // that device (a lost answer, an app restarted mid-join) is answered with that same one; another device
+      // holding the same link is told the invitation is taken.
+      if (o.asked && device !== o.asked.device) return this.#refuse(o, 'that invitation has already been used')
+      return this.#letIn(topic, o, device, o.asked ? o.request : content.request)
     }
 
     // ---- joining side
     if (!c) return
     if (content.type === 'handover-hello') {
-      if (c.sent) return
       // The link names the key that made this space. Anyone else on it offering to be
       // the host is trying to get us to consent to *their* root, so they are ignored.
       if (String(message.publicKey ?? '').toLowerCase() !== String(c.host ?? '').toLowerCase()) {
-        console.log(`[login] hello from ${String(message.publicKey).slice(0, 8)} but the link says ${String(c.host).slice(0, 8)} — ignored`)
+        if (!c.sent) console.log(`[login] hello from ${String(message.publicKey).slice(0, 8)} but the link says ${String(c.host).slice(0, 8)} — ignored`)
+        return
+      }
+      if (c.sent) {
+        // The host has the request and its person has not answered yet. Each knock it answers takes the same
+        // request to it again, so a yes given in between goes through whichever version the host runs.
+        if (c.again) c.again()
         return
       }
       c.sent = true
       await this.#becomeIfLogin(c.action, content.name)
+      // A device that already holds this room is coming back to it: a seat added since, keys made again, or a key
+      // the owner removed. A removed key's consent has to say "after" what removed it, and only the room's own
+      // record knows that, so the request is built on it. (This is what the pasted join request used to do.)
+      const held = [...this.app.rooms.values()].map((r) => r.room).filter((r) => r.cfg.root === content.root && r.cfg.name === content.roomName)
       const request = await joinRequest({
         root: content.root,
         deviceName: this.app.cfg.deviceName,
         device: this.app.device,
-        participants: this.app.participants
+        participants: this.app.participants,
+        state: held.length === 1 ? held[0].state : null
       })
-      this.app.core.messages.send(this.offers.get(topic)?.space ?? message.space ?? await this.#spaceFor(topic),
-        envelope('login-req', { proof: c.proof, device: this.app.device.ref, request })).catch(() => {})
+      const space = this.offers.get(topic)?.space ?? message.space ?? await this.#spaceFor(topic)
+      c.again = () => this.app.core.messages.send(space, envelope('login-req', { proof: c.proof, device: this.app.device.ref, request })).catch(() => {})
+      c.again()
       return
     }
     if (content.type === 'login-refused') {
@@ -357,7 +418,7 @@ export class Login {
     }
     if (content.type === 'login-ok') {
       clearTimeout(c.timer); this.claims.delete(topic)
-      c.resolve({ invites: content.invites ?? [], name: content.name })
+      c.resolve({ rooms: cardsAnswered(content), name: content.name })
     }
   }
 

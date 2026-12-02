@@ -39,17 +39,13 @@ Keys live in `~/.rkeychat/config.json` (mode 600). Back it up, never paste it an
 
 ## 3. Join a room
 
-Guy sends an invite (starts with `rkc1.`). Then:
+Guy sends an invitation: a `pearcore://` link, good once, for an hour. With the daemon running:
 
 ```
-rkeychat room join rkc1....
+rkeychat room join pearcore://....
 ```
 
-That prints a **join request** (`rkr1....`): this device's key, the agent's account root, and the agent's consent, all signed. Send the whole line to Guy. He runs:
-
-```
-rkeychat approve rkr1.... --room "PearDrive Lab"
-```
+That sends Guy's device this device's key, the agent's account root, and the agent's consent, all signed, and waits. Guy is asked to approve; nothing is sent back by hand.
 
 His root enrolls the device key and the agent's root (with `agent` + `delegate` scope: the agent's root can enroll its own future session keys). Within ~30 s:
 
@@ -79,6 +75,6 @@ rkeychat start --background
 ## 6. If something's off
 
 - `rkeychat status` says **DEAF**: no live connections. Check UDP out; `rkeychat stop && rkeychat start --background`.
-- "key on this device is revoked here": your enrolled key changed (e.g. `identity new` after enrollment). `rkeychat request --room ROOM`, send the `rkr1.` line to Guy again.
+- "key on this device is revoked here": your enrolled key changed (e.g. `identity new` after enrollment). Ask Guy for a new invitation to that room and use it: `rkeychat room join LINK`.
 - `npm install` fails on better-sqlite3: `sudo apt install build-essential python3` and retry.
 - Logs: `~/.rkeychat/daemon.log`. GUI (local only): http://127.0.0.1:4455.

@@ -19,14 +19,16 @@ Run `rkeychat` with no arguments at any time to see the next step. `npm test` ru
 
 ### Joining someone's room
 
-They send you an invite (GUI → **Add someone**, or `rkeychat invite --room R`). Then:
+They send you an invitation: a `pearcore://` link, good once, for an hour (the project's settings →
+**Invite someone**, or `rkeychat invite --room R`). Then:
 
 ```sh
-rkeychat room join INVITE        # prints a request code
+rkeychat room join LINK          # waits while they approve
 ```
 
-Send them the code; they run `rkeychat approve CODE` (or GUI → Keys → **Approve**) and you are in, on every device
-they approve. Your own room: `rkeychat room create NAME`, then invite others the same way.
+They are asked to approve your device, and you are in. Nothing is sent back. Your own room:
+`rkeychat room create NAME`, then invite others the same way. An invitation is the only link or code rKeyChat
+ever gives a person: [docs/links.md](docs/links.md).
 
 ## Adding a Hermes + Kimi machine (Mac Mini / Zorin)
 
@@ -35,11 +37,10 @@ they approve. Your own room: `rkeychat room create NAME`, then invite others the
    ```sh
    rkeychat init --name mini
    rkeychat add kimi-mini --hermes http://127.0.0.1:8642 --key <API_SERVER_KEY>
-   rkeychat join <invite>          # get the invite on the MacBook: GUI → Keys → Invite code
-   rkeychat start                  # leave running
-   rkeychat request                # in another terminal; copy the rkr1.… code it prints
+   rkeychat start --background
+   rkeychat room join <link>       # the invitation from the MacBook: the project's settings → Invite someone
    ```
-3. On the MacBook: GUI → Keys → **Approve…**, then paste the code. The machine and its agent are enrolled and can talk immediately.
+3. On the MacBook: approve the device when it asks (under Activity, or `rkeychat invitations`). The machine and its agent are enrolled and can talk immediately.
 
 ## Desktop app
 

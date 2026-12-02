@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -42,7 +42,10 @@ export interface Api {
    * own; `fetchFile` brings it back.
    */
   removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
-  invite(room: string): Promise<{ invite: string; room: string }>;
+  /** Make an invitation to this room: a pearcore:// link, good once, for an hour. Only on the owner's device. */
+  offerInvitation(room: string): Promise<Invitation>;
+  /** Close an invitation before it is used or runs out. */
+  cancelInvitation(topic: string): Promise<unknown>;
   people(): Promise<{ local: Person[]; known: Person[] }>;
   agents(): Promise<AgentInfo[]>;
   loginAsks(): Promise<{ asking: LoginAsk[] }>;
@@ -189,7 +192,8 @@ export const httpApi: Api = {
   files: (room) => get('files', { room }),
   fetchFile: (b) => post('fetch', b),
   removeFile: (b) => post('files/remove', b),
-  invite: (room) => get('invite', { room }),
+  offerInvitation: (room) => post('login/offer', { room }),
+  cancelInvitation: (topic) => post('login/cancel', { topic }),
   people: () => get('people'),
   agents: () => get('agents'),
   loginAsks: () => get('login/pending'),

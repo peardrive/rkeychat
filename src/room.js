@@ -17,6 +17,7 @@ import { RoomSearch } from './search.js'
 import { imageSize } from './image-size.js'
 import { KEEP_AT_ONCE, KEEP_SOON, fileAttachments, isInside, wantedFiles } from './file-keep.js'
 import { cleanGrantRule, describeRule } from './grants.js'
+import { oldRoomCode } from './old-room-code.js'
 
 // record kinds the chat feed never shows as lines of their own (reactions and removals are applied to the
 // messages they point at; invites are addressed to one device)
@@ -569,7 +570,7 @@ export class Room extends EventEmitter {
     if (this.store.has(rec?.id) || !this.#admits(rec)) return false
     this.store.add(rec)
     if (rec.kind === 'control' && rec.action === 'rename') this.applyRename()
-    if (rec.kind === 'invite' && rec.to === this.device.ref) this.emit('invite', { code: rec.code, from: this.cfg.name })
+    if (rec.kind === 'invite' && rec.to === this.device.ref) this.emit('invite', { card: rec.card, code: rec.code, from: this.cfg.name })
     if (!quiet) this.emit('record', this.view(rec))
     // the owner ended the room: whoever holds it drops it (the daemon listens)
     if (rec.kind === 'control' && rec.action === 'close') this.emit('closed', this.view(rec))
@@ -901,11 +902,11 @@ export class Room extends EventEmitter {
     return this.view(rec)
   }
 
-  // Deliver an invite for another room to a device that's in this one.
-  async sendInvite (toDeviceRef, code, roomName) {
+  // Tell a device that's in this room how to reach another room it has been added to: that room's card.
+  async sendInvite (toDeviceRef, card) {
     const human = Object.entries(this.local).find(([, p]) => p.role === 'human')?.[1]
     if (!human) throw new Error('only a person can invite')
-    const rec = await makeInvite(human.signer, { room: this.topic, to: toDeviceRef, code, name: roomName })
+    const rec = await makeInvite(human.signer, { room: this.topic, to: toDeviceRef, card, code: oldRoomCode(card), name: card.name })
     if (!this.#ingest(rec)) throw new Error('only the room\'s admins can send invites')
     await this.#send('rec', { rec })
     return rec

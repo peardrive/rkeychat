@@ -20,7 +20,7 @@ test('the nonce comes out of the link, because it is the secret', () => {
 
 test('a pearcore link for something else is refused, not guessed at', () => {
   assert.throws(() => readLink(link('peardrive-share:holiday')), /not an rKeyChat invitation/)
-  assert.throws(() => readLink('rkc1.abc'), /pearcore link/)
+  assert.throws(() => readLink('abc1.eyJuIjoibGFiIn0'), /pearcore link/) // a bare code is not a link
   assert.throws(() => readLink('https://example.com'), /pearcore link/)
   assert.ok(!isInvitation(link('some-other-app:1')))
   assert.ok(isInvitation(link(`${INVITE}:1`)))

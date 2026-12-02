@@ -5,7 +5,6 @@ import { openSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadConfig, saveConfig, newConfig, addParticipant, migrate, dataDir, newIdentity, accountSigner } from '../src/config.js'
-import { decodeInvite } from '../src/server.js'
 
 // A CLI whose reader walked away (`| head`, bin/wait-once.sh) should stop
 // quietly rather than dump an unhandled EPIPE.
@@ -23,11 +22,9 @@ daemon
 rooms
   rkeychat rooms                       list rooms
   rkeychat room create NAME            new room (you own it)
-  rkeychat room join INVITE            join someone's room; prints the request to send them
-  rkeychat invite [--room R] [--qr]    owner: invite to a room; --qr is a pearcore link they scan, no paste-back
+  rkeychat invite [--room R]           owner: make an invitation to a room: a pearcore:// link, good once, for an hour
+  rkeychat room join LINK              use an invitation; waits until the owner approves
   rkeychat invitations [grant|deny|cancel TOPIC]   what is outstanding, and who is waiting on you
-  rkeychat approve REQUEST [--room R]  owner: enroll a device + its participants
-  rkeychat request [--room R]          print this device's join request again
 
 talk                                   (--room R picks the room; default: the first)
   rkeychat send [--as NAME] TEXT...    post (agents: answers the turn they were given)
@@ -115,6 +112,9 @@ const { values: opt, positionals: pos } = parseArgs({
 
 const cmd = pos.shift()
 const die = (msg) => { console.error(msg); process.exit(1) }
+// the one way into a room, said the same everywhere (docs/links.md)
+const NOT_AN_INVITATION = 'an invitation is a pearcore:// link; the room\'s owner makes one with: rkeychat invite --room ROOM'
+const NEW_INVITATION = 'the room\'s owner makes an invitation (rkeychat invite --room ROOM) and this device uses it (rkeychat room join LINK)'
 const cfgOrDie = () => { const c = loadConfig(); if (!c) die('not set up yet: rkeychat init --human YOURNAME'); return migrate(c) }
 const port = () => opt.port ?? process.env.RKEYCHAT_PORT ?? cfgOrDie().port
 const base = () => `http://127.0.0.1:${port()}`
@@ -184,7 +184,7 @@ switch (cmd) {
     saveConfig(cfg)
     console.log(`added @${name} (${bridge.kind === 'hermes' ? 'Hermes' : 'CLI agent'}).`)
     if (await running()) console.log('restart the daemon to bring it online: rkeychat stop && rkeychat start --background')
-    if (cfg.rooms.length) console.log('existing rooms need it enrolled: the room owner approves `rkeychat request --room ROOM` from this device')
+    if (cfg.rooms.length) console.log(`rooms owned elsewhere need it let in: ${NEW_INVITATION}`)
     break
   }
   case 'agent': {
@@ -200,7 +200,7 @@ switch (cmd) {
       console.log(`@${r.name} lives in ${r.dir}\n  key: ${r.keyFile}\n  session key ${r.ref.slice(0, 24)}… · account ${r.account?.slice(0, 24) ?? '—'}…`)
       console.log(`  ${r.tools}   (change it: rkeychat agent tools ${r.name} lab|none|RULE,RULE…)`)
       console.log(`  driven via ${r.via}${r.via === 'acp' ? ' (Agent Client Protocol: permissions answered from the tool list, a person\'s message interrupts a turn)' : ' (claude -p; switch: rkeychat agent via ' + r.name + ' acp)'}`)
-      console.log(r.enrolled.length ? `  signed into: ${r.enrolled.join(', ')}` : '  no rooms owned on this device; for others: rkeychat request --room ROOM, then the owner approves')
+      console.log(r.enrolled.length ? `  signed into: ${r.enrolled.join(', ')}` : `  no rooms owned on this device; for others: ${NEW_INVITATION}`)
       console.log(`  mention @${r.name} in a room and that folder answers. Open its conversation by hand: cd ${r.dir} && claude --resume <session id from rkeychat agent list>`)
       break
     }
@@ -335,46 +335,33 @@ switch (cmd) {
       const r = await api('POST', '/api/rooms', { name: pos.join(' ') || die('usage: rkeychat room create NAME') })
       console.log(`created "${r.name}". Invite others: rkeychat invite --room "${r.name}"`)
     } else if (sub === 'join') {
-      const invite = pos[0] ?? die('usage: rkeychat room join INVITE')
-      // Two shapes of invitation. A pearcore:// link ("Show an invitation to scan", rkeychat invite --qr) is
-      // claimed in band: the host is asked to approve and nothing is pasted back. An rkc1. code is the older
-      // way: join the room's space, then send the owner the request this prints.
-      if (/:\/\//.test(invite)) {
-        if (!(await running())) die('start the daemon first (rkeychat start --background), then run this again')
-        console.log('Asking to join. The owner has to approve on their side; this waits for them…')
-        const r = await api('POST', '/api/login/claim', { code: invite })
-        console.log(r.joined?.length ? `You're in: ${r.joined.join(', ')}` : 'Approved, but no room was granted yet.')
-        break
-      }
-      if (!(await running())) {
-        // daemon down: remember it; it joins on next start
-        const cfg = cfgOrDie(); const inv = decodeInvite(invite)
-        cfg.rooms.push({ ...inv, dir: `rooms/${inv.topic.slice(0, 16)}`, pendingJoin: true }); saveConfig(cfg)
-        console.log(`saved. Start the daemon (rkeychat start --background), then send the owner: rkeychat request --room "${inv.name}"`)
-        break
-      }
-      const r = await api('POST', '/api/rooms/join', { invite })
-      console.log(`joined "${r.room.name}". Send this request to the owner; they approve it in the GUI (Keys → Approve) or with rkeychat approve:\n\n${r.request}\n`)
-    } else die('usage: rkeychat room create NAME | rkeychat room join INVITE')
+      // An invitation is a pearcore:// link (rkeychat invite --room R on the owner's device). It is used in band:
+      // the owner is asked to approve, and nothing is pasted back. There is no other kind (docs/links.md).
+      const link = pos[0] ?? die(`usage: rkeychat room join LINK   (${NOT_AN_INVITATION})`)
+      if (!/:\/\//.test(link)) die(`that is not an invitation: ${NOT_AN_INVITATION}`)
+      if (!(await running())) die('start the daemon first (rkeychat start --background), then run this again')
+      console.log('Asking to join. The owner has to approve on their side; this waits for them…')
+      const r = await api('POST', '/api/login/claim', { code: link })
+      console.log(r.joined?.length ? `You're in: ${r.joined.join(', ')}` : 'Approved; this device already held the room, and its keys are let in now.')
+    } else die('usage: rkeychat room create NAME | rkeychat room join LINK')
     break
   }
   case 'join': // old spelling
-    die('use: rkeychat room join INVITE')
+    die('use: rkeychat room join LINK')
     break
   case 'invite': {
-    // --qr: a scannable pairing code for this room alone. Whoever scans it is let in
-    // in band — no request to paste back, and nothing but this room is granted.
-    if (opt.qr) {
-      const o = await api('POST', '/api/login/offer', { room: opt.room })
-      const mins = Math.round((o.expires - Date.now()) / 60000)
-      console.log(`Invitation to "${o.room}" — good once, for ${mins} minutes.\n`)
-      console.log(o.code)
-      console.log('\nA plain pearcore link: scan or paste it in the other rKeyChat.')
-      console.log('They join as themselves — not your account, and none of your other rooms.')
-      console.log(`You will be asked to approve before anything is granted.  rkeychat invitations`)
-      break
-    }
-    console.log((await api('GET', '/api/invite' + q({ room: opt.room }))).invite)
+    // An invitation to this room alone: a pearcore:// link. Whoever uses it is let in in band, once the owner
+    // approves; nothing is pasted back, and nothing but this room is granted. (--qr is the old spelling of the
+    // same thing and is still accepted.)
+    // always a room: an offer with no room would be a login to the whole account, which this command never makes
+    const room = opt.room ?? (await api('GET', '/api/rooms')).find((r) => r.owner)?.name ?? die('you own no room on this device to invite to: rkeychat room create NAME')
+    const o = await api('POST', '/api/login/offer', { room })
+    const mins = Math.round((o.expires - Date.now()) / 60000)
+    console.log(`Invitation to "${o.room}", good once, for ${mins} minutes.\n`)
+    console.log(o.code)
+    console.log('\nA plain pearcore link: scan or paste it in the other rKeyChat (rkeychat room join LINK).')
+    console.log('They join as themselves: not your account, and none of your other rooms.')
+    console.log('You will be asked to approve before anything is granted.  rkeychat invitations')
     break
   }
   case 'invitations': {
@@ -394,8 +381,10 @@ switch (cmd) {
     break
   }
   case 'devices': { const r = await api('POST', '/api/rooms/devices', { room: opt.room }); console.log(r.added.length ? `added ${r.added.join(', ')}` : 'all your devices are already in'); break }
-  case 'request': console.log((await api('GET', '/api/request' + q({ room: opt.room }))).request); break
-  case 'approve': console.log(`enrolled ${(await api('POST', '/api/approve', { room: opt.room, code: pos[0] })).enrolled} keys`); break
+  case 'request': // commands from before invitations; kept as words so an old habit or script gets told the one way
+  case 'approve':
+    die(`rkeychat ${cmd} is gone: nothing is pasted back and forth any more. ${NEW_INVITATION}. The owner then approves: rkeychat invitations`)
+    break
   case 'send': {
     // --file PATH shares a file from this device by hash (no copy; the original is the source)
     const att = opt.file ? [await api('POST', '/api/share', { room: opt.room, path: resolve(opt.file) })] : undefined
@@ -511,7 +500,7 @@ switch (cmd) {
       const before = cfg.participants[name]?.ref
       const { account, session } = newIdentity(cfg, name); saveConfig(cfg)
       console.log(`new identity for @${name}\n  account: ${account}\n  session: ${session}\n  previous session: ${before} (kept; it keeps signing in every room until the new key is approved there)`)
-      if (cfg.rooms.length) console.log(`rooms to re-enter with the new keys: ${cfg.rooms.map((r) => r.name).join(', ')}\n  for each: restart the daemon, rkeychat request --room ROOM > req.txt, the owner approves it; nothing to revoke unless you want the old key gone.`)
+      if (cfg.rooms.length) console.log(`rooms to re-enter with the new keys: ${cfg.rooms.map((r) => r.name).join(', ')}\n  for each: restart the daemon, then ${NEW_INVITATION}; nothing to revoke unless you want the old key gone.`)
       break
     }
     for (const [name, p] of Object.entries(cfg.participants)) {

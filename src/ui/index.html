@@ -828,7 +828,6 @@ let S = null // { device, rooms, current }
 let page = store.get('rk.page', '')
 if (page === 'people' || page === 'rooms') page = ''
 let selectedMsg = null
-let joinedRequest = null
 let glossary = {}
 let people = { local: [], known: [] }
 // (a reply missing either list counts as empty: the pages that read these must never break on it)
@@ -1534,16 +1533,19 @@ function renderNoRooms () {
     <h2>Start a room</h2>
     <form class="inline" id="heroCreate"><input class="text-input" name="name" placeholder="Room name, e.g. lab" autocomplete="off"><button class="btn btn-primary">Create</button></form>
     <div class="or">or join one</div>
-    <form class="inline" id="heroJoin"><input class="text-input mono" name="invite" placeholder="Paste an invite (pearcore:// link or rkc1.…)" autocomplete="off"><button class="btn btn-soft">Join</button></form>
+    <form class="inline" id="heroJoin"><input class="text-input mono" name="invite" placeholder="Paste an invitation (a pearcore:// link)" autocomplete="off"><button class="btn btn-soft">Join</button></form>
     <div class="or">already have an account on another device?</div>
     <div class="inline"><button class="btn btn-primary" data-scan-login>${icon('qr')}Scan its login code</button></div>
-    <form class="inline" id="heroLogin" style="margin-top:8px"><input class="text-input mono" name="code" placeholder="or paste the code (rkl1.…)" autocomplete="off"><button class="btn btn-soft">Log in</button></form>
+    <form class="inline" id="heroLogin" style="margin-top:8px"><input class="text-input mono" name="code" placeholder="or paste its login link (pearcore://…)" autocomplete="off"><button class="btn btn-soft">Log in</button></form>
   </div>`
   bindRoomForms($('feed'))
 }
-// Both kinds of pairing code arrive here: rkl1. logs this device into an account,
-// rkp1. is an invitation to one room. Say which happened, because they are very
-// different things to have just done.
+// Both kinds of invitation arrive here, and both are pearcore:// links: one logs this
+// device into an account, the other lets it into one room. Say which happened, because
+// they are very different things to have just done.
+// The one kind of link there is (docs/links.md): a word, ://, and the rest. What is under it is the daemon's to read.
+const isInvitationLink = (text) => /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(String(text ?? '').trim())
+const NOT_AN_INVITATION = 'That is not an invitation. An invitation is a pearcore:// link: the room\'s owner makes one with Invite.'
 async function claimLogin (code) {
   if (!code) return
   toast('Asking to join — the other device has to say yes…', 'hold')
@@ -1561,12 +1563,10 @@ function renderWaiting () {
   $('feed').innerHTML = `<div class="hero">
     <div class="hero-icon">${icon('key')}</div>
     <h2>Waiting to be let in</h2>
-    <p>You've joined "${esc(c.name)}", but its owner has to approve this device first. Send them this request; they paste it into Keys → Approve.</p>
-    <div class="code" id="reqCode">${esc(joinedRequest ?? 'loading…')}</div>
-    <button class="btn btn-soft btn-sm" id="copyReq">Copy request</button>
+    <p>This device holds "${esc(c.name)}", but its owner has not let it in. Ask them for an invitation (a pearcore:// link, from Invite in their room) and paste it here; they approve, and you are in.</p>
+    <form class="inline" id="heroJoin"><input class="text-input mono" name="invite" placeholder="Paste the invitation (a pearcore:// link)" autocomplete="off"><button class="btn btn-soft">Join</button></form>
   </div>`
-  if (!joinedRequest) api('GET', `/api/request?room=${encodeURIComponent(c.topic)}`).then(({ request }) => { joinedRequest = request; const el = $('reqCode'); if (el) el.textContent = request })
-  $('copyReq').onclick = () => navigator.clipboard?.writeText(joinedRequest ?? '').then(() => toast('Copied. Send it to the room\'s owner.'))
+  bindRoomForms($('feed'))
 }
 
 const isPhone = () => matchMedia('(max-width: 720px)').matches
@@ -1707,12 +1707,8 @@ function renderInvitePage () {
       ${c.owner ? `<button class="btn btn-primary btn-block" id="inviteQr">${icon('qr')}Show an invitation to scan</button>
       <p class="note">A plain pearcore link. They scan it, you get asked to approve, and they are in — no code to send back. Good once, for an hour, and it grants this room only.</p>` : ''}
       ${roomOffer ? `<div style="display:grid;place-items:center;padding:8px;background:#fff;border-radius:14px;width:min(100%, 320px);margin:0 auto">${roomOffer.qr}</div>
-      <p class="note" style="text-align:center;margin-top:8px">Scan this in their rKeyChat, or send the code below: it works pasted into their join bar or <b>rkeychat room join</b>.</p>
-      <details><summary class="note">or copy the code</summary><div class="code" style="user-select:all;margin-top:6px">${esc(roomOffer.code)}</div></details>` : ''}
-      <details style="margin-top:10px"><summary class="note">Send a code instead (they paste a request back)</summary>
-        <button class="btn btn-soft btn-block" id="inviteBtn" style="margin-top:8px">${icon('plus')}Copy an invite code</button>
-        <div class="code" id="inviteOut" hidden></div>
-        <p class="note">They paste it into the bar at the top of their room list (or run <b>rkeychat room join</b>). You approve their request under Keys.</p></details></section>`
+      <p class="note" style="text-align:center;margin-top:8px">Scan this in their rKeyChat, or send the link below: it works pasted into their join bar or <b>rkeychat room join</b>.</p>
+      <details><summary class="note">or copy the link</summary><div class="code" style="user-select:all;margin-top:6px">${esc(roomOffer.code)}</div></details>` : ''}</section>`
 }
 
 // ---------- panel pages
@@ -1851,8 +1847,8 @@ function renderRoomsPage () {
       </form>
     </section>
     <section class="section">
-      <h3 class="section-title">Join with an invite</h3>
-      <form class="inline" id="panelJoin"><input class="text-input mono" name="invite" placeholder="pearcore:// link or rkc1.…" autocomplete="off"><button class="btn btn-soft btn-sm">Join</button></form>
+      <h3 class="section-title">Join with an invitation</h3>
+      <form class="inline" id="panelJoin"><input class="text-input mono" name="invite" placeholder="pearcore:// link" autocomplete="off"><button class="btn btn-soft btn-sm">Join</button></form>
     </section>`
 }
 function renderPeoplePage () {
@@ -1877,9 +1873,8 @@ function renderPeoplePage () {
         <p class="note">People you've approved before join with one click. Their device gets the invite through a room you already share.</p></section>` : ''
     })() : ''}
     ${c.owner ? `<section class="section"><h3 class="section-title">Invite</h3>
-      <button class="btn btn-soft btn-block" id="inviteBtn">${icon('plus')}Copy an invite code</button>
-      <div class="code" id="inviteOut" hidden></div>
-      <p class="note">On the other machine: <b>rkeychat room join</b> with this code. It'll hand you back a request to approve under Keys.</p></section>` : ''}`
+      <button class="btn btn-soft btn-block" data-open-invite>${icon('plus')}Make an invitation</button>
+      <p class="note">A pearcore:// link, good once, for an hour. On the other machine: scan it, paste it in the join bar, or <b>rkeychat room join</b> with it. You are asked to approve before they are in.</p></section>` : ''}`
 }
 let expanded = new Set() // rows opened in the room list
 let promptOpen = false // the room prompt costs no real estate until you ask for it
@@ -2041,10 +2036,7 @@ function renderProfilePage () {
       <div class="tree"><div class="tree-row" title="${esc(c.root)}">${icon('root', 'tree-glyph')}<span class="tree-label">root</span><span class="tree-ref">${esc((c.root ?? '').split(':')[1]?.slice(0, 6) ?? '')}</span>${c.owner ? '<span class="pill tone-accent">yours</span>' : ''}</div>${tree}</div>
       ${gone.length ? `<details style="margin-top:8px"><summary class="note">${gone.length} removed key${gone.length === 1 ? '' : 's'}</summary><div class="tree" style="margin-top:6px">${gone.map(treeRow).join('')}</div><p class="note" style="margin-top:6px">Kept so this room can still tell which of their old messages were signed while the key was live. They can't sign anything new here.</p></details>` : ''}
       <p class="note">Each key sits under the key that signed it in (your root signs your devices and chat keys; an agent's root signs its sessions). Revoke a key and everything under it goes too.</p></section>` : ''}
-    <section class="section"><h3 class="section-title">Agents you host</h3>${hosted.map((p) => `<div class="row-item"><div class="avatar">${esc(p.name.slice(0, 1))}</div><div class="row-main"><span class="row-title">${esc(p.name)}</span><span class="row-sub mono">${esc(p.ref.slice(0, 26))}… · ${esc(p.bridge ?? 'stream')}</span></div></div>`).join('') || '<p class="note">None on this device. <b>rkeychat add NAME</b> adds one.</p>'}</section>
-    ${c?.owner ? `<section class="section"><h3 class="section-title">Approve a device or agent into ${esc(c.name)}</h3>
-      <textarea class="text-input mono" id="reqIn" rows="3" placeholder="Paste a join request (rkr1.…)"></textarea>
-      <button class="btn btn-primary btn-sm" id="approveBtn">Enroll it</button></section>` : ''}`
+    <section class="section"><h3 class="section-title">Agents you host</h3>${hosted.map((p) => `<div class="row-item"><div class="avatar">${esc(p.name.slice(0, 1))}</div><div class="row-main"><span class="row-title">${esc(p.name)}</span><span class="row-sub mono">${esc(p.ref.slice(0, 26))}… · ${esc(p.bridge ?? 'stream')}</span></div></div>`).join('') || '<p class="note">None on this device. <b>rkeychat add NAME</b> adds one.</p>'}</section>`
 }
 
 function renderKeysPage () {
@@ -2077,9 +2069,6 @@ function renderKeysPage () {
     <section class="section"><div class="section-title-row"><h3 class="section-title">Who holds keys here</h3><span class="pill tone-dim">${c.members.filter((m) => m.status === 'active').length} active</span></div>
       <div class="tree"><div class="tree-row" title="${esc(c.root)}">${icon('root', 'tree-glyph')}<span class="tree-label">root</span><span class="tree-ref">nostr·${esc((c.root ?? '').split(':')[1]?.slice(0, 6) ?? '')}</span>${c.owner ? '<span class="pill tone-accent">yours</span>' : ''}</div>${tree}</div>
       <p class="note">Every device and participant is a key signed into this tree. Revoke one and it, plus anything under it, is out.</p></section>
-    ${c.owner ? `<section class="section"><h3 class="section-title">Approve a device</h3>
-      <textarea class="text-input mono" id="reqIn" rows="3" placeholder="Paste a join request (rkr1.…)"></textarea>
-      <button class="btn btn-primary btn-sm" id="approveBtn">Enroll it</button></section>` : ''}
     <section class="section"><h3 class="section-title">This device</h3>
       <dl class="kv"><dt>Name</dt><dd>${esc(S.device.name)}</dd><dt>Device key</dt><dd class="mono">${esc(S.device.ref)}</dd>${rootRef ? `<dt>Your root</dt><dd class="mono">${esc(rootRef)}</dd>` : ''}</dl>
       <p class="note">Your root key lives on this Mac for now. It moves to an NFC card (Satochip) later, and approvals become a tap.</p></section>`
@@ -2148,9 +2137,9 @@ function bindRoomForms (root) {
   const join = root.querySelector('#heroJoin, #panelJoin')
   if (join) join.onsubmit = async (e) => {
     e.preventDefault(); const text = String(new FormData(join).get('invite') ?? '').trim()
-    // a pearcore:// link is claimed in band (the host approves, nothing to paste back); an rkc1. code joins the space and hands back a request
-    if (/:\/\//.test(text)) return claimLogin(text)
-    const r = await api('POST', '/api/rooms/join', { invite: text }); joinedRequest = r.request; await load(r.room.topic)
+    // an invitation is a pearcore:// link, used in band: the host approves, nothing is pasted back
+    if (!isInvitationLink(text)) return toast(NOT_AN_INVITATION, 'bad')
+    return claimLogin(text)
   }
 }
 
@@ -2862,7 +2851,7 @@ $('newRoomIcon').onclick = () => { if ($('newRoomPop')) closeNewRoom(); else { l
 function closeNewRoom () { dismissBox($('newRoomPop')) }
 const newRoomForm = (mode) => mode === 'join'
   ? `<form id="popJoin"><h3>Join a room</h3>
-      <input class="text-input mono" name="invite" placeholder="pearcore:// link or rkc1. code" autocomplete="off" spellcheck="false" required>
+      <input class="text-input mono" name="invite" placeholder="The invitation (a pearcore:// link)" autocomplete="off" spellcheck="false" required>
       <div class="pop-row"><button type="button" class="pop-link" data-pop-mode="create">New room instead</button><button class="btn btn-primary btn-sm">Join</button></div></form>`
   : `<form id="popCreate"><h3>New room</h3>
       <input class="text-input" name="name" placeholder="Room name" autocomplete="off" maxlength="80" required>
@@ -2905,9 +2894,8 @@ document.addEventListener('submit', async (e) => {
     } else {
       const text = String(new FormData(f).get('invite') ?? '').trim(); if (!text) return
       closeNewRoom()
-      // a pearcore:// link is claimed in band (the host approves); an rkc1. code joins and hands back a request
-      if (/:\/\//.test(text)) return claimLogin(text)
-      const r = await api('POST', '/api/rooms/join', { invite: text }); joinedRequest = r.request; await load(r.room.topic)
+      if (!isInvitationLink(text)) return toast(NOT_AN_INVITATION, 'bad')
+      return claimLogin(text)
     }
   } catch { /* api() has said what went wrong; the box stays, with what was typed */ } finally { btn.disabled = false }
 })
@@ -3146,7 +3134,7 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('#menu')) dismissBox(document.getElementById('menu'))
   if (!t) return
   const d = t.dataset
-  if (d.room) { selectedMsg = null; joinedRequest = null; if (window.innerWidth <= 720) { roomsScreen = false; applySide() } await load(d.room); return }
+  if (d.room) { selectedMsg = null; if (window.innerWidth <= 720) { roomsScreen = false; applySide() } await load(d.room); return }
   if (t.dataset.openInvite !== undefined) { openPage('invite'); loadPeople(); return }
   if (d.pause) return control({ action: 'pause', agent: d.pause })
   if (d.resume) return control({ action: 'resume', agent: d.resume })
@@ -3182,7 +3170,7 @@ document.addEventListener('click', async (e) => {
     return
   }
   if (t.id === 'loginOffer') { api('POST', '/api/login/offer').then((o) => { loginOffer = o; renderPanel(); setTimeout(() => { loginOffer = null; if (page === 'profile') renderPanel() }, 10 * 60_000) }).catch((err) => toast(err.message)); return }
-  if (t.dataset.scanLogin !== undefined) { openScanner((text) => { if (/^pearcore:\/\//.test(text) || /^rk[lp]1\./.test(text)) claimLogin(text); else if (/^rkc1\./.test(text)) api('POST', '/api/rooms/join', { invite: text }).then(() => load()).catch((err) => toast(err.message)); else toast('Not an rKeyChat code') }); return }
+  if (t.dataset.scanLogin !== undefined) { openScanner((text) => { if (isInvitationLink(text)) claimLogin(text); else toast(NOT_AN_INVITATION, 'bad') }); return }
   if (d.expand !== undefined && !e.target.closest('button')) { expanded.has(d.expand) ? expanded.delete(d.expand) : expanded.add(d.expand); renderPanel(); return }
   if (d.startRoom) { api('POST', '/api/rooms', { name: `${me()} & ${d.startRoom}`, members: [d.startRoom] }).then((r) => { toast(`Room with ${d.startRoom} created`); load(r.topic) }).catch((err) => toast(err.message)); return }
   if (t.id === 'leaveBtn') { if (!confirm(t.dataset.confirm)) return }
@@ -3196,7 +3184,6 @@ document.addEventListener('click', async (e) => {
   }
   if (d.keyUnban) { if (!confirm(`Lift the ban on ${d.who}'s key ${d.keyUnban.slice(8, 20)}? They still need a fresh invite to come back.`)) return; return api('POST', '/api/unban', { room: roomArg(), ref: d.keyUnban }).then(() => toast('Ban lifted')).catch((err) => toast(err.message)) }
   if (t.id === 'clearSel') { selectedMsg = null; renderPanel(); renderFeed(); return }
-  if (t.id === 'inviteBtn') { const { invite } = await api('GET', `/api/invite?room=${encodeURIComponent(roomArg())}`); const o = $('inviteOut'); o.textContent = invite; o.hidden = false; navigator.clipboard?.writeText(invite).then(() => toast('Invite copied.')); return }
   if (t.id === 'debugNote') { toggleNote(); return }
   if (d.noteSkip) { $('noteAsk').hidden = true; return }
   if (d.noteShare) { $('noteAsk').hidden = true; const r = await api('POST', '/api/debug/share', { id: d.noteShare, room: roomArg() }); toast(`Note shared to ${r.roomName} (${r.files} files)`); return }
@@ -3212,7 +3199,6 @@ document.addEventListener('click', async (e) => {
     return
   }
   if (t.id === 'debugNotes') { const n = await api('GET', '/api/debug/notes'); toast(n.notes.length ? `${n.notes.length} notes in ${n.dir}` : 'No notes yet', 'hold'); return }
-  if (t.id === 'approveBtn') { const { enrolled } = await api('POST', '/api/approve', { room: roomArg(), code: $('reqIn').value }); toast(`Enrolled ${enrolled} key${enrolled === 1 ? '' : 's'}.`); return }
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'styleVerbose') { control({ action: 'style', style: e.target.checked ? 'verbose' : 'concise' }); return }

@@ -21,8 +21,8 @@ If you unzipped somewhere other than `~`, run the same commands in that folder. 
 
 ## What changed in 0.1.0
 
-- `rkeychat room join` takes a `pearcore://` invitation link as well as an `rkc1.` code. With a link the host
-  approves in band and nothing has to be pasted back.
+- `rkeychat room join` takes a `pearcore://` invitation link. The host approves in band and nothing has to be
+  pasted back. (Since 2026-12-02 it is the only way in: docs/links.md.)
 - Debug notes (a voice memo plus a timed trace of every tap) can be shared into a room and pulled from another
   device by link: `rkeychat notes`, `rkeychat notes share ID --room ROOM`, `rkeychat notes pull LINK`.
 - Project agents: `rkeychat agent init NAME` inside a repo gives that folder its own seat and a Claude Code
