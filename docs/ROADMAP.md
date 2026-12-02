@@ -157,7 +157,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 - **One kind of link: the old tagged codes are gone** (2026-12-02; Guy: "in the latest version of rKeyChat I STILL
   have [the old tagged] keys in the settings ... We need to remove ALL reference to those old link types ... so we
-  never have this conflict again"; commit `PENDING`). Why they were still there: the invitation was added beside
+  never have this conflict again"; commit `1d685a4`). Why they were still there: the invitation was added beside
   the codes in October and never in place of them. The project's settings asked the daemon's oldest route for "the
   invite"; the classic page offered "Send a code instead"; the CLI kept `request` and `approve`; the README and
   three setup documents described pasting codes back and forth.
