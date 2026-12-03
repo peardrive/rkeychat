@@ -60,6 +60,52 @@ Routes: `GET /api/proposals`, `POST /api/rooms/propose`, `POST /api/proposals/an
 the open list. CLI: `rkeychat room remove <name>` (this device), `rkeychat room remove <name> --everyone` (delete the
 space, from the device that holds it; the folder is never touched from the command line).
 
+## People: removing somebody, and adding them back
+
+Guy, 2026-12-02: "i should be able to kick my brother out and then immediately re-add him as a joke if i wish. i
+want nothing to feel trapped or irrevocable in this system because technically it is all local decisions."
+
+Only the device that holds a project's owner key removes people and adds them back.
+
+- **Remove.** Project settings, Members, the ⋯ on a person, **Remove…**. The dialog asks **where**: this project,
+  or every project of mine. It says that it can be undone at any moment.
+- **What it does.** The person's keys are revoked in the project (in every owned project they are in, for
+  "everywhere"). From then on nothing said there reaches their devices and nothing they write is taken.
+- **They cannot ask to come back.** An invitation used by a removed device is refused at once with "the owner
+  removed you from … : only they can add you back", and the owner is not asked. Removed from one project, they still
+  ask and are let into the others as before. Removed from every project, no invitation of the owner's lets them in.
+- **They stay in the list.** Under the members: **No longer here**, with what happened ("You removed them, 2 days
+  ago.", "You removed them from every project, today.", "Left on their own, …") and, on the ones the owner removed,
+  **Add back**.
+- **Add back has no wait.** It is the undo: the same keys are in again a moment later, with what they could do
+  before. Somebody removed everywhere is added back to this project only, or to all of them (the dialog asks).
+  Settings lists everybody removed from every project, with Add back there too. A person who left on their own is
+  not added back by the owner: they are invited again.
+- **Delete from this list.** The ✕ on a row takes it off this device's list ("2 deleted from this list. Show" brings
+  them into view again, and Show puts a row back). It changes nothing else: a removed person stays removed.
+- **A wait, if there is ever one, belongs to asking,** not to the owner. Today there is none: asking needs an
+  invitation the owner made, and a removed key is refused.
+
+How: rKey's member rules 2 (`vendor/rkey-*.tgz`, its branch `reinstate`): no wait before a key is let in again, and
+a signed `reinstate` statement that undoes one revocation. `src/room.js` (`removePerson`, `addBack`, `gone`,
+`hideGone`, `olderDevices`), `src/daemon.js` (`removePerson`, `addBack`, `addBackEverywhere`, `removedEverywhere`),
+`src/login.js` (the refusal). The shell: `app/src/store/people.ts` (the words and the rules, with tests),
+`app/src/components/ProjectMembers.tsx`, and the Settings block. CLI: `rkeychat remove NAME --room ROOM
+[--everywhere]`, `rkeychat add-back NAME --room ROOM [--everywhere]`, `rkeychat removed [--hide|--show NAME]`.
+
+Kept on this device: `removedEverywhere` in the config (names, keys, dates), and per room `hidden-members.json`
+(the rows deleted from the list) and `device-rules.json` (which member rules each device said it knows).
+
+**Devices on an older version.** A device that has not updated does not know the `reinstate` statement. It stops
+following who is in that project at the first one it meets, until it updates: for it, the person stays removed and
+later member changes do not arrive. Add back says which devices in the project are still older. A device that meets
+a statement it does not know says so above its members list ("This device runs an older rKeyChat than the owner: update it to follow who is in
+this project.").
+
+Not built yet: the same lines in History with their Undo; the "everywhere" list carried to the owner's other
+devices (it is kept on the device that removed); a screen on the removed device that says it was removed (it keeps
+the project in its list and sees nothing new); removing one's own second device from here (Settings, Devices).
+
 ## Gestures
 
 - Desktop: a right click anywhere on a row opens the same menu as its ⋯, hanging from the ⋯. A conversation row

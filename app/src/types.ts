@@ -281,6 +281,19 @@ export type Participant = {
 
 export type Member = { name: string; device?: string; ref?: string; scope?: string[]; status?: string; depth?: number };
 
+/**
+ * Somebody who is no longer in a room (docs/removing-and-deleting.md, "People"): the owner removed them
+ * (`removed`: the owner adds them back, at any moment), they left (`left`: they are invited again), or a key of
+ * theirs was marked stolen (`compromised`: new keys, a new invitation). `hidden`: taken off this device's list.
+ */
+export type Gone = { name: string; role: 'human' | 'agent'; ref?: string; how: 'removed' | 'left' | 'compromised'; at: number; hidden?: boolean; everywhere?: boolean };
+
+/** A person removed from every project of the owner: a name, a date and the projects, never a key. */
+export type RemovedEverywhere = { name: string; at: number; rooms: string[] };
+
+/** What the daemon answers when the owner adds somebody back. `older`: devices that will not follow it until they update. */
+export type AddedBack = { back: string; rooms: string[]; everywhere: boolean; devices?: string[]; older?: string[] };
+
 export type Charter = { text: string; order: string[]; agents: Record<string, AgentRule> };
 
 /** Reactions as the daemon keeps them: { msgId: { emoji: [names] } }. */
@@ -299,6 +312,12 @@ export type RoomSnapshot = {
   admitted: boolean;
   participants: Participant[];
   members: Member[];
+  /** Who is no longer here, newest first. */
+  gone?: Gone[];
+  /** Devices in this room that run older rules: they will not follow an Add back until they update (owner only). */
+  olderDevices?: string[];
+  /** This device met a kind of member statement it does not know: it is behind and should update. */
+  newerRules?: string | null;
   reactions: Reactions;
   charter: Charter;
   style?: unknown;

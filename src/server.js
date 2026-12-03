@@ -94,6 +94,11 @@ export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
     autoCap: room.autoCap(), // the most Auto a seat gets in this room: { minutes, turns } or null
     participants,
     members: room.members(),
+    // who is no longer here (removed by the owner, or left), who of them the owner removed from every room, the
+    // devices that would not follow an "add back" yet, and whether this device itself is behind a newer record
+    gone: room.gone().map((g) => ({ ...g, keys: undefined, everywhere: (cfg?.removedEverywhere ?? []).some((e) => g.keys.some((k) => e.keys.includes(k))) })),
+    olderDevices: room.isOwner ? room.olderDevices() : [],
+    newerRules: room.newerRules ?? null,
     budget: serializeBudget(room.budget()),
     reactions: room.reactions(),
     style: room.style(),
@@ -454,7 +459,7 @@ export function serve ({ app }) {
         // a local agent: sign it in directly with its own consent
         const p = app.participants[name]
         const { consent } = await import('rkey')
-        return { enrolled: await room.approve({ participants: [{ ref: p.signer.ref, name, role: p.role, consent: await consent(p.signer, room.cfg.root) }] }) }
+        return { enrolled: await room.approve({ participants: [{ ref: p.signer.ref, name, role: p.role, consent: await consent(p.signer, room.cfg.root) }] }, { addBack: true }) }
       }
       return app.addMember(room.topic, name)
     },
@@ -619,15 +624,43 @@ export function serve ({ app }) {
       return notes.unfollow(host)
     },
 
+    // One key the owner removed or banned, put back as it was (this was "unban": it used to leave the key waiting
+    // for a new invitation; since 2026-12-02 the owner's undo is the whole of it).
     'POST /api/unban': async (req) => {
       const { room: key, ref } = await body(req)
       const { room } = pick(key)
-      need(room.isOwner, 'only the room owner can lift a ban')
-      const m = room.members().find((x) => x.reason === 'banned' && (x.ref === ref || x.ref.slice(8).startsWith(ref) || x.ref.includes(ref)))
-      need(m, `no banned key matching ${ref}`)
-      await room.unban(m.ref)
-      return { ok: true, unbanned: m.ref }
+      need(room.isOwner, 'only the room owner can add a key back')
+      const m = room.members().find((x) => room.putOut(x.ref) && (x.ref === ref || x.ref.slice(8).startsWith(ref) || x.ref.includes(ref)))
+      need(m, `no removed key matching ${ref}`)
+      await room.addBackKey(m.ref)
+      return { ok: true, unbanned: m.ref, back: m.ref }
     },
+    // Removing a person and adding them back (docs/removing-and-deleting.md, "People").
+    //   remove:   { room, name, everywhere? }  the owner puts them out of this room, or of every room of theirs
+    //   add-back: { room, name, everywhere? }  the undo, at once; nothing is asked of the person
+    //             { name, everywhere: true, at? } with no room: the undo of "everywhere", from the list in Settings
+    //   hide:     { room, name, hidden? }      this device stops listing a gone person (they stay removed)
+    'POST /api/members/remove': async (req) => {
+      const { room: key, name, everywhere = false } = await body(req)
+      need(name, 'who?')
+      const { room } = pick(key)
+      need(room.isOwner, 'only the room owner can remove someone')
+      need(!cfg.participants[name] || cfg.participants[name].role !== 'human', 'that is you: a device of yours is removed under Settings, Devices')
+      return app.removePerson(room.topic, name, { everywhere: !!everywhere })
+    },
+    'POST /api/members/add-back': async (req) => {
+      const { room: key, name, everywhere = false, at } = await body(req)
+      need(name, 'who?')
+      if (!key && everywhere) return app.addBackEverywhere(name, at) // from the list in Settings: no room is open
+      const { room } = pick(key)
+      return app.addBack(room.topic, name, { everywhere: !!everywhere })
+    },
+    'POST /api/members/hide': async (req) => {
+      const { room: key, name, hidden = true } = await body(req)
+      need(name, 'who?')
+      return pick(key).room.hideGone(name, hidden !== false)
+    },
+    'GET /api/members/removed-everywhere': () => app.removedEverywhere(),
     'POST /api/readopt': async (req) => {
       const { room: key, ref } = await body(req)
       const { room } = pick(key)
@@ -650,15 +683,10 @@ export function serve ({ app }) {
         const devices = await room.pruneDevices(reason)
         return { ok: true, revoked: [m.ref], devices }
       }
-      let tops = active.filter((x) => x.name === name && x.depth === 1 && !x.label?.startsWith('device:'))
-      need(tops.length, `nobody called ${name} in this room`)
-      // after a key roll the name has an account root (delegate) and old flat keys: by name means the old keys
-      // ...unless it's a ban: that must take the account root, or the root could just enroll a new session
-      if (reason !== 'banned' && tops.some((x) => x.scope.includes('delegate')) && tops.some((x) => !x.scope.includes('delegate'))) tops = tops.filter((x) => !x.scope.includes('delegate'))
+      need(active.some((x) => x.name === name && x.depth === 1 && !x.label?.startsWith('device:')), `nobody called ${name} in this room`)
       if (cfg.participants[name] && !room.isOwner) { await room.leave(name); return { ok: true } }
-      for (const m of tops) await room.revoke(m.ref, reason)
-      const devices = await room.pruneDevices(reason)
-      return { ok: true, revoked: tops.map((m) => m.ref), devices }
+      const r = await room.removePerson(name, reason)
+      return { ok: true, revoked: r.revoked, devices: r.devices.length }
     },
 
     // NDJSON stream of turns for a stream-bridged agent, across all rooms

@@ -28,6 +28,8 @@ import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
 const TTL = 60 * 60_000
 // Seconds after an invitation is used at which the network is asked again, while nobody has been found on it.
 export const LOOK_AGAIN = [4, 10, 20, 40, 80, 130]
+// What a device hears when the owner removed it, or everybody on it, and it asks to come back.
+export const REMOVED = (room) => `the owner removed you from "${room}": only they can add you back`
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const unb64 = (s) => JSON.parse(Buffer.from(s, 'base64url').toString())
 
@@ -357,15 +359,21 @@ export class Login {
         return
       }
 
+      // Whoever the owner removed cannot ask to come back: the owner adds them back by hand, or not at all (Guy,
+      // 2026-12-02). The owner is not asked, and the device is told plainly. Names the owner did not remove, on a
+      // device the owner did not remove, are still shown to the owner without the removed ones.
+      const request = o.room ? this.#withoutRemoved(o, content.request, device) : content.request
+      if (request === null) { console.log(`[login] a device the owner removed asked to join "${o.roomName}": refused, the owner was not asked`); return this.#refuse(o, REMOVED(o.roomName)) }
+
       // The host decides. A link is a bearer credential — whoever photographed the
       // screen holds it — so the only thing tying an invitation to the person it was
       // meant for is someone looking at this and saying yes.
       if (this.approve !== 'auto' && !o.granted) {
         if (!o.asked) {
           // what the request asks for, by name and role: the person approving must see it (audit H1)
-          const names = (content.request?.participants ?? []).map((p) => ({ name: String(p.name ?? '?').slice(0, 80), role: p.role === 'human' ? 'human' : 'agent' }))
-          o.asked = { device, deviceName: content.request?.device?.name ?? 'a device', names, room: o.roomName, action: o.room ? 'room' : 'login', at: Date.now() }
-          o.request = content.request // what the yes will be given to: the request these names were read from
+          const names = (request?.participants ?? []).map((p) => ({ name: String(p.name ?? '?').slice(0, 80), role: p.role === 'human' ? 'human' : 'agent' }))
+          o.asked = { device, deviceName: request?.device?.name ?? 'a device', names, room: o.roomName, action: o.room ? 'room' : 'login', at: Date.now() }
+          o.request = request // what the yes will be given to: the request these names were read from
           this.app.emit('login-ask', { ...o.asked, topic })
           console.log(`[login] ${o.asked.deviceName} (${device.slice(8, 20)}…) wants ${o.roomName ? `into "${o.roomName}"` : 'to log in'} as ${names.map((n) => `${n.name} (${n.role})`).join(', ') || 'nobody'} — waiting for you`)
         }
@@ -375,7 +383,7 @@ export class Login {
       // that device (a lost answer, an app restarted mid-join) is answered with that same one; another device
       // holding the same link is told the invitation is taken.
       if (o.asked && device !== o.asked.device) return this.#refuse(o, 'that invitation has already been used')
-      return this.#letIn(topic, o, device, o.asked ? o.request : content.request)
+      return this.#letIn(topic, o, device, o.asked ? o.request : request)
     }
 
     // ---- joining side
@@ -428,6 +436,20 @@ export class Login {
 
   // Say no out loud. Silence looks identical to "still connecting", and leaves the
   // other side knocking for three minutes before giving up.
+  // A request to join a room, without the people its owner removed (from that room, or from every room of theirs).
+  // Null when nothing is left to ask for: the device itself was removed, or everybody on it was.
+  #withoutRemoved (o, request, device) {
+    const room = this.app.rooms.get(o.room)?.room
+    const out = (ref) => !!ref && (!!room?.putOut?.(ref) || !!this.app.removedEverywhereHas?.([ref]))
+    if (out(device) || out(request?.device?.ref)) return null
+    if (!request) return request
+    const all = request.participants ?? []
+    const left = all.filter((p) => !out(p.ref) && !out(p.account?.ref))
+    if (all.length && !left.length) return null
+    if (left.length !== all.length) console.log(`[login] ${all.length - left.length} removed name${all.length - left.length === 1 ? '' : 's'} left out of a request for "${o.roomName}"`)
+    return left.length === all.length ? request : { ...request, participants: left }
+  }
+
   async #refuse (o, reason) {
     try { await this.app.core.messages.send(o.space, envelope('login-refused', { reason })) } catch {}
   }

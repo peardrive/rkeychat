@@ -38,8 +38,12 @@ On 2026-12-02 all of that left:
 
 Where the pasted request was the only way to do something (a seat added later on a device that does not own the
 room; keys made again after being removed), the way is now the same as for anyone: the owner makes an invitation
-and the device uses it. A device that already holds the room builds its request on the room as it stands, so a
-key that was removed can be let back in.
+and the device uses it. A device that already holds the room builds its request on the room as it stands.
+
+One exception, since 2026-12-02: a key **the owner removed** is not let back in by an invitation. Its request is
+refused at once ("only they can add you back") and the owner is not asked; the owner adds the person back from the
+members list, at any moment (`docs/removing-and-deleting.md`, "People"). A key that left on its own is invited
+again like anyone.
 
 ## What devices tell each other: the room's card
 

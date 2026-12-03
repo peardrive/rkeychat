@@ -4,7 +4,7 @@
  */
 import { ApiError, type Api } from '../api';
 import type { EventHandlers, EventSink } from '../events';
-import type { Grant, AgentRule, AutoLimit, Budget, ClosedBy, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +24,9 @@ type MockRoom = {
   convs: Map<string, Conversation>;
   log: Rec[];
   reactions: Record<string, Record<string, string[]>>;
-  participants: { name: string; role: 'human' | 'agent'; online: boolean; local: boolean }[];
+  participants: { name: string; role: 'human' | 'agent'; online: boolean; local: boolean; status?: string }[];
+  /** Who is no longer here (removed by the owner, or left). */
+  gone: Gone[];
   autoCap?: AutoLimit | null;
   budget?: Budget;
   /** false: somebody else's space (this device is a member of it). */
@@ -87,6 +89,12 @@ function room(opts: { name: string; folder: string | null; org?: string | null; 
       { name: ME, role: 'human', online: true, local: true },
       { name: 'jeffrey', role: 'human', online: false, local: false },
       ...opts.seats.map((s) => ({ name: s.name, role: 'agent' as const, online: true, local: true })),
+    ],
+    // one the owner removed, one who left, one already taken off the list
+    gone: [
+      { name: 'amir', role: 'human', how: 'removed', at: Date.now() - 2 * 86_400_000 },
+      { name: 'sam', role: 'human', how: 'left', at: Date.now() - 9 * 86_400_000 },
+      { name: 'old-laptop-bot', role: 'agent', how: 'removed', at: Date.now() - 40 * 86_400_000, hidden: true },
     ],
   };
   refreshConvs(r);
@@ -306,6 +314,9 @@ function page(r: MockRoom, conv: string, opts: { limit?: number; before?: string
   return { log: all.slice(start, end), hasOlder: start > 0, hasNewer: end < all.length };
 }
 
+/** The people removed from every project (the daemon keeps their keys; a page is given names and dates). */
+const removedEverywhere: { name: string; at: number }[] = [];
+
 function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
   refreshConvs(r);
   const p = page(r, conv);
@@ -316,6 +327,9 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
     ownerDevice: r.mine !== false,
     admitted: true,
     participants: r.participants,
+    gone: r.gone.map((g) => ({ ...g, everywhere: removedEverywhere.some((e) => e.name === g.name) })),
+    olderDevices: r.mine !== false && HOLDER ? ['iPhone'] : [],
+    newerRules: QUERY.get('behind') === '1' ? 'reinstate' : null,
     members: r.participants.map((x) => ({ name: x.name, scope: x.role === 'human' ? ['chat', 'admin'] : ['chat', 'agent'] })),
     reactions: r.reactions,
     charter: r.charter,
@@ -639,6 +653,67 @@ export const mockApi: Api = {
   async cancelInvitation(topic) {
     await sleep(LATENCY);
     return { cancelled: topic };
+  },
+  // like the daemon: the removal is at once, the person stays in the list with the undo beside them
+  async removeMember({ room: key, name, everywhere = false }) {
+    await sleep(LATENCY);
+    const here = find(key);
+    if (here.mine === false || !HOLDER) throw new ApiError(400, 'only the room owner can remove someone');
+    if (name === ME) throw new ApiError(400, 'that is you: a device of yours is removed under Settings, Devices');
+    const out: string[] = [];
+    for (const r of everywhere ? [...rooms.values()].filter((x) => x.mine !== false) : [here]) {
+      const p = r.participants.find((x) => x.name === name && x.status !== 'revoked');
+      if (!p) {
+        if (r === here) throw new ApiError(400, `nobody called ${name} in this room`);
+        continue;
+      }
+      p.status = 'revoked';
+      p.online = false;
+      r.gone = [{ name, role: p.role, how: 'removed', at: Date.now() }, ...r.gone.filter((g) => g.name !== name)];
+      out.push(r.name);
+      emit('room', snapshot(r));
+    }
+    if (everywhere) {
+      if (!removedEverywhere.some((e) => e.name === name)) removedEverywhere.push({ name, at: Date.now() });
+      for (const r of rooms.values()) emit('room', snapshot(r)); // like the daemon: every room says again who is out everywhere
+    }
+    return { removed: name, rooms: out, everywhere };
+  },
+  async addBackMember({ room: key, name, everywhere = false }) {
+    await sleep(LATENCY);
+    const here = key ? find(key) : null;
+    const g = here?.gone.find((x) => x.name === name);
+    if (here && !g) throw new ApiError(400, `${name} was not removed from this room`);
+    if (g && g.how === 'left') throw new ApiError(400, `${name} left by themselves: invite them again`);
+    const back: string[] = [];
+    for (const r of everywhere ? [...rooms.values()].filter((x) => x.mine !== false) : here ? [here] : []) {
+      if (!r.gone.some((x) => x.name === name && x.how === 'removed')) continue;
+      r.gone = r.gone.filter((x) => x.name !== name);
+      const p = r.participants.find((x) => x.name === name);
+      if (p) p.status = 'active';
+      else r.participants.push({ name, role: 'human', online: false, local: false, status: 'active' });
+      back.push(r.name);
+      emit('room', snapshot(r));
+    }
+    if (everywhere) {
+      const i = removedEverywhere.findIndex((e) => e.name === name);
+      if (i >= 0) removedEverywhere.splice(i, 1);
+      for (const r of rooms.values()) emit('room', snapshot(r));
+    }
+    return { back: name, rooms: back, everywhere, devices: [], older: back.length ? ['iPhone'] : [] };
+  },
+  async hideMember({ room: key, name, hidden }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    const g = r.gone.find((x) => x.name === name);
+    if (!g) throw new ApiError(400, `${name} is not in the removed list of this room`);
+    g.hidden = hidden;
+    emit('room', snapshot(r));
+    return { name, hidden };
+  },
+  async removedEverywhere() {
+    await sleep(LATENCY);
+    return removedEverywhere.map((e) => ({ ...e, rooms: [...rooms.values()].filter((r) => r.gone.some((g) => g.name === e.name && g.how === 'removed')).map((r) => r.name) }));
   },
   async people() {
     await sleep(LATENCY);

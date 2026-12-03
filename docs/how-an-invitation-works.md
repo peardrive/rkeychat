@@ -113,8 +113,12 @@ Both ends are mended (`src/login.js`, `test/invitation-yes.test.js`):
   another device holding the same link is told the invitation is taken.
 - The joining device sends its request again with every knock that is answered, so a yes also arrives when the
   owner's device runs the older version.
-- When the room cannot carry the yes out (rKey keeps a removed key out for an hour; a name that is taken), both
+- When the room cannot carry the yes out (a name that is taken), both
   people are told why, in the room's words. Before, the joining device was told it had been approved.
+- A device whose key the owner removed from the room is refused before the owner is asked: "the owner removed you
+  from … : only they can add you back". The same for a device removed from every project, whatever room the
+  invitation is for. There is no wait any more (rKey kept a removed key out for an hour until 2026-12-02): the
+  owner adds the person back from the members list at any moment.
 - An invitation used the moment it is made is asked for on the network before the owner's notice has landed
   there. While nobody is found, the joining device asks again at 4, 10, 20, 40, 80 and 130 seconds (`LOOK_AGAIN`).
   Before, it could show "0 peers" for three minutes and give up.

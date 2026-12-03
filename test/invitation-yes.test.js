@@ -216,3 +216,63 @@ test('while nobody is found on the invitation, the network is asked again; once 
   assert.deepEqual((await claim).joined, ['lab'])
   assert.equal(asked.length, 1)
 })
+
+// ---- whoever the owner removed cannot ask to come back (Guy, 2026-12-02) ----
+// "while a key is banned/removed, it should not be able to request joining again. I should have to manually add it
+//  back". The owner is not asked at all, and the device is told at once, in words, why.
+test('a device the owner removed from the room uses an invitation: refused at once, the owner is never asked', async () => {
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'bob' })
+  host.app.rooms.get(ROOM.topic).room.putOut = (ref) => ref === guest.key.ref
+  const offer = await host.login.offer({ room: 'lab' })
+  await assert.rejects(guest.login.claim(offer.code), /the owner removed you from "lab": only they can add you back/)
+  assert.ok(!host.events.some((e) => e.type === 'login-ask'), 'the owner is not asked')
+  assert.equal(host.approved.length, 0)
+  assert.equal(guest.joined.length, 0)
+  host.login.cancel(offer.topic)
+})
+
+test('a person removed from every room of the owner is refused in a room they were never in', async () => {
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'bob' })
+  host.app.rooms.get(ROOM.topic).room.putOut = () => false // not removed here: this room never had them
+  host.app.removedEverywhereHas = (refs) => refs.includes(guest.person.ref)
+  const offer = await host.login.offer({ room: 'lab' })
+  await assert.rejects(guest.login.claim(offer.code), /the owner removed you from "lab": only they can add you back/)
+  assert.ok(!host.events.some((e) => e.type === 'login-ask'))
+  assert.equal(host.approved.length, 0)
+  host.login.cancel(offer.topic)
+})
+
+test('two names on one device, one of them removed: the owner is shown the other one only, and the yes is for that one', async () => {
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'bob' })
+  const helper = generate('ed25519')
+  guest.app.cfg.participants.helper = { role: 'agent' }
+  guest.app.participants.helper = { signer: helper, role: 'agent' }
+  host.app.rooms.get(ROOM.topic).room.putOut = (ref) => ref === helper.ref
+  const offer = await host.login.offer({ room: 'lab' })
+  const claim = guest.login.claim(offer.code)
+  const asked = await until(() => host.events.find((e) => e.type === 'login-ask'))
+  assert.deepEqual(asked.names, [{ name: 'bob', role: 'human' }], 'the removed name is not in what the owner is asked')
+  await host.login.grant(offer.topic)
+  await claim
+  assert.deepEqual(host.approved[0].request.participants.map((p) => p.name), ['bob'])
+})
+
+test('a login link is the owner\'s own device: a removed device of theirs is not refused there', async () => {
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'alice' })
+  host.app.rooms.get(ROOM.topic).room.putOut = () => true
+  host.app.removedEverywhereHas = () => true
+  const offer = await host.login.offer({})
+  const claim = guest.login.claim(offer.code)
+  assert.ok(await until(() => host.events.find((e) => e.type === 'login-ask')), 'the owner is asked, as for any login')
+  await host.login.grant(offer.topic)
+  await claim
+  assert.equal(host.approved[0].opts.asOwner, true)
+})

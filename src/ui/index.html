@@ -1894,7 +1894,8 @@ function renderRoomPage (part = 'settings') {
   const c = cur(); if (!c) return '<p class="note">Create or join a room first.</p>'
   const b = c.budget
   const open = b.unlimited || (b.until && b.until > Date.now())
-  const everyone = c.participants.filter((p) => p.status === 'active' || p.keys?.some((k) => k.reason === 'banned'))
+  const putOut = (k) => !!k.revokedBy && k.revokedBy !== k.ref && k.reason !== 'compromised' // removed by the owner: the owner can add it back
+  const everyone = c.participants.filter((p) => p.status === 'active' || p.keys?.some(putOut))
   const agents = everyone.filter((p) => p.role === 'agent' && p.status === 'active')
   const owner = c.participants.find((p) => p.role === 'human' && c.members.some((m) => m.name === p.name && m.depth === 1 && !m.device && !m.label?.startsWith('device:'))) // first human under the root
   const ownerName = c.owner ? me() : (owner?.name ?? 'the owner')
@@ -1940,11 +1941,11 @@ function renderRoomPage (part = 'settings') {
     const state = k.status === 'active' ? '' : k.reason === 'banned' ? 'banned' : k.reason === 'compromised' ? 'compromised' : k.status
     const acts = !c.owner || p.name === me() ? '' : k.status === 'active'
       ? `<button class="btn btn-soft btn-sm" data-key-revoke="${esc(k.ref)}" data-who="${esc(p.name)}" data-reason="removed">Remove</button>${k.account || !k.device ? `<button class="btn btn-soft btn-sm" data-key-revoke="${esc(k.ref)}" data-who="${esc(p.name)}" data-reason="banned" title="Bans the whole account: everything under this key">Ban</button>` : ''}`
-      : k.reason === 'banned' ? `<button class="btn btn-soft btn-sm" data-key-unban="${esc(k.ref)}" data-who="${esc(p.name)}">Unban</button>` : ''
+      : putOut(k) ? `<button class="btn btn-soft btn-sm" data-key-unban="${esc(k.ref)}" data-who="${esc(p.name)}" title="Puts this key back as it was, now. Nothing is asked of them.">Add back</button>` : ''
     return `<div class="key-row${k.status === 'active' ? '' : ' is-out'}"><span class="k" title="${esc(k.ref)}"><code>${esc(short)}</code> ${esc(what)}${state ? ` · ${esc(state)}` : ''}</span>${acts}</div>`
   }
   const personStatusLine = (p) => {
-    if (p.role === 'human') return p.status !== 'active' ? ['tone-bad', 'banned'] : p.local ? ['tone-good', 'you'] : p.online ? ['tone-good', 'online'] : ['', 'offline']
+    if (p.role === 'human') return p.status !== 'active' ? ['tone-bad', 'removed'] : p.local ? ['tone-good', 'you'] : p.online ? ['tone-good', 'online'] : ['', 'offline']
     return personStatus(p, b)
   }
   const row = (p) => {
@@ -1955,7 +1956,7 @@ function renderRoomPage (part = 'settings') {
         <div class="row-main"><span class="row-title">${esc(p.name)}${p.name === me() ? ' (you)' : ''}${p.name === ownerName ? ' <span class="pill tone-accent">owner</span>' : ''}<span class="pill tone-dim">${p.role === 'agent' ? 'agent' : 'person'}</span>${p.devices?.length ? ` <span class="pill tone-dim">${esc(p.devices.join(', '))}</span>` : ''}</span><span class="row-sub">${p.local ? 'on this device' : p.online ? 'online' : 'offline'}${p.role === 'agent' ? ` · ${b.agents?.posts?.[p.name] ?? 0} posts since ${ownerName === me() ? 'your' : 'the'} last message` : ''}</span></div>
         <span class="status ${tone}">${esc(label)}</span></div>
       ${isOpen ? `<div class="key-rows">${keys.map((k) => keyRow(p, k)).join('')}
-        <div class="inline" style="margin-top:4px">${p.role === 'agent' ? `<button class="btn btn-soft btn-sm" data-activity="${esc(p.name)}">What it's doing</button>` : ''}${c.owner && p.name !== me() && p.status === 'active' ? `<button class="btn btn-soft btn-sm is-stop" data-kick="${esc(p.name)}">Remove everything</button>` : ''}</div></div>` : ''}`
+        <div class="inline" style="margin-top:4px">${p.role === 'agent' ? `<button class="btn btn-soft btn-sm" data-activity="${esc(p.name)}">What it's doing</button>` : ''}${c.owner && p.name !== me() && p.status === 'active' ? `<button class="btn btn-soft btn-sm is-stop" data-kick="${esc(p.name)}">Remove everything</button>` : ''}${c.owner && p.status !== 'active' && (c.gone ?? []).some((g) => g.name === p.name && g.how === 'removed') ? `<button class="btn btn-soft btn-sm" data-add-back="${esc(p.name)}" title="Puts them back as they were, now. Nothing is asked of them.">Add back</button>` : ''}</div></div>` : ''}`
   }
   const inRoom = new Set(everyone.map((p) => p.name))
   const addable = c.owner ? [...people.local, ...people.known].filter((p) => !inRoom.has(p.name)) : []
@@ -3175,14 +3176,15 @@ document.addEventListener('click', async (e) => {
   if (d.startRoom) { api('POST', '/api/rooms', { name: `${me()} & ${d.startRoom}`, members: [d.startRoom] }).then((r) => { toast(`Room with ${d.startRoom} created`); load(r.topic) }).catch((err) => toast(err.message)); return }
   if (t.id === 'leaveBtn') { if (!confirm(t.dataset.confirm)) return }
   if (t.id === 'leaveBtn') return api('POST', '/api/revoke', { room: roomArg(), name: me() }).then(() => toast('You left the room')).catch((err) => toast(err.message))
-  if (d.kick) { if (!confirm(`Remove EVERYTHING for ${d.kick} in this room? Every one of their keys is revoked here. They can be invited back later.`)) return; return api('POST', '/api/revoke', { room: roomArg(), name: d.kick }).then(() => toast(`${d.kick} removed`)).catch((err) => toast(err.message)) }
+  if (d.kick) { if (!confirm(`Remove EVERYTHING for ${d.kick} in this room? Every one of their keys is revoked here. You can add them back at any moment; they cannot ask to come back.`)) return; return api('POST', '/api/revoke', { room: roomArg(), name: d.kick }).then(() => toast(`${d.kick} removed`)).catch((err) => toast(err.message)) }
   if (d.keyRevoke) {
     const short = d.keyRevoke.slice(8, 20)
-    const msg = d.reason === 'banned' ? `Ban ${d.who}'s key ${short}? It stays out until you lift the ban. Their past messages stay valid.` : `Remove ${d.who}'s key ${short} from this room? It can be invited back later.`
+    const msg = d.reason === 'banned' ? `Ban ${d.who}'s key ${short}? It stays out until you add it back, and no other admin can. Their past messages stay valid.` : `Remove ${d.who}'s key ${short} from this room? You can add it back at any moment; it cannot ask to come back.`
     if (!confirm(msg)) return
     return api('POST', '/api/revoke', { room: roomArg(), ref: d.keyRevoke, reason: d.reason }).then(() => toast(`${d.reason === 'banned' ? 'Banned' : 'Removed'} ${short}`)).catch((err) => toast(err.message))
   }
-  if (d.keyUnban) { if (!confirm(`Lift the ban on ${d.who}'s key ${d.keyUnban.slice(8, 20)}? They still need a fresh invite to come back.`)) return; return api('POST', '/api/unban', { room: roomArg(), ref: d.keyUnban }).then(() => toast('Ban lifted')).catch((err) => toast(err.message)) }
+  if (d.addBack) return api('POST', '/api/members/add-back', { room: roomArg(), name: d.addBack }).then((r) => toast(r.older?.length ? `${d.addBack} is back. Not yet following: ${r.older.join(', ')} (older version)` : `${d.addBack} is back`)).catch((err) => toast(err.message))
+  if (d.keyUnban) return api('POST', '/api/unban', { room: roomArg(), ref: d.keyUnban }).then(() => toast(`${d.who} is back`)).catch((err) => toast(err.message))
   if (t.id === 'clearSel') { selectedMsg = null; renderPanel(); renderFeed(); return }
   if (t.id === 'debugNote') { toggleNote(); return }
   if (d.noteSkip) { $('noteAsk').hidden = true; return }
