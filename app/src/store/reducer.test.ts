@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Conversation, Rec, RoomSnapshot, RoomSummary } from '../types';
 import { convKey, initialState, mergeActivity, reducer, type Action, type State } from './reducer';
 
@@ -163,6 +163,23 @@ describe('agent state', () => {
   it('tracks seats per conversation', () => {
     const s = run([{ type: 'agentState', topic: T, name: 'rkeychat', conv: 'c2', state: 'thinking' }, { type: 'agentState', topic: T, name: 'rkeychat', conv: 'c2', state: 'idle' }], booted);
     expect(s.agents[convKey(T, 'c2')].rkeychat).toBe('idle');
+  });
+
+  it('an agent that fails again and again is one notice while it is unread (2026-12-03: hundreds of "hit an error")', () => {
+    const fail = (conv: string): Action[] => [{ type: 'agentState', topic: T, name: 'bitcoin-audible', conv, state: 'thinking' }, { type: 'agentState', topic: T, name: 'bitcoin-audible', conv, state: 'error' }];
+    let s = run(Array.from({ length: 200 }, () => fail('main')).flat(), booted);
+    const errors = (st: State) => st.feed.filter((x) => x.kind === 'error');
+    expect(errors(s)).toHaveLength(1);
+    // another conversation is its own notice
+    s = run(fail('c2'), s);
+    expect(errors(s)).toHaveLength(2);
+    // once read, a new failure is news again
+    s = reducer(s, { type: 'feedOpen', id: errors(s).find((x) => x.conv === 'main')!.id });
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    s = run(fail('main'), s);
+    clock.mockRestore();
+    expect(errors(s)).toHaveLength(3);
   });
 });
 

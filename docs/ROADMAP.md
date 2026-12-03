@@ -80,6 +80,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   restart). In a two-device practice run, a host daemon that is restarted does not meet its guest again within 200
   seconds: on this work and on the commit before it alike. Not known whether it is the one-node practice network or
   how a device finds a peer that came back. Lesson `a-restarted-host-did-not-meet-its-guest-again`.
+- **To look into: a device refuses to hand over its debug notes** (2026-12-03, found in the Mac's log while hunting
+  the freeze). Since 2026-12-02 the Mac logs "[debug] 0431eed5 refused a request: internal error" a few times a day
+  when it fetches a followed notes space. Which device that is, and what fails on its side, is not known yet.
+- **Choosing a folder in New project: inside it, or it** (2026-12-03, from the same report). "Another folder…" now
+  asks whether the folder chosen is where the project's own folder goes or the project itself. Open: whether Guy
+  wants a projects folder for each organization set once in Settings, now that the learned ones are offered (Bitcoin
+  Audible and Anjou have none set on the Mac; the default folder was never chosen either).
 - **Delete the old room code** (2026-12-02; Guy's answer to the one question of "One kind of link": two steps).
   Today `src/old-room-code.js` still packs a room's card the old way, beside the card, in the two messages devices
   send each other, because the phone, the Mac Mini and friends' copies read nothing else until they update. When
@@ -186,6 +193,21 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **The freeze, and a new project in an organization** (2026-12-03; Guy: "I was trying to start a new project in
+  Bitcoin Audible ... it was still trying to go to [~/rKeyChat] ... it said, oh, there's already one called Bitcoin
+  Audible ... I woke the agent, but then the agent didn't respond ... the app has 200 notifications of hit an error ...
+  Do a little hunting"; commit `PENDING`).
+  1. The freeze: the Beta was moved into `~/Applications/Pear Betas/` while it ran, so starting an agent with the app's
+     own program failed every time, and each failure woke the agent again at once (42,000 tries; the daemon at 100%
+     CPU). A failed turn now rests (5 s, doubling to five minutes; a new message from a person tries once more); a
+     moved app says "quit rKeyChat and open it again"; Activity keeps one unread "hit an error" per agent and
+     conversation. `test/agent-rest-after-failure.test.js`, lesson `an-app-moved-while-running-could-not-start-its-agents`.
+  2. New project in an organization with no folder set in Settings: offered the folders its projects already live in
+     (the project named like the organization first: ~/Podcasts/Bitcoin Audible, then ~/Podcasts), before
+     ~/rKeyChat. `learnedPlaces` in `src/places.js`, tests in `test/places.test.js` and `app/src/store/places.test.ts`.
+  3. A folder chosen that already is a project (or a projects folder) gets the new project inside it, named after the
+     name typed, instead of "already a project"; "This folder is the project" is the other choice. The button is
+     "Another folder…" (the default-folder box has its own "Choose a folder…"). GUI test "new project: …".
 - **Removing a person, and adding them back** (2026-12-02; Guy: "there should be no wait on when the owner can
   re-add a user or key that was removed ... i want nothing to feel trapped or irrevocable in this system ... But
   while a key is banned/removed, it should not be able to request joining again ... it should be sitting in the list

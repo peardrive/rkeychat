@@ -10,10 +10,10 @@ import { Button, Chip, Dialog, SegmentedControl, StatusDot, Text, TextField } fr
 import { useStore } from '../store/context';
 import { folderName, orderDevices, orderedRooms, orgNames, slugOf } from '../store/selectors';
 import { OrgChips } from './ProjectDialogs';
-import { chosenPlace, homePath, placeOptions } from '../store/places';
+import { chosenPlace, homePath, insideByDefault, placeOptions } from '../store/places';
 import type { Device, PlacesInfo } from '../types';
 
-export type NewProjectSubmit = { name: string; home?: string; folder?: string; prompt?: string; org?: string; place?: string };
+export type NewProjectSubmit = { name: string; home?: string; folder?: string; inside?: boolean; prompt?: string; org?: string; place?: string };
 
 export interface NewProjectDialogProps {
   open: boolean;
@@ -29,6 +29,8 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
   const [name, setName] = useState('');
   const [home, setHome] = useState<string>('');
   const [folder, setFolder] = useState('');
+  // the chosen folder is where the project's own folder goes (true), or the project's folder itself (false)
+  const [inside, setInside] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [org, setOrg] = useState('');
   const [places, setPlaces] = useState<PlacesInfo | null>(null);
@@ -50,6 +52,7 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
     if (!open) return;
     setName(prefill?.name ?? '');
     setFolder(prefill?.folder ?? '');
+    setInside(false);
     setPrompt('');
     setOrg(prefill?.org ?? '');
     setError(null);
@@ -106,7 +109,7 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
     if (chosen && !chosen.online && !chosen.here) return fail(`${chosen.name} is offline; the request would wait.`);
     setBusy(true);
     try {
-      await onCreate({ name: n, home: chosen && !chosen.here ? chosen.ref : undefined, folder: livesHere && folder ? folder : undefined, place: livesHere && !folder && place ? place.path : undefined, prompt: prompt.trim() || undefined, org: org.trim() || undefined });
+      await onCreate({ name: n, home: chosen && !chosen.here ? chosen.ref : undefined, folder: livesHere && folder ? folder : undefined, inside: livesHere && folder && inside ? true : undefined, place: livesHere && !folder && place ? place.path : undefined, prompt: prompt.trim() || undefined, org: org.trim() || undefined });
       onClose();
     } catch (e) {
       fail((e as Error).message);
@@ -119,8 +122,10 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
     try {
       const f = await picker?.();
       if (f) {
+        const into = insideByDefault(f, Object.values(state.rooms).map((r) => r.folder), places);
         setFolder(f);
-        if (!name.trim()) setName(folderName(f));
+        setInside(into);
+        if (!into && !name.trim()) setName(folderName(f));
       }
     } catch (e) {
       setError((e as Error).message);
@@ -198,11 +203,17 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
                 ) : null}
               </View>
             ) : folder ? (
-              <View className="flex-row items-center gap-2">
-                <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 flex-1" style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                  {folder}
-                </Text>
-                <Button size="sm" variant="ghost" label="Clear" onPress={() => setFolder('')} />
+              <View className="gap-2">
+                <View className="flex-row flex-wrap gap-1.5">
+                  <Chip size="sm" icon="folder" label={`Inside ${homePath(folder)}`} selected={inside} onPress={() => setInside(true)} />
+                  <Chip size="sm" icon="folder-open" label="This folder is the project" selected={!inside} onPress={() => setInside(false)} />
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <Text variant="caption" tone="subtle" numberOfLines={1} className="min-w-0 flex-1" testID="new-project-where">
+                    {inside ? `Will be created in ${homePath(folder)}/${slug}` : `The project will be ${homePath(folder)}, as it is`}
+                  </Text>
+                  <Button size="sm" variant="ghost" label="Clear" onPress={() => setFolder('')} />
+                </View>
               </View>
             ) : (
               <View className="gap-2">
@@ -217,7 +228,7 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
                   <Text variant="caption" tone="subtle" numberOfLines={1} className="min-w-0 flex-1">
                     Will be created in {place ? homePath(place.path) : '…'}/{slug}
                   </Text>
-                  {picker ? <Button size="sm" variant="subtle" icon="folder-open" label="Choose an existing folder…" onPress={pick} /> : null}
+                  {picker ? <Button size="sm" variant="subtle" icon="folder-open" label="Another folder…" onPress={pick} /> : null}
                 </View>
                 {places && !places.chosen ? (
                   <View className="gap-1.5 rounded-field border border-overlay/[0.08] bg-overlay/5 px-3 py-2.5">
