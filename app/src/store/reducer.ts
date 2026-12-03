@@ -370,7 +370,11 @@ export function reducer(state: State, action: Action): State {
         const title = (state.convs[action.topic] ?? []).find((c) => c.conv === (action.conv || 'main'))?.title || 'General';
         const where = { org: r?.app?.org ?? undefined, project: r?.name ?? '', conversation: title };
         if (action.state === 'idle' && (was === 'thinking' || was === 'waiting')) feed = pushFeed(feed, { id: `done:${key}:${action.name}:${Date.now()}`, kind: 'done', ts: Date.now(), title: 'finished', who: action.name, whoAgent: true, where, topic: action.topic, conv: action.conv || 'main', unread: true });
-        if (action.state === 'error') feed = pushFeed(feed, { id: `error:${key}:${action.name}:${Date.now()}`, kind: 'error', ts: Date.now(), title: 'hit an error', who: action.name, whoAgent: true, where, topic: action.topic, conv: action.conv || 'main', unread: true });
+        // one notice per agent and conversation while it is unread: an agent that fails again and again must not
+        // fill Activity (2026-12-03: hundreds of "hit an error" from one agent that could not start)
+        const errorId = `error:${key}:${action.name}:`;
+        const repeat = action.state === 'error' && feed.some((x) => x.kind === 'error' && x.unread && x.id.startsWith(errorId));
+        if (action.state === 'error' && !repeat) feed = pushFeed(feed, { id: `error:${key}:${action.name}:${Date.now()}`, kind: 'error', ts: Date.now(), title: 'hit an error', who: action.name, whoAgent: true, where, topic: action.topic, conv: action.conv || 'main', unread: true });
       }
       return { ...state, feed, agents: { ...state.agents, [key]: { ...(state.agents[key] ?? {}), [action.name]: action.state } } };
     }

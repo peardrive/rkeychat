@@ -611,3 +611,27 @@ test('members: somebody removed from every project is listed in Settings, and is
     await ctx.close();
   }
 });
+
+test('new project: a folder chosen that already is a project gets the new one inside it, named after the name typed (2026-12-03)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    // the desktop's folder picker, answered with PearDrive's own folder (an Anjou project)
+    await page.evaluate(() => { globalThis.rkc = { ...(globalThis.rkc ?? {}), pickFolder: async () => '/Users/guy/Anjou/peardrive' }; });
+    await page.getByLabel('Projects', { exact: true }).first().click();
+    await page.getByLabel('New', { exact: true }).first().click();
+    await page.getByRole('menuitem', { name: 'New project' }).click();
+    await page.getByText('Where it lives').waitFor();
+    await page.getByPlaceholder('What the project is called').fill('Episode Notes');
+    // the organization Anjou: its folder from Settings and the one its projects live in
+    await page.getByPlaceholder('Optional · a name a set of projects belongs to').fill('Anjou');
+    await page.getByText('Will be created in ~/Anjou/episode-notes').waitFor({ timeout: 4000 });
+    await page.getByRole('button', { name: 'Another folder…' }).click();
+    await page.getByText('Will be created in ~/Anjou/peardrive/episode-notes').waitFor({ timeout: 4000 });
+    assert.equal(await page.getByPlaceholder('What the project is called').inputValue(), 'Episode Notes', 'the name typed stays');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await page.getByText('Project ready.').waitFor({ timeout: 6000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});

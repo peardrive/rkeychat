@@ -56,6 +56,17 @@ const DEVICES: Device[] = [
 let workspace = '/Users/guy/rKeyChat';
 let workspaceChosen = false;
 let places: { path: string; orgs: string[]; exists?: boolean }[] = [{ path: '/Users/guy/Anjou', orgs: ['Anjou'], exists: true }];
+/** The folders each organization's projects already live in (the daemon's learnedPlaces, simplified): their parents. */
+function learned(): { path: string; orgs: string[]; learned: true }[] {
+  const out: { path: string; orgs: string[]; learned: true }[] = [];
+  for (const r of rooms.values()) {
+    const org = r.app?.org;
+    if (!org || !r.folder) continue;
+    const parent = r.folder.replace(/\/[^/]+\/?$/, '');
+    if (parent && !out.some((p) => p.path === parent && p.orgs.includes(org))) out.push({ path: parent, orgs: [org], learned: true });
+  }
+  return out;
+}
 // projects asked of other devices: answered when a room's app note names the request
 const requests: PendingRequest[] = [];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
@@ -506,7 +517,7 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return [];
   },
-  async createProject({ folder, name, home, prompt, org, via, place }) {
+  async createProject({ folder, inside, name, home, prompt, org, via, place }) {
     await sleep(LATENCY * 3);
     const dev = home ? DEVICES.find((d) => d.ref === home || d.name === home) : DEVICES[0];
     if (!dev) throw Object.assign(new Error(`no such device: ${home}`), { status: 404 });
@@ -538,9 +549,14 @@ export const mockApi: Api = {
       }
       return { pending: true as const, asked: dev.name, via: 'Family', id, online: dev.online };
     }
-    const forOrg = org ? places.find((p) => p.orgs.some((o) => o.toLowerCase() === org.toLowerCase())) : null;
+    const forOrg = org ? [...places, ...learned()].find((p) => p.orgs.some((o) => o.toLowerCase() === org.toLowerCase())) : null;
     const baseDir = place ?? forOrg?.path ?? workspace;
-    const r = make(dev, folder ?? `${baseDir}/${slug(name || base)}`);
+    // like the daemon: a folder that already is a project's is where the new one goes, never a second project
+    const into = folder && (inside || [...rooms.values()].some((x) => x.folder === folder));
+    if (into && !name) throw Object.assign(new Error('a project needs a name'), { status: 400 });
+    const dir = folder ? (into ? `${folder.replace(/\/+$/, '')}/${slug(name ?? '')}` : folder) : `${baseDir}/${slug(name || base)}`;
+    if ([...rooms.values()].some((x) => x.folder === dir)) throw Object.assign(new Error(`${dir} is already a project`), { status: 400 });
+    const r = make(dev, dir);
     rooms.set(r.topic, r);
     setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
     return { room: summary(r), seat: 'rkeychat' };
@@ -823,7 +839,7 @@ export const mockApi: Api = {
   },
   async places() {
     await sleep(LATENCY);
-    return { workspace, chosen: workspaceChosen, places: places.map((p) => ({ ...p })) };
+    return { workspace, chosen: workspaceChosen, places: places.map((p) => ({ ...p })), learned: learned() };
   },
   async setPlace({ path, orgs }) {
     await sleep(LATENCY);

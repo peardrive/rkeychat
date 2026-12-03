@@ -21,12 +21,16 @@
 // answer comes back here as the agent's choice. An ask waits (2026-11-27: a day by default, not ten minutes); only then is it
 // set aside as a refusal. "Allow for this project" answers stand as grants (src/grants.js, room.grants()).
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { Readable, Writable } from 'node:stream'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { client, ndJsonStream } from '@agentclientprotocol/sdk'
 import { resolveTools } from './tools.js'
+
+// The program that runs the agent is gone from where this app started (the app was moved or updated while running)
+export const MOVED = (path) => `rKeyChat was moved or replaced while it was running (${path} is no longer there): quit rKeyChat and open it again`
 import { grantFor, holdsForbidden, isForbidden, lex, readOnlyCommand } from './grants.js'
 import { agentSession, sessionKeyOf } from './config.js'
 import { MAIN } from './proto.js'
@@ -89,6 +93,9 @@ export class AcpProcess {
     Object.assign(env, this.env())
     if (this.bridge.model) env.ANTHROPIC_MODEL = this.bridge.model; else delete env.ANTHROPIC_MODEL
     const command = this.bridge.command ?? process.execPath
+    // the app's own program runs the agent; if the app was moved or replaced while running, that path is gone and
+    // every start fails the same way: say what to do instead of "spawn … ENOENT"
+    if (!this.bridge.command && !existsSync(command)) throw new Error(MOVED(command))
     const args = this.bridge.command ? (this.bridge.args ?? []) : [adapterPath()]
     if (!this.bridge.command) nodeEnv(env)
     const child = spawn(command, args, { cwd: this.bridge.dir, env, stdio: ['pipe', 'pipe', 'pipe'] })

@@ -2,7 +2,7 @@
 // created or joined while the daemon runs (GUI or CLI); no restart needed.
 
 import { join, resolve, basename } from 'node:path'
-import { cleanPlaces, placeFor } from './places.js'
+import { cleanPlaces, learnedPlaces, placeFor } from './places.js'
 import { trashFolder, trashRefusal } from './trash.js'
 
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
@@ -530,11 +530,19 @@ export class App extends EventEmitter {
   // Not ~/Projects: that is often a person's own folder of work (it is Guy's), and a tool must not drop folders into it unasked.
   workspace () { return resolve(String(loadSettings().workspace || join(homedir(), 'rKeyChat'))) }
   // where a new project's folder goes: the organization's folder, a chosen one, or the default (src/places.js)
-  placeFor ({ org, place } = {}) { const s = loadSettings(); return placeFor({ org, place }, { places: s.places, workspace: this.workspace() }) }
+  placeFor ({ org, place } = {}) { const s = loadSettings(); return placeFor({ org, place }, { places: s.places, workspace: this.workspace(), learned: this.learnedPlaces() }) }
   places () {
     const s = loadSettings()
-    return { workspace: this.workspace(), chosen: !!s.workspaceChosen, places: cleanPlaces(s.places).map((p) => ({ ...p, exists: existsSync(p.path) })) }
+    return { workspace: this.workspace(), chosen: !!s.workspaceChosen, places: cleanPlaces(s.places).map((p) => ({ ...p, exists: existsSync(p.path) })), learned: this.learnedPlaces() }
   }
+  // the folders each organization's projects already live in on this device (src/places.js, learnedPlaces)
+  learnedPlaces () {
+    const projects = [...this.rooms.values()].map(({ room }) => ({ name: room.cfg.name, folder: room.cfg.folder ?? null, org: room.appInfo()?.org ?? null }))
+    return learnedPlaces(projects).filter((p) => existsSync(p.path))
+  }
+  // The folder already belongs to a project here: the new one is made inside it, named after the new name
+  // (2026-12-03: choosing ~/Podcasts/Bitcoin Audible for a new project in that organization said "already a project").
+  isProjectFolder (folder) { const f = resolve(String(folder ?? '').trim()); return this.cfg.rooms.some((r) => r.folder === f) }
 
   // A 'project' control that names this device as home: make the folder under the workspace root and the
   // project, and answer with the room's app note (`request` = the control's id). A request is marked done only

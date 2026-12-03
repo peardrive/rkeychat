@@ -292,12 +292,23 @@ export function serve ({ app }) {
 
     // ---- projects: a room bound to a folder, with its own seat ----
     'POST /api/projects': async (req) => {
-      const { folder, name, agent, via, home, prompt, org, place } = await body(req)
+      const { folder, name, agent, via, home, prompt, org, place, inside = false } = await body(req)
       // on another of the owner's devices: ask it (a signed, account-gated control); here: make it now
       if (home && home !== device.ref && home !== cfg.deviceName) return { pending: true, ...(await app.requestProject({ name, home, prompt, org })) }
+      const sub = (base) => join(base, String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
       if (!String(folder ?? '').trim()) {
         need(String(name ?? '').trim(), 'a project needs a folder or a name')
-        const dir = join(app.placeFor({ org, place }), String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
+        const dir = sub(app.placeFor({ org, place }))
+        mkdirSync(dir, { recursive: true })
+        return app.createProject({ folder: dir, name, agent, via, org })
+      }
+      // `inside`: the folder chosen is where the project's own folder goes, not the project's folder. So is a folder
+      // that already belongs to a project: a second project there would only be refused
+      if (inside || app.isProjectFolder(folder)) {
+        need(String(name ?? '').trim(), 'a project needs a name')
+        need(existsSync(resolvePath(String(folder).trim())), `no such folder: ${folder}`)
+        const dir = sub(resolvePath(String(folder).trim()))
+        need(!app.isProjectFolder(dir), `${dir} is already a project: choose another name`)
         mkdirSync(dir, { recursive: true })
         return app.createProject({ folder: dir, name, agent, via, org })
       }
@@ -310,7 +321,7 @@ export function serve ({ app }) {
     'GET /api/workspace': () => ({ workspace: app.workspace() }),
     'POST /api/workspace': async (req) => { const { workspace } = await body(req); need(String(workspace ?? '').trim(), 'a folder'); return { workspace: saveSettings({ workspace: resolvePath(String(workspace).trim().replace(/^~(?=$|\/)/, homedir())), workspaceChosen: true }).workspace } },
     // Project folders (src/places.js): the default, whether a person chose it, and the folders that serve organizations
-    'GET /api/places': (req, res, url) => ({ ...app.places(), options: url.searchParams.has('org') ? placeOptions(url.searchParams.get('org') || null, { places: loadSettings().places, workspace: app.workspace() }) : undefined }),
+    'GET /api/places': (req, res, url) => ({ ...app.places(), options: url.searchParams.has('org') ? placeOptions(url.searchParams.get('org') || null, { places: loadSettings().places, workspace: app.workspace(), learned: app.learnedPlaces() }) : undefined }),
     // add a folder, or change which organizations it serves: { path, orgs: [...] }
     'POST /api/places': async (req) => {
       const { path, orgs = [] } = await body(req)
