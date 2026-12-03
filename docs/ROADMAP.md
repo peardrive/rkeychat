@@ -190,7 +190,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   re-add a user or key that was removed ... i want nothing to feel trapped or irrevocable in this system ... But
   while a key is banned/removed, it should not be able to request joining again ... it should be sitting in the list
   showing that i banned them and then should be able to undo right there ... I may want to ban them globally, or
-  from just a single room"; commit `PENDING`). Before: only the classic page removed anyone; the shell listed
+  from just a single room"; commit `c3d46f3`). Before: only the classic page removed anyone; the shell listed
   removed people as members; a removed key waited an hour and needed a new invitation.
   1. rKey, member rules 2 (its branch `reinstate`, vendored as `vendor/rkey-a698e13.tgz`): no wait, and the owner's
      undo, a signed `reinstate` statement: the key and everything under it is back at once, with nothing asked of
