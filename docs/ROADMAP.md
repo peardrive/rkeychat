@@ -196,7 +196,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **The freeze, and a new project in an organization** (2026-12-03; Guy: "I was trying to start a new project in
   Bitcoin Audible ... it was still trying to go to [~/rKeyChat] ... it said, oh, there's already one called Bitcoin
   Audible ... I woke the agent, but then the agent didn't respond ... the app has 200 notifications of hit an error ...
-  Do a little hunting"; commit `PENDING`).
+  Do a little hunting"; commit `ece1a4b`).
   1. The freeze: the Beta was moved into `~/Applications/Pear Betas/` while it ran, so starting an agent with the app's
      own program failed every time, and each failure woke the agent again at once (42,000 tries; the daemon at 100%
      CPU). A failed turn now rests (5 s, doubling to five minutes; a new message from a person tries once more); a
