@@ -8,7 +8,7 @@
 import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { dirname, extname } from 'node:path'
-import { Chain, enroll, revoke, unban, consent } from 'rkey'
+import { Chain, enroll, revoke, reinstate, consent, RULES } from 'rkey'
 import { queryFileRegistryRecords } from 'pearcore/src/utils/files.utils.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
@@ -232,12 +232,53 @@ export class Room extends EventEmitter {
     for (const m of this.members()) {
       if (!m.scope.includes(SCOPES.chat)) continue
       const row = byName.get(m.name) ?? { name: m.name, ref: m.ref, status: 'revoked', role: m.scope.includes(SCOPES.admin) ? 'human' : 'agent', keys: [], devices: [], local: !!this.local[m.name], online: online.has(m.name), state: this.#stateOf(m.name), busy: this.#recentActivity(m.name) }
-      row.keys.push({ ref: m.ref, device: m.device, status: m.status, reason: m.reason, parent: m.parent, account: !m.device && m.scope.includes('delegate') })
+      row.keys.push({ ref: m.ref, device: m.device, status: m.status, reason: m.reason, parent: m.parent, account: !m.device && m.scope.includes('delegate'), revokedBy: m.revokedBy, revokedAt: m.revokedAt })
       if (m.status === 'active') { row.status = 'active'; if (m.device && !row.devices.includes(m.device)) row.devices.push(m.device) }
       if (!m.device) row.ref = m.ref // the account root, if there is one
       byName.set(m.name, row)
     }
+    // An account whose every key on a device is gone is not here: that is what leaving leaves behind (a person
+    // who leaves takes their own keys out; the account the owner enrolled stays on record for their return).
+    for (const row of byName.values()) {
+      if (row.status === 'active' && row.keys.some((k) => k.account) && !row.keys.some((k) => k.status === 'active' && !k.account)) row.status = 'revoked'
+    }
     return [...byName.values()]
+  }
+
+  // The people who are no longer in this room, one row per name: put out by the owner ('removed'), gone by their
+  // own act ('left'), or a key marked stolen ('compromised'). The owner puts a removed one back with addBack; a
+  // row a person does not want to see any more is hidden on this device (hideGone), and stays removed.
+  gone () {
+    const hidden = new Set(this.store.readJSON('hidden-members.json', []))
+    const out = []
+    for (const p of this.participantsList()) {
+      if (p.status === 'active') continue
+      const cut = p.keys.filter((k) => k.revokedBy) // the keys that were cut off themselves (not the ones under them)
+      if (!cut.length) continue
+      const how = cut.some((k) => k.reason === 'compromised') ? 'compromised' : cut.some((k) => k.revokedBy !== k.ref) ? 'removed' : 'left'
+      out.push({ name: p.name, role: p.role, ref: p.ref, how, at: Math.max(...cut.map((k) => k.revokedAt ?? 0)), keys: p.keys.map((k) => k.ref), hidden: p.keys.every((k) => hidden.has(k.ref)) })
+    }
+    return out.sort((a, b) => b.at - a.at)
+  }
+
+  /** Hide a gone person from this device's lists (or show them again). Nothing about the room changes. */
+  hideGone (name, hide = true) {
+    const row = this.gone().find((g) => g.name === name)
+    if (!row) throw new Error(`${name} is not in the removed list of this room`)
+    const hidden = new Set(this.store.readJSON('hidden-members.json', []))
+    for (const ref of row.keys) hide ? hidden.add(ref) : hidden.delete(ref)
+    this.store.writeJSON('hidden-members.json', [...hidden])
+    this.emit('changed')
+    return { name, hidden: hide }
+  }
+
+  // Devices in this room that have not said they know the member rules this version writes (rKey RULES). A device
+  // on older rules stops following who is in the room at the first statement it does not know, until it updates.
+  olderDevices () {
+    const known = this.store.readJSON('device-rules.json', {})
+    return this.members()
+      .filter((m) => m.status === 'active' && m.label?.startsWith('device:') && m.ref !== this.device.ref && !((known[m.ref] ?? 0) >= RULES))
+      .map((m) => m.label.slice(7))
   }
 
   // The seats as their hosts last described them: the newest `applied` 'seat' control per agent. This is how a
@@ -555,6 +596,7 @@ export class Room extends EventEmitter {
       case 'presence':
         if (this.state?.can(fromDevice, SCOPES.host)) {
           this.presence.set(fromDevice, { ts: Date.now(), participants: content.participants ?? [] })
+          this.#noteRules(fromDevice, content.rules)
           this.emit('presence')
         }
     }
@@ -603,6 +645,11 @@ export class Room extends EventEmitter {
     } else {
       const r = this.chain.merge(entries)
       if (r.result === 'fork') this.emit('fork', r)
+      // The record goes on with a kind of statement this version does not know: a newer rKeyChat wrote it, and
+      // this device follows who is in the room only up to there. Said to the person, never passed over in silence.
+      const next = entries[this.chain.entries.length]?.op?.t
+      const newer = typeof next === 'string' && !KNOWN_STATEMENTS.includes(next) ? next : null
+      if (newer !== this.newerRules) { this.newerRules = newer; if (newer) console.error(`[${this.cfg.name}] the member record holds "${newer}", which this version does not know: update rKeyChat to follow who is in this room`); this.emit('changed') }
       if (r.result !== 'advanced') return this.#onPending(pending)
     }
     this.store.writeJSON('chain.json', this.chain.toJSON())
@@ -665,9 +712,17 @@ export class Room extends EventEmitter {
   // their other devices), so a human named like the owner is the owner's device. Any other path (an invite to a
   // room, a pasted request code) may not take the owner's name: audit 2026-11-15, H1 — before this, any invite
   // let a stranger's daemon ask for { name: 'guy', role: 'human' } and be enrolled as the owner with admin.
-  async approve (request, { asOwner = false } = {}) {
+  // `addBack`: the owner is adding these keys by their own hand (a seat of this device, a person brought over from
+  // another room, a device of their own logging in): one the owner had removed here is put back as it was
+  // (reinstate), not asked to consent again. Without it, a key the owner removed is passed over: an invitation
+  // never brings back somebody the owner put out (the owner's Add back does).
+  async approve (request, { asOwner = false, addBack = asOwner } = {}) {
     if (!this.isOwner) throw new Error('only the room owner can approve')
     const root = this.chain.root
+    const asked = [request.device?.ref, ...(request.participants ?? []).flatMap((p) => [p.account?.ref, p.ref])].filter((ref) => ref && this.putOut(ref))
+    const back = addBack ? asked : []
+    for (const ref of back) await this.chain.append(await reinstate(this.rootSigner, { root, key: ref, after: this.state.get(ref).revoked.sig }), this.rootSigner)
+    const out = new Set(addBack ? [] : asked)
     const taken = new Set(this.members().filter((m) => m.status !== 'revoked' && !m.device).map((m) => m.name))
     const ops = []
     const d = request.device
@@ -675,12 +730,13 @@ export class Room extends EventEmitter {
     // (audit H1, second door: "rolling" used to lift the name check for every name)
     const held = new Set(d && this.state.isActive(d.ref) ? this.members().filter((m) => m.status !== 'revoked' && m.device === d.name).map((m) => m.name) : [])
     const rolling = (name) => held.has(name)
-    if (d && !this.state.isActive(d.ref) && !this.#burned(d.ref)) {
+    if (d && !this.state.isActive(d.ref) && !this.#burned(d.ref) && !out.has(d.ref)) {
       ops.push(await enroll(this.rootSigner, { root, key: d.ref, consent: d.consent, consentAfter: d.after, scope: ['bind', SCOPES.host], label: `device:${d.name}` }))
     }
     for (const p of request.participants ?? []) {
       if (this.state.isActive(p.ref)) continue
       if (this.#burned(p.ref)) continue // compromised or banned keys stay out; the rest of the request still counts
+      if (out.has(p.ref) || out.has(p.account?.ref)) continue // and so do the ones the owner removed
       const name = String(p.name).toLowerCase()
       const role = p.role === 'human' ? SCOPES.admin : SCOPES.agent
       // the owner's own name arriving from another device is the owner's device: a key under
@@ -694,7 +750,10 @@ export class Room extends EventEmitter {
         if (!existing && taken.has(name) && !rolling(name)) throw new Error(`name already in use: ${name}`)
         if (existing?.revoked && this.#burned(a.ref)) continue
         if (!existing || existing.revoked) ops.push(await enroll(this.rootSigner, { root, key: a.ref, consent: a.consent, consentAfter: a.after, scope: ['bind', SCOPES.chat, role, 'delegate'], label: name }))
-        if (a.enroll?.key === p.ref) ops.push(a.enroll) // the account enrolls its own session key (signed by it)
+        // the account enrolls its own session key (signed by it); a session key that is still on record under an
+        // account that went and came back is in again with the account, and is not enrolled a second time
+        const session = this.state.get(p.ref)
+        if (a.enroll?.key === p.ref && (!session || session.revoked)) ops.push(a.enroll)
       } else {
         // a key under this room's own root: another device of the owner (label name@device), or a legacy key
         if (!ownDevice && a?.ref !== root && taken.has(name) && !rolling(name)) throw new Error(`name already in use: ${name}`)
@@ -704,7 +763,7 @@ export class Room extends EventEmitter {
     }
     for (const op of ops) await this.chain.append(op, this.rootSigner)
     this.#chainChanged()
-    return ops.length
+    return ops.length + back.length
   }
 
   // Bring a revoked account back: re-enroll its root with the consent it gave
@@ -744,6 +803,79 @@ export class Room extends EventEmitter {
   // compromised: never back. banned: not until the owner lifts it.
   #burned (ref) { const r = this.state?.get(ref)?.revoked; return !!r && (r.reason === 'compromised' || r.reason === 'banned') }
 
+  /** This key was put out by somebody above it (the owner), not for being stolen: only the owner puts it back. */
+  putOut (ref) { const r = this.state?.get(ref)?.revoked; return !!r && r.by !== ref && r.reason !== 'compromised' }
+
+  // Remove a person: every top-level key with that name (what hangs under them goes with them), then the devices
+  // that are left with nobody in the room. By name after a key roll means the old keys, unless it is a ban.
+  async removePerson (name, reason = 'removed') {
+    if (!this.isOwner) throw new Error('only the room owner can remove others')
+    let tops = this.members().filter((x) => x.status === 'active' && x.name === name && x.depth === 1 && !x.label?.startsWith('device:'))
+    if (!tops.length) throw new Error(`nobody called ${name} in this room`)
+    if (reason !== 'banned' && tops.some((x) => x.scope.includes('delegate')) && tops.some((x) => !x.scope.includes('delegate'))) tops = tops.filter((x) => !x.scope.includes('delegate'))
+    const before = new Set(this.members().filter((m) => m.status === 'active' && m.label?.startsWith('device:')).map((m) => m.ref))
+    // every key that is this person here: what a later ask from them would carry
+    const theirs = this.members().filter((m) => m.name === name && !m.label?.startsWith('device:')).map((m) => m.ref)
+    for (const m of tops) await this.revoke(m.ref, reason)
+    await this.pruneDevices(reason)
+    const devices = [...before].filter((ref) => !this.state.isActive(ref))
+    return { revoked: tops.map((m) => m.ref), devices, keys: [...theirs, ...devices] }
+  }
+
+  // Put a person the owner removed back, at once: their keys as they were, and the devices that went with them.
+  // Nothing is asked of them (rKey reinstate). A person who left by themselves is invited again instead.
+  async addBack (name) {
+    if (!this.isOwner) throw new Error('only the room owner can add someone back')
+    const root = this.chain.root
+    const cut = this.members().filter((m) => m.name === name && !m.label?.startsWith('device:') && m.revokedBy)
+    const mine = cut.filter((m) => this.putOut(m.ref))
+    if (!mine.length) {
+      if (cut.some((m) => m.reason === 'compromised')) throw new Error(`${name}'s key was marked compromised: they join again with new keys, through an invitation`)
+      if (cut.length) throw new Error(`${name} left by themselves: invite them again`)
+      throw new Error(`${name} was not removed from this room`)
+    }
+    // only what the last removal took: an older key rolled away before it stays away
+    const order = new Map(this.chain.entries.map((e, i) => [e.op?.sig, i]))
+    const at = (m) => order.get(this.state.get(m.ref).revoked.sig) ?? -1
+    const last = Math.max(...mine.map(at))
+    let from = last
+    while (from > 0 && this.chain.entries[from - 1].op?.t === 'revoke' && this.chain.entries[from - 1].op.by === root) from--
+    const act = mine.filter((m) => at(m) >= from)
+    for (const m of act) await this.chain.append(await reinstate(this.rootSigner, { root, key: m.ref, after: this.state.get(m.ref).revoked.sig }), this.rootSigner)
+    const devices = await this.#unpruneDevices(name, from)
+    // back in the room is back in the list
+    const theirs = new Set(this.members().filter((m) => m.name === name).map((m) => m.ref))
+    const hidden = this.store.readJSON('hidden-members.json', [])
+    if (hidden.some((ref) => theirs.has(ref))) this.store.writeJSON('hidden-members.json', hidden.filter((ref) => !theirs.has(ref)))
+    this.#chainChanged()
+    return { name, back: act.map((m) => m.ref), devices, older: this.olderDevices() }
+  }
+
+  /** One key put back (the old `unban`): the same undo, for a single key. */
+  async addBackKey (ref) {
+    if (!this.isOwner) throw new Error('only the room owner can add a key back')
+    if (!this.putOut(ref)) throw new Error('that key was not removed by you')
+    await this.chain.append(await reinstate(this.rootSigner, { root: this.chain.root, key: ref, after: this.state.get(ref).revoked.sig }), this.rootSigner)
+    this.#chainChanged()
+  }
+
+  // The other half of pruneDevices: a device the owner's removal put out comes back when somebody in the room is
+  // on it again (by the name@device labels), or, for keys without such a label, when it went in that same removal.
+  async #unpruneDevices (name, from) {
+    const members = this.members()
+    const on = new Set(members.filter((m) => m.status === 'active' && m.scope.includes(SCOPES.chat) && m.device).map((m) => m.device))
+    const labelled = members.some((m) => m.name === name && m.device)
+    const order = new Map(this.chain.entries.map((e, i) => [e.op?.sig, i]))
+    const out = []
+    for (const d of members.filter((m) => m.label?.startsWith('device:') && m.status === 'revoked' && this.putOut(m.ref))) {
+      const sameAct = (order.get(this.state.get(d.ref).revoked.sig) ?? -1) >= from
+      if (!(on.has(d.label.slice(7)) || (!labelled && sameAct))) continue
+      await this.chain.append(await reinstate(this.rootSigner, { root: this.chain.root, key: d.ref, after: this.state.get(d.ref).revoked.sig }), this.rootSigner)
+      out.push(d.label.slice(7))
+    }
+    return out
+  }
+
   async revoke (ref, reason = 'removed') {
     if (!this.isOwner) throw new Error('only the room owner can revoke others')
     await this.chain.append(await revoke(this.rootSigner, { root: this.chain.root, key: ref, reason }), this.rootSigner)
@@ -774,12 +906,6 @@ export class Room extends EventEmitter {
     }
     if (n) this.#chainChanged()
     return n
-  }
-
-  async unban (ref) {
-    if (!this.isOwner) throw new Error('only the room owner can lift a ban')
-    await this.chain.append(await unban(this.rootSigner, { root: this.chain.root, key: ref }), this.rootSigner)
-    this.#chainChanged()
   }
 
   // A local participant or this device removes itself; works without the owner.
@@ -1477,7 +1603,17 @@ export class Room extends EventEmitter {
 
   async #sendPresence () {
     const participants = Object.keys(this.local).map((name) => ({ name, state: this.agentState.get(name) ?? 'idle' }))
-    await this.#send('presence', { participants })
+    await this.#send('presence', { participants, rules: RULES })
+  }
+
+  // Which member rules each device has said it knows (kept: a device that is off now is still a device that would
+  // stop following). A device that says nothing is on the rules from before there was a number.
+  #noteRules (deviceRef, rules) {
+    const n = Number.isInteger(rules) ? rules : 1
+    const known = this.store.readJSON('device-rules.json', {})
+    if (known[deviceRef] === n) return
+    known[deviceRef] = n
+    this.store.writeJSON('device-rules.json', known)
   }
 }
 
@@ -1511,6 +1647,9 @@ export async function joinRequest ({ root, deviceName, device, participants, sta
     }))
   }
 }
+
+// The kinds of statement a member record can hold that this version's rKey understands.
+const KNOWN_STATEMENTS = ['genesis', 'enroll', 'revoke', 'unban', 'reinstate']
 
 export const nameOf = (label = '') => String(label).split('@')[0]
 export const deviceOf = (label = '') => String(label).split('@')[1] ?? ''

@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -46,6 +46,13 @@ export interface Api {
   offerInvitation(room: string): Promise<Invitation>;
   /** Close an invitation before it is used or runs out. */
   cancelInvitation(topic: string): Promise<unknown>;
+  /** The owner removes a person from this project, or from every project of theirs. */
+  removeMember(b: { room: string; name: string; everywhere?: boolean }): Promise<{ removed: string; rooms: string[]; everywhere: boolean }>;
+  /** The undo, at once. Without a room and with `everywhere`: from the list in Settings. */
+  addBackMember(b: { room?: string; name: string; everywhere?: boolean; at?: number }): Promise<AddedBack>;
+  /** Take a person who is no longer here off this device's list (or show them again). They stay as they are. */
+  hideMember(b: { room: string; name: string; hidden: boolean }): Promise<{ name: string; hidden: boolean }>;
+  removedEverywhere(): Promise<RemovedEverywhere[]>;
   people(): Promise<{ local: Person[]; known: Person[] }>;
   agents(): Promise<AgentInfo[]>;
   loginAsks(): Promise<{ asking: LoginAsk[] }>;
@@ -194,6 +201,10 @@ export const httpApi: Api = {
   removeFile: (b) => post('files/remove', b),
   offerInvitation: (room) => post('login/offer', { room }),
   cancelInvitation: (topic) => post('login/cancel', { topic }),
+  removeMember: (b) => post('members/remove', b),
+  addBackMember: (b) => post('members/add-back', b),
+  hideMember: (b) => post('members/hide', b),
+  removedEverywhere: () => get('members/removed-everywhere'),
   people: () => get('people'),
   agents: () => get('agents'),
   loginAsks: () => get('login/pending'),

@@ -13,7 +13,7 @@ export type Thread = { items: Rec[]; hasOlder: boolean; loaded: boolean; loading
 /** A project asked of another device: shown as a "waiting on …" row until a room answers it (`topic`). */
 export type PendingEntry = { id: string; name: string; asked: string; topic?: string; online?: boolean; via?: string; ts?: number };
 
-export type RoomDetail = Pick<RoomSnapshot, 'charter' | 'seats' | 'folder' | 'app' | 'participants' | 'members' | 'reactions' | 'owner' | 'ownerDevice' | 'admitted' | 'autoCap' | 'budget' | 'closed'>;
+export type RoomDetail = Pick<RoomSnapshot, 'charter' | 'seats' | 'folder' | 'app' | 'participants' | 'members' | 'gone' | 'olderDevices' | 'newerRules' | 'reactions' | 'owner' | 'ownerDevice' | 'admitted' | 'autoCap' | 'budget' | 'closed'>;
 
 export type State = {
   ready: boolean;
@@ -138,6 +138,9 @@ function detailOf(s: RoomSnapshot): RoomDetail {
     app: s.app ?? null,
     participants: s.participants ?? [],
     members: s.members ?? [],
+    gone: s.gone ?? [],
+    olderDevices: s.olderDevices ?? [],
+    newerRules: s.newerRules ?? null,
     reactions: s.reactions ?? {},
     owner: s.owner,
     ownerDevice: s.ownerDevice,

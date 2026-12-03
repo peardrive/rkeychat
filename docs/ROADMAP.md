@@ -39,9 +39,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      person joining sees only "waiting for the other device". Wanted: say what is happening (found the other
      device / it is asking its person / approved). Where the seconds go is known (the network is asked before the
      owner's notice has landed, then again at 4, 10, 20 s); the owner's device could also dial the other way.
-  3. A key removed from a room cannot come back for an hour (rKey's rule, `REENROLL_COOLDOWN`). Both people are
-     now told "too soon" (before, the joining one was told "approved"). Open question for Guy: is an hour right
-     when the owner himself says yes again?
+  3. A key removed from a room could not come back for an hour (rKey's rule, `REENROLL_COOLDOWN`). Guy's answer,
+     2026-12-02: no wait at all for the owner. Done the same day: see "Removing a person, and adding them back"
+     under Done.
   4. A device that asked first holds the invitation until the owner answers: a second device with the same link
      waits in silence until then. Wanted: it is told somebody is already at the door.
   5. Agents: a seat is added from the project's settings on the device that owns the room; an agent on another
@@ -49,6 +49,37 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      phone, and for an agent on a box with no screen (today: `rkeychat room join LINK` on that box).
   6. Friends: no list of people across rooms. `POST /api/rooms/add` puts someone who is already in one of your
      rooms into another without a link (proven between two devices 2026-12-02), but only the classic page offers it.
+- **Removing a person, and adding them back** (2026-12-02; Guy: "there should be no wait on when the owner can
+  re-add a user or key that was removed. i should be able to kick my brother out and then immediately re-add him as
+  a joke if i wish. i want nothing to feel trapped or irrevocable in this system because technically it is all
+  local decisions. But while a key is banned/removed, it should not be able to request joining again. I should have
+  to manually add it back (but it should be sitting in the list showing that i banned them and then should be able
+  to undo right there in the history or members list. Then i think i should be able to delete a banned member from
+  the list to never see them again and not clog up the list or events ... I may want to ban them globally, or from
+  just a single room"). Built the same day (Done, "Removing a person, and adding them back": rKey with no wait and
+  the owner's undo, Remove here or everywhere, the removed cannot ask, the list with Add back and Delete from list,
+  older devices named). What is left:
+  4. History: the shell shows no "joined / was removed" lines today, so there is nothing to undo from there yet.
+     Wanted: those lines in the conversation, with Undo on "you removed bob" (Guy: "undo right there in the history
+     or members list"; the members list has it).
+  6. The owner's other devices: "removed everywhere" is kept on the device where it was said; the phone learns it
+     only through the projects the person was in. Wanted: the owner's devices share that list.
+  7. The removed person's own device says nothing: it keeps the project in its list and simply sees nothing new.
+     Wanted: "the owner removed you from this project", and the composer closed.
+  8. The profile page of somebody removed still reads as a member's. Wanted: the same words and Add back there.
+  9. The phone: `rkeychat--mobile` needs this rKey (`vendor/rkey-a698e13.tgz`) and the `src/` copy before its next
+     bundle; until a device updates it stops following a project's members at the first Add back
+     (`docs/removing-and-deleting.md`, "Devices on an older version"). The Mini and friends' copies likewise.
+  10. PearDrive carries its own copy of rKey, with the hour's wait. Not this repo's to change: for Guy to hand to
+      the PearDrive session if the same rule is wanted there.
+  11. rKey's change is on its branch `reinstate` (commit `a698e13`, checkout `~/Anjou/rkey--reinstate`), not on its
+      master. Guy's word wanted: push the branch, merge it.
+  12. Two keys without a label (made before devices had names) removed one right after the other can bring each
+      other's device back on Add back. Wanted: Add back names exactly the keys of the one removal.
+- **To look into: a restarted host and its guest** (2026-12-02, found while proving the removal lists survive a
+  restart). In a two-device practice run, a host daemon that is restarted does not meet its guest again within 200
+  seconds: on this work and on the commit before it alike. Not known whether it is the one-node practice network or
+  how a device finds a peer that came back. Lesson `a-restarted-host-did-not-meet-its-guest-again`.
 - **Delete the old room code** (2026-12-02; Guy's answer to the one question of "One kind of link": two steps).
   Today `src/old-room-code.js` still packs a room's card the old way, beside the card, in the two messages devices
   send each other, because the phone, the Mac Mini and friends' copies read nothing else until they update. When
@@ -155,6 +186,27 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Removing a person, and adding them back** (2026-12-02; Guy: "there should be no wait on when the owner can
+  re-add a user or key that was removed ... i want nothing to feel trapped or irrevocable in this system ... But
+  while a key is banned/removed, it should not be able to request joining again ... it should be sitting in the list
+  showing that i banned them and then should be able to undo right there ... I may want to ban them globally, or
+  from just a single room"; commit `PENDING`). Before: only the classic page removed anyone; the shell listed
+  removed people as members; a removed key waited an hour and needed a new invitation.
+  1. rKey, member rules 2 (its branch `reinstate`, vendored as `vendor/rkey-a698e13.tgz`): no wait, and the owner's
+     undo, a signed `reinstate` statement: the key and everything under it is back at once, with nothing asked of
+     the removed device.
+  2. The daemon: Remove from this project or from every project of mine; Add back (here, everywhere, or from the
+     list with no project open); an invitation used by a removed key is refused at once and the owner is not
+     asked; Delete from the list and Show again (this device only). CLI: `rkeychat remove`, `add-back`, `removed`.
+  3. The shell: Remove… on a member (the dialog asks where); "No longer here" under Members with what happened, Add
+     back and the ✕; "Removed from every project" in Settings. Words and rules in `app/src/store/people.ts`.
+  4. Older devices (roadmap piece 5): every device says which member rules it knows; Add back names the devices
+     that will not follow until they update; a device that meets a statement it does not know says so above its
+     members.
+  Proven: `test/removed-and-back.test.js` (12), `app/src/store/people.test.ts` (14), two GUI tests ("members: …"),
+  two headless practice devices through the whole of it including a restart of the owner's daemon, and the real
+  shell on the practice profile. Rule: `docs/removing-and-deleting.md`, "People". Lessons
+  `a-new-member-rule-leaves-older-devices-behind`, `a-notice-sent-before-the-list-it-reads-was-saved`.
 - **One kind of link: the old tagged codes are gone** (2026-12-02; Guy: "in the latest version of rKeyChat I STILL
   have [the old tagged] keys in the settings ... We need to remove ALL reference to those old link types ... so we
   never have this conflict again"; commit `1d685a4`). Why they were still there: the invitation was added beside

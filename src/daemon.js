@@ -509,7 +509,7 @@ export class App extends EventEmitter {
       const p = this.participants[seat]
       room.local[seat] = p
       this.rooms.get(room.topic).runners.set(seat, new AgentRunner(room, seat, p.bridge))
-      await room.approve({ participants: [{ ref: p.signer.ref, name: seat, role: 'agent', consent: await consent(p.signer, room.cfg.root) }] })
+      await room.approve({ participants: [{ ref: p.signer.ref, name: seat, role: 'agent', consent: await consent(p.signer, room.cfg.root) }] }, { addBack: true })
       seatInfo = { name: seat, dir: folder, existing: true }
     } else {
       seatInfo = await this.addAgent({ name: seat, dir: folder, via, rooms: [room.topic] })
@@ -844,9 +844,104 @@ export class App extends EventEmitter {
     return [...out.values()]
   }
 
+  // ---- removing a person, and adding them back (Guy, 2026-12-02: "i want nothing to feel trapped or irrevocable")
+  //
+  // A removal is a statement in one room's member record: it is "where" by itself. "Everywhere" is that same
+  // removal made in every room of mine the person is in, plus a line in this device's config, so that the person's
+  // keys cannot ask to join any room of mine and are not carried into another one by accident.
+  // A person is their keys, never their name: another "bob" in another room is another person.
+
+  /** The rooms I own in which one of these keys is somebody: [{ room, name }]. `gone`: where they were put out. */
+  #roomsOf (keys, { gone = false } = {}) {
+    const set = new Set(keys); const out = []
+    for (const { room } of this.rooms.values()) {
+      if (!room.isOwner || !room.chain) continue
+      const m = room.members().find((x) => set.has(x.ref) && !x.label?.startsWith('device:') && (gone ? room.putOut(x.ref) : x.status === 'active' && x.depth === 1))
+      if (m) out.push({ room, name: m.name })
+    }
+    return out
+  }
+
+  async removePerson (topic, name, { everywhere = false, reason = 'removed' } = {}) {
+    const here = this.rooms.get(topic)?.room
+    if (!here?.isOwner) throw new Error('only the room owner can remove someone')
+    const first = await here.removePerson(name, reason)
+    const keys = new Set(first.keys); const rooms = [here.cfg.name]
+    if (everywhere) {
+      for (const { room, name: theirName } of this.#roomsOf(first.keys)) {
+        if (room === here) continue
+        try { for (const k of (await room.removePerson(theirName, reason)).keys) keys.add(k); rooms.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] could not remove ${theirName}:`, err.message) }
+      }
+      const list = (this.cfg.removedEverywhere ?? []).filter((e) => !e.keys.some((k) => keys.has(k)))
+      this.cfg.removedEverywhere = [...list, { name, keys: [...keys], at: Date.now() }]
+      saveConfig(this.cfg)
+      this.#everywhereChanged()
+    }
+    this.emit('rooms-changed')
+    return { removed: name, rooms, everywhere }
+  }
+
+  async addBack (topic, name, { everywhere = false } = {}) {
+    const here = this.rooms.get(topic)?.room
+    if (!here?.isOwner) throw new Error('only the room owner can add someone back')
+    const keys = here.members().filter((m) => m.name === name).map((m) => m.ref)
+    const first = await here.addBack(name)
+    const rooms = [here.cfg.name]; const older = new Set(first.older)
+    if (everywhere) {
+      const entry = (this.cfg.removedEverywhere ?? []).find((e) => e.keys.some((k) => keys.includes(k)))
+      const all = [...new Set([...keys, ...(entry?.keys ?? [])])]
+      for (const { room, name: theirName } of this.#roomsOf(all, { gone: true })) {
+        if (room === here) continue
+        try { for (const d of (await room.addBack(theirName)).older) older.add(d); rooms.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] could not add ${theirName} back:`, err.message) }
+      }
+      if (entry) { this.cfg.removedEverywhere = this.cfg.removedEverywhere.filter((e) => e !== entry); saveConfig(this.cfg); this.#everywhereChanged() }
+    }
+    this.emit('rooms-changed')
+    return { back: name, rooms, everywhere, devices: first.devices, older: [...older] }
+  }
+
+  /**
+   * The list of people removed everywhere changed: every room says so again. A room's page marks such a person
+   * ("from every project"), and the room's own notice may have gone out before the list was saved.
+   */
+  #everywhereChanged () {
+    for (const { room } of this.rooms.values()) if (room.isOwner) room.emit('changed')
+  }
+
+  /** The people removed from every room of mine: names and dates only (their keys stay in the config). */
+  removedEverywhere () {
+    return (this.cfg.removedEverywhere ?? []).map((e) => ({ name: e.name, at: e.at, rooms: this.#roomsOf(e.keys, { gone: true }).map((r) => r.room.cfg.name) }))
+  }
+
+  /**
+   * The undo of "everywhere", said from the list itself (no room is open): back in every room of mine they were put
+   * out of, and off the list. Somebody whose rooms are all gone is simply taken off the list.
+   */
+  async addBackEverywhere (name, at) {
+    const entry = (this.cfg.removedEverywhere ?? []).find((e) => e.name === name && (at == null || e.at === at))
+    if (!entry) throw new Error(`${name} is not on the list of people removed everywhere`)
+    const rooms = []; const older = new Set()
+    for (const { room, name: theirName } of this.#roomsOf(entry.keys, { gone: true })) {
+      try { for (const d of (await room.addBack(theirName)).older) older.add(d); rooms.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] could not add ${theirName} back:`, err.message) }
+    }
+    this.cfg.removedEverywhere = this.cfg.removedEverywhere.filter((e) => e !== entry)
+    saveConfig(this.cfg)
+    this.#everywhereChanged()
+    this.emit('rooms-changed')
+    return { back: name, rooms, everywhere: true, devices: [], older: [...older] }
+  }
+
+  /** One of these keys belongs to a person removed from every room of mine. */
+  removedEverywhereHas (refs) {
+    const set = new Set(refs.filter(Boolean))
+    return (this.cfg.removedEverywhere ?? []).some((e) => e.keys.some((k) => set.has(k)))
+  }
+
   async addMember (topic, name) {
     const target = this.rooms.get(topic)?.room
     if (!target?.isOwner) throw new Error('you can only add people to rooms you own')
+    // removed from this room by me: adding them is the undo
+    if (target.gone().some((g) => g.name === name && g.how === 'removed')) return { added: name, ...(await this.addBack(topic, name)) }
     const source = [...this.rooms.values()].map((r) => r.room).find((r) => r.isOwner && r !== target && r.cfg.root === target.cfg.root && r.enrollmentOf(name))
     if (!source) throw new Error(`${name} isn't in any of your other rooms yet — invite them the usual way`)
     const { participant, device } = source.enrollmentOf(name)
@@ -861,7 +956,7 @@ export class App extends EventEmitter {
     await target.approve({
       device: { ref: device.key, name: device.label.replace(/^device:/, ''), consent: device.consent },
       participants: [{ ref: participant.key, name, role, consent: participant.consent, account }]
-    })
+    }, { addBack: true })
     await source.sendInvite(device.key, roomCard(target.cfg))
     return { added: name, via: source.cfg.name }
   }

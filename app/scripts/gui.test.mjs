@@ -541,3 +541,73 @@ test('attachments on a phone: the tiles are in the thread, a tap opens the viewe
     await ctx.close();
   }
 });
+
+test('members: the owner removes somebody from every project and adds them back at once; who is no longer here stays listed with the undo; a row is deleted from the list and shown again (2026-12-02)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('Why does sync stall on Zorin?').first().click();
+    await page.getByRole('tab', { name: 'Project settings' }).click();
+    await page.locator('[data-project-settings]').waitFor({ timeout: 4000 });
+    // who was removed before is there, with the undo; who left has none; nobody is offered a wait
+    const amir = page.getByTestId('gone-amir');
+    assert.match(await amir.innerText(), /You removed them, 2 days ago\./);
+    assert.equal(await amir.getByRole('button', { name: 'Add amir back' }).count(), 1);
+    assert.equal(await page.getByTestId('gone-sam').getByRole('button', { name: /back/ }).count(), 0, 'somebody who left is invited again, not added back');
+    assert.equal(await page.getByTestId('gone-old-laptop-bot').count(), 0, 'a row deleted from the list is not shown');
+
+    // remove: the dialog asks where
+    await page.getByRole('button', { name: 'More about jeffrey' }).click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
+    await page.getByText('Remove jeffrey?').waitFor();
+    await page.getByText(/only you add them\s+back\. You can do that at any moment\./).waitFor();
+    await page.getByText('Every project of mine').click();
+    await page.getByText(/no invitation of\s+yours lets them in until you add them back/).waitFor();
+    await page.getByTestId('remove-member-confirm').click();
+    const jeffrey = page.getByTestId('gone-jeffrey');
+    await jeffrey.getByText('You removed them from every project, today.').waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('member-jeffrey').count(), 0, 'no longer among the members');
+    await page.getByText('jeffrey removed from every project').waitFor();
+
+    // back at once: here only, or everywhere
+    await page.getByRole('button', { name: 'Add jeffrey back' }).click();
+    await page.getByText('Add jeffrey back?').waitFor();
+    await page.getByRole('button', { name: 'Every project' }).click();
+    await page.getByTestId('member-jeffrey').waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('gone-jeffrey').count(), 0);
+    await page.getByText(/runs an older rKeyChat and will not see this until it\s+updates/).waitFor();
+
+    // delete from the list: this device only, and it can be shown again
+    await page.getByRole('button', { name: 'Delete sam from this list' }).click();
+    await page.getByTestId('gone-sam').waitFor({ state: 'hidden', timeout: 4000 });
+    await page.getByText('2 deleted from this list. Show').waitFor();
+    await page.getByTestId('members-hidden-toggle').click();
+    await page.getByRole('button', { name: 'Show sam in the list again' }).click();
+    await page.getByText('1 deleted from this list. Show').waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
+    await page.getByRole('button', { name: 'Delete sam from this list' }).waitFor({ timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('members: somebody removed from every project is listed in Settings, and is added back from there', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('Why does sync stall on Zorin?').first().click();
+    await page.getByRole('tab', { name: 'Project settings' }).click();
+    await page.locator('[data-project-settings]').waitFor({ timeout: 4000 });
+    await page.getByRole('button', { name: 'More about jeffrey' }).click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
+    await page.getByText('Every project of mine').click();
+    await page.getByTestId('remove-member-confirm').click();
+    await page.getByTestId('gone-jeffrey').waitFor({ timeout: 4000 });
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByText('Removed from every project').first().waitFor({ timeout: 4000 });
+    await page.getByText(/Removed today\. Out of PearDrive/).waitFor();
+    await page.getByRole('button', { name: /Add jeffrey back/ }).click();
+    await page.getByText('Removed from every project').first().waitFor({ state: 'hidden', timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});

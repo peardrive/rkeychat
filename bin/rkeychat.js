@@ -69,8 +69,12 @@ agents
   rkeychat debug agent NAME                    why the daemon would or wouldn't wake an agent, per room
   rkeychat purpose --room ROOM [TEXT] [--order a,b]   the room's standing prompt for agents; order = who answers first
   rkeychat rename --room ROOM NAME             rename a room for everyone in it
-  rkeychat revoke NAME [--key PREFIX]          remove (they can be invited back later); --key for one key
-  rkeychat ban NAME [--key PREFIX]             keep them out until you lift it; rkeychat unban PREFIX lifts it
+  rkeychat remove NAME --room ROOM [--everywhere]    put a person out of a room, or of every room of yours; they
+                                               cannot ask to come back: you add them back (add-back)
+  rkeychat add-back NAME --room ROOM [--everywhere]  the undo, at once; nothing is asked of them
+  rkeychat removed --room ROOM                 who is no longer in a room, and how; --hide NAME / --show NAME for this device's list
+  rkeychat revoke NAME [--key PREFIX]          the same removal as remove; --key for one key
+  rkeychat ban NAME [--key PREFIX]             a removal no other admin can undo; rkeychat unban PREFIX puts the key back
   rkeychat readopt --room ROOM PREFIX          bring back a removed account's orphaned keys
 rkeychat devices --room ROOM                 bring your other devices into a room you own (new rooms do this themselves)`
 
@@ -106,6 +110,10 @@ const { values: opt, positionals: pos } = parseArgs({
     always: { type: 'boolean' },
     once: { type: 'boolean' },
     qr: { type: 'boolean' },
+    everywhere: { type: 'boolean' },
+    everyone: { type: 'boolean' },
+    hide: { type: 'string' },
+    show: { type: 'string' },
     help: { type: 'boolean', short: 'h' }
   }
 })
@@ -606,7 +614,26 @@ switch (cmd) {
   }
   case 'readopt': { const r = await api('POST', '/api/readopt', { room: opt.room, ref: pos[0] ?? die('usage: rkeychat readopt --room ROOM KEYPREFIX') }); console.log(`re-adopted (${r.appended} entries)`); break }
   case 'ban': { const r = await api('POST', '/api/revoke', { room: opt.room, name: pos[0], ref: opt.key, reason: 'banned' }); console.log(`banned ${(r.revoked ?? []).map((x) => x.slice(0, 20)).join(', ') || pos[0]} (only you can lift it: rkeychat unban)`); break }
-  case 'unban': { const r = await api('POST', '/api/unban', { room: opt.room, ref: pos[0] ?? die('usage: rkeychat unban --room ROOM KEYPREFIX') }); console.log(`ban lifted on ${r.unbanned.slice(0, 20)}; they come back through a fresh invite`); break }
+  case 'unban': { const r = await api('POST', '/api/unban', { room: opt.room, ref: pos[0] ?? die('usage: rkeychat unban --room ROOM KEYPREFIX') }); console.log(`${r.unbanned.slice(0, 20)} is back in the room`); break }
+  case 'remove': {
+    const r = await api('POST', '/api/members/remove', { room: opt.room, name: pos[0] ?? die('usage: rkeychat remove NAME --room ROOM [--everywhere]'), everywhere: !!opt.everywhere })
+    console.log(`removed ${r.removed} from ${r.rooms.map((x) => `"${x}"`).join(', ')}${r.everywhere ? ' (every room of yours: they cannot ask to join any of them)' : ''}. Undo: rkeychat add-back ${r.removed} --room "${r.rooms[0]}"${r.everywhere ? ' --everywhere' : ''}`)
+    break
+  }
+  case 'add-back': {
+    const r = await api('POST', '/api/members/add-back', { room: opt.room, name: pos[0] ?? die('usage: rkeychat add-back NAME --room ROOM [--everywhere]'), everywhere: !!opt.everywhere })
+    console.log(`${r.back} is back in ${r.rooms.map((x) => `"${x}"`).join(', ')}`)
+    if (r.older?.length) console.log(`not yet on a version that follows this: ${r.older.join(', ')}. Until they update, those devices do not see who is in the room.`)
+    break
+  }
+  case 'removed': {
+    if (opt.hide || opt.show) { const r = await api('POST', '/api/members/hide', { room: opt.room, name: opt.hide || opt.show, hidden: !!opt.hide }); console.log(r.hidden ? `${r.name} is no longer listed on this device (still removed)` : `${r.name} is listed again`); break }
+    const s = await api('GET', `/api/state?room=${encodeURIComponent(opt.room ?? '')}`)
+    const gone = s.current?.gone ?? []
+    if (!gone.length) { console.log('nobody'); break }
+    for (const g of gone) console.log(`${g.name.padEnd(16)} ${(g.how === 'removed' ? (g.everywhere ? 'removed everywhere' : 'removed') : g.how).padEnd(20)} ${new Date(g.at).toISOString().slice(0, 16).replace('T', ' ')}${g.hidden ? '  (hidden here)' : ''}`)
+    break
+  }
   case 'revoke': { const r = await api('POST', '/api/revoke', { room: opt.room, name: pos[0], ref: opt.key }); console.log(`revoked ${(r.revoked ?? []).map((x) => x.slice(0, 20)).join(', ') || pos[0]}`); break }
   case 'wait': {
     // Stays up across daemon restarts: reconnects quietly and says so once.

@@ -12,7 +12,8 @@ import { ProjectFolders } from './ProjectFolders';
 import { runningLabel, runsFromLabel, updatesBlurb } from '../store/updates';
 import { useStore } from '../store/context';
 import { orderedRooms, orgNames } from '../store/selectors';
-import type { AgentInfo, DebugNoteInfo, DebugSpaceInfo, Person } from '../types';
+import type { AgentInfo, DebugNoteInfo, DebugSpaceInfo, Person, RemovedEverywhere } from '../types';
+import { addedBackToast, everywhereKey, everywhereLine } from '../store/people';
 import { AgentChoices } from './SetupFlow';
 import { agentChoices } from '../store/setup';
 import { DebugButton } from './DebugButton';
@@ -31,6 +32,24 @@ export function SettingsPage({ phone, onBack, dock }: { phone: boolean; onBack?:
   const [wiki, setWiki] = useState(() => localStorage.getItem(WIKI_KEY) ?? '');
   const [people, setPeople] = useState<{ local: Person[]; known: Person[] } | null>(null);
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
+  // the people removed from every project (store/people.ts): read again whenever a room says the list changed
+  const [barred, setBarred] = useState<RemovedEverywhere[]>([]);
+  const [addingBack, setAddingBack] = useState<string | null>(null);
+  const barredKey = everywhereKey(state.details);
+  useEffect(() => {
+    getApi().removedEverywhere().then(setBarred).catch(() => setBarred([]));
+  }, [barredKey]);
+  const addBackEverywhere = async (e: RemovedEverywhere) => {
+    setAddingBack(e.name);
+    try {
+      toast({ ...addedBackToast(await getApi().addBackMember({ name: e.name, everywhere: true, at: e.at })), tone: 'success' });
+      setBarred(await getApi().removedEverywhere());
+    } catch (err) {
+      toast({ title: `Could not add ${e.name} back`, description: (err as Error).message, tone: 'danger' });
+    } finally {
+      setAddingBack(null);
+    }
+  };
   const [debug, setDebug] = useState<(DebugSpaceInfo & { notes: DebugNoteInfo[] }) | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const { sync } = useDebugSync();
@@ -253,6 +272,14 @@ export function SettingsPage({ phone, onBack, dock }: { phone: boolean; onBack?:
               <SettingsRow label="Loading…" divider={false} />
             )}
           </SettingsBlock>
+
+          {barred.length ? (
+            <SettingsBlock icon="alert-circle" title="Removed from every project" description="only you add them back, at any moment">
+              {barred.map((e, i) => (
+                <SettingsRow key={`${e.name}:${e.at}`} label={e.name} hint={everywhereLine(e)} control={<Button label="Add back" size="sm" variant="secondary" loading={addingBack === e.name} onPress={() => void addBackEverywhere(e)} accessibilityLabel={`Add ${e.name} back everywhere`} />} divider={i < barred.length - 1} />
+              ))}
+            </SettingsBlock>
+          ) : null}
 
           <SettingsBlock icon="microphone" title="Debug" description="voice notes with every step, for your agent">
             <SettingsRow label="Notes space" hint="Your agent on the Mac pulls them with: rkeychat notes pull <link>" control={debug?.sharelink ? undefined : value(debug ? debug.error ?? 'no space yet' : 'loading…')} divider={!debug?.sharelink} />

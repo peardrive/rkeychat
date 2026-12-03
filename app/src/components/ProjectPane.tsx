@@ -17,6 +17,7 @@ import { invitationLine, readInvitation } from '../store/invitation';
 import type { AgentState, Invitation, Seat } from '../types';
 import type { ProjectAction } from './ProjectList';
 import { ProjectAccess } from './ProjectAccess';
+import { ProjectMembers } from './ProjectMembers';
 
 export interface ProjectPaneProps {
   phone: boolean;
@@ -176,7 +177,6 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
 
   const seats = detail?.seats ?? [];
   const ownerDevice = !!(detail?.ownerDevice ?? room.owner);
-  const members = (detail?.participants ?? []).filter((p) => !seats.some((s) => s.name === p.name));
   const archived = archivedConvs(state, room.topic);
   const bridge = rkc();
   const home = homeOf({ folder: room.folder, app: detail?.app ?? room.app }, state.me?.ref);
@@ -332,23 +332,8 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
         </>
         )}
 
-        {/* Members */}
-        <SectionLabel label="Members" count={members.length || undefined} inset="none" className="pb-1 pt-4" />
-        {members.map((m) => (
-          <Pressable key={m.name} accessibilityRole="button" accessibilityLabel={m.name} onPress={() => onOpenProfile(m.name)} className={`flex-row items-center gap-2.5 rounded-md py-1.5 hover:bg-overlay/5 ${Platform.OS === 'web' ? 'cursor-pointer' : ''}`}>
-            <Avatar seed={m.name} size={22} label={m.name} />
-            <Text variant="body" numberOfLines={1} className="min-w-0 flex-1">
-              {m.name}
-            </Text>
-            {m.online ? <StatusDot tone="success" size={6} /> : null}
-            <Chip size="sm" label={m.role === 'human' ? (m.local ? 'you' : 'member') : 'agent'} />
-          </Pressable>
-        ))}
-        {!members.length ? (
-          <Text variant="caption" tone="subtle" className="py-1">
-            Only you so far.
-          </Text>
-        ) : null}
+        {/* Members: who is here, who is no longer here (ProjectMembers.tsx) */}
+        <ProjectMembers topic={room.topic} roomName={room.name} detail={detail} owner={!!room.owner} onOpenProfile={onOpenProfile} />
         {room.owner ? (
           invitation ? (
             <View className="pt-2" testID="project-invitation">

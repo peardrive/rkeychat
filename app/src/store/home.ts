@@ -5,6 +5,7 @@ import type { Conversation, Person, RoomSummary } from '../types';
 import type { FeedItem } from './feed';
 import type { State } from './reducer';
 import { orgOf } from './selectors';
+import { isHere } from './people';
 
 /** Unread approvals and mentions, newest first. */
 export const needsYou = (feed: FeedItem[]) => feed.filter((f) => f.unread && (f.kind === 'approval' || f.kind === 'mention'));
@@ -47,6 +48,7 @@ export function onlineNow(state: Pick<State, 'details' | 'me'>, people?: { local
   const m = new Map<string, Presence>();
   for (const d of Object.values(state.details)) {
     for (const p of d.participants) {
+      if (!isHere(p)) continue; // removed or left: not a peer of this room any more
       const prev = m.get(p.name);
       m.set(p.name, { id: p.name, name: p.name, agent: p.role === 'agent', online: !!prev?.online || !!p.online || !!p.local });
     }
