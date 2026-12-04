@@ -221,7 +221,7 @@ function Shell() {
 
   const pageNode = (dockPage: DockPage) =>
     dockPage === 'home' ? (
-      <HomePage phone={phone} onOpenProjects={openProjects} onOpenActivity={() => setDock('activity')} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} />
+      <HomePage phone={phone} onOpenProjects={openProjects} onOpenActivity={() => setDock('activity')} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} onNewProject={() => newProject()} />
     ) : dockPage === 'activity' ? (
       <ActivityPage phone={phone} onNavigate={goConversation} />
     ) : dockPage === 'projects' ? (

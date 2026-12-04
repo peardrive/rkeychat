@@ -1,0 +1,237 @@
+/**
+ * Inviting and joining, both sides of the same coin (Guy, 2026-12-04: "we have a way to invite them from the
+ * settings, but we actually have no way to join"; docs/invite-and-join-plan.md, part 1).
+ *
+ * - JoinDialog: "Join with key". Paste the invitation (a pearcore:// link); this device knocks.
+ * - WaitingKnocks: what this device knocked on, as it stands: waiting (until the owner answers, across restarts),
+ *   refused (with the owner's words), or in. "Stop asking" / "Dismiss" take it off the list.
+ * - KnockCard: on the owner's side, "Jeff is knocking" with Reject, Let in, and Let in with the agents. The same card
+ *   in the conversation the invitation was made from, in the project's settings, and (as an approval) in Activity.
+ * - InviteButton: "+ Invite", the one way to make an invitation, wherever it is offered.
+ */
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { getApi } from '../api';
+import { Button, Dialog, LinkField, Text, TextField, useToast } from '../kit';
+import { useStore } from '../store/context';
+import { invitationLine, isInvitationLink, readInvitation } from '../store/invitation';
+import { knockAskLine, knockLine, knockWhere } from '../store/knocks';
+import type { Invitation, Knock, LoginAsk } from '../types';
+
+export function JoinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { actions } = useStore();
+  const { toast } = useToast();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setCode('');
+      setError(null);
+      setBusy(false);
+    }
+  }, [open]);
+  const join = async () => {
+    const c = code.trim();
+    if (!isInvitationLink(c)) return setError('Paste the whole invitation: it starts with pearcore://');
+    setBusy(true);
+    setError(null);
+    try {
+      await actions.claimInvitation(c);
+      toast({ title: 'Knocking', description: 'It waits under Home until the owner lets you in, even if you close the app.', tone: 'success' });
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      icon="link"
+      title="Join with key"
+      description="Paste the invitation someone sent you. Its owner is asked to let you in; you can close the app meanwhile."
+      actions={
+        <>
+          <Button label="Cancel" variant="ghost" onPress={onClose} />
+          <Button label="Join" variant="primary" loading={busy} disabled={!code.trim()} onPress={() => void join()} testID="join-submit" />
+        </>
+      }
+    >
+      <View className="gap-2">
+        <TextField value={code} onChangeText={setCode} placeholder="pearcore://…" mono autoFocus accessibilityLabel="Invitation" onSubmitEditing={() => void join()} testID="join-code" />
+        {error ? (
+          <Text variant="caption" tone="danger">
+            {error}
+          </Text>
+        ) : null}
+      </View>
+    </Dialog>
+  );
+}
+
+/** The knocks this device made, newest first. Nothing when there are none. */
+export function WaitingKnocks({ onOpen }: { onOpen?: (roomName: string) => void }) {
+  const { state, actions } = useStore();
+  const { toast } = useToast();
+  const knocks = [...state.knocks].sort((a, b) => b.at - a.at);
+  if (!knocks.length) return null;
+  const stop = (k: Knock) => actions.stopKnock(k.topic).catch((e) => toast({ title: 'Could not stop', description: (e as Error).message, tone: 'danger' }));
+  return (
+    <View className="w-full gap-1.5" testID="knocks">
+      {knocks.map((k) => (
+        <View key={k.topic} className="gap-1 rounded-card border border-overlay/10 bg-overlay/5 px-3 py-2" testID={`knock-${k.status}`}>
+          <Text variant="body-sm" numberOfLines={2} style={{ fontWeight: '600' }}>
+            {knockWhere(k)}
+          </Text>
+          <Text variant="micro" tone={k.status === 'refused' ? 'danger' : 'subtle'} numberOfLines={3}>
+            {knockLine(k)}
+          </Text>
+          <View className="flex-row justify-end" style={{ gap: 6 }}>
+            {k.status === 'joined' && onOpen && k.joined[0] ? <Button label="Open" size="sm" variant="secondary" onPress={() => { onOpen(k.joined[0]!); void stop(k); }} /> : null}
+            <Button label={k.status === 'waiting' ? 'Stop asking' : 'Dismiss'} size="sm" variant="ghost" onPress={() => void stop(k)} testID="knock-stop" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * "Jeff is knocking": the owner lets them in (with or without the agents) or says no. Answering here answers it
+ * everywhere: the card goes from the conversation, the settings and Activity together.
+ */
+export function KnockCard({ ask }: { ask: LoginAsk }) {
+  const { actions } = useStore();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const who = ask.names?.map((n) => n.name).join(', ') || 'Somebody';
+  const run = async (what: 'in' | 'agents' | 'no') => {
+    setBusy(what);
+    try {
+      if (what === 'no') await actions.loginDeny(ask.topic);
+      else {
+        await actions.loginGrant(ask.topic, what === 'agents');
+        toast({ title: `${who} is in`, description: what === 'agents' ? 'They can wake the agents here.' : 'They can talk here; the agents answer them once you let them (Members).', tone: 'success' });
+      }
+    } catch (e) {
+      toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <View className="w-full gap-2 rounded-card border border-overlay/20 bg-overlay/5 px-3 py-2.5" testID="knock-card">
+      <View>
+        <Text variant="body-sm" style={{ fontWeight: '600' }}>
+          {who} is knocking
+        </Text>
+        <Text variant="micro" tone="subtle">
+          {knockAskLine(ask)}
+        </Text>
+      </View>
+      <View className="flex-row flex-wrap" style={{ gap: 6 }}>
+        <Button label="Reject" size="sm" variant="ghost" loading={busy === 'no'} onPress={() => void run('no')} testID="knock-reject" />
+        <Button label="Let in" size="sm" variant="secondary" loading={busy === 'in'} onPress={() => void run('in')} testID="knock-let-in" />
+        <Button label="Let in, with the agents" size="sm" variant="primary" loading={busy === 'agents'} onPress={() => void run('agents')} testID="knock-let-in-agents" />
+      </View>
+    </View>
+  );
+}
+
+/** The knocks at one project (or one conversation of it), for the cards in its conversation and settings. */
+export function KnocksAt({ topic, conv }: { topic: string | null | undefined; conv?: string | null }) {
+  const { state } = useStore();
+  // in a conversation: the knocks for it (an invitation made from the settings is for the General conversation)
+  const here = state.asking.filter((a) => a.action === 'room' && a.roomTopic === topic && (conv === undefined || (a.conv ?? 'main') === conv));
+  if (!topic || !here.length) return null;
+  return (
+    <View className="w-full gap-2">
+      {here.map((a) => (
+        <KnockCard key={a.topic} ask={a} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * "+ Invite": makes an invitation to the project (from a conversation, it names that conversation), and shows the link
+ * to copy, with how long it is good for and a way to cancel it. Owner only; the caller decides where it shows.
+ */
+export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { topic: string; conv?: string | null; label?: string; hint?: boolean }) {
+  const { state } = useStore();
+  const { toast } = useToast();
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [inviting, setInviting] = useState<'making' | 'cancelling' | null>(null);
+  const [, tick] = useState(0);
+  // an invitation belongs to the project it was made for
+  useEffect(() => setInvitation(null), [topic]);
+  // the minutes under the link count down, and the link goes when its hour is over
+  useEffect(() => {
+    if (!invitation) return;
+    const left = invitation.expires - Date.now();
+    if (left <= 0) return setInvitation(null);
+    const t = setTimeout(() => tick((n) => n + 1), Math.min(left, 30_000));
+    return () => clearTimeout(t);
+  });
+  // a device used it: the knock card takes over. Once that is answered the invitation is finished, so the link goes.
+  const knocking = !!invitation && state.asking.some((a) => a.topic === invitation.topic);
+  const knocked = useRef(false);
+  useEffect(() => {
+    if (knocking) knocked.current = true;
+    else if (knocked.current) {
+      knocked.current = false;
+      setInvitation(null);
+    }
+  }, [knocking]);
+  const invite = async () => {
+    if (inviting) return;
+    setInviting('making');
+    try {
+      const made = readInvitation(await getApi().offerInvitation(topic, conv ?? null));
+      if (!made) throw new Error('rKeyChat did not answer with an invitation link');
+      setInvitation(made);
+    } catch (e) {
+      toast({ title: 'Could not make an invitation', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setInviting(null);
+    }
+  };
+  const cancel = async () => {
+    if (!invitation || inviting) return;
+    setInviting('cancelling');
+    try {
+      await getApi().cancelInvitation(invitation.topic);
+    } catch {
+      // already used, cancelled or run out: it is gone either way
+    } finally {
+      setInvitation(null);
+      setInviting(null);
+    }
+  };
+  if (invitation) {
+    return (
+      <View className="w-full pt-2" testID="project-invitation">
+        <LinkField value={invitation.code} onCopy={(_v, ok) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 })} />
+        <View className="flex-row items-start pt-1" style={{ gap: 8 }}>
+          <Text variant="micro" tone="subtle" className="min-w-0 flex-1">
+            {invitationLine(invitation, { knocking })}
+          </Text>
+          <Button label="Cancel it" variant="ghost" size="sm" loading={inviting === 'cancelling'} onPress={() => void cancel()} />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View className="flex-row items-center pt-2" style={{ gap: 8 }}>
+      <Button label={label} icon="add" variant="secondary" size="sm" loading={inviting === 'making'} onPress={() => void invite()} testID="project-invite" />
+      {hint ? (
+        <Text variant="micro" tone="subtle" className="min-w-0 flex-1">
+          A link, good once. You let them in when they knock.
+        </Text>
+      ) : null}
+    </View>
+  );
+}

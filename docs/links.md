@@ -9,10 +9,18 @@ links. We need to remove ALL reference to those old link types."*
 
 - It is made by a room's owner: the project's settings → **Invite someone**, the classic page's Invite, or
   `rkeychat invite --room R`.
-- It is good **once**, for **an hour**.
-- The other person scans it, pastes it into a join field, or runs `rkeychat room join LINK`.
-- The owner is asked to approve the device that used it (under Activity, or `rkeychat invitations`). Nothing is
-  granted before that, and nothing is ever sent back by hand.
+- It is good **once**, and can be used for **an hour**.
+- The other person pastes it into **Join with key** (Home, top right), or runs `rkeychat room join LINK`.
+- The owner is asked to approve the device that used it, always (Guy, 2026-12-04: "Link is good once, but always
+  requires approval"): a card "… is knocking" in the conversation the link was made from, in the project's settings
+  above the invite button, and in Activity. Nothing is granted before that, and nothing is ever sent back by hand.
+- **The knock waits for the answer, however long it takes**, on both sides and across restarts: the joining device
+  shows "Waiting to join …" under Home and in Activity until the owner says yes or no, or its person presses "Stop
+  asking" (`src/login.js`, `knocks.json` and `invitations.json` in the data folder). Until 2026-12-04 it gave up after
+  three minutes and lived in memory only.
+- The owner lets them in either way: **Let in** (they talk; the project's agents wait) or **Let in, with the agents**
+  (their messages wake the agents). Members › "Let them use the agents" changes it later. Whatever an agent does for
+  a guest still asks the owner first: Auto does not answer for a turn a guest's message started.
 
 The same kind of link logs a second device into your own account (Settings → Devices). The link says which of the
 two it is by the name of the throwaway space under it (`rkeychat-invite:` or `rkeychat-login:`), and the app says

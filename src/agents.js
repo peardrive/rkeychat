@@ -276,6 +276,10 @@ export class AgentRunner {
         env: () => providerEnv(this.bridge)
       })
     }
+    // A turn a guest's message started acts only on the owner's word: Auto does not answer for it, every permission
+    // the agent asks for goes to the owner (Guy, 2026-12-04: "gate any actions ... STRICTLY when it comes to other
+    // users, while my keys can more freely navigate what is on my host machine").
+    t.proc.guestTurn = turn.triggers.filter((x) => x.human && !this.room.isOwnerKey?.(x.author)).map((x) => x.name)
     const { reply, usage, cancelled } = await t.proc.prompt(turn.text)
     if (usage) await this.room.activity(this.name, cancelled ? 'interrupted' : 'answered', { usage, conv: t.conv }).catch(() => {})
     if (cancelled) {

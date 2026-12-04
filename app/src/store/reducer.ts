@@ -1,7 +1,7 @@
 /**
  * Pure app state. Everything the shell shows derives from here; pushes and API results arrive as actions.
  */
-import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
+import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, Knock, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
 import { mentions, pushFeed, withProposals, type FeedItem } from './feed';
 import { nextTransfer, transferKey, withoutTransfer, type Transfer } from '../files';
 
@@ -13,7 +13,7 @@ export type Thread = { items: Rec[]; hasOlder: boolean; loaded: boolean; loading
 /** A project asked of another device: shown as a "waiting on …" row until a room answers it (`topic`). */
 export type PendingEntry = { id: string; name: string; asked: string; topic?: string; online?: boolean; via?: string; ts?: number };
 
-export type RoomDetail = Pick<RoomSnapshot, 'charter' | 'seats' | 'folder' | 'app' | 'participants' | 'members' | 'gone' | 'olderDevices' | 'newerRules' | 'reactions' | 'owner' | 'ownerDevice' | 'admitted' | 'autoCap' | 'budget' | 'closed'>;
+export type RoomDetail = Pick<RoomSnapshot, 'charter' | 'seats' | 'folder' | 'app' | 'participants' | 'members' | 'gone' | 'olderDevices' | 'guests' | 'canWake' | 'newerRules' | 'reactions' | 'owner' | 'ownerDevice' | 'admitted' | 'autoCap' | 'budget' | 'closed'>;
 
 export type State = {
   ready: boolean;
@@ -46,6 +46,10 @@ export type State = {
   updates: UpdatesState | null;
   /** Shared files coming down to this device, by `${topic}/${hash}` (files.ts): the files page draws its bars from it. */
   transfers: Record<string, Transfer>;
+  /** Invitations this device used and waits on (or was answered on), until dismissed. */
+  knocks: Knock[];
+  /** Devices knocking at the owner's projects (the same asks the feed shows), for the cards in a project. */
+  asking: LoginAsk[];
 };
 
 export const initialState: State = {
@@ -55,6 +59,8 @@ export const initialState: State = {
   me: null,
   devices: [],
   feed: [],
+  knocks: [],
+  asking: [],
   pendingProjects: [],
   proposals: [],
   roomOrder: [],
@@ -87,6 +93,7 @@ export type Action =
   | { type: 'asks'; asks: OpenAsk[] }
   | { type: 'loginAsk'; ask: LoginAsk }
   | { type: 'loginAsks'; asks: LoginAsk[] }
+  | { type: 'knocks'; knocks: Knock[] }
   /** The daemon's open proposals, whole: the feed follows it. */
   | { type: 'proposals'; proposals: Proposal[] }
   /** The daemon's word on one download: how far it is, or that the file is here. */
@@ -140,6 +147,8 @@ function detailOf(s: RoomSnapshot): RoomDetail {
     members: s.members ?? [],
     gone: s.gone ?? [],
     olderDevices: s.olderDevices ?? [],
+    guests: s.guests ?? {},
+    canWake: s.canWake ?? true,
     newerRules: s.newerRules ?? null,
     reactions: s.reactions ?? {},
     owner: s.owner,
@@ -385,6 +394,7 @@ export function reducer(state: State, action: Action): State {
     case 'feedOpenAll':
       return state.feed.some((x) => x.unread && x.kind !== 'approval') ? { ...state, feed: state.feed.map((x) => (x.kind === 'approval' ? x : { ...x, unread: false })) } : state;
     case 'feedRemove':
+      if (action.id.startsWith('ask:')) state = { ...state, asking: state.asking.filter((x) => `ask:${x.topic}` !== action.id) };
       return { ...state, feed: state.feed.filter((x) => x.id !== action.id) };
     case 'setup':
       return { ...state, setup: action.setup };
@@ -394,10 +404,14 @@ export function reducer(state: State, action: Action): State {
       return { ...state, updates: action.updates };
     case 'loginAsk': {
       const a = action.ask;
+      state = { ...state, asking: [...state.asking.filter((x) => x.topic !== a.topic), a] };
       const who = a.names?.map((n) => n.name).join(', ') || 'somebody';
       return { ...state, feed: pushFeed(state.feed, { id: `ask:${a.topic}`, kind: 'approval', ts: a.at || Date.now(), title: a.room ? `wants into ${a.room}` : 'wants to log in', text: `as ${who}`, who: a.deviceName, unread: true, ask: a }) };
     }
+    case 'knocks':
+      return { ...state, knocks: action.knocks };
     case 'loginAsks': {
+      state = { ...state, asking: action.asks };
       // only the login asks are measured against this list: an agent's ask and a proposal are approvals too
       let feed = state.feed.filter((x) => !x.id.startsWith('ask:') || action.asks.some((a) => a.topic === x.ask?.topic));
       for (const a of action.asks) {

@@ -27,7 +27,7 @@ export function toActivityItems(feed: FeedItem[], grant: (topic: string) => void
   }));
 }
 
-export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
+export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string, wake?: boolean) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
   const ask = item?.ask;
   const perm = item?.permission;
   if (item?.proposal) return <ProposalDialog proposal={item.proposal} onClose={onClose} />;
@@ -70,7 +70,8 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
         ask ? (
           <>
             <Button label="No" variant="danger" onPress={() => { onDeny(ask.topic); onClose(); }} />
-            <Button label="Let in" variant="primary" onPress={() => { onGrant(ask.topic); onClose(); }} />
+            <Button label="Let in" variant={ask.action === 'room' ? 'secondary' : 'primary'} onPress={() => { onGrant(ask.topic); onClose(); }} />
+            {ask.action === 'room' ? <Button label="Let in, with the agents" variant="primary" onPress={() => { onGrant(ask.topic, true); onClose(); }} /> : null}
           </>
         ) : null
       }

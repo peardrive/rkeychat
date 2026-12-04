@@ -64,7 +64,13 @@ export type AgentInfo = {
 };
 
 /** A device asking to log in or join (`login-ask` push); answered with /api/login/grant|deny. */
-export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; room?: string | null; action: 'room' | 'login'; at: number; expires?: number };
+export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; room?: string | null; action: 'room' | 'login'; at: number; expires?: number; /** The project's topic, its organization and the conversation the invitation was made from. */ roomTopic?: string | null; org?: string | null; conv?: string | null; convTitle?: string | null };
+
+/**
+ * An invitation this device used and is waiting on (`GET /api/login/knocks`, `knocks` push). It waits, across
+ * restarts, until the owner says yes ('joined') or no ('refused'), or the person presses "Stop asking".
+ */
+export type Knock = { topic: string; action: 'room' | 'login'; status: 'waiting' | 'refused' | 'joined'; reason: string | null; at: number; roomName: string | null; org: string | null; convTitle: string | null; from: string | null; joined: string[] };
 
 /**
  * An invitation (`POST /api/login/offer`): a pearcore:// link for one room, good once, until `expires`, approved by
@@ -316,6 +322,10 @@ export type RoomSnapshot = {
   gone?: Gone[];
   /** Devices in this room that run older rules: they will not follow an Add back until they update (owner only). */
   olderDevices?: string[];
+  /** The people let in by an invitation, and whether the owner lets each wake the agents. */
+  guests?: Record<string, { wake: boolean }>;
+  /** Whether this device's person may wake the agents (false only for a guest the owner has not allowed). */
+  canWake?: boolean;
   /** This device met a kind of member statement it does not know: it is behind and should update. */
   newerRules?: string | null;
   reactions: Reactions;
@@ -375,6 +385,7 @@ export type Events = {
   /** The whole room's reactions map after a react record (the daemon does not re-push `room` for it). */
   reactions: { topic: string; reactions: Reactions };
   'login-ask': LoginAsk;
+  knocks: { knocks: Knock[]; asking: LoginAsk[] };
   'agent-state': { topic: string; name: string; conv: string; state: AgentState };
   'agent-error': { topic: string; name: string; conv?: string; error: string };
   /** A Claude login in progress changed (the URL is known, a code is wanted, it finished). */

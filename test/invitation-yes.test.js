@@ -44,7 +44,7 @@ function wire () {
 }
 
 function device (net, name, { human, owns = null, managers = undefined } = {}) {
-  const key = generate('ed25519'); const person = generate('ed25519')
+  const key = generate('ed25519'); const person = generate('ed25519'); const account = generate('bip340')
   const publicKey = (name === 'host' ? 'a' : 'b').repeat(64)
   const end = net.join(name, publicKey)
   const approved = []; const joined = []; const events = []
@@ -56,7 +56,8 @@ function device (net, name, { human, owns = null, managers = undefined } = {}) {
     participants: { [human]: { signer: person, role: 'human' } },
     rooms: new Map(room ? [[room.topic, { room }]] : []),
     find: (k) => (room && k === room.cfg.name ? { room } : null),
-    root: () => ({ ref: owns?.root }),
+    // the owner's device holds the room's root; a guest's device has an account of its own (made when it first joins)
+    root: () => (owns ? { ref: owns.root } : account),
     emit: (type, body) => events.push({ type, ...body }),
     joinRoom: async (card) => { joined.push(card) },
     core: {
@@ -88,7 +89,7 @@ test('the yes lets the waiting device in at once, though it never sends its requ
   assert.equal(host.approved.length, 0, 'nothing is granted before the yes')
 
   net.cut('guest') // a device on the version that sent its request once: from here it says nothing more
-  assert.deepEqual(await host.login.grant(offer.topic), { granted: 'guest', room: 'lab' })
+  assert.deepEqual(await host.login.grant(offer.topic), { granted: 'guest', room: 'lab', wake: false })
   const done = await claim
   assert.deepEqual(done.joined, ['lab'])
   assert.deepEqual(guest.joined, [ROOM], 'the joining device was told where the room is')
@@ -275,4 +276,73 @@ test('a login link is the owner\'s own device: a removed device of theirs is not
   await host.login.grant(offer.topic)
   await claim
   assert.equal(host.approved[0].opts.asOwner, true)
+})
+
+// ---- the knock lasts (Guy, 2026-12-04: "it should stay in his recents until he specifically deletes it ... He can
+// close it and open it back up, and it should still say, waiting to join this space") ----
+const { mkdtempSync } = await import('node:fs')
+const { tmpdir } = await import('node:os')
+const { join: joinPath } = await import('node:path')
+const freshData = () => { process.env.RKEYCHAT_DATA = mkdtempSync(joinPath(tmpdir(), 'rkc-knock-')) }
+
+test('a knock from the app answers at once, says what it is for, and waits with no clock until the yes', async () => {
+  freshData()
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'bob' })
+  const offer = await host.login.offer({ room: 'lab' })
+  const r = await guest.login.claim(offer.code, { wait: false })
+  assert.equal(r.waiting, true)
+  await until(() => guest.login.knocks()[0]?.roomName)
+  const k = guest.login.knocks()[0]
+  assert.deepEqual([k.status, k.roomName, k.from], ['waiting', 'lab', 'alice'])
+  await until(() => host.login.asking().length)
+  assert.equal(host.login.asking()[0].roomTopic, ROOM.topic, 'the owner sees which project it is for')
+  await host.login.grant(offer.topic, { wake: true })
+  await until(() => guest.login.knocks()[0]?.status === 'joined')
+  const bob = host.approved[0].request.participants.find((p) => p.name === 'bob')
+  assert.ok(bob.account?.ref?.startsWith('bip340:'), 'the guest asks as an account of its own, not as a key straight under the owner')
+  assert.deepEqual(guest.login.knocks()[0].joined, ['lab'])
+  await guest.login.stopAsking(k.topic)
+  assert.deepEqual(guest.login.knocks(), [], 'taken off the list when the person dismisses it')
+})
+
+test('the owner restarts: the knock is still there to answer, and the yes still lets the device in', async () => {
+  freshData()
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'bob' })
+  const offer = await host.login.offer({ room: 'lab' })
+  guest.login.claim(offer.code, { wait: false })
+  await until(() => host.login.asking().length)
+
+  // the owner's app quits and opens again: a new Login on the same data, the same space still in pearcore
+  host.app.core.emitter.removeAllListeners('SpaceMessage')
+  const again = new Login(host.app)
+  await again.resume()
+  assert.equal(again.asking().length, 1, 'the knock came back after the restart')
+  assert.equal(again.asking()[0].deviceName, 'guest')
+  await again.grant(offer.topic)
+  await until(() => guest.login.knocks()[0]?.status === 'joined')
+  assert.deepEqual(guest.joined, [ROOM], 'the yes given after the restart lets the device in')
+  assert.equal(host.approved.length, 1)
+})
+
+test('the device that knocks restarts: it knocks again by itself and is still waiting, with nothing pasted again', async () => {
+  freshData()
+  const net = wire()
+  const host = device(net, 'host', { human: 'alice', owns: ROOM })
+  const guest = device(net, 'guest', { human: 'bob' })
+  const offer = await host.login.offer({ room: 'lab' })
+  guest.login.claim(offer.code, { wait: false })
+  await until(() => host.login.asking().length)
+  const before = net.sent.filter((m) => m.from === 'guest' && m.type === 'handover-hi').length
+
+  const after = new Login(guest.app) // the same device, its app opened again
+  assert.equal(after.knocks()[0].status, 'waiting', 'still waiting, from disk')
+  await after.resume()
+  await until(() => net.sent.filter((m) => m.from === 'guest' && m.type === 'handover-hi').length > before)
+  assert.ok(net.sent.filter((m) => m.from === 'guest' && m.type === 'handover-hi').length > before, 'it knocks again')
+  await after.stopAsking(after.knocks()[0].topic)
+  await guest.login.stopAsking(guest.login.knocks()[0]?.topic ?? 'x').catch(() => {})
 })

@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
-import { ActivityFeed, Avatar, CalloutBlock, HomeBlock, HomeGrid, PresenceRow, Text, cn, useToast, type ActivityItem } from '../kit';
+import { ActivityFeed, Avatar, CalloutBlock, HomeBlock, HomeGrid, PresenceRow, StartTiles, Text, cn, useToast, type ActivityItem } from '../kit';
 import { needsAgent } from '../store/setup';
 import { useStore } from '../store/context';
 import { feedUnread, type FeedItem } from '../store/feed';
@@ -13,6 +13,7 @@ import { orderedRooms } from '../store/selectors';
 import type { Person } from '../types';
 import { RecentList } from './ActivityPage';
 import { ApprovalDialog, opensDialog, toActivityItems } from './feed';
+import { JoinDialog, WaitingKnocks } from './Invitations';
 
 export interface HomeBlocksProps {
   /** Open Projects, filtered to an organization (or all). */
@@ -23,6 +24,13 @@ export interface HomeBlocksProps {
   compact?: boolean;
   /** Open the first-run flow again (the standing "Connect your AI" notice). */
   onSetup?: () => void;
+  /** "Create new": the new project dialog. */
+  onNewProject?: () => void;
+}
+
+/** HomeGrid lays a child out by its `size`: the start tiles and the knocks take a whole row. */
+function Row({ size: _size, children }: { size?: 'wide'; children: React.ReactNode }) {
+  return <View className="w-full gap-2">{children}</View>;
 }
 
 /** HomeGrid lays a child out by its `size`; the notice takes a whole row. */
@@ -30,9 +38,14 @@ function SetupCallout({ size: _size, ...props }: React.ComponentProps<typeof Cal
   return <CalloutBlock {...props} />;
 }
 
-export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNavigate, compact, onSetup }: HomeBlocksProps) {
+export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNavigate, compact, onSetup, onNewProject }: HomeBlocksProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
+  const [joining, setJoining] = useState(false);
+  const openJoined = (name: string) => {
+    const r = Object.values(state.rooms).find((x) => x.name === name);
+    if (r) void actions.select(r.topic, 'main').then(() => onNavigate?.());
+  };
   const [approval, setApproval] = useState<FeedItem | null>(null);
   const [people, setPeople] = useState<{ local: Person[]; known: Person[] } | null>(null);
 
@@ -40,7 +53,7 @@ export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNa
     getApi().people().then(setPeople).catch(() => {});
   }, []);
 
-  const grant = useCallback((topic: string) => actions.loginGrant(topic).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
+  const grant = useCallback((topic: string, wake?: boolean) => actions.loginGrant(topic, wake).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const deny = useCallback((topic: string) => actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const answer = useCallback((topic: string, ask: string, choice: string) => actions.answerAsk(topic, ask, choice).then(() => toast({ title: choice.startsWith('allow') ? 'Allowed' : 'Denied', tone: 'success' })).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const needs = useMemo(() => needsYou(state.feed), [state.feed]);
@@ -59,6 +72,17 @@ export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNa
 
   return (
     <HomeGrid columns={compact ? 1 : undefined}>
+      {/* the two ways to start, as on PearDrive's home: new on the left, join with a key on the right (Guy, 2026-12-04) */}
+      <Row size="wide">
+        <StartTiles
+          compact={compact}
+          tiles={[
+            { key: 'new', icon: 'add', title: 'Create new', subtitle: 'A project, in a folder of yours', onPress: () => onNewProject?.(), testID: 'start-new' },
+            { key: 'join', icon: 'link', title: 'Join with key', subtitle: 'Paste an invitation someone sent you', onPress: () => setJoining(true), testID: 'start-join' },
+          ]}
+        />
+        <WaitingKnocks onOpen={openJoined} />
+      </Row>
       {needsAgent(state.setup) && onSetup ? <SetupCallout size="wide" icon="robot" title="Connect your AI" description="Projects need an agent. Log in with Claude, or add PPQ, OpenRouter or llama.cpp." action={compact ? undefined : { label: 'Set up', onPress: onSetup }} onPress={onSetup} /> : null}
       <HomeBlock title="Needs you" icon="alert-circle" size="wide" count={needs.length || undefined} action={unread ? { label: `Activity · ${unread}`, onPress: onOpenActivity } : undefined}>
         {needs.length ? (
@@ -101,6 +125,7 @@ export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNa
       </HomeBlock>
 
       <ApprovalDialog item={approval} onClose={() => setApproval(null)} onGrant={grant} onDeny={deny} onAnswer={answer} />
+      <JoinDialog open={joining} onClose={() => setJoining(false)} />
     </HomeGrid>
   );
 }

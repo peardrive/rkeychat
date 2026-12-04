@@ -45,13 +45,13 @@ describe('how long it is good for', () => {
   });
 
   it('says it in words under the link', () => {
-    expect(invitationLine(inv, { now: NOW })).toBe('Good once, for an hour. Send it to one person; you approve their device when it knocks.');
-    expect(invitationLine(inv, { now: NOW + 48 * 60_000 })).toBe('Good once, for 12 minutes. Send it to one person; you approve their device when it knocks.');
-    expect(invitationLine(inv, { now: NOW + 60 * 60_000 - 5 })).toBe('Good once, for a minute. Send it to one person; you approve their device when it knocks.');
+    expect(invitationLine(inv, { now: NOW })).toBe('Good once, for an hour. Send it to one person; you let them in when they knock.');
+    expect(invitationLine(inv, { now: NOW + 48 * 60_000 })).toBe('Good once, for 12 minutes. Send it to one person; you let them in when they knock.');
+    expect(invitationLine(inv, { now: NOW + 60 * 60_000 - 5 })).toBe('Good once, for a minute. Send it to one person; you let them in when they knock.');
     expect(invitationLine(inv, { now: NOW + 61 * 60_000 })).toBe('');
   });
 
   it('says so when a device has used it and waits', () => {
-    expect(invitationLine(inv, { now: NOW, knocking: true })).toBe('A device has used it and is waiting: approve or decline it under Activity.');
+    expect(invitationLine(inv, { now: NOW, knocking: true })).toBe('Someone used it and is knocking: let them in, or not, on the card above.');
   });
 });

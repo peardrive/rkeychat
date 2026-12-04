@@ -10,6 +10,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
 import { Avatar, Button, Chip, Dialog, IconButton, MenuButton, SectionLabel, SegmentedControl, StatusDot, Text, useToast } from '../kit';
 import { BEHIND, addedBackToast, canAddBack, canRemove, goneLine, goneRows, membersHere, removeCopy, removedToast } from '../store/people';
+import { useStore } from '../store/context';
 import type { RoomDetail } from '../store/reducer';
 import type { Gone } from '../types';
 
@@ -26,6 +27,15 @@ type Where = 'here' | 'everywhere';
 
 export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }: ProjectMembersProps) {
   const { toast } = useToast();
+  const { actions } = useStore();
+  const failed = (title: string) => (e: unknown) => toast({ title, description: (e as Error).message, tone: 'danger' });
+  // people let in by an invitation: whether the owner lets them wake the agents (room.mayWake)
+  const guests = detail?.guests ?? {};
+  const allow = (name: string, wake: boolean) =>
+    actions
+      .allowMember(topic, name, wake)
+      .then(() => toast({ title: wake ? `${name} can use the agents here` : `${name} no longer wakes the agents here`, description: wake ? 'What the agents do for them still asks you first.' : 'They can still talk here.', tone: 'success' }))
+      .catch(failed(wake ? `Could not let ${name} use the agents` : 'Could not change it'));
   const members = membersHere(detail);
   const { listed, hidden } = goneRows(detail);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -34,7 +44,6 @@ export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }
   const [showHidden, setShowHidden] = useState(false);
   const web = Platform.OS === 'web';
 
-  const failed = (title: string) => (e: unknown) => toast({ title, description: (e as Error).message, tone: 'danger' });
 
   const addBack = async (name: string, everywhere: boolean) => {
     setBusy(name);
@@ -101,19 +110,24 @@ export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }
               {m.name}
             </Text>
             {m.online ? <StatusDot tone="success" size={6} /> : null}
-            <Chip size="sm" label={m.role === 'human' ? (m.local ? 'you' : 'member') : 'agent'} />
+            <Chip size="sm" label={m.role === 'human' ? (m.local ? 'you' : guests[m.name] ? (guests[m.name]!.wake ? 'guest · agents' : 'guest') : 'member') : 'agent'} />
           </Pressable>
-          {canRemove(m, owner) ? (
+          {canRemove(m, owner) || (owner && guests[m.name]) ? (
             <MenuButton
               icon="more"
               size="xs"
               variant="ghost"
               align="right"
-              width={200}
+              width={250}
               accessibilityLabel={`More about ${m.name}`}
               items={[
                 { key: 'profile', label: 'Open profile', icon: 'people', onSelect: () => onOpenProfile(m.name) },
-                { key: 'remove', label: 'Remove…', icon: 'close', danger: true, onSelect: () => setRemoving(m.name) },
+                ...(owner && guests[m.name]
+                  ? [guests[m.name]!.wake
+                      ? { key: 'unwake', label: 'Stop letting them use the agents', icon: 'robot' as const, onSelect: () => void allow(m.name, false) }
+                      : { key: 'wake', label: 'Let them use the agents', icon: 'robot' as const, onSelect: () => void allow(m.name, true) }]
+                  : []),
+                ...(canRemove(m, owner) ? [{ key: 'remove', label: 'Remove…', icon: 'close' as const, danger: true, onSelect: () => setRemoving(m.name) }] : []),
               ]}
             />
           ) : null}

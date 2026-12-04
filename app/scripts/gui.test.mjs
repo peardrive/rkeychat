@@ -635,3 +635,56 @@ test('new project: a folder chosen that already is a project gets the new one in
     await ctx.close();
   }
 });
+
+test('join with key: Home has Create new and Join with key; a pasted invitation knocks and waits on Home and in Activity until Stop asking (2026-12-04)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByTestId('start-new').first().waitFor({ timeout: 4000 });
+    const tiles = await Promise.all(['start-new', 'start-join'].map((id) => box(page.getByTestId(id).first())));
+    assert.ok(tiles[0].x < tiles[1].x && Math.abs(tiles[0].y - tiles[1].y) < 2, 'Create new on the left, Join with key on the right, side by side');
+    await page.getByTestId('start-join').first().click();
+    await page.getByText('Paste the invitation someone sent you', { exact: false }).waitFor();
+    await page.getByLabel('Invitation').fill('not a link');
+    await page.getByTestId('join-submit').click();
+    await page.getByText('Paste the whole invitation: it starts with pearcore://').waitFor();
+    await page.getByLabel('Invitation').fill('pearcore://3mJr7AoUXx2WqdKKKK');
+    await page.getByTestId('join-submit').click();
+    const waiting = page.getByTestId('knock-waiting').first();
+    await waiting.waitFor({ timeout: 4000 });
+    assert.match(await waiting.innerText(), /Anjou › Memo by Anjou › General/);
+    assert.match(await waiting.innerText(), /Waiting for jeffrey to let you in/);
+    // the same knock in Activity
+    await page.getByLabel('Activity', { exact: true }).first().click();
+    await page.getByTestId('knock-waiting').first().waitFor({ timeout: 4000 });
+    await page.getByTestId('knock-stop').first().click();
+    await page.getByTestId('knock-waiting').first().waitFor({ state: 'detached', timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('a knock at a project: the card sits in its settings above Invite and in the conversation it was made from; Let in, with the agents answers both (2026-12-04)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('Why does sync stall on Zorin?').first().click();
+    await page.getByRole('tab', { name: 'Project settings' }).click();
+    await page.locator('[data-project-settings]').waitFor({ timeout: 4000 });
+    // a device used an invitation made from this conversation (the mock knocks as the daemon pushes it)
+    assert.equal(await page.evaluate(() => { if (!globalThis.__mockKnock) return 'no hook'; globalThis.__mockKnock('none', 'b2c3d4e5f6071829'); return 'ok'; }), 'ok');
+    const card = page.getByTestId('knock-card').first();
+    await card.waitFor({ timeout: 4000 });
+    assert.match(await card.innerText(), /jeff is knocking/);
+    const [c, inv] = await Promise.all([box(card), box(page.getByTestId('project-invite').first())]);
+    assert.ok(c.y < inv.y, 'the knock sits just above the invite button');
+    // and in the conversation it was made from
+    await page.getByRole('tab', { name: 'Chat' }).first().click();
+    await page.getByTestId('knock-card').first().waitFor({ timeout: 4000 });
+    await page.getByTestId('knock-let-in-agents').first().click();
+    await page.getByText('jeff is in').first().waitFor({ timeout: 4000 });
+    await page.getByTestId('knock-card').first().waitFor({ state: 'detached', timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});

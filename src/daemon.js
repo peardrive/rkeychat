@@ -735,6 +735,17 @@ export class App extends EventEmitter {
     return { ok: true, choice }
   }
 
+  // Let a person who is not one of the owner's own keys wake the project's agents, or stop letting them (Guy,
+  // 2026-12-04). A signed 'allow' note, account-gated: only the owner's keys may write it (room.mayWake reads it).
+  async setAllow (key, name, { wake = false } = {}) {
+    const r = this.find(key); if (!r) throw new Error(`no room "${key}"`)
+    if (!r.room.isOwner) throw new Error('only the owner can let someone use the agents')
+    const human = Object.entries(this.cfg.participants).find(([, p]) => p.role === 'human')?.[0]
+    await r.room.setAllow(human, String(name), { wake: !!wake })
+    r.room.emit('changed')
+    return { name: String(name), wake: !!wake }
+  }
+
   // Put a room in an organization (or take it out: org null). Owner only; the note is signed and shared.
   async setRoomOrg (key, org) {
     const r = this.find(key); if (!r) throw new Error(`no room "${key}"`)
@@ -995,6 +1006,8 @@ export async function bootDaemon ({ createRoomName } = {}) {
   const app = new App({ cfg, core, device })
   await app.init()
   app.login = new Login(app)
+  // knocks this device was waiting on, and the owner's open invitations, outlive a restart (src/login.js)
+  app.login.resume().catch((err) => console.error('[login] resume:', err.message))
   if (createRoomName && !cfg.rooms.some((r) => r.name === createRoomName)) await app.createRoom(createRoomName)
   const server = await serve({ app })
 
