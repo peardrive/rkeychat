@@ -24,7 +24,7 @@
     "path": "npm:bare-path@^3.1.2",
     "pearcore": "file:vendor/pearcore-mobile-0.1.0-bare.4-resume.tgz",
     "qrcode": "file:./shims/qrcode",
-    "rkey": "file:../../rKey",
+    "rkey": "file:../../rKeyChat/vendor/rkey-a698e13.tgz",
     "url": "npm:bare-url@^2.5.4",
     "ws": "file:./shims/ws",
     "zlib": "file:./shims/zlib"
