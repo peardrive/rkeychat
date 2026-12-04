@@ -227,7 +227,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   route still gets the old JSON; a note that cannot be saved is downloaded on the device and a message says so. A
   note id made of dots could name the folder above; cleaned. Proved with 30 MB through a throwaway daemon. Lesson
   `a-long-debug-note-was-refused-and-lost`. Left for PearKit (after the develop move): the button itself should say
-  when a save fails. Commit PENDING.
+  when a save fails. Commit b52c0fa.
 - **The freeze, and a new project in an organization** (2026-12-03; Guy: "I was trying to start a new project in
   Bitcoin Audible ... it was still trying to go to [~/rKeyChat] ... it said, oh, there's already one called Bitcoin
   Audible ... I woke the agent, but then the agent didn't respond ... the app has 200 notifications of hit an error ...
