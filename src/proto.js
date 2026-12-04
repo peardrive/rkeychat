@@ -124,7 +124,7 @@ function cleanAuto (auto, { grant = false } = {}) {
   return out
 }
 
-export async function makeControl (signer, { room, action, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, ts = Date.now() }) {
+export async function makeControl (signer, { room, action, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
     kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
     text: text === undefined ? undefined : String(text).slice(0, 8000),
@@ -146,6 +146,8 @@ export async function makeControl (signer, { room, action, n, until, agent, styl
     org: org === undefined ? undefined : org === null ? null : String(org).trim().slice(0, 80),
     // the 'project' request (its record id) an 'app' note answers: the device that asked matches the room by it
     request: request === undefined ? undefined : String(request).slice(0, 32),
+    // an 'allow': whether the person `name` may wake the room's agents (the owner's own keys always may)
+    wake: wake === undefined ? undefined : !!wake,
     // an 'answer': which ask, and what was chosen (one of ASK_CHOICES)
     ask: ask === undefined ? undefined : String(ask).slice(0, 32),
     choice: choice === undefined ? undefined : String(choice).slice(0, 16),
@@ -217,10 +219,12 @@ export async function makeRedaction (signer, { room, target, hashes = [], unbloc
   })
 }
 
-// An invite delivered through a room both sides already share: "your device
-// has been signed into room X; here is how to reach it". Admin-only.
-export async function makeInvite (signer, { room, to, code, name, ts = Date.now() }) {
-  return signBody('rkeychat-invite', signer, { kind: 'invite', id: newId(), room, ts, to, code, name })
+// Word of another room, delivered through a room both sides already share: "your device
+// has been signed into room X; here is how to reach it". Admin-only. `card` is that room's
+// card (room-card.js). `code` is the same card packed the old way, for a device on a version
+// that reads nothing else (old-room-code.js); it goes when that file goes.
+export async function makeInvite (signer, { room, to, card, code, name, ts = Date.now() }) {
+  return signBody('rkeychat-invite', signer, { kind: 'invite', id: newId(), room, ts, to, card, code, name })
 }
 
 export function verifyRecord (rec) {
