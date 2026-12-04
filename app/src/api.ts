@@ -69,7 +69,9 @@ export interface Api {
   /** Who is on the notes space and which reader has fetched which note. */
   debugSync(): Promise<DebugSyncInfo>;
   /** `audio` is base64 of the recording (≤ 8 MB), or null for a steps-only note. */
-  debugSaveNote(body: { id: string; audio: string | null; audioType: string | null; trace: unknown[]; meta: Record<string, unknown> }): Promise<{ id: string; dir?: string; files?: string[]; shared?: boolean; sharelink?: string | null }>;
+  /** The recording, streamed as it is to the note's folder (any length). A daemon older than this answers 404. */
+  debugSaveNoteAudio(id: string, blob: Blob): Promise<{ id: string; file: string; bytes: number }>;
+  debugSaveNote(body: { id: string; audio: string | null; audioType: string | null; audioFile?: boolean; trace: unknown[]; meta: Record<string, unknown> }): Promise<{ id: string; dir?: string; files?: string[]; shared?: boolean; sharelink?: string | null }>;
   /** Posts a saved note's files into a room's conversation. */
   debugShare(body: { id: string; room: string }): Promise<unknown>;
   /** Follow another device's notes space by its link: its notes are fetched whenever that device is heard from. */
@@ -216,6 +218,12 @@ export const httpApi: Api = {
   loginDeny: (topic) => post('login/deny', { topic }),
   debugNotes: () => get('debug/notes'),
   debugSync: () => get('debug/sync'),
+  debugSaveNoteAudio: async (id, blob) => {
+    const res = await fetch(`/api/debug/note-audio${qs({ id, type: blob.type || 'audio/webm' })}`, { method: 'POST', body: blob });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || `${res.status} ${res.statusText}`);
+    return data as { id: string; file: string; bytes: number };
+  },
   debugSaveNote: (b) => post('debug/note', b),
   debugShare: (b) => post('debug/share', b),
   debugFollow: (b) => post('debug/follow', b),

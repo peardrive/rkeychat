@@ -787,9 +787,13 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { dir: '/Users/guy/.rkeychat/debug', sharelink: 'peardrive://debug-notes-7e9558905c031c7a647a', topic: 'debug', count: mockNotes.length, notes: [...mockNotes].reverse() };
   },
-  async debugSaveNote({ id, audio, trace, meta }) {
+  async debugSaveNoteAudio(id, blob) {
+    await sleep(LATENCY);
+    return { id, file: 'note.webm', bytes: blob.size };
+  },
+  async debugSaveNote({ id, audio, audioFile, trace, meta }) {
     await sleep(LATENCY * 2);
-    mockNotes.push({ id, ...(meta as object), steps: trace.length, audio: audio ? 'note.webm' : null });
+    mockNotes.push({ id, ...(meta as object), steps: trace.length, audio: audio || audioFile ? 'note.webm' : null });
     noteSavedAt.set(id, Date.now());
     return { id, files: ['trace.jsonl', 'note.json'], shared: true, sharelink: 'peardrive://debug-notes-7e9558905c031c7a647a' };
   },
