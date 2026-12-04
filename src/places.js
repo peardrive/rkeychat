@@ -8,7 +8,7 @@
 //   places           [{ path, orgs: [name, ...] }]: other folders projects may live in, each serving organizations
 // A new project made by name gets a folder `<base>/<slug>`, base chosen by placeFor().
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 
 const tilde = (p) => String(p ?? '').trim().replace(/^~(?=$|\/)/, homedir())
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
@@ -33,12 +33,47 @@ export function cleanPlaces (list) {
   return out
 }
 
-/** What this device offers for a project in `org` (or none): its organization's folders first, then the default. */
-export function placeOptions (org, { places = [], workspace } = {}) {
+/**
+ * The folders an organization already uses on this device, learned from its projects (2026-12-03: Guy made a
+ * project in Bitcoin Audible and was offered ~/rKeyChat, because no folder had been set for the organization in
+ * Settings; "It's supposed to default into the organization folder"). For each organization, in this order:
+ *   - the folder of a project named like the organization (the project "Bitcoin Audible" is that organization's home);
+ *   - the folders that hold its projects (Leaf Note in ~/Anjou/leaf-note: ~/Anjou), most used first.
+ * `projects`: [{ name, folder, org }] of the projects on this device. Never the home folder or the disk's top.
+ */
+export function learnedPlaces (projects = []) {
+  const home = resolve(homedir())
+  const ok = (p) => p && p !== '/' && p !== home && p.startsWith('/')
+  const byOrg = new Map() // org (lower case) -> { org, homes: [], parents: Map(path -> count) }
+  const entry = (org) => { const k = org.toLowerCase(); if (!byOrg.has(k)) byOrg.set(k, { org, homes: [], parents: new Map() }); return byOrg.get(k) }
+  const orgs = new Set(projects.map((p) => String(p?.org ?? '').trim()).filter(Boolean))
+  for (const p of projects) {
+    const folder = p?.folder ? resolve(tilde(p.folder)) : null
+    if (!folder) continue
+    const org = String(p.org ?? '').trim()
+    if (org && ok(dirname(folder))) { const e = entry(org); e.parents.set(dirname(folder), (e.parents.get(dirname(folder)) ?? 0) + 1) }
+    // a project named like an organization is its home, whether or not the project says it belongs to it
+    const named = String(p.name ?? '').trim()
+    for (const o of [...orgs, named]) if (o && same(o, named) && ok(folder)) entry(orgs.has(o) ? o : named).homes.push(folder)
+  }
+  const out = []
+  for (const { org, homes, parents } of byOrg.values()) {
+    const paths = [...new Set([...homes, ...[...parents.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p)])]
+    for (const path of paths) out.push({ path, orgs: [org], learned: true })
+  }
+  return out
+}
+
+/**
+ * What this device offers for a project in `org` (or none): the folders set for the organization in Settings, then
+ * the ones learned from its projects (learnedPlaces), then the default.
+ */
+export function placeOptions (org, { places = [], workspace, learned = [] } = {}) {
   const ws = resolve(tilde(workspace) || DEFAULT_WORKSPACE())
   const list = cleanPlaces(places)
   const forOrg = org ? list.filter((p) => p.orgs.some((o) => same(o, org))) : []
   const out = forOrg.map((p) => ({ path: p.path, orgs: p.orgs, default: false }))
+  if (org) for (const p of learned) if (p.orgs.some((o) => same(o, org)) && !out.some((x) => x.path === p.path)) out.push({ path: p.path, orgs: p.orgs, default: false, learned: true })
   if (!out.some((p) => p.path === ws)) out.push({ path: ws, orgs: [], default: true })
   return out
 }

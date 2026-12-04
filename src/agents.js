@@ -107,6 +107,10 @@ export function renderTurn (room, name, { intro = false, conv = MAIN } = {}) {
   return { text: lines.join('\n'), triggers, depth }
 }
 
+// After a failed turn: how long a conversation's turn rests before it is tried again (doubling, to the maximum)
+export const REST_FIRST = 5_000
+export const REST_MAX = 5 * 60_000
+
 export class AgentRunner {
   constructor (room, name, bridge) {
     this.room = room
@@ -126,7 +130,7 @@ export class AgentRunner {
 
   #turn (conv) {
     let t = this.turns.get(conv)
-    if (!t) { t = { conv, busy: false, offered: null, offeredAt: 0, offerTimer: null, proc: null }; this.turns.set(conv, t) }
+    if (!t) { t = { conv, busy: false, offered: null, offeredAt: 0, offerTimer: null, proc: null, fails: 0, restUntil: 0, restTimer: null }; this.turns.set(conv, t) }
     return t
   }
 
@@ -168,8 +172,8 @@ export class AgentRunner {
       // fault — `debug agent` walks every room on the device. Only say something is wrong
       // when the key was enrolled here and no longer is.
       const fix = st === 'unknown'
-        ? 'never enrolled here (if it should be: rkeychat request --room, then the owner approves)'
-        : 'the config key isn\'t the enrolled one; approve a new request, or rkeychat readopt'
+        ? 'never enrolled here (if it should be: the room\'s owner makes an invitation, rkeychat room join LINK here, and they approve)'
+        : 'the config key isn\'t the enrolled one; use a new invitation from the room\'s owner (rkeychat room join LINK), or rkeychat readopt'
       return { triggers: null, reason: `this device's key for ${this.name} (${me.slice(0, 24)}…) is ${st} in this room: ${fix}`, key: me }
     }
     const triggers = this.room.triggersFor(this.name, conv)
@@ -208,6 +212,11 @@ export class AgentRunner {
       }
       return this.#offer(t)
     }
+    // A turn that failed rests before it is tried again (#fail). Every try writes a line to the room and every line
+    // is a change that pokes this runner: without the rest a seat that cannot start tries again at once, forever
+    // (2026-12-03: an agent whose program had moved away tried 42,000 times and the Mac app stopped answering).
+    // Only something new from a person ends the rest early, once: what was offered is not fresh again.
+    if (!t.busy && t.restUntil > now && !fresh.some((x) => x.human)) return
     if (t.busy) {
       // Only a person preempts. An agent answering an agent can wait its turn.
       if (!fresh.some((x) => x.human)) return
@@ -267,6 +276,10 @@ export class AgentRunner {
         env: () => providerEnv(this.bridge)
       })
     }
+    // A turn a guest's message started acts only on the owner's word: Auto does not answer for it, every permission
+    // the agent asks for goes to the owner (Guy, 2026-12-04: "gate any actions ... STRICTLY when it comes to other
+    // users, while my keys can more freely navigate what is on my host machine").
+    t.proc.guestTurn = turn.triggers.filter((x) => x.human && !this.room.isOwnerKey?.(x.author)).map((x) => x.name)
     const { reply, usage, cancelled } = await t.proc.prompt(turn.text)
     if (usage) await this.room.activity(this.name, cancelled ? 'interrupted' : 'answered', { usage, conv: t.conv }).catch(() => {})
     if (cancelled) {
@@ -276,10 +289,11 @@ export class AgentRunner {
       setImmediate(() => this.poke())
       return
     }
+    t.fails = 0; t.restUntil = 0
     await this.#deliver(reply, turn.triggers.map((x) => x.id), t)
   }
 
-  stop () { for (const t of this.turns.values()) t.proc?.stop() }
+  stop () { for (const t of this.turns.values()) { clearTimeout(t.restTimer); t.proc?.stop() } }
 
   // The bridge's tool list (or how it is driven) changed: the flags are fixed at spawn, so each
   // process is retired — now if it is idle, after its turn if one is in flight.
@@ -322,7 +336,16 @@ export class AgentRunner {
   }
 
   #fail (err, t) {
-    if (t) t.busy = false
+    if (t) {
+      t.busy = false
+      // rest before the next try: 5 s, 10 s, 20 s … up to five minutes (as long as the process's own back-off)
+      t.fails = (t.fails ?? 0) + 1
+      const ms = Math.min(REST_MAX, REST_FIRST * 2 ** (t.fails - 1))
+      t.restUntil = Date.now() + ms
+      clearTimeout(t.restTimer)
+      t.restTimer = setTimeout(() => { t.restTimer = null; this.poke() }, ms + 50)
+      t.restTimer.unref?.()
+    }
     this.room.setAgentState(this.name, 'error', t?.conv)
     this.room.emit('agent-error', { name: this.name, error: String(err?.message ?? err), conv: t?.conv })
   }

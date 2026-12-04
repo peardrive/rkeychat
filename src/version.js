@@ -2,7 +2,8 @@
 //
 //   running   package.json's version; the build counter and commit from src/build.json, which scripts/ship-app.sh
 //             writes at build time (git-ignored: a source tree has none and says so); where this copy lives (the
-//             installed .app, an AppImage, or the source folder)
+//             installed .app, an AppImage, or the source folder); and, in a test build (`npm start`), its mark:
+//             the branch and commit the start script read, and the practice profile's name when there is one
 //   installed the machine ledger ~/.anjou/versions.json, one entry per app id, written only by ship scripts
 //             (~/Anjou/_deliveries/AGENTS.md §7); each app reads its own entry to say "Installed … beside Running …"
 //
@@ -37,6 +38,9 @@ export function runningInfo (root = ROOT) {
     // the .app bundle, the AppImage, or the source folder this copy runs from
     from: m ? m[1] : appImage || root,
     source: !m && !appImage,
+    // "projects, 4ed629c" (and ", with changes not committed"): scripts/start.sh sets it, nothing else does
+    mark: process.env.RKEYCHAT_FROM_SOURCE || null,
+    practice: process.env.RKEYCHAT_PRACTICE || null,
     desktop: !!process.versions?.electron
   }
 }

@@ -33,18 +33,11 @@ import { folderFor } from './grants.js'
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
 // the new shell's build (app/dist), served at /app/
 const APP_DIR = resolvePath(process.env.RKEYCHAT_APP || join(dirname(fileURLToPath(import.meta.url)), '..', 'app', 'dist'))
-const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
-const unb64 = (s) => JSON.parse(Buffer.from(String(s).trim(), 'base64url').toString('utf8'))
-
-import { encodeInvite, decodeInvite } from './invite.js'
-export { encodeInvite, decodeInvite }
-export const encodeRequest = (req) => 'rkr1.' + b64(req)
-export function decodeRequest (code) {
-  const s = String(code ?? '').trim()
-  if (!s.startsWith('rkr1.')) throw new Error('that isn\'t a join request (they start with rkr1.)')
-  return unb64(s.slice(5))
-}
-
+// The steps of a debug note, as JSON. Its recording does not come this way any more (POST /api/debug/note-audio
+// streams it, any length); this bound is only for a page older than that, which sends the audio here in base64.
+// (2026-12-04: this route took MAX_BLOB, one pearcore message's size, which has nothing to do with a note's files;
+// Guy's 8-minute note became ~10 MB of base64, was refused, and was lost.)
+export const MAX_NOTE_BODY = 256 * 1024 * 1024
 async function rawBody (req, limit = MAX_BLOB) {
   const chunks = []; let n = 0
   for await (const c of req) { n += c.length; if (n > limit) { const e = new Error('too large'); e.status = 413; throw e } chunks.push(c) }
@@ -105,7 +98,16 @@ export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
     seats: seatsOf(room, cfg),
     autoCap: room.autoCap(), // the most Auto a seat gets in this room: { minutes, turns } or null
     participants,
+    // the people let in by an invitation, and whether the owner lets each wake the agents (room.mayWake);
+    // `canWake`: whether this device's person may (false only for a guest the owner has not allowed)
+    guests: (() => { const allowed = room.allowed(); return Object.fromEntries(participants.filter((p) => p.role === 'human' && p.status === 'active' && room.isGuest(p.name)).map((p) => [p.name, { wake: !!allowed[p.name] }])) })(),
+    canWake: (() => { const h = Object.entries(cfg?.participants ?? {}).find(([, p]) => p.role === 'human')?.[0]; return !h || !room.isGuest(h) || !!room.allowed()[h] })(),
     members: room.members(),
+    // who is no longer here (removed by the owner, or left), who of them the owner removed from every room, the
+    // devices that would not follow an "add back" yet, and whether this device itself is behind a newer record
+    gone: room.gone().map((g) => ({ ...g, keys: undefined, everywhere: (cfg?.removedEverywhere ?? []).some((e) => g.keys.some((k) => e.keys.includes(k))) })),
+    olderDevices: room.isOwner ? room.olderDevices() : [],
+    newerRules: room.newerRules ?? null,
     budget: serializeBudget(room.budget()),
     reactions: room.reactions(),
     style: room.style(),
@@ -202,6 +204,7 @@ export function serve ({ app }) {
   app.on('login-ask', (ask) => push('login-ask', ask))
   app.on('login-progress', (p) => push('login-progress', p))
   app.on('login', (p) => push('login', p))
+  app.on('knocks', () => push('knocks', { knocks: app.login?.knocks() ?? [], asking: app.login?.asking() ?? [] }))
 
   const need = (cond, msg, status = 400) => { if (!cond) { const e = new Error(msg); e.status = status; throw e } }
   // ?conv= on a route: a conversation id, else the room's main conversation
@@ -299,12 +302,23 @@ export function serve ({ app }) {
 
     // ---- projects: a room bound to a folder, with its own seat ----
     'POST /api/projects': async (req) => {
-      const { folder, name, agent, via, home, prompt, org, place } = await body(req)
+      const { folder, name, agent, via, home, prompt, org, place, inside = false } = await body(req)
       // on another of the owner's devices: ask it (a signed, account-gated control); here: make it now
       if (home && home !== device.ref && home !== cfg.deviceName) return { pending: true, ...(await app.requestProject({ name, home, prompt, org })) }
+      const sub = (base) => join(base, String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
       if (!String(folder ?? '').trim()) {
         need(String(name ?? '').trim(), 'a project needs a folder or a name')
-        const dir = join(app.placeFor({ org, place }), String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
+        const dir = sub(app.placeFor({ org, place }))
+        mkdirSync(dir, { recursive: true })
+        return app.createProject({ folder: dir, name, agent, via, org })
+      }
+      // `inside`: the folder chosen is where the project's own folder goes, not the project's folder. So is a folder
+      // that already belongs to a project: a second project there would only be refused
+      if (inside || app.isProjectFolder(folder)) {
+        need(String(name ?? '').trim(), 'a project needs a name')
+        need(existsSync(resolvePath(String(folder).trim())), `no such folder: ${folder}`)
+        const dir = sub(resolvePath(String(folder).trim()))
+        need(!app.isProjectFolder(dir), `${dir} is already a project: choose another name`)
         mkdirSync(dir, { recursive: true })
         return app.createProject({ folder: dir, name, agent, via, org })
       }
@@ -317,7 +331,7 @@ export function serve ({ app }) {
     'GET /api/workspace': () => ({ workspace: app.workspace() }),
     'POST /api/workspace': async (req) => { const { workspace } = await body(req); need(String(workspace ?? '').trim(), 'a folder'); return { workspace: saveSettings({ workspace: resolvePath(String(workspace).trim().replace(/^~(?=$|\/)/, homedir())), workspaceChosen: true }).workspace } },
     // Project folders (src/places.js): the default, whether a person chose it, and the folders that serve organizations
-    'GET /api/places': (req, res, url) => ({ ...app.places(), options: url.searchParams.has('org') ? placeOptions(url.searchParams.get('org') || null, { places: loadSettings().places, workspace: app.workspace() }) : undefined }),
+    'GET /api/places': (req, res, url) => ({ ...app.places(), options: url.searchParams.has('org') ? placeOptions(url.searchParams.get('org') || null, { places: loadSettings().places, workspace: app.workspace(), learned: app.learnedPlaces() }) : undefined }),
     // add a folder, or change which organizations it serves: { path, orgs: [...] }
     'POST /api/places': async (req) => {
       const { path, orgs = [] } = await body(req)
@@ -466,14 +480,9 @@ export function serve ({ app }) {
         // a local agent: sign it in directly with its own consent
         const p = app.participants[name]
         const { consent } = await import('rkey')
-        return { enrolled: await room.approve({ participants: [{ ref: p.signer.ref, name, role: p.role, consent: await consent(p.signer, room.cfg.root) }] }) }
+        return { enrolled: await room.approve({ participants: [{ ref: p.signer.ref, name, role: p.role, consent: await consent(p.signer, room.cfg.root) }] }, { addBack: true }) }
       }
       return app.addMember(room.topic, name)
-    },
-    'POST /api/rooms/join': async (req) => {
-      const { invite } = await body(req)
-      const { room, request } = await app.joinRoom(invite)
-      return { room: snapshot(room), request: encodeRequest(request) }
     },
 
     'POST /api/send': async (req) => {
@@ -595,11 +604,19 @@ export function serve ({ app }) {
     'GET /api/debug/sync': async () => { await notes.open().catch(() => {}); return notes.status() },
     // this device's own downloads in flight (a pull that takes long): what each one waits for
     'GET /api/debug/downloads': () => notes.downloads(),
+    // The recording first, as it is, streamed to the note's folder: any length (a file, not a message).
+    'POST /api/debug/note-audio': async (req, res, url) => {
+      const { id, file, name } = notes.audioPath(url.searchParams.get('id'), url.searchParams.get('type') ?? '')
+      const { createWriteStream } = await import('node:fs')
+      await new Promise((resolve, reject) => { const w = createWriteStream(file); req.pipe(w); w.on('finish', resolve); w.on('error', reject); req.on('error', reject) })
+      return { id, file: name, bytes: statSync(file).size }
+    },
+    // Then the steps and the details (the audio inside, base64, from a page older than note-audio).
     'POST /api/debug/note': async (req) => {
-      const n = JSON.parse(await rawBody(req, MAX_BLOB) || '{}')
+      const n = JSON.parse(await rawBody(req, MAX_NOTE_BODY) || '{}')
       const audio = n.audio ? Buffer.from(String(n.audio), 'base64') : null
       need(Array.isArray(n.trace), 'a note needs its trace')
-      const saved = await notes.save({ id: n.id, audio, audioType: n.audioType, trace: n.trace, meta: n.meta })
+      const saved = await notes.save({ id: n.id, audio, audioType: n.audioType, audioFile: !!n.audioFile, trace: n.trace, meta: n.meta })
       return { ...saved, sharelink: (await notes.info()).sharelink }
     },
     // Share a saved note into a room: its files by hash (like any shared file) and one message that opens no
@@ -636,30 +653,43 @@ export function serve ({ app }) {
       return notes.unfollow(host)
     },
 
-    'GET /api/invite': (req, res, url) => {
-      const { room } = pick(url.searchParams.get('room'))
-      need(room.isOwner, 'only the room\'s owner can invite')
-      return { invite: encodeInvite(room.cfg), room: room.cfg.name }
-    },
-    'GET /api/request': async (req, res, url) => {
-      const { room } = pick(url.searchParams.get('room'))
-      return { request: encodeRequest(await app.request(room)), room: room.cfg.name }
-    },
-    'POST /api/approve': async (req) => {
-      const { room: key, code } = await body(req)
-      const { room } = pick(key)
-      need(room.isOwner, 'only the room\'s owner can approve')
-      return { enrolled: await room.approve(decodeRequest(code)), room: room.cfg.name }
-    },
+    // One key the owner removed or banned, put back as it was (this was "unban": it used to leave the key waiting
+    // for a new invitation; since 2026-12-02 the owner's undo is the whole of it).
     'POST /api/unban': async (req) => {
       const { room: key, ref } = await body(req)
       const { room } = pick(key)
-      need(room.isOwner, 'only the room owner can lift a ban')
-      const m = room.members().find((x) => x.reason === 'banned' && (x.ref === ref || x.ref.slice(8).startsWith(ref) || x.ref.includes(ref)))
-      need(m, `no banned key matching ${ref}`)
-      await room.unban(m.ref)
-      return { ok: true, unbanned: m.ref }
+      need(room.isOwner, 'only the room owner can add a key back')
+      const m = room.members().find((x) => room.putOut(x.ref) && (x.ref === ref || x.ref.slice(8).startsWith(ref) || x.ref.includes(ref)))
+      need(m, `no removed key matching ${ref}`)
+      await room.addBackKey(m.ref)
+      return { ok: true, unbanned: m.ref, back: m.ref }
     },
+    // Removing a person and adding them back (docs/removing-and-deleting.md, "People").
+    //   remove:   { room, name, everywhere? }  the owner puts them out of this room, or of every room of theirs
+    //   add-back: { room, name, everywhere? }  the undo, at once; nothing is asked of the person
+    //             { name, everywhere: true, at? } with no room: the undo of "everywhere", from the list in Settings
+    //   hide:     { room, name, hidden? }      this device stops listing a gone person (they stay removed)
+    'POST /api/members/remove': async (req) => {
+      const { room: key, name, everywhere = false } = await body(req)
+      need(name, 'who?')
+      const { room } = pick(key)
+      need(room.isOwner, 'only the room owner can remove someone')
+      need(!cfg.participants[name] || cfg.participants[name].role !== 'human', 'that is you: a device of yours is removed under Settings, Devices')
+      return app.removePerson(room.topic, name, { everywhere: !!everywhere })
+    },
+    'POST /api/members/add-back': async (req) => {
+      const { room: key, name, everywhere = false, at } = await body(req)
+      need(name, 'who?')
+      if (!key && everywhere) return app.addBackEverywhere(name, at) // from the list in Settings: no room is open
+      const { room } = pick(key)
+      return app.addBack(room.topic, name, { everywhere: !!everywhere })
+    },
+    'POST /api/members/hide': async (req) => {
+      const { room: key, name, hidden = true } = await body(req)
+      need(name, 'who?')
+      return pick(key).room.hideGone(name, hidden !== false)
+    },
+    'GET /api/members/removed-everywhere': () => app.removedEverywhere(),
     'POST /api/readopt': async (req) => {
       const { room: key, ref } = await body(req)
       const { room } = pick(key)
@@ -682,15 +712,10 @@ export function serve ({ app }) {
         const devices = await room.pruneDevices(reason)
         return { ok: true, revoked: [m.ref], devices }
       }
-      let tops = active.filter((x) => x.name === name && x.depth === 1 && !x.label?.startsWith('device:'))
-      need(tops.length, `nobody called ${name} in this room`)
-      // after a key roll the name has an account root (delegate) and old flat keys: by name means the old keys
-      // ...unless it's a ban: that must take the account root, or the root could just enroll a new session
-      if (reason !== 'banned' && tops.some((x) => x.scope.includes('delegate')) && tops.some((x) => !x.scope.includes('delegate'))) tops = tops.filter((x) => !x.scope.includes('delegate'))
+      need(active.some((x) => x.name === name && x.depth === 1 && !x.label?.startsWith('device:')), `nobody called ${name} in this room`)
       if (cfg.participants[name] && !room.isOwner) { await room.leave(name); return { ok: true } }
-      for (const m of tops) await room.revoke(m.ref, reason)
-      const devices = await room.pruneDevices(reason)
-      return { ok: true, revoked: tops.map((m) => m.ref), devices }
+      const r = await room.removePerson(name, reason)
+      return { ok: true, revoked: r.revoked, devices: r.devices.length }
     },
 
     // NDJSON stream of turns for a stream-bridged agent, across all rooms
@@ -898,22 +923,30 @@ export function serve ({ app }) {
 
     'POST /api/stop': () => { setTimeout(() => process.kill(process.pid, 'SIGTERM'), 100); return { ok: true } },
 
-    // ---- logging a new device in (see login.js) ----
+    // ---- invitations: letting someone into a room, logging a new device in (login.js) ----
+    // An invitation is a pearcore:// link, good once, for an hour, approved by the owner when it is used. It is the
+    // only link or code a person is ever given (docs/links.md): there is no route that hands out anything else.
     'POST /api/login/offer': async (req) => {
       need(!isRemote(req), 'start this from the device that holds the account', 403)
-      // with `room`, the code invites to that room alone; without, it logs a device in
-      const { room } = await body(req).catch(() => ({}))
-      const o = await app.login.offer({ room })
+      // with `room`, the link invites to that room alone; without, it logs a device in
+      const { room, conv } = await body(req).catch(() => ({}))
+      const o = await app.login.offer({ room, conv })
       return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
-    'POST /api/login/grant': async (req) => { const { topic } = await body(req); return app.login.grant(topic) },
+    'POST /api/login/grant': async (req) => { const { topic, wake } = await body(req); return app.login.grant(topic, { wake: !!wake }) },
+    // what this device is waiting to join (or was refused from, or has just joined), and "Stop asking"
+    'GET /api/login/knocks': () => ({ knocks: app.login.knocks() }),
+    'POST /api/login/stop': async (req) => { const { topic } = await body(req); return app.login.stopAsking(topic) },
+    // the owner lets a guest wake the project's agents, or stops letting them
+    'POST /api/members/allow': async (req) => { const { room, name, wake } = await body(req); need(room && name, 'which project, and who?'); return app.setAllow(room, name, { wake: !!wake }) },
     'POST /api/login/deny': async (req) => { const { topic } = await body(req); return app.login.deny(topic) },
     'POST /api/login/cancel': async (req) => { const { topic } = await body(req); return app.login.cancel(topic) },
     'POST /api/login/claim': async (req) => {
-      const { code } = await body(req)
-      need(code, 'paste or scan a code')
-      return app.login.claim(code)
+      const { code, wait = true } = await body(req)
+      need(code, 'paste or scan an invitation (a pearcore:// link)')
+      // the app knocks and is answered at once (the knock waits on disk); the CLI waits for the yes
+      return app.login.claim(code, { wait: wait !== false })
     },
     'GET /api/login': () => ({ pending: app.login.pending() }),
     'GET /api/debug/agent': (req, res, url) => {

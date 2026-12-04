@@ -2,7 +2,7 @@
 // created or joined while the daemon runs (GUI or CLI); no restart needed.
 
 import { join, resolve, basename } from 'node:path'
-import { cleanPlaces, placeFor } from './places.js'
+import { cleanPlaces, learnedPlaces, placeFor } from './places.js'
 import { trashFolder, trashRefusal } from './trash.js'
 
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
@@ -18,11 +18,13 @@ import { createCore } from 'pearcore/src/core.js'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, readKeyFile } from './config.js'
 import { RoomStore } from './store.js'
-import { Room, joinRequest } from './room.js'
+import { Room } from './room.js'
 import { AgentRunner, askSettings } from './agents.js'
 import { parseTools, resolveTools, describeTools } from './tools.js'
 import { providerSettings, checkPermissionMode, checkModel, checkProviderName, checkBaseUrl, checkAutoLimit, describeProviders, describeRun, MODE_WORDS, PERMISSION_MODES } from './seat-settings.js'
-import { serve, decodeInvite, encodeInvite } from './server.js'
+import { serve } from './server.js'
+import { roomCard, readCard } from './room-card.js'
+import { cardFrom } from './old-room-code.js'
 import { SCOPES } from './proto.js'
 import { Login } from './login.js'
 
@@ -34,7 +36,9 @@ function checkVia (via) {
 }
 
 async function openCore (cfg) {
-  const core = await createCore({ rootPath: join(dataDir(), 'pearcore') })
+  // RKEYCHAT_BOOTSTRAP ('host:port'): the one meeting point this copy is given. Only the practice profile of a test
+  // build sets it (scripts/start.sh --practice, scripts/practice-network.mjs), so that copy never reaches the real network.
+  const core = await createCore({ rootPath: join(dataDir(), 'pearcore'), bootstrap: process.env.RKEYCHAT_BOOTSTRAP || null })
   // pearcore (through c8633de) attaches its file-watcher handlers unbound, so the
   // first change to a shared file crashes the process. Bind them before it starts watching.
   const reg = core.managers?.spaceFiles?.localFileRegistry
@@ -143,11 +147,11 @@ export class App extends EventEmitter {
     })
     // a proposal (or its answer) between the owner's devices: the pages show it under Activity
     room.on('record', (rec) => { if (rec.kind === 'control' && (rec.action === 'propose' || rec.action === 'resolve')) this.emit('proposals-changed') })
-    room.on('invite', async ({ code, from }) => {
+    room.on('invite', async ({ card, code, from }) => {
       try {
-        const inv = decodeInvite(code)
+        const inv = cardFrom({ card, code })
         if (this.rooms.has(inv.topic) || inv.root !== rcfg.root) return
-        await this.joinRoom(code)
+        await this.joinRoom(inv)
         console.log(`joined "${inv.name}" (invited via "${from}")`)
       } catch (err) { console.error('[invite]', err.message) }
     })
@@ -158,7 +162,7 @@ export class App extends EventEmitter {
     }
     this.rooms.set(rcfg.topic, { room, runners })
     // a config key that the room doesn't know is the silent way an agent goes deaf: say so
-    const check = () => { for (const [name, p] of Object.entries(participants)) { const ref = room.local[name]?.signer.ref; if (room.state && ref && !room.state.isActive(ref)) console.error(`[${rcfg.name}] WARNING: ${name}'s key on this device (${ref.slice(0, 24)}…) is ${room.state.status(ref)} here; it can't post or be woken. rkeychat request --room "${rcfg.name}" and have the owner approve it.`) } }
+    const check = () => { for (const [name, p] of Object.entries(participants)) { const ref = room.local[name]?.signer.ref; if (room.state && ref && !room.state.isActive(ref)) console.error(`[${rcfg.name}] WARNING: ${name}'s key on this device (${ref.slice(0, 24)}…) is ${room.state.status(ref)} here; it can't post or be woken. Ask the owner for an invitation to "${rcfg.name}" and use it here: rkeychat room join LINK.`) } }
     room.on('chain', check); setTimeout(check, 3000).unref?.()
     this.emit('room-added', this.rooms.get(rcfg.topic))
     // what this room already holds for us: a close we missed, or project requests still to honour (one that
@@ -173,8 +177,8 @@ export class App extends EventEmitter {
 
   // A project agent: a Claude Code conversation that lives in `dir`, with its own key
   // in `dir/.rkeychat/agent.json`. Added live — no daemon restart — and signed into
-  // every room this device owns right away; rooms owned elsewhere need the usual
-  // `rkeychat request` + approval, like any new key on this device.
+  // every room this device owns right away; rooms owned elsewhere need an invitation
+  // from their owner (rkeychat room join LINK) and the owner's yes, like any new key on this device.
   async addAgent ({ name, dir, permissionMode = 'acceptEdits', tools, model = null, via = 'cli', rooms = null }) {
     name = String(name ?? '').trim().toLowerCase()
     permissionMode = checkPermissionMode(permissionMode ?? 'acceptEdits')
@@ -505,7 +509,7 @@ export class App extends EventEmitter {
       const p = this.participants[seat]
       room.local[seat] = p
       this.rooms.get(room.topic).runners.set(seat, new AgentRunner(room, seat, p.bridge))
-      await room.approve({ participants: [{ ref: p.signer.ref, name: seat, role: 'agent', consent: await consent(p.signer, room.cfg.root) }] })
+      await room.approve({ participants: [{ ref: p.signer.ref, name: seat, role: 'agent', consent: await consent(p.signer, room.cfg.root) }] }, { addBack: true })
       seatInfo = { name: seat, dir: folder, existing: true }
     } else {
       seatInfo = await this.addAgent({ name: seat, dir: folder, via, rooms: [room.topic] })
@@ -526,11 +530,19 @@ export class App extends EventEmitter {
   // Not ~/Projects: that is often a person's own folder of work (it is Guy's), and a tool must not drop folders into it unasked.
   workspace () { return resolve(String(loadSettings().workspace || join(homedir(), 'rKeyChat'))) }
   // where a new project's folder goes: the organization's folder, a chosen one, or the default (src/places.js)
-  placeFor ({ org, place } = {}) { const s = loadSettings(); return placeFor({ org, place }, { places: s.places, workspace: this.workspace() }) }
+  placeFor ({ org, place } = {}) { const s = loadSettings(); return placeFor({ org, place }, { places: s.places, workspace: this.workspace(), learned: this.learnedPlaces() }) }
   places () {
     const s = loadSettings()
-    return { workspace: this.workspace(), chosen: !!s.workspaceChosen, places: cleanPlaces(s.places).map((p) => ({ ...p, exists: existsSync(p.path) })) }
+    return { workspace: this.workspace(), chosen: !!s.workspaceChosen, places: cleanPlaces(s.places).map((p) => ({ ...p, exists: existsSync(p.path) })), learned: this.learnedPlaces() }
   }
+  // the folders each organization's projects already live in on this device (src/places.js, learnedPlaces)
+  learnedPlaces () {
+    const projects = [...this.rooms.values()].map(({ room }) => ({ name: room.cfg.name, folder: room.cfg.folder ?? null, org: room.appInfo()?.org ?? null }))
+    return learnedPlaces(projects).filter((p) => existsSync(p.path))
+  }
+  // The folder already belongs to a project here: the new one is made inside it, named after the new name
+  // (2026-12-03: choosing ~/Podcasts/Bitcoin Audible for a new project in that organization said "already a project").
+  isProjectFolder (folder) { const f = resolve(String(folder ?? '').trim()); return this.cfg.rooms.some((r) => r.folder === f) }
 
   // A 'project' control that names this device as home: make the folder under the workspace root and the
   // project, and answer with the room's app note (`request` = the control's id). A request is marked done only
@@ -723,6 +735,17 @@ export class App extends EventEmitter {
     return { ok: true, choice }
   }
 
+  // Let a person who is not one of the owner's own keys wake the project's agents, or stop letting them (Guy,
+  // 2026-12-04). A signed 'allow' note, account-gated: only the owner's keys may write it (room.mayWake reads it).
+  async setAllow (key, name, { wake = false } = {}) {
+    const r = this.find(key); if (!r) throw new Error(`no room "${key}"`)
+    if (!r.room.isOwner) throw new Error('only the owner can let someone use the agents')
+    const human = Object.entries(this.cfg.participants).find(([, p]) => p.role === 'human')?.[0]
+    await r.room.setAllow(human, String(name), { wake: !!wake })
+    r.room.emit('changed')
+    return { name: String(name), wake: !!wake }
+  }
+
   // Put a room in an organization (or take it out: org null). Owner only; the note is signed and shared.
   async setRoomOrg (key, org) {
     const r = this.find(key); if (!r) throw new Error(`no room "${key}"`)
@@ -818,7 +841,7 @@ export class App extends EventEmitter {
         if (!session) continue
         try {
           await target.approve({ device: { ref: d.key, name: devName, consent: d.consent }, participants: [{ ref: session.key, name: human, role: 'human', consent: session.consent }] }, { asOwner: true })
-          await source.sendInvite(d.key, encodeInvite(target.cfg), target.cfg.name)
+          await source.sendInvite(d.key, roomCard(target.cfg))
           mine.add(d.key); added.push(devName)
         } catch (err) { console.error(`[${target.cfg.name}] ${devName}:`, err.message) }
       }
@@ -840,9 +863,104 @@ export class App extends EventEmitter {
     return [...out.values()]
   }
 
+  // ---- removing a person, and adding them back (Guy, 2026-12-02: "i want nothing to feel trapped or irrevocable")
+  //
+  // A removal is a statement in one room's member record: it is "where" by itself. "Everywhere" is that same
+  // removal made in every room of mine the person is in, plus a line in this device's config, so that the person's
+  // keys cannot ask to join any room of mine and are not carried into another one by accident.
+  // A person is their keys, never their name: another "bob" in another room is another person.
+
+  /** The rooms I own in which one of these keys is somebody: [{ room, name }]. `gone`: where they were put out. */
+  #roomsOf (keys, { gone = false } = {}) {
+    const set = new Set(keys); const out = []
+    for (const { room } of this.rooms.values()) {
+      if (!room.isOwner || !room.chain) continue
+      const m = room.members().find((x) => set.has(x.ref) && !x.label?.startsWith('device:') && (gone ? room.putOut(x.ref) : x.status === 'active' && x.depth === 1))
+      if (m) out.push({ room, name: m.name })
+    }
+    return out
+  }
+
+  async removePerson (topic, name, { everywhere = false, reason = 'removed' } = {}) {
+    const here = this.rooms.get(topic)?.room
+    if (!here?.isOwner) throw new Error('only the room owner can remove someone')
+    const first = await here.removePerson(name, reason)
+    const keys = new Set(first.keys); const rooms = [here.cfg.name]
+    if (everywhere) {
+      for (const { room, name: theirName } of this.#roomsOf(first.keys)) {
+        if (room === here) continue
+        try { for (const k of (await room.removePerson(theirName, reason)).keys) keys.add(k); rooms.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] could not remove ${theirName}:`, err.message) }
+      }
+      const list = (this.cfg.removedEverywhere ?? []).filter((e) => !e.keys.some((k) => keys.has(k)))
+      this.cfg.removedEverywhere = [...list, { name, keys: [...keys], at: Date.now() }]
+      saveConfig(this.cfg)
+      this.#everywhereChanged()
+    }
+    this.emit('rooms-changed')
+    return { removed: name, rooms, everywhere }
+  }
+
+  async addBack (topic, name, { everywhere = false } = {}) {
+    const here = this.rooms.get(topic)?.room
+    if (!here?.isOwner) throw new Error('only the room owner can add someone back')
+    const keys = here.members().filter((m) => m.name === name).map((m) => m.ref)
+    const first = await here.addBack(name)
+    const rooms = [here.cfg.name]; const older = new Set(first.older)
+    if (everywhere) {
+      const entry = (this.cfg.removedEverywhere ?? []).find((e) => e.keys.some((k) => keys.includes(k)))
+      const all = [...new Set([...keys, ...(entry?.keys ?? [])])]
+      for (const { room, name: theirName } of this.#roomsOf(all, { gone: true })) {
+        if (room === here) continue
+        try { for (const d of (await room.addBack(theirName)).older) older.add(d); rooms.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] could not add ${theirName} back:`, err.message) }
+      }
+      if (entry) { this.cfg.removedEverywhere = this.cfg.removedEverywhere.filter((e) => e !== entry); saveConfig(this.cfg); this.#everywhereChanged() }
+    }
+    this.emit('rooms-changed')
+    return { back: name, rooms, everywhere, devices: first.devices, older: [...older] }
+  }
+
+  /**
+   * The list of people removed everywhere changed: every room says so again. A room's page marks such a person
+   * ("from every project"), and the room's own notice may have gone out before the list was saved.
+   */
+  #everywhereChanged () {
+    for (const { room } of this.rooms.values()) if (room.isOwner) room.emit('changed')
+  }
+
+  /** The people removed from every room of mine: names and dates only (their keys stay in the config). */
+  removedEverywhere () {
+    return (this.cfg.removedEverywhere ?? []).map((e) => ({ name: e.name, at: e.at, rooms: this.#roomsOf(e.keys, { gone: true }).map((r) => r.room.cfg.name) }))
+  }
+
+  /**
+   * The undo of "everywhere", said from the list itself (no room is open): back in every room of mine they were put
+   * out of, and off the list. Somebody whose rooms are all gone is simply taken off the list.
+   */
+  async addBackEverywhere (name, at) {
+    const entry = (this.cfg.removedEverywhere ?? []).find((e) => e.name === name && (at == null || e.at === at))
+    if (!entry) throw new Error(`${name} is not on the list of people removed everywhere`)
+    const rooms = []; const older = new Set()
+    for (const { room, name: theirName } of this.#roomsOf(entry.keys, { gone: true })) {
+      try { for (const d of (await room.addBack(theirName)).older) older.add(d); rooms.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] could not add ${theirName} back:`, err.message) }
+    }
+    this.cfg.removedEverywhere = this.cfg.removedEverywhere.filter((e) => e !== entry)
+    saveConfig(this.cfg)
+    this.#everywhereChanged()
+    this.emit('rooms-changed')
+    return { back: name, rooms, everywhere: true, devices: [], older: [...older] }
+  }
+
+  /** One of these keys belongs to a person removed from every room of mine. */
+  removedEverywhereHas (refs) {
+    const set = new Set(refs.filter(Boolean))
+    return (this.cfg.removedEverywhere ?? []).some((e) => e.keys.some((k) => set.has(k)))
+  }
+
   async addMember (topic, name) {
     const target = this.rooms.get(topic)?.room
     if (!target?.isOwner) throw new Error('you can only add people to rooms you own')
+    // removed from this room by me: adding them is the undo
+    if (target.gone().some((g) => g.name === name && g.how === 'removed')) return { added: name, ...(await this.addBack(topic, name)) }
     const source = [...this.rooms.values()].map((r) => r.room).find((r) => r.isOwner && r !== target && r.cfg.root === target.cfg.root && r.enrollmentOf(name))
     if (!source) throw new Error(`${name} isn't in any of your other rooms yet — invite them the usual way`)
     const { participant, device } = source.enrollmentOf(name)
@@ -857,13 +975,14 @@ export class App extends EventEmitter {
     await target.approve({
       device: { ref: device.key, name: device.label.replace(/^device:/, ''), consent: device.consent },
       participants: [{ ref: participant.key, name, role, consent: participant.consent, account }]
-    })
-    await source.sendInvite(device.key, encodeInvite(target.cfg), target.cfg.name)
+    }, { addBack: true })
+    await source.sendInvite(device.key, roomCard(target.cfg))
     return { added: name, via: source.cfg.name }
   }
 
-  async joinRoom (invite) {
-    const inv = decodeInvite(invite)
+  // Open a room this device has been let into, from the room's card (room-card.js).
+  async joinRoom (card) {
+    const inv = readCard(card)
     if (this.rooms.has(inv.topic)) throw new Error(`already in "${inv.name}"`)
     const rcfg = { ...inv, dir: `rooms/${inv.topic.slice(0, 16)}` }
     const list = await this.core.space.list()
@@ -871,11 +990,7 @@ export class App extends EventEmitter {
     this.cfg.rooms.push(rcfg)
     saveConfig(this.cfg)
     const room = await this.#open(rcfg)
-    return { room, request: await this.request(room) }
-  }
-
-  request (room) {
-    return joinRequest({ root: room.cfg.root, deviceName: this.cfg.deviceName, device: this.device, participants: this.participants, state: room.state })
+    return { room }
   }
 }
 
@@ -891,6 +1006,8 @@ export async function bootDaemon ({ createRoomName } = {}) {
   const app = new App({ cfg, core, device })
   await app.init()
   app.login = new Login(app)
+  // knocks this device was waiting on, and the owner's open invitations, outlive a restart (src/login.js)
+  app.login.resume().catch((err) => console.error('[login] resume:', err.message))
   if (createRoomName && !cfg.rooms.some((r) => r.name === createRoomName)) await app.createRoom(createRoomName)
   const server = await serve({ app })
 
