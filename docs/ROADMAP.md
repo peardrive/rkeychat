@@ -112,6 +112,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   lists; the list kept and shown at once, only who is online waits (a spinner, then green or grey); a post's "who
   sees this" says the space's real member count and opens to that list, with a search on top. Wanted here: the same
   one list in PearKit, and the invitation (docs/links.md) offered from it, in a project and in a conversation.
+- **Invite and join, from this app** (2026-12-04, Guy: "we have a way to invite them from the settings, but we
+  actually have no way to join ... I get a link. I have nowhere to put it in this app"; "I want to be able to invite
+  my brother and have him join a conversation"). The plan, in three parts with four questions: docs/invite-and-join-plan.md.
+  (1) Home's sidebar top: "Create new" left, "Join with key" right (PearDrive's two tiles); the join says what it is
+  for (organization › project › conversation) and knocks; the knock lasts until answered or "Stop asking", on both
+  sides, across restarts (today it gives up after 3 minutes and lives in memory); "Jeff is knocking" with Approve and
+  Reject in the conversation, in Activity and Home, and in the project's settings above one "+ Invite" button used
+  everywhere. (2) Scope: an organization gets a members list of its own and one yes puts a person in all its projects;
+  a conversation invited to on its own becomes its own room inside its project (recommended over a key per
+  conversation, which pearcore cannot do today). (3) The sidebar's foot: Debug beside Settings, bottom left, as in
+  PearDrive; an Account button above Settings (who, devices, later friends and peers).
 - **Delete the old room code** (2026-12-02; Guy's answer to the one question of "One kind of link": two steps).
   Today `src/old-room-code.js` still packs a room's card the old way, beside the card, in the two messages devices
   send each other, because the phone, the Mac Mini and friends' copies read nothing else until they update. When
