@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "bash scripts/start.sh",
-    "test": "node --test test/*.test.js",
+    "test": "node --import ./test/setup.mjs --test test/*.test.js",
     "app:build": "npm --prefix app run build",
     "dist:mac": "bash scripts/build-app.sh mac",
     "dist:linux": "bash scripts/build-app.sh linux",

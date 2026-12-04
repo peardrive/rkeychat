@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { Knock, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -43,7 +43,15 @@ export interface Api {
    */
   removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
   /** Make an invitation to this room: a pearcore:// link, good once, for an hour. Only on the owner's device. */
-  offerInvitation(room: string): Promise<Invitation>;
+  offerInvitation(room: string, conv?: string | null): Promise<Invitation>;
+  /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
+  claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null }>;
+  /** What this device is waiting to join, was refused from, or has just joined. */
+  knocks(): Promise<{ knocks: Knock[] }>;
+  /** "Stop asking", or take an answered knock off the list. */
+  stopKnock(topic: string): Promise<unknown>;
+  /** The owner lets a person who is not one of their own keys wake the project's agents, or stops letting them. */
+  allowMember(b: { room: string; name: string; wake: boolean }): Promise<{ name: string; wake: boolean }>;
   /** Close an invitation before it is used or runs out. */
   cancelInvitation(topic: string): Promise<unknown>;
   /** The owner removes a person from this project, or from every project of theirs. */
@@ -63,7 +71,8 @@ export interface Api {
   /** What a project's agents may read and run without asking, and the owner's changes to it (signed grants). */
   grants(room: string): Promise<GrantsInfo>;
   grant(body: { room: string; folder?: string; rule?: string; revoke?: boolean }): Promise<Rec & { grants: Grant[] }>;
-  loginGrant(topic: string): Promise<unknown>;
+  /** Let a knocking device in; `wake`: the people on it may also wake the project's agents. */
+  loginGrant(topic: string, wake?: boolean): Promise<unknown>;
   loginDeny(topic: string): Promise<unknown>;
   debugNotes(): Promise<DebugSpaceInfo & { notes: DebugNoteInfo[] }>;
   /** Who is on the notes space and which reader has fetched which note. */
@@ -201,7 +210,11 @@ export const httpApi: Api = {
   files: (room) => get('files', { room }),
   fetchFile: (b) => post('fetch', b),
   removeFile: (b) => post('files/remove', b),
-  offerInvitation: (room) => post('login/offer', { room }),
+  offerInvitation: (room, conv) => post('login/offer', { room, conv: conv ?? undefined }),
+  claimInvitation: (code) => post('login/claim', { code, wait: false }),
+  knocks: () => get('login/knocks'),
+  stopKnock: (topic) => post('login/stop', { topic }),
+  allowMember: (b) => post('members/allow', b),
   cancelInvitation: (topic) => post('login/cancel', { topic }),
   removeMember: (b) => post('members/remove', b),
   addBackMember: (b) => post('members/add-back', b),
@@ -214,7 +227,7 @@ export const httpApi: Api = {
   answerAsk: (b) => post('asks/answer', b),
   grants: (room) => get('grants', { room }),
   grant: (b) => post('grants', b),
-  loginGrant: (topic) => post('login/grant', { topic }),
+  loginGrant: (topic, wake) => post('login/grant', { topic, wake: !!wake }),
   loginDeny: (topic) => post('login/deny', { topic }),
   debugNotes: () => get('debug/notes'),
   debugSync: () => get('debug/sync'),

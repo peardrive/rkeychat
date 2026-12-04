@@ -24,7 +24,7 @@ import { oldRoomCode } from './old-room-code.js'
 export const FEED_SKIP = ['react', 'redact', 'invite']
 // controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone; 'propose' and
 // 'resolve' are one of the owner's devices asking for something only the device with the room's key may do
-export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve']
+export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow']
 // what a device may propose (docs/removing-and-deleting.md)
 export const PROPOSALS = ['delete']
 const PROPOSAL_TTL = 30 * 86_400_000
@@ -1451,7 +1451,28 @@ export class Room extends EventEmitter {
     if (!n || n.parent !== this.chain.root || !s.isActive(ref)) return false
     const scope = s.scopeOf(ref)
     // a person on one of the owner's devices: admin, and not an account root of someone else (those carry delegate)
-    return scope.includes(SCOPES.admin) && !scope.includes('delegate')
+    if (!scope.includes(SCOPES.admin) || scope.includes('delegate')) return false
+    // ...and the owner's name. A guest whose device had no account of its own (a fresh install that joins before it
+    // makes anything) is enrolled straight under this root too, so the parent alone does not say it is the owner
+    // (2026-12-04: such a guest passed this check, so it could answer the agents' asks and change seats). Nobody else
+    // may take the owner's name in a room (approve refuses it), so the name settles it.
+    const owner = this.ownerName()
+    return !owner || nameOf(n.label) === owner
+  }
+
+  // The owner's name here: the first person this room's own root enrolled, the one who made the room. The owner's
+  // other devices come in under that name (approve, asOwner); an invitation may never use it.
+  ownerName () {
+    const entries = this.chain?.entries ?? []
+    if (this.ownerNameAt === entries.length) return this.ownerNameCached
+    let name = null
+    for (const e of entries) {
+      const op = e.op
+      if (op?.t === 'enroll' && op.parent === this.chain.root && Array.isArray(op.scope) && op.scope.includes(SCOPES.admin) && !op.scope.includes('delegate') && op.label) { name = nameOf(op.label); break }
+    }
+    this.ownerNameAt = entries.length
+    this.ownerNameCached = name
+    return name
   }
 
   // Describe a conversation: a signed 'conv' note by a local human. Fields left undefined are unchanged.
@@ -1466,6 +1487,32 @@ export class Room extends EventEmitter {
   }
 
   // Say which app this room belongs to and what it is to it (see proto.js 'app'). Owner-side, once per change.
+  // ---------- who may wake the agents (Guy, 2026-12-04) ----------
+  // The owner's own keys always may. Anyone else (a person let in by an invitation) talks in the room, and the agents
+  // wait, until the owner says that person may use them: the newest 'allow' note naming them decides.
+  async setAllow (name, who, { wake = false } = {}) { return this.control(name, 'allow', { name: who, wake: !!wake }) }
+
+  // { name: true|false } from the 'allow' notes, newest wins
+  allowed () {
+    const out = {}
+    for (const r of this.store.ordered) if (r.kind === 'control' && r.action === 'allow' && r.name) out[r.name] = !!r.wake
+    return out
+  }
+
+  // May this record (a message) wake an agent? The owner's keys, the room's agents and those the owner allowed.
+  mayWake (rec, allowed = this.allowed()) {
+    if (!rec?.human) return true
+    if (this.isOwnerKey(rec.author)) return true
+    return !!allowed[this.view(rec).name]
+  }
+
+  // Is this one of the owner's own people (not a guest)? By name, for the page.
+  isGuest (name) {
+    const row = this.participantsList().find((p) => p.name === name)
+    if (!row || row.role !== 'human') return false
+    return !row.keys.some((k) => k.status === 'active' && this.isOwnerKey(k.ref))
+  }
+
   async setApp (name, { app = 'rkeychat', role, title, icon, home, org, request } = {}) {
     if (role !== undefined && !APP_ROLES.includes(role)) throw new Error(`role must be one of ${APP_ROLES.join(', ')}`)
     return this.control(name, 'app', { app, role, name: title, icon, home, org, request })
@@ -1525,7 +1572,10 @@ export class Room extends EventEmitter {
     const answered = new Set(log.filter((r) => r.name === name).flatMap((r) => r.re ?? []))
     const passed = this.passed.get(name) ?? new Set()
     const byId = new Map(log.map((r) => [r.id, r]))
-    const mine = log.slice(lastOwn + 1).filter((r) => addressedTo(r, name, byId) && !answered.has(r.id) && !passed.has(r.id))
+    // a person the owner has not let use the agents does not wake them (room.mayWake); their words are still read
+    // when someone who may wakes the agent
+    const allowed = this.allowed()
+    const mine = log.slice(lastOwn + 1).filter((r) => addressedTo(r, name, byId) && !answered.has(r.id) && !passed.has(r.id) && this.mayWake(r, allowed))
     const direct = (t) => t.mentions.includes(name) || (t.human && t.re?.length > 0) // named, or a reply to this agent
     const rule = this.ruleFor(name)
     if (this.overBudget(name)) return [] // spent its allowance for the day: not woken, so it costs nothing

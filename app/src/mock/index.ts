@@ -4,7 +4,7 @@
  */
 import { ApiError, type Api } from '../api';
 import type { EventHandlers, EventSink } from '../events';
-import type { Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -359,6 +359,18 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
 /* ───────────── the bus ───────────── */
 
 const listeners = new Set<EventHandlers>();
+// Invitations this device used, and devices knocking at the owner's projects (the GUI tests make one knock with
+// globalThis.__mockKnock(roomTopic), as a device using an invitation would).
+let mockKnocks: Knock[] = [];
+let mockAsking: LoginAsk[] = [];
+(globalThis as { __mockKnock?: (topic: string, conv?: string) => void }).__mockKnock = (topic: string, conv = 'main') => {
+  const r = rooms.get(topic) ?? [...rooms.values()][0];
+  const title = r?.convs.get(conv)?.title ?? 'General';
+  const a: LoginAsk = { topic: hex() + hex(), device: 'ed25519:' + hex(), deviceName: "Jeff's laptop", names: [{ name: 'jeff', role: 'human' }], room: r?.name ?? null, action: 'room', at: Date.now(), roomTopic: r?.topic ?? null, org: null, conv, convTitle: title };
+  mockAsking.push(a);
+  emit('login-ask', a);
+};
+
 function emit<K extends EventName>(name: K, data: Events[K]) {
   for (const h of listeners) (h[name] as ((d: Events[K]) => void) | undefined)?.(data);
 }
@@ -670,6 +682,29 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { cancelled: topic };
   },
+  // Join with key: a pearcore link knocks and waits, as on the daemon; "Stop asking" takes it away
+  async claimInvitation(code) {
+    await sleep(LATENCY);
+    if (!/^pearcore:\/\//.test(code.trim())) throw new ApiError(400, "that isn't a pearcore link");
+    const k: Knock = { topic: hex() + hex(), action: 'room', status: 'waiting', reason: null, at: Date.now(), roomName: 'Memo by Anjou', org: 'Anjou', convTitle: 'General', from: 'jeffrey', joined: [] };
+    mockKnocks.push(k);
+    emit('knocks', { knocks: [...mockKnocks], asking: [...mockAsking] });
+    return { waiting: true, action: 'room', knock: k };
+  },
+  async knocks() {
+    await sleep(LATENCY);
+    return { knocks: [...mockKnocks] };
+  },
+  async stopKnock(topic) {
+    await sleep(LATENCY);
+    mockKnocks = mockKnocks.filter((k) => k.topic !== topic);
+    emit('knocks', { knocks: [...mockKnocks], asking: [...mockAsking] });
+    return { stopped: topic };
+  },
+  async allowMember({ name, wake }) {
+    await sleep(LATENCY);
+    return { name, wake };
+  },
   // like the daemon: the removal is at once, the person stays in the list with the undo beside them
   async removeMember({ room: key, name, everywhere = false }) {
     await sleep(LATENCY);
@@ -777,10 +812,11 @@ export const mockApi: Api = {
   },
   async loginAsks() {
     await sleep(LATENCY);
-    return { asking: [] };
+    return { asking: [...mockAsking] };
   },
-  async loginGrant() {
+  async loginGrant(topic) {
     await sleep(LATENCY);
+    mockAsking = mockAsking.filter((a) => a.topic !== topic);
     return { granted: 'guy-phone' };
   },
   async debugNotes() {
@@ -827,8 +863,9 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { ok: true, id };
   },
-  async loginDeny() {
+  async loginDeny(topic) {
     await sleep(LATENCY);
+    mockAsking = mockAsking.filter((a) => a.topic !== topic);
     return { denied: 'guy-phone' };
   },
   async workspace() {

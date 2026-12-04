@@ -14,6 +14,9 @@
 // travels through it.
 
 import { randomBytes } from 'node:crypto'
+import { readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import { dataDir } from './config.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { digest, verifySig } from 'rkey'
 import { envelope, isOurs } from './proto.js'
@@ -22,10 +25,15 @@ import { roomCard } from './room-card.js'
 import { oldRoomCode, cardFrom, cardsAnswered } from './old-room-code.js'
 import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
 
-// How long an invitation stays answerable. Long enough to send someone the link and
-// let them get to it; short enough that one you forgot about dies by itself. It is
-// used-once whatever happens, and the host can cancel any of them early.
+// How long an invitation can be USED. Long enough to send someone the link and let them get to it; short enough
+// that one you forgot about dies by itself. It is used-once whatever happens, and the host can cancel any of them
+// early. Once used, the knock waits for the owner's answer for as long as it takes (Guy, 2026-12-04: "Link is good
+// once, but always requires approval"; the waiting device keeps "Waiting to join" until a yes, a no or "Stop asking").
 const TTL = 60 * 60_000
+// How often a waiting device knocks again: quickly while the link is fresh, then calmly for as long as it waits.
+export const KNOCK_FAST = 3_000
+export const KNOCK_CALM = 30_000
+const FAST_FOR = 60_000
 // Seconds after an invitation is used at which the network is asked again, while nobody has been found on it.
 export const LOOK_AGAIN = [4, 10, 20, 40, 80, 130]
 // What a device hears when the owner removed it, or everybody on it, and it asks to come back.
@@ -72,8 +80,11 @@ export class Login {
     // 'ask' (default) means nothing is granted until the host says so. 'auto' is the
     // old behaviour, kept only because a scripted test wants it.
     this.approve = process.env.RKEYCHAT_AUTO_APPROVE === '1' ? 'auto' : 'ask'
-    this.offers = new Map() // topic -> { token, space, expires, name, done }
-    this.claims = new Map() // topic -> { resolve, reject, timer }
+    this.offers = new Map() // topic -> { space, expires, name, done, used, asked, request, room, roomName, conv… }
+    this.claims = new Map() // topic -> { resolve, reject, … } while this device knocks
+    // What this device is waiting to join (or was refused from), kept on disk: [{ topic, sharelink, action, status,
+    // reason, at, roomName, org, convTitle, from }]. status: 'waiting' | 'refused' | 'joined'.
+    this.knocksList = readJSON(join(dataDir(), 'knocks.json'), [])
     this.progress = null // what the running claim is doing, for the UI
     app.core.emitter.on('SpaceMessage', (e) => this.#onMessage(e).catch((err) => console.error('[login]', err.message)))
     if (process.env.RKEYCHAT_LOGIN_TRACE) app.core.emitter.on('SpaceMessage', (e) => { if (this.claims.size || this.offers.size) console.log(`[login] trace ${e.message.topic.slice(0, 8)} ${typeof e.content} ${e.content?.type ?? e.content?.app ?? String(e.content).slice(0, 30)} from ${Buffer.from(e.info?.publicKey ?? '').toString('hex').slice(0, 8)}`) })
@@ -96,7 +107,7 @@ export class Login {
   // An hour by default: long enough to send someone the link and let them get to it,
   // short enough that a forgotten one dies on its own. It is used-once regardless,
   // and the host can see and cancel every live one (`pending`, `cancel`).
-  async offer ({ room: roomKey, ttl = TTL } = {}) {
+  async offer ({ room: roomKey, conv = null, ttl = TTL } = {}) {
     const cfg = this.app.cfg
     const [name] = Object.entries(cfg.participants).find(([, p]) => p.role === 'human') ?? []
     if (!name) throw new Error('this device has no account to invite anyone with')
@@ -114,22 +125,58 @@ export class Login {
       permissionBroadcast: true
     })
     const expires = Date.now() + ttl
+    const convo = room && conv ? room.conversation?.(conv) : null
     this.offers.set(space.topicHash, {
       space, expires, name, done: false, used: null,
       nonce: decodeShareLink(space.sharelink).nonce,
-      room: room?.topic ?? null, roomName: room?.cfg.name ?? null
+      room: room?.topic ?? null, roomName: room?.cfg.name ?? null,
+      org: room?.appInfo?.()?.org ?? null, conv: convo ? convo.conv : null, convTitle: convo ? convo.title : null
     })
     this.#sweep(space.topicHash).catch(() => {})
-    const timer = setTimeout(() => this.#close(space.topicHash), ttl)
-    timer.unref?.()
+    this.#armExpiry(space.topicHash)
+    this.#saveOffers()
     return { code: space.sharelink, expires, name, room: room?.cfg.name ?? null, action: room ? 'room' : 'login', topic: space.topicHash }
+  }
+
+  // An invitation nobody used dies at its hour. One that was used waits for its answer: no clock closes it.
+  #armExpiry (topic) {
+    const o = this.offers.get(topic)
+    if (!o) return
+    clearTimeout(o.expiry)
+    o.expiry = setTimeout(() => { if (!this.offers.get(topic)?.asked) this.#close(topic) }, Math.max(0, o.expires - Date.now()))
+    o.expiry.unref?.()
+  }
+
+  // The owner's open invitations, kept on disk so a knock outlives a restart of the owner's app.
+  #saveOffers () {
+    const out = [...this.offers.entries()].map(([topic, o]) => ({ topic, expires: o.expires, name: o.name, nonce: o.nonce, room: o.room, roomName: o.roomName, org: o.org, conv: o.conv, convTitle: o.convTitle, used: o.used, asked: o.asked ?? null, request: o.request ?? null, granted: !!o.granted }))
+    writeJSON(join(dataDir(), 'invitations.json'), out)
+  }
+
+  #saveKnocks () { writeJSON(join(dataDir(), 'knocks.json'), this.knocksList) }
+
+  // After a restart: the owner's invitations come back (their spaces are still in pearcore), and every knock this
+  // device was waiting on starts knocking again.
+  async resume () {
+    const saved = readJSON(join(dataDir(), 'invitations.json'), [])
+    const spaces = await this.app.core.space.list().catch(() => [])
+    for (const o of saved) {
+      const space = spaces.find((x) => x.topicHash === o.topic)
+      if (!space || o.granted || (!o.asked && o.expires < Date.now())) continue
+      const { topic, ...rest } = o
+      this.offers.set(topic, { ...rest, space, done: !!o.used })
+      this.#armExpiry(topic)
+      if (o.asked) this.app.emit('login-ask', { ...o.asked, topic })
+    }
+    this.#saveOffers()
+    for (const k of this.knocksList.filter((x) => x.status === 'waiting')) this.#knock(k.sharelink).catch(() => {})
   }
 
   // Everything still open, so the host can see what is outstanding and kill it.
   pending () {
     const now = Date.now()
     return [...this.offers.entries()]
-      .filter(([, o]) => o.expires > now)
+      .filter(([, o]) => o.expires > now || o.asked)
       .map(([topic, o]) => ({ topic, expires: o.expires, room: o.roomName, action: o.room ? 'room' : 'login', used: !!o.used }))
   }
 
@@ -137,24 +184,33 @@ export class Login {
   // which is what can actually be compared against the other screen.
   asking () {
     return [...this.offers.entries()]
-      .filter(([, o]) => o.asked && !o.granted && o.expires > Date.now())
-      .map(([topic, o]) => ({ ...o.asked, topic, expires: o.expires }))
+      .filter(([, o]) => o.asked && !o.granted)
+      .map(([topic, o]) => ({ ...o.asked, topic, roomTopic: o.room, org: o.org, conv: o.conv, convTitle: o.convTitle }))
   }
 
   // Say yes. The device at the door is let in at once, on the request the person was shown: nothing waits for
   // another knock and nothing has to be scanned again. (Until 2026-12-02 a yes only set a mark and waited for the
   // request to come again, and a waiting device sent its request once: the yes never arrived, and the join gave
   // up after three minutes. Lesson an-approved-invitation-waited-for-a-request-sent-once.)
-  async grant (topic) {
+  // `wake`: the people let in may also wake the project's agents (Guy, 2026-12-04: a guest "can't act without my
+  // approval OR if i give the user approval to use and wake the agent"). Without it they talk; the agents wait.
+  async grant (topic, { wake = false } = {}) {
     const key = this.#offerKey(topic)
     const o = this.offers.get(key)
     if (!o?.asked) throw new Error('nobody is waiting on that invitation')
     o.granted = true
     let why = null
     if (o.request) try { why = await this.#letIn(key, o, o.asked.device, o.request) } catch (err) { console.error('[login]', err.message) }
+    this.#saveOffers()
     // the room refused what its owner approved: the owner is told as plainly as the waiting device
     if (why) throw new Error(`${o.asked.deviceName} was not let in: ${why}`)
-    return { granted: o.asked.deviceName, room: o.roomName }
+    if (o.room) {
+      const room = this.app.rooms.get(o.room)?.room
+      const humans = (o.request?.participants ?? []).filter((p) => p.role === 'human').map((p) => String(p.name))
+      for (const n of humans) await this.app.setAllow?.(o.room, n, { wake: !!wake }).catch((err) => console.error('[login] allow', err.message))
+      if (room) this.app.emit('knocks', {})
+    }
+    return { granted: o.asked.deviceName, room: o.roomName, wake: !!wake }
   }
 
   // Sign the device into what the invitation is for, and tell it where the rooms are. Answers with the reason
@@ -201,8 +257,9 @@ export class Login {
   async deny (topic) {
     const key = this.#offerKey(topic)
     const o = this.offers.get(key)
-    await this.#refuse(o, 'the invitation was declined')
+    await this.#refuse(o, `${o.name ?? 'the owner'} said no`)
     await this.#close(key)
+    this.app.emit('knocks', {})
     return { denied: o.asked?.deviceName ?? 'the device' }
   }
 
@@ -219,13 +276,45 @@ export class Login {
     return { cancelled: key }
   }
 
-  // B: claim an invitation. Resolves once the host has approved and we are in.
-  //
-  // Two short exchanges inside the handover space: we prove we hold the nonce from
-  // the link, the host tells us what this invitation is and who is offering it, then
-  // we send the signed join request. Nothing is granted until the host says so.
-  async claim (code) {
-    const { action, sharelink, nonce } = readLink(code)
+  // B: use an invitation. With `wait` (the CLI, a login on a new device) it resolves once the owner said yes and the
+  // rooms are joined; without it (the app's "Join with key") it answers at once with the knock, which then waits
+  // on disk until the owner answers or this device stops asking (knocks(), stopAsking()).
+  async claim (code, { wait = true } = {}) {
+    const { action, sharelink } = readLink(code)
+    const done = this.#knock(sharelink)
+    if (wait) return done
+    done.catch(() => {})
+    const k = this.knocksList.find((x) => x.sharelink === sharelink)
+    return { waiting: true, action, knock: k ? this.#knockView(k) : null }
+  }
+
+  // What this device is waiting to join, was refused from, or has just joined (until dismissed).
+  knocks () { return this.knocksList.map((k) => this.#knockView(k)) }
+  #knockView (k) { return { topic: k.topic, action: k.action, status: k.status, reason: k.reason ?? null, at: k.at, roomName: k.roomName ?? null, org: k.org ?? null, convTitle: k.convTitle ?? null, from: k.from ?? null, joined: k.joined ?? [] } }
+
+  // "Stop asking", or take an answered knock off the list.
+  async stopAsking (topic) {
+    const k = this.knocksList.find((x) => x.topic === topic || x.topic.startsWith(String(topic ?? '')))
+    if (!k) throw new Error('no such knock')
+    this.knocksList = this.knocksList.filter((x) => x !== k)
+    this.#saveKnocks()
+    const c = this.claims.get(k.topic)
+    if (c) c.reject(new Error('stopped asking'))
+    this.app.emit('knocks', {})
+    return { stopped: k.topic }
+  }
+
+  #setKnock (sharelink, patch) {
+    const k = this.knocksList.find((x) => x.sharelink === sharelink)
+    if (!k) return null
+    Object.assign(k, patch)
+    this.#saveKnocks()
+    this.app.emit('knocks', {})
+    return k
+  }
+
+  async #knock (sharelink) {
+    const { action, nonce } = readLink(sharelink)
     const app = this.app
     const step = (text) => { this.progress = { text, at: Date.now() }; console.log('[login]', text); app.emit('login-progress', this.progress) }
     step(action === 'room' ? 'joining the handover space' : 'joining the login space')
@@ -235,52 +324,64 @@ export class Login {
       try { space = await app.core.space.join(sharelink) } catch (err) { throw new Error(`couldn't join the handover space: ${err.message}`) }
     }
     const topic = space.topicHash
+    if (this.claims.has(topic)) return this.claims.get(topic).done
+    // the knock is on disk from here: a restart of this device picks it up again (resume)
+    let k = this.knocksList.find((x) => x.sharelink === sharelink)
+    if (!k) { k = { topic, sharelink, action, status: 'waiting', at: Date.now() }; this.knocksList.push(k) } else Object.assign(k, { topic, status: 'waiting', reason: null })
+    this.#saveKnocks()
+    app.emit('knocks', {})
     clearTimeout(this.leaving?.get(topic))
     this.#sweep(topic).catch(() => {})
     const proof = await signProof(app.device, topic, nonce)
 
+    let claim
     const answer = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.claims.delete(topic); reject(new Error(`no answer after 3 minutes (${this.#peers()} peers connected; is the other device still showing it?)`)) }, 180_000)
-      this.claims.set(topic, { resolve, reject, timer, proof, nonce, action, sent: false, host: decodeShareLink(sharelink).publicKey })
+      claim = { resolve, reject, proof, nonce, action, sharelink, sent: false, host: decodeShareLink(sharelink).publicKey }
+      this.claims.set(topic, claim)
     })
-    // Keep knocking until the host answers: the connection may still be forming, and
-    // the host may not be looking yet. `hi` carries the proof; everything we need to
-    // build the request comes back in `hello`.
+    // Keep knocking until the host answers: the connection may still be forming, the host may not be looking yet,
+    // or not be online at all. `hi` carries the proof; everything we need to build the request comes back in
+    // `hello`. Quickly while the link is fresh, then calmly, for as long as this device waits.
     const hi = () => app.core.messages.send(space, envelope('handover-hi', { proof, device: app.device.ref })).catch(() => {})
-    let sent = 0
+    const started = Date.now()
+    let timer = null
+    const again = () => { hi(); if (Date.now() - started > (LOOK_AGAIN.at(-1) + 10) * 1000 && !this.#peers(topic)) this.#lookAgain(topic); timer = setTimeout(again, Date.now() - started < FAST_FOR ? KNOCK_FAST : KNOCK_CALM); timer.unref?.() }
     // Finding the other device takes two steps that do not wait for one another: each device says "I am on this
     // topic" and asks who else is. A link used the moment it was made is asked for before the owner's notice has
-    // landed on the network, nobody is found, and the network library asks again only every ten minutes: the
-    // person saw "0 peers" for three minutes and "no answer" (2 of 7 two-device runs, 2026-12-02; the same
-    // relationship as lesson two-devices-that-asked-together-found-nobody). So while nobody is here, ask again.
-    const looks = LOOK_AGAIN.map((s) => { const t = setTimeout(() => { if (!this.#peers(topic)) this.#lookAgain(topic) }, s * 1000); t.unref?.(); return t })
-    const every = setInterval(() => { hi(); if (++sent % 5 === 0) step(`waiting for the other device (${this.#peers(topic)} here of ${this.#peers()} peers, ${sent * 3}s)`) }, 3000)
+    // landed on the network (2026-12-02), so while nobody is here, ask again.
+    const looks = LOOK_AGAIN.map((sec) => { const t = setTimeout(() => { if (!this.#peers(topic)) this.#lookAgain(topic) }, sec * 1000); t.unref?.(); return t })
     hi()
-    try {
-      const { rooms, name } = await answer
-      step(`approved; joining ${rooms.length} room${rooms.length === 1 ? '' : 's'}`)
-      const joined = []
-      for (const r of rooms) {
-        try {
-          const inv = cardFrom(r)
-          if (app.rooms.has(inv.topic)) continue
-          await app.joinRoom(inv)
-          joined.push(inv.name)
-        } catch (err) { console.error('[login] join', err.message) }
+    timer = setTimeout(again, KNOCK_FAST); timer.unref?.()
+    const done = (async () => {
+      try {
+        const { rooms, name } = await answer
+        step(`approved; joining ${rooms.length} room${rooms.length === 1 ? '' : 's'}`)
+        const joined = []
+        for (const r of rooms) {
+          try {
+            const inv = cardFrom(r)
+            if (app.rooms.has(inv.topic)) { joined.push(inv.name); continue }
+            await app.joinRoom(inv)
+            joined.push(inv.name)
+          } catch (err) { console.error('[login] join', err.message) }
+        }
+        this.#setKnock(sharelink, { status: 'joined', joined, reason: null })
+        return { name, joined, action }
+      } catch (err) {
+        if (err.message !== 'stopped asking') { step(`failed: ${err.message}`); this.#setKnock(sharelink, { status: 'refused', reason: err.message }) }
+        throw err
+      } finally {
+        clearTimeout(timer)
+        for (const t of looks) clearTimeout(t)
+        this.claims.delete(topic)
+        this.progress = null
+        // The handover space has done its job. Leave promptly: the conversation continues inside the real room
+        // now, and this link is finished with.
+        app.core.space.leave(space).catch(() => {})
       }
-      return { name, joined, action }
-    } catch (err) {
-      step(`failed: ${err.message}`)
-      throw err
-    } finally {
-      clearInterval(every)
-      for (const t of looks) clearTimeout(t)
-      this.claims.delete(topic)
-      this.progress = null
-      // The handover space has done its job. Leave promptly — the conversation
-      // continues inside the real room now, and this link is finished with.
-      app.core.space.leave(space).catch(() => {})
-    }
+    })()
+    claim.done = done
+    return done
   }
 
   // Take the account's name only for a login. A room invitation must leave the
@@ -343,7 +444,7 @@ export class Login {
         console.log(`[login] ${topic.slice(0, 8)}: knock without the link's nonce — ignored`)
         return
       }
-      if (Date.now() > o.expires) return this.#refuse(o, 'that invitation has expired')
+      if (Date.now() > o.expires && !o.asked) return this.#refuse(o, 'that invitation has expired')
       // Used once. The device that used it may still be retrying (a lost answer, an
       // app restarted mid-join), so it is answered again; anyone else is told plainly
       // that the invitation is spent rather than left hanging.
@@ -354,7 +455,9 @@ export class Login {
           action: o.room ? 'room' : 'login',
           root: this.app.root().ref,
           name: o.name,
-          roomName: o.roomName
+          roomName: o.roomName,
+          org: o.org ?? null,
+          convTitle: o.convTitle ?? null
         }))
         return
       }
@@ -374,7 +477,8 @@ export class Login {
           const names = (request?.participants ?? []).map((p) => ({ name: String(p.name ?? '?').slice(0, 80), role: p.role === 'human' ? 'human' : 'agent' }))
           o.asked = { device, deviceName: request?.device?.name ?? 'a device', names, room: o.roomName, action: o.room ? 'room' : 'login', at: Date.now() }
           o.request = request // what the yes will be given to: the request these names were read from
-          this.app.emit('login-ask', { ...o.asked, topic })
+          this.#saveOffers()
+          this.app.emit('login-ask', { ...o.asked, topic, roomTopic: o.room, org: o.org, conv: o.conv, convTitle: o.convTitle })
           console.log(`[login] ${o.asked.deviceName} (${device.slice(8, 20)}…) wants ${o.roomName ? `into "${o.roomName}"` : 'to log in'} as ${names.map((n) => `${n.name} (${n.role})`).join(', ') || 'nobody'} — waiting for you`)
         }
         return // nothing is granted until the host grants it
@@ -402,10 +506,19 @@ export class Login {
         return
       }
       c.sent = true
+      // what the knock is for, as the owner's device describes it: shown while it waits
+      this.#setKnock(c.sharelink, { roomName: content.roomName ?? null, org: content.org ?? null, convTitle: content.convTitle ?? null, from: content.name ?? null })
       await this.#becomeIfLogin(c.action, content.name)
       // A device that already holds this room is coming back to it: a seat added since, keys made again, or a key
       // the owner removed. A removed key's consent has to say "after" what removed it, and only the room's own
       // record knows that, so the request is built on it. (This is what the pasted join request used to do.)
+      // A person joins someone else's room as an account of their own (their own root, which enrolls this device's
+      // key), never as a key straight under the owner's root, which is how the owner's own devices look. A device
+      // makes its root when it makes its first room; one that joins first makes it now (2026-12-04).
+      if (c.action === 'room' && typeof this.app.root === 'function') {
+        const account = this.app.root()
+        for (const p of Object.values(this.app.participants ?? {})) if (p.role === 'human' && !p.account) p.account = account
+      }
       const held = [...this.app.rooms.values()].map((r) => r.room).filter((r) => r.cfg.root === content.root && r.cfg.name === content.roomName)
       const request = await joinRequest({
         root: content.root,
@@ -420,12 +533,12 @@ export class Login {
       return
     }
     if (content.type === 'login-refused') {
-      clearTimeout(c.timer); this.claims.delete(topic)
+      this.claims.delete(topic)
       c.reject(new Error(String(content.reason ?? 'the other device refused')))
       return
     }
     if (content.type === 'login-ok') {
-      clearTimeout(c.timer); this.claims.delete(topic)
+      this.claims.delete(topic)
       c.resolve({ rooms: cardsAnswered(content), name: content.name })
     }
   }
@@ -458,11 +571,20 @@ export class Login {
     const o = this.offers.get(topic)
     if (!o) return
     this.offers.delete(topic)
-    clearTimeout(o.linger)
+    clearTimeout(o.linger); clearTimeout(o.expiry)
+    this.#saveOffers()
     try { await this.app.core.space.leave(o.space) } catch {}
   }
 
   claiming () {
     return this.progress
   }
+}
+
+function readJSON (path, fallback) {
+  try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return fallback }
+}
+
+function writeJSON (path, value) {
+  try { writeFileSync(path + '.tmp', JSON.stringify(value, null, 1)); renameSync(path + '.tmp', path) } catch (err) { console.error('[login] could not save', path, err.message) }
 }

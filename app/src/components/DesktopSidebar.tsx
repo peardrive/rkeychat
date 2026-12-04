@@ -85,7 +85,8 @@ export function DesktopSidebar({ tab, onTab, orgFilter, onOrgFilter, onNewProjec
           onProjectAction={onProjectAction}
           onOpenProfile={onOpenProfile}
           onTabChange={onTab}
-        onSetup={onSetup}
+          onSetup={onSetup}
+          onNewProject={() => onNewProject(current !== 'all' && current !== 'none' ? { org: current } : undefined)}
         />
         {/* the bottom left: a version waiting, then Settings (Guy, 2026-11-25: "move settings down to the bottom left") */}
         <SidebarFooter className="pt-2">
@@ -147,13 +148,13 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
   );
 }
 
-function Body({ tab, query, setQuery, searchRef, tabs, current, onOrgFilter, onNewOrg, plusItems, shown, onProjectAction, onOpenProfile, onTabChange, onSetup }: { onSetup?: () => void; tab: DockPage; query: string; setQuery: (q: string) => void; searchRef: React.RefObject<TextInputRef | null>; tabs: ReturnType<typeof orgTabs>; current: OrgFilter; onOrgFilter: (f: OrgFilter) => void; onNewOrg: () => void; plusItems: MenuItem[]; shown: ReturnType<typeof filterByOrg>; onProjectAction: (a: ProjectAction, t: string) => void; onOpenProfile: (n: string) => void; onTabChange: (t: DockPage) => void }) {
+function Body({ tab, query, setQuery, searchRef, tabs, current, onOrgFilter, onNewOrg, plusItems, shown, onProjectAction, onOpenProfile, onTabChange, onSetup, onNewProject }: { onSetup?: () => void; onNewProject?: () => void; tab: DockPage; query: string; setQuery: (q: string) => void; searchRef: React.RefObject<TextInputRef | null>; tabs: ReturnType<typeof orgTabs>; current: OrgFilter; onOrgFilter: (f: OrgFilter) => void; onNewOrg: () => void; plusItems: MenuItem[]; shown: ReturnType<typeof filterByOrg>; onProjectAction: (a: ProjectAction, t: string) => void; onOpenProfile: (n: string) => void; onTabChange: (t: DockPage) => void }) {
   const { collapsed } = useSidebar();
   if (collapsed) return null;
   if (tab === 'home') {
     return (
       <SidebarContent className="pb-3">
-        <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenActivity={() => onTabChange('activity')} onOpenProfile={onOpenProfile} onSetup={onSetup} />
+        <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenActivity={() => onTabChange('activity')} onOpenProfile={onOpenProfile} onSetup={onSetup} onNewProject={onNewProject} />
       </SidebarContent>
     );
   }

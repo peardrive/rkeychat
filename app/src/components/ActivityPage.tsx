@@ -10,6 +10,7 @@ import { feedUnread, type FeedItem } from '../store/feed';
 import { recentConversations, type RecentConversation } from '../store/home';
 import { convTitle, thinkingIn, unreadIn } from '../store/selectors';
 import { shortTime } from '../time';
+import { WaitingKnocks } from './Invitations';
 import { ApprovalDialog, opensDialog, toActivityItems } from './feed';
 
 /** The recent conversations as rows: project · conversation, the last line, the time, unread and live marks. */
@@ -65,7 +66,7 @@ export function ActivityFeedView({ onNavigate, compact }: { onNavigate?: () => v
   const { state, actions } = useStore();
   const { toast } = useToast();
   const [approval, setApproval] = useState<FeedItem | null>(null);
-  const grant = useCallback((topic: string) => actions.loginGrant(topic).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
+  const grant = useCallback((topic: string, wake?: boolean) => actions.loginGrant(topic, wake).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const deny = useCallback((topic: string) => actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const answer = useCallback((topic: string, ask: string, choice: string) => actions.answerAsk(topic, ask, choice).then(() => toast({ title: choice.startsWith('allow') ? 'Allowed' : 'Denied', tone: 'success' })).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const rows = useMemo(() => toActivityItems(state.feed, grant, answer, setApproval), [state.feed, grant, answer]);
@@ -76,7 +77,9 @@ export function ActivityFeedView({ onNavigate, compact }: { onNavigate?: () => v
     onNavigate?.();
   };
   return (
-    <View className="w-full">
+    <View className="w-full gap-2">
+      {/* what this device knocked on stays here too, until answered or dismissed (Guy, 2026-12-04) */}
+      <WaitingKnocks onOpen={(name) => { const r = Object.values(state.rooms).find((x) => x.name === name); if (r) void actions.select(r.topic, 'main').then(() => onNavigate?.()); }} />
       <ActivityFeed items={rows} onOpen={open} compact={compact} showWhere emptyState={<EmptyState icon="bell-fill" title="Nothing new" description="Approvals, mentions, finished turns, new projects and conversations, and files land here." className="py-6" />} />
       <ApprovalDialog item={approval} onClose={() => setApproval(null)} onGrant={grant} onDeny={deny} onAnswer={answer} />
     </View>

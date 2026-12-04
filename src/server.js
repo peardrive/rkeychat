@@ -98,6 +98,10 @@ export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
     seats: seatsOf(room, cfg),
     autoCap: room.autoCap(), // the most Auto a seat gets in this room: { minutes, turns } or null
     participants,
+    // the people let in by an invitation, and whether the owner lets each wake the agents (room.mayWake);
+    // `canWake`: whether this device's person may (false only for a guest the owner has not allowed)
+    guests: (() => { const allowed = room.allowed(); return Object.fromEntries(participants.filter((p) => p.role === 'human' && p.status === 'active' && room.isGuest(p.name)).map((p) => [p.name, { wake: !!allowed[p.name] }])) })(),
+    canWake: (() => { const h = Object.entries(cfg?.participants ?? {}).find(([, p]) => p.role === 'human')?.[0]; return !h || !room.isGuest(h) || !!room.allowed()[h] })(),
     members: room.members(),
     // who is no longer here (removed by the owner, or left), who of them the owner removed from every room, the
     // devices that would not follow an "add back" yet, and whether this device itself is behind a newer record
@@ -200,6 +204,7 @@ export function serve ({ app }) {
   app.on('login-ask', (ask) => push('login-ask', ask))
   app.on('login-progress', (p) => push('login-progress', p))
   app.on('login', (p) => push('login', p))
+  app.on('knocks', () => push('knocks', { knocks: app.login?.knocks() ?? [], asking: app.login?.asking() ?? [] }))
 
   const need = (cond, msg, status = 400) => { if (!cond) { const e = new Error(msg); e.status = status; throw e } }
   // ?conv= on a route: a conversation id, else the room's main conversation
@@ -924,18 +929,24 @@ export function serve ({ app }) {
     'POST /api/login/offer': async (req) => {
       need(!isRemote(req), 'start this from the device that holds the account', 403)
       // with `room`, the link invites to that room alone; without, it logs a device in
-      const { room } = await body(req).catch(() => ({}))
-      const o = await app.login.offer({ room })
+      const { room, conv } = await body(req).catch(() => ({}))
+      const o = await app.login.offer({ room, conv })
       return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
-    'POST /api/login/grant': async (req) => { const { topic } = await body(req); return app.login.grant(topic) },
+    'POST /api/login/grant': async (req) => { const { topic, wake } = await body(req); return app.login.grant(topic, { wake: !!wake }) },
+    // what this device is waiting to join (or was refused from, or has just joined), and "Stop asking"
+    'GET /api/login/knocks': () => ({ knocks: app.login.knocks() }),
+    'POST /api/login/stop': async (req) => { const { topic } = await body(req); return app.login.stopAsking(topic) },
+    // the owner lets a guest wake the project's agents, or stops letting them
+    'POST /api/members/allow': async (req) => { const { room, name, wake } = await body(req); need(room && name, 'which project, and who?'); return app.setAllow(room, name, { wake: !!wake }) },
     'POST /api/login/deny': async (req) => { const { topic } = await body(req); return app.login.deny(topic) },
     'POST /api/login/cancel': async (req) => { const { topic } = await body(req); return app.login.cancel(topic) },
     'POST /api/login/claim': async (req) => {
-      const { code } = await body(req)
+      const { code, wait = true } = await body(req)
       need(code, 'paste or scan an invitation (a pearcore:// link)')
-      return app.login.claim(code)
+      // the app knocks and is answered at once (the knock waits on disk); the CLI waits for the yes
+      return app.login.claim(code, { wait: wait !== false })
     },
     'GET /api/login': () => ({ pending: app.login.pending() }),
     'GET /api/debug/agent': (req, res, url) => {

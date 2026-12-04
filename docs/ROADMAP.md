@@ -123,6 +123,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   a conversation invited to on its own becomes its own room inside its project (recommended over a key per
   conversation, which pearcore cannot do today). (3) The sidebar's foot: Debug beside Settings, bottom left, as in
   PearDrive; an Account button above Settings (who, devices, later friends and peers).
+  Part 1 is in Done (2026-12-04). Guy's answers, 2026-12-04: "lets jsut go with part 1 and make a release so that my brother can update. lets get an
+  apk and iOS update as well". (3) "Link is good once, but always requires approval." (4) "Yes they can wake, but
+  can't act without my approval OR if i give the user approval to use and wake the agent ... the gateway should halt
+  or stop the waking unless i give them access, and it should also gate any actions outside of the specific project
+  or folder STRICTLY when it comes to other users, while my keys can more freely navigate what is on my host
+  machine. This is why i want to be working from a single wiki, this should give them the repos and information
+  needed ... without giving extra access to the machine". Later, not now: "join a single conversation inside of a
+  larger project, or a full project, or the full organization, granularly. An organization member should see all
+  projects by default if given full access, but ... eventually ... permissions that allow certain projects to certain
+  'tiers' of users. So all admins can share 5 projects, while the 100 users can share the other 12".
 - **Delete the old room code** (2026-12-02; Guy's answer to the one question of "One kind of link": two steps).
   Today `src/old-room-code.js` still packs a room's card the old way, beside the card, in the two messages devices
   send each other, because the phone, the Mac Mini and friends' copies read nothing else until they update. When
@@ -229,6 +239,21 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Invite and join, part 1: Join with key, a knock that lasts, guests and the agents** (2026-12-04; Guy: "we have a
+  way to invite them from the settings, but we actually have no way to join"; "lets jsut go with part 1 and make a
+  release"; "Link is good once, but always requires approval"; a guest "can't act without my approval OR if i give
+  the user approval to use and wake the agent"). Home starts with "Create new" and "Join with key" side by side
+  (PearDrive's two tiles, staged as `pending-pearkit/StartTiles`). A pasted invitation knocks and is answered at
+  once; the knock then waits, on both devices and across restarts, with no clock (it gave up after 3 minutes and lived
+  in memory), as "Waiting to join Org › Project › Conversation" under Home and in Activity until a yes, a no or "Stop
+  asking". The owner sees "… is knocking" with Reject, Let in, and Let in with the agents, in the conversation the
+  link was made from, in the project's settings above the one "+ Invite" button (`components/Invitations.tsx`), and
+  in Activity. A guest's message wakes no agent until the owner allows them (a signed, owner-only 'allow' note;
+  Members › "Let them use the agents"), and a turn a guest started gets no Auto: every permission asks the owner.
+  Found and closed on the way: a guest whose device had no account of its own counted as one of the owner's keys
+  (lesson `a-guest-without-an-account-looked-like-the-owner`); the tests wrote into the real data folder (lesson
+  `tests-wrote-into-the-real-data-folder`). Proved on two practice devices (knock past 3 min, both restarted, yes,
+  join, the agent switch both ways). Left in Next: parts 2 (scope) and 3 (the sidebar's foot). Commit PENDING.
 - **A long debug note was refused and lost** (2026-12-04; Guy: "I recorded a 5-second memo as a test, and it did
   actually save, but I recorded another 8-minute one ... it did not save, and it's not in the folder"; "why is there
   an upload limit? This should be a pearcore space and there's no upload limit. There's a MESSAGE limit"). The page

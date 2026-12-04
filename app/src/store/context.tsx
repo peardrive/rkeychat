@@ -56,7 +56,14 @@ export interface Actions {
   loadProposals(): Promise<void>;
   /** Change one agent's rule in a room's charter (role, wake, backupFor, tokensPerDay), keeping the rest. */
   saveAgentRule(topic: string, name: string, rule: AgentRule): Promise<void>;
-  loginGrant(topic: string): Promise<void>;
+  /** Let a knocking device in; `wake`: its people may also wake the project's agents. */
+  loginGrant(topic: string, wake?: boolean): Promise<void>;
+  /** Join with key: knock with an invitation (the knock then waits in `state.knocks`). */
+  claimInvitation(code: string): Promise<void>;
+  /** "Stop asking", or take an answered knock off the list. */
+  stopKnock(topic: string): Promise<void>;
+  /** Let a guest wake the project's agents, or stop letting them. */
+  allowMember(topic: string, name: string, wake: boolean): Promise<void>;
   loginDeny(topic: string): Promise<void>;
   /** Answer an agent's ask (allow_once | allow_always | reject_once | reject_always); only the owner's devices can. */
   answerAsk(topic: string, ask: string, choice: string): Promise<void>;
@@ -269,9 +276,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const sel = stateRef.current.selected;
         await openThread(topic, sel.topic === topic && sel.conv ? sel.conv : 'main');
       },
-      async loginGrant(topic) {
-        await api().loginGrant(topic);
+      async loginGrant(topic, wake) {
+        await api().loginGrant(topic, wake);
         dispatch({ type: 'feedRemove', id: `ask:${topic}` });
+      },
+      async claimInvitation(code) {
+        await api().claimInvitation(code.trim());
+        const r = await api().knocks();
+        dispatch({ type: 'knocks', knocks: r.knocks ?? [] });
+      },
+      async stopKnock(topic) {
+        await api().stopKnock(topic);
+        const r = await api().knocks();
+        dispatch({ type: 'knocks', knocks: r.knocks ?? [] });
+      },
+      async allowMember(topic, name, wake) {
+        await api().allowMember({ room: topic, name, wake });
       },
       async loginDeny(topic) {
         await api().loginDeny(topic);
@@ -365,6 +385,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .then((r) => dispatch({ type: 'loginAsks', asks: r.asking ?? [] }))
         .catch(() => {});
       getApi()
+        .knocks()
+        .then((r) => dispatch({ type: 'knocks', knocks: r.knocks ?? [] }))
+        .catch(() => {});
+      getApi()
         .asks()
         .then((r) => dispatch({ type: 'asks', asks: r.asks ?? [] }))
         .catch(() => {});
@@ -401,6 +425,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         actions.loadDevices().catch(() => {});
       },
       'login-ask': (ask) => dispatch({ type: 'loginAsk', ask }),
+      knocks: ({ knocks, asking }) => {
+        dispatch({ type: 'knocks', knocks: knocks ?? [] });
+        dispatch({ type: 'loginAsks', asks: asking ?? [] });
+      },
       proposals: (proposals) => dispatch({ type: 'proposals', proposals }),
       'file-progress': ({ topic, hash, percent, done }) => dispatch({ type: 'fileProgress', topic, hash, percent, done, at: Date.now() }),
       'file-removed': ({ topic, hash }) => dispatch({ type: 'fileRemoved', topic, hash }),

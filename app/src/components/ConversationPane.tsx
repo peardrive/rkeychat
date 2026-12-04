@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
+import { KnocksAt } from './Invitations';
 import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { canSaveCopy, saveCopy } from './FilesView';
@@ -338,6 +339,14 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         </View>
       ) : tab === 'chat' ? (
         <View className="gap-1 px-3" style={composerStyle}>
+          {/* someone knocking at this conversation: let them in here (Invitations.tsx, KnockCard) */}
+          <KnocksAt topic={topic} conv={convId ?? 'main'} />
+          {/* a guest the owner has not let use the agents: they talk, the agents wait (room.mayWake) */}
+          {state.details[topic ?? '']?.canWake === false ? (
+            <Text variant="micro" tone="subtle" className="px-1" testID="guest-no-wake">
+              The agents here answer you once the owner lets you use them. People here can still read and answer you.
+            </Text>
+          ) : null}
           {/* the status line only when there is something to say: otherwise the messages run right down to the field */}
           {thinking.length || hasSteps ? (
           <View className="h-5 flex-row items-center gap-1.5 px-1">

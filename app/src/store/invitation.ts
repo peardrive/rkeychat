@@ -28,7 +28,7 @@ export function minutesLeft(inv: Pick<Invitation, 'expires'> | null, now = Date.
 export function invitationLine(inv: Invitation | null, { now = Date.now(), knocking = false }: { now?: number; knocking?: boolean } = {}): string {
   const m = minutesLeft(inv, now);
   if (!m) return '';
-  if (knocking) return 'A device has used it and is waiting: approve or decline it under Activity.';
+  if (knocking) return 'Someone used it and is knocking: let them in, or not, on the card above.';
   const left = m >= 60 ? 'an hour' : m === 1 ? 'a minute' : `${m} minutes`;
-  return `Good once, for ${left}. Send it to one person; you approve their device when it knocks.`;
+  return `Good once, for ${left}. Send it to one person; you let them in when they knock.`;
 }
