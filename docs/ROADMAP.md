@@ -253,7 +253,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Found and closed on the way: a guest whose device had no account of its own counted as one of the owner's keys
   (lesson `a-guest-without-an-account-looked-like-the-owner`); the tests wrote into the real data folder (lesson
   `tests-wrote-into-the-real-data-folder`). Proved on two practice devices (knock past 3 min, both restarted, yes,
-  join, the agent switch both ways). Left in Next: parts 2 (scope) and 3 (the sidebar's foot). Commit PENDING.
+  join, the agent switch both ways). Left in Next: parts 2 (scope) and 3 (the sidebar's foot). Commit b9c141f.
 - **A long debug note was refused and lost** (2026-12-04; Guy: "I recorded a 5-second memo as a test, and it did
   actually save, but I recorded another 8-minute one ... it did not save, and it's not in the folder"; "why is there
   an upload limit? This should be a pearcore space and there's no upload limit. There's a MESSAGE limit"). The page
