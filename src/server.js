@@ -33,6 +33,11 @@ import { folderFor } from './grants.js'
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
 // the new shell's build (app/dist), served at /app/
 const APP_DIR = resolvePath(process.env.RKEYCHAT_APP || join(dirname(fileURLToPath(import.meta.url)), '..', 'app', 'dist'))
+// The steps of a debug note, as JSON. Its recording does not come this way any more (POST /api/debug/note-audio
+// streams it, any length); this bound is only for a page older than that, which sends the audio here in base64.
+// (2026-12-04: this route took MAX_BLOB, one pearcore message's size, which has nothing to do with a note's files;
+// Guy's 8-minute note became ~10 MB of base64, was refused, and was lost.)
+export const MAX_NOTE_BODY = 256 * 1024 * 1024
 async function rawBody (req, limit = MAX_BLOB) {
   const chunks = []; let n = 0
   for await (const c of req) { n += c.length; if (n > limit) { const e = new Error('too large'); e.status = 413; throw e } chunks.push(c) }
@@ -594,11 +599,19 @@ export function serve ({ app }) {
     'GET /api/debug/sync': async () => { await notes.open().catch(() => {}); return notes.status() },
     // this device's own downloads in flight (a pull that takes long): what each one waits for
     'GET /api/debug/downloads': () => notes.downloads(),
+    // The recording first, as it is, streamed to the note's folder: any length (a file, not a message).
+    'POST /api/debug/note-audio': async (req, res, url) => {
+      const { id, file, name } = notes.audioPath(url.searchParams.get('id'), url.searchParams.get('type') ?? '')
+      const { createWriteStream } = await import('node:fs')
+      await new Promise((resolve, reject) => { const w = createWriteStream(file); req.pipe(w); w.on('finish', resolve); w.on('error', reject); req.on('error', reject) })
+      return { id, file: name, bytes: statSync(file).size }
+    },
+    // Then the steps and the details (the audio inside, base64, from a page older than note-audio).
     'POST /api/debug/note': async (req) => {
-      const n = JSON.parse(await rawBody(req, MAX_BLOB) || '{}')
+      const n = JSON.parse(await rawBody(req, MAX_NOTE_BODY) || '{}')
       const audio = n.audio ? Buffer.from(String(n.audio), 'base64') : null
       need(Array.isArray(n.trace), 'a note needs its trace')
-      const saved = await notes.save({ id: n.id, audio, audioType: n.audioType, trace: n.trace, meta: n.meta })
+      const saved = await notes.save({ id: n.id, audio, audioType: n.audioType, audioFile: !!n.audioFile, trace: n.trace, meta: n.meta })
       return { ...saved, sharelink: (await notes.info()).sharelink }
     },
     // Share a saved note into a room: its files by hash (like any shared file) and one message that opens no

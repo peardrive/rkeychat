@@ -342,12 +342,25 @@ export class DebugNotes {
 
   // Save one note and announce its files to the space. The write happens whether or not the space is up:
   // a note taken with the network off is still a note, and `open()` announces what is already on disk.
-  async save ({ id, audio, audioType, trace = [], meta = {} }) {
-    id = String(id ?? '').replace(/[^0-9A-Za-z._-]/g, '') || new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  // Where a note's recording goes. The page streams it here first (POST /api/debug/note-audio), as it is, of any
+  // length: a recording is a file in the notes space, never a message, so nothing caps it (2026-12-04: an
+  // 8-minute note sent inside the JSON was refused at 8 MB and lost).
+  audioPath (id, audioType) {
+    id = String(id ?? '').replace(/[^0-9A-Za-z._-]/g, '').replace(/^\.+/, '')
+    if (!id) throw new Error('a note needs its id')
+    const noteDir = join(this.dir, 'notes', id)
+    mkdirSync(noteDir, { recursive: true })
+    return { id, file: join(noteDir, `note.${EXT(audioType)}`), name: `note.${EXT(audioType)}` }
+  }
+
+  // `audio`: the recording's bytes, as older pages send them. `audioFile`: the page streamed it already (audioPath).
+  async save ({ id, audio, audioType, audioFile = false, trace = [], meta = {} }) {
+    id = String(id ?? '').replace(/[^0-9A-Za-z._-]/g, '').replace(/^\.+/, '') || new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
     const noteDir = join(this.dir, 'notes', id)
     mkdirSync(noteDir, { recursive: true })
     const files = []
     if (audio?.length) { const f = `note.${EXT(audioType)}`; writeFileSync(join(noteDir, f), audio); files.push(f) }
+    else if (audioFile) { const f = `note.${EXT(audioType)}`; if (existsSync(join(noteDir, f)) && statSync(join(noteDir, f)).size) files.push(f) }
     writeFileSync(join(noteDir, 'trace.jsonl'), trace.map((l) => JSON.stringify(l)).join('\n') + '\n'); files.push('trace.jsonl')
     writeFileSync(join(noteDir, 'note.json'), JSON.stringify({ ...meta, id, audio: files[0] === 'trace.jsonl' ? null : files[0], trace: 'trace.jsonl' }, null, 2)); files.push('note.json')
     let shared = false

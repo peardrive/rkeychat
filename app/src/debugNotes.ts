@@ -21,7 +21,65 @@ async function toBase64(blob: Blob): Promise<string> {
   return btoa(s);
 }
 
-export const MAX_NOTE_BYTES = 8 * 1024 * 1024;
+/** Only for a daemon older than note-audio (the phone until its src copy), which takes the audio inside JSON. */
+export const OLD_DAEMON_NOTE_BYTES = 6 * 1024 * 1024;
+
+/**
+ * A note that could not be saved is never thrown away (2026-12-04: an 8-minute note was refused and lost). Its
+ * recording and its steps are handed to the browser as downloads, and the error says so.
+ */
+export function keepLocally(note: { id: string; blob?: Blob | null; steps?: unknown[]; meta?: unknown }, doc: Document | undefined = globalThis.document): string[] {
+  if (!doc?.createElement || typeof URL === 'undefined' || !URL.createObjectURL) return [];
+  const kept: string[] = [];
+  const give = (blob: Blob, name: string) => {
+    const a = doc.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    doc.body?.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    kept.push(name);
+  };
+  if (note.blob && note.blob.size) give(note.blob, `debug-note-${note.id}.${/ogg/.test(note.blob.type) ? 'ogg' : /mp4|m4a/.test(note.blob.type) ? 'm4a' : 'webm'}`);
+  give(new Blob([JSON.stringify({ meta: note.meta ?? null, steps: note.steps ?? [] }, null, 1)], { type: 'application/json' }), `debug-note-${note.id}.json`);
+  return kept;
+}
+
+type NoteToSave = { id: string; blob?: Blob | null; type?: string | null; steps: unknown[]; meta: Record<string, unknown> };
+
+/**
+ * Save one note: the recording streamed to the daemon as it is (no size limit: it is a file in the notes space),
+ * then the steps. A daemon that has no note-audio route yet gets the audio inside the JSON, as before. If anything
+ * fails, the recording and the steps are downloaded on this device: a note is never lost.
+ */
+export async function saveNote(note: NoteToSave, api = getApi()) {
+  try {
+    const audioType = note.type ?? note.blob?.type ?? null;
+    if (!note.blob || !note.blob.size) return await api.debugSaveNote({ id: note.id, audio: null, audioType, trace: note.steps, meta: note.meta });
+    try {
+      await api.debugSaveNoteAudio(note.id, note.blob);
+      return await api.debugSaveNote({ id: note.id, audio: null, audioFile: true, audioType, trace: note.steps, meta: note.meta });
+    } catch (e) {
+      if ((e as { status?: number })?.status !== 404) throw e;
+      if (note.blob.size > OLD_DAEMON_NOTE_BYTES) throw new Error(`this device's daemon is older and takes ${OLD_DAEMON_NOTE_BYTES / 1048576} MB of recording; this one is ${(note.blob.size / 1048576).toFixed(1)} MB`);
+      return await api.debugSaveNote({ id: note.id, audio: await toBase64(note.blob), audioType, trace: note.steps, meta: note.meta });
+    }
+  } catch (e) {
+    const kept = keepLocally(note);
+    const why = (e as Error)?.message ?? String(e);
+    const message = kept.length ? `Could not save the note (${why}). Nothing is lost: it was downloaded as ${kept.join(' and ')}.` : `Could not save the note: ${why}`;
+    for (const fn of failedListeners) fn(message);
+    throw new Error(message);
+  }
+}
+
+/** Who hears that a note could not be saved (DebugButton shows it: PearKit's button lets the error drop). */
+const failedListeners = new Set<(message: string) => void>();
+export function onNoteSaveFailed(fn: (message: string) => void): () => void {
+  failedListeners.add(fn);
+  return () => failedListeners.delete(fn);
+}
 
 let notes: DebugNotes | null = null;
 
@@ -32,14 +90,7 @@ export function debugNotes(): DebugNotes {
     app: 'rkeychat',
     where: () => whereFrom(whereNow()) as unknown as Record<string, unknown>,
     describe: (target, hit) => describeFrom(target, hit),
-    save: async (note) => {
-      let audio: string | null = null;
-      if (note.blob && note.blob.size) {
-        if (note.blob.size > MAX_NOTE_BYTES) throw new Error(`the recording is ${(note.blob.size / 1048576).toFixed(1)} MB; the daemon takes 8 MB`);
-        audio = await toBase64(note.blob);
-      }
-      return getApi().debugSaveNote({ id: note.id, audio, audioType: note.type ?? note.blob?.type ?? null, trace: note.steps, meta: note.meta });
-    },
+    save: (note) => saveNote(note),
   });
   return notes;
 }

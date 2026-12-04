@@ -8,12 +8,15 @@
  * desktop's conversation header (Guy, 2026-11-30).
  */
 import React from 'react';
-import { debugNotes } from '../debugNotes';
+import { debugNotes, onNoteSaveFailed } from '../debugNotes';
 import { connectionLabel, connectionOf, noteSaved, useDebugSync } from '../debugSync';
-import { DebugNotesButton, cn } from '../kit';
+import { DebugNotesButton, cn, useToast } from '../kit';
 
 export function DebugButton({ className, expanded }: { className?: string; expanded?: boolean }) {
   const { sync } = useDebugSync();
+  const { toast } = useToast();
+  // a note that could not be saved says so (2026-12-04: an 8-minute note failed and nothing on screen said a word)
+  React.useEffect(() => onNoteSaveFailed((description) => toast({ title: 'The debug note was not saved', description, tone: 'danger', duration: 20_000 })), [toast]);
   return (
     <DebugNotesButton
       notes={debugNotes()}
