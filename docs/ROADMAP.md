@@ -82,11 +82,36 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   how a device finds a peer that came back. Lesson `a-restarted-host-did-not-meet-its-guest-again`.
 - **To look into: a device refuses to hand over its debug notes** (2026-12-03, found in the Mac's log while hunting
   the freeze). Since 2026-12-02 the Mac logs "[debug] 0431eed5 refused a request: internal error" a few times a day
-  when it fetches a followed notes space. Which device that is, and what fails on its side, is not known yet.
+  when it fetches a followed notes space. 0431eed5 is the Mac Mini (2026-12-04: the phone logs the same refusals from
+  it, and from the Zorin box, 6eef9167). What fails on its side is not known yet.
 - **Choosing a folder in New project: inside it, or it** (2026-12-03, from the same report). "Another folder…" now
   asks whether the folder chosen is where the project's own folder goes or the project itself. Open: whether Guy
   wants a projects folder for each organization set once in Settings, now that the learned ones are offered (Bitcoin
   Audible and Anjou have none set on the Mac; the default folder was never chosen either).
+- **A new project reaches the phone late and incomplete** (2026-12-04, Guy: "the new GT - Is Cryptography Falling?
+  project which i created under the Bitcoin Audible organization didn't show up under the organization in my phone
+  app ... when i found it under 'no organization' it didn't actually load the conversation history ... Those should
+  be explicitly attached with signatures or hashes to prove what its related to and where it belongs"). Found: the
+  organization is already a signed record in the room (the 'app' note, signed by Guy's key, id = its hash), and it did
+  reach the phone, with the same id. But the phone joins a room from its card alone (name, how to reach it): for its
+  first 2 min 20 s (2026-12-03, 19:17:25 to 19:19:45 UTC) it held no record at all, so no organization and no
+  history, until the Mac answered its history request. Separately, three records written while the phone slept
+  (15:00 local: an answer, Guy's message, the agent's reply) never came: in the phone's next run (23:20 to 23:27 UTC)
+  it asked for history 122 times and no device answered once, while the Mac's own requests, presence and live
+  messages reached it. Every other room matched the Mac record for record. Wanted, in pieces: (1) the card a device
+  is handed carries the room's signed 'app' note, so it is filed under its organization the moment it joins; (2)
+  the page says "catching up" for a room that holds nothing yet, not "No organization"; (3) a device that sees, in
+  another device's history request, ids it does not hold asks for exactly those (today it only answers); (4) one log
+  line on every device for each history request heard and answered (no contents), so the next gap shows which side
+  dropped it. Open: why the Mac stayed silent; a two-minute run of the phone app while the Mac's peer topics are
+  watched would show whether the phone's link to the Mac carries this room's topic.
+- **One universal peer list, and inviting from it** (2026-12-04, Guy's PearDrive note 18:12 UTC, and his message the
+  same day: "a universal and available system for inviting peers into a conversation and project"). In the note:
+  "everywhere we call upon who are the people, who are my friends, who's online, it should be calling one universal
+  function"; three views of it (row with spaces, avatar with name under it, compact list) like the files' grid and
+  lists; the list kept and shown at once, only who is online waits (a spinner, then green or grey); a post's "who
+  sees this" says the space's real member count and opens to that list, with a search on top. Wanted here: the same
+  one list in PearKit, and the invitation (docs/links.md) offered from it, in a project and in a conversation.
 - **Delete the old room code** (2026-12-02; Guy's answer to the one question of "One kind of link": two steps).
   Today `src/old-room-code.js` still packs a room's card the old way, beside the card, in the two messages devices
   send each other, because the phone, the Mac Mini and friends' copies read nothing else until they update. When
