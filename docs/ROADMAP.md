@@ -36,7 +36,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   wears one badge: online dot, "zz" asleep (a tap wakes it), a spinner while waking, grey offline. An offline home
   base: one line at Create ("MacBook Pro is offline. It will sync this when it comes back online"). Colours only
   through the theme (pear green for now; the brand later, with April). Then the pieces go into PearKit.
-  **Built** (PENDING, test build): `components/NewProjectFlow.tsx` with `store/newProject.ts`; staged in
+  **Built** (0a709f8, test build): `components/NewProjectFlow.tsx` with `store/newProject.ts`; staged in
   `pending-pearkit/`: `DeviceTile` (DeviceMark, DeviceTile, DeviceCarousel), `PeerChoice` (AgentChip, AgentBadge,
   PersonChip), `StepFlow`, `KeyboardSheet` (the window rests on the keyboard). The chosen agent and people are applied
   when the project is made on this device. Left: (i) the project starts on the phone as a local space while the home
