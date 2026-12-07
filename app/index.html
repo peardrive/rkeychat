@@ -5,6 +5,12 @@
     <!-- an app, not a page: no pinch or double-tap zoom on the interface (viewers zoom their own content) -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>rKeyChat</title>
+    <!-- opened from the home screen (the live dev page, npm run dev:phone): full screen, like the app -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="rKeyChat" />
+    <meta name="theme-color" content="#09080d" />
     <style>
       html, body, #root { height: 100%; margin: 0; background: #09080d; overflow: hidden; }
       html { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }

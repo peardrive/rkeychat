@@ -32,6 +32,25 @@ notarization. The phone is its own build (`~/Anjou/rkeychat--mobile`), which no 
 A change to what is kept on disk (the config, the room store, a move of folders, a migration) is tried on the
 practice profile first.
 
+# Interface work: on the live dev page first (Guy, 2026-12-07)
+
+"I don't see why we wouldn't do this for desktop and phone, just because iteration and actually playing with stuff
+would be way faster ... piecemeal, like one button at a time, one little element or component at a time."
+
+- A change to the interface (a button, a component, a layout, a page) is made and played with on the live dev page
+  before anything is built: `npm --prefix app run dev:phone` serves the shell on the network
+  (`https://<this Mac's address>:5181/app/`, self-signed, so the phone's browser asks once; Tailscale's address works
+  off the Wi-Fi). It runs on the fake daemon (`app/src/mock`), so it touches no real data, and every saved file shows
+  on the phone within a second. On the phone: Safari, Share, Add to Home Screen opens it full screen, like the app.
+- The page's Debug button is the way Guy talks back: the voice and every tap stream to this Mac while the note
+  records, into `~/.anjou/dev-notes/rkeychat/<id>/` (note.json, the recording, trace.jsonl; the dev server prints
+  each step as it lands). Read the newest note there when Guy says he left one, before anything else.
+- What the dev page cannot show (say so instead of guessing): the camera and anything native to the phone app (the
+  keyboard as the app sees it, copy and share through the app, the notes space, the real network). Those wait for
+  the phone install. A piece that works on the dev page is then a test build, a ship or a release, as always.
+- The fake daemon grows with the interface: a new route the shell calls gets its mock the same day, so the page
+  always opens.
+
 # Ask the graph first
 
 The cross-repo knowledge graph (this repo plus the other three) is at `~/Anjou/graphify-out/`: see
