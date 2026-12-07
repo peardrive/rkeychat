@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@fontsource/plus-jakarta-sans": "^5.1.0",
+    "jsqr": "^1.4.0",
     "nativewind": "^4.2.7",
     "pearkit": "file:../../pearkit--projects-shell",
     "react": "^19.3.1",

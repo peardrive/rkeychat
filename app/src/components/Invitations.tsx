@@ -2,21 +2,26 @@
  * Inviting and joining, both sides of the same coin (Guy, 2026-12-04: "we have a way to invite them from the
  * settings, but we actually have no way to join"; docs/invite-and-join-plan.md, part 1).
  *
- * - JoinDialog: "Join with key". Paste the invitation (a pearcore:// link); this device knocks.
+ * - JoinDialog: "Join with key". On the phone the camera opens to scan the invitation's QR code (PearKit QRScanner),
+ *   with "Paste a code instead"; on a computer, paste the invitation (a pearcore:// link). This device knocks.
  * - WaitingKnocks: what this device knocked on, as it stands: waiting (until the owner answers, across restarts),
  *   refused (with the owner's words), or in. "Stop asking" / "Dismiss" take it off the list.
  * - KnockCard: on the owner's side, "Jeff is knocking" with Reject, Let in, and Let in with the agents. The same card
  *   in the conversation the invitation was made from, in the project's settings, and (as an approval) in Activity.
- * - InviteButton: "+ Invite", the one way to make an invitation, wherever it is offered.
+ * - InviteButton: "+ Invite", the one way to make an invitation, wherever it is offered. The invitation opens as its
+ *   QR code and link (PearKit ShareLinkCard), to scan from a phone or copy (Guy, 2026-12-07 debug note).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { getApi } from '../api';
-import { Button, Dialog, LinkField, Text, TextField, useToast } from '../kit';
+import { Button, Dialog, LinkField, QRScanner, ShareLinkCard, Text, TextField, hasWebCamera, useToast, useWebQRCamera } from '../kit';
 import { useStore } from '../store/context';
 import { invitationLine, isInvitationLink, readInvitation } from '../store/invitation';
 import { knockAskLine, knockLine, knockWhere } from '../store/knocks';
 import type { Invitation, Knock, LoginAsk } from '../types';
+
+/** The phone app (its web view hands the page `rkcMobile`): where a camera is to hand and scanning is the way in. */
+const onPhone = () => typeof window !== 'undefined' && !!window.rkcMobile;
 
 export function JoinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { actions } = useStore();
@@ -24,15 +29,19 @@ export function JoinDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scan, setScan] = useState(false);
   useEffect(() => {
     if (open) {
       setCode('');
       setError(null);
       setBusy(false);
+      setScan(onPhone() && hasWebCamera());
     }
   }, [open]);
-  const join = async () => {
-    const c = code.trim();
+  // the camera is open only while the scanner shows
+  const camera = useWebQRCamera('back', open && scan);
+  const join = async (given?: string) => {
+    const c = (given ?? code).trim();
     if (!isInvitationLink(c)) return setError('Paste the whole invitation: it starts with pearcore://');
     setBusy(true);
     setError(null);
@@ -42,6 +51,8 @@ export function JoinDialog({ open, onClose }: { open: boolean; onClose: () => vo
       onClose();
     } catch (e) {
       setError((e as Error).message);
+      setCode(c);
+      setScan(false);
     } finally {
       setBusy(false);
     }
@@ -50,24 +61,49 @@ export function JoinDialog({ open, onClose }: { open: boolean; onClose: () => vo
     <Dialog
       open={open}
       onClose={onClose}
-      icon="link"
+      icon={scan ? 'scan-barcode' : 'link'}
       title="Join with key"
-      description="Paste the invitation someone sent you. Its owner is asked to let you in; you can close the app meanwhile."
+      description={
+        scan
+          ? 'Point the camera at the invitation\'s QR code. Its owner is asked to let you in; you can close the app meanwhile.'
+          : 'Paste the invitation someone sent you. Its owner is asked to let you in; you can close the app meanwhile.'
+      }
       actions={
-        <>
+        scan ? (
           <Button label="Cancel" variant="ghost" onPress={onClose} />
-          <Button label="Join" variant="primary" loading={busy} disabled={!code.trim()} onPress={() => void join()} testID="join-submit" />
-        </>
+        ) : (
+          <>
+            <Button label="Cancel" variant="ghost" onPress={onClose} />
+            <Button label="Join" variant="primary" loading={busy} disabled={!code.trim()} onPress={() => void join()} testID="join-submit" />
+          </>
+        )
       }
     >
-      <View className="gap-2">
-        <TextField value={code} onChangeText={setCode} placeholder="pearcore://…" mono autoFocus accessibilityLabel="Invitation" onSubmitEditing={() => void join()} testID="join-code" />
-        {error ? (
-          <Text variant="caption" tone="danger">
-            {error}
-          </Text>
-        ) : null}
-      </View>
+      {scan ? (
+        <View testID="join-scanner">
+          <QRScanner
+            active={open && !busy}
+            accept={isInvitationLink}
+            onScan={(data) => void join(data)}
+            renderCamera={camera.renderCamera}
+            permission={camera.permission}
+            onPaste={() => setScan(false)}
+            pasteLabel="Paste a code instead"
+          />
+        </View>
+      ) : (
+        <View className="gap-2">
+          <TextField value={code} onChangeText={setCode} placeholder="pearcore://…" mono autoFocus accessibilityLabel="Invitation" onSubmitEditing={() => void join()} testID="join-code" />
+          {error ? (
+            <Text variant="caption" tone="danger">
+              {error}
+            </Text>
+          ) : null}
+          {onPhone() && hasWebCamera() ? (
+            <Button label="Scan a QR code" icon="scan-barcode" variant="subtle" size="sm" onPress={() => { setError(null); setScan(true); }} testID="join-scan" />
+          ) : null}
+        </View>
+      )}
     </Dialog>
   );
 }
@@ -166,6 +202,8 @@ export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { t
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [inviting, setInviting] = useState<'making' | 'cancelling' | null>(null);
   const [, tick] = useState(0);
+  const [showQr, setShowQr] = useState(false);
+  const { width } = useWindowDimensions();
   // an invitation belongs to the project it was made for
   useEffect(() => setInvitation(null), [topic]);
   // the minutes under the link count down, and the link goes when its hour is over
@@ -193,6 +231,7 @@ export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { t
       const made = readInvitation(await getApi().offerInvitation(topic, conv ?? null));
       if (!made) throw new Error('rKeyChat did not answer with an invitation link');
       setInvitation(made);
+      setShowQr(true);
     } catch (e) {
       toast({ title: 'Could not make an invitation', description: (e as Error).message, tone: 'danger' });
     } finally {
@@ -208,19 +247,36 @@ export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { t
       // already used, cancelled or run out: it is gone either way
     } finally {
       setInvitation(null);
+      setShowQr(false);
       setInviting(null);
     }
   };
+  const copied = (_v: string, ok: boolean) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 });
+  const share = window.rkcMobile?.share;
   if (invitation) {
     return (
       <View className="w-full pt-2" testID="project-invitation">
-        <LinkField value={invitation.code} onCopy={(_v, ok) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 })} />
+        <LinkField value={invitation.code} onCopy={copied} />
         <View className="flex-row items-start pt-1" style={{ gap: 8 }}>
           <Text variant="micro" tone="subtle" className="min-w-0 flex-1">
             {invitationLine(invitation, { knocking })}
           </Text>
+          <Button label="QR code" icon="scan-barcode" variant="ghost" size="sm" onPress={() => setShowQr(true)} testID="invitation-show-qr" />
           <Button label="Cancel it" variant="ghost" size="sm" loading={inviting === 'cancelling'} onPress={() => void cancel()} />
         </View>
+        <Dialog open={showQr && !knocking} onClose={() => setShowQr(false)} width={width < 640 ? undefined : 520}>
+          <View testID="invitation-qr">
+            <ShareLinkCard
+              link={invitation.code}
+              title="Invitation"
+              description={invitationLine(invitation, { knocking })}
+              layout={width < 640 ? 'vertical' : 'horizontal'}
+              qrSize={width < 640 ? 200 : 148}
+              onCopy={copied}
+              secondaryAction={share ? { label: 'Share', icon: 'share', onPress: () => share(invitation.code) } : null}
+            />
+          </View>
+        </Dialog>
       </View>
     );
   }

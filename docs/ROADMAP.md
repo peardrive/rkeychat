@@ -76,6 +76,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   two-device runs of 2026-12-02 showed is still rough, each a piece of its own:
   1. The shell has no place to USE an invitation: no paste field and no scanner in `app/` (the classic page and
      the CLI have them). Wanted: "Join with an invitation" on Home, and the QR beside the link in "Invite someone".
+     The paste field came with "Join with key" (0.3.16). The QR, 2026-12-07 (debug note 2026-12-07T22-21-04, Guy:
+     "I don't have a QR code generator for an invite link, and I don't have a way to scan a QR code on the phone
+     ... we have a component in PearKit for all of this ... I just want to import exactly that one"): an invitation
+     now opens as PearKit's `ShareLinkCard` (its QR code, the link, Copy; Share on the phone; the QR code button
+     brings it back), and on the phone "Join with key" opens the camera through PearKit's `QRScanner` (staged
+     from develop in `app/src/pending-pearkit/QRScanner.tsx` until the move to develop), reading the code with
+     jsQR in the web view (`pending-pearkit/WebQRCamera.tsx`, to go to PearKit beside QRScanner), with "Paste a
+     code instead". A computer keeps the paste field. GUI tests: the invitation QR on desktop and phone, and a
+     fake camera showing a code that knocks with nothing pressed. Commit PENDING. Not yet: tried with the real
+     camera on the iPhone and on Android (needs a phone build); WebQRCamera into PearKit.
   2. The first contact takes 12 to 40 seconds on a network of two devices before the owner is asked, and the
      person joining sees only "waiting for the other device". Wanted: say what is happening (found the other
      device / it is asking its person / approved). Where the seconds go is known (the network is asked before the

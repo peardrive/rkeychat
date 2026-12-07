@@ -44,6 +44,8 @@ export {
   IconButton,
   Kbd,
   LinkField,
+  QRCode,
+  ShareLinkCard,
   MarkdownText,
   MediaViewer,
   Menu,
@@ -128,3 +130,8 @@ export { StepFlow } from './pending-pearkit/StepFlow';
 export type { FlowStep } from './pending-pearkit/StepFlow';
 export { KeyboardSheet, useKeyboardInset } from './pending-pearkit/KeyboardSheet';
 export type { StartTile, StartTilesProps } from './pending-pearkit/StartTiles';
+// 2026-12-07: QRScanner is PearKit develop's own, staged until rKeyChat moves to develop; WebQRCamera is its camera
+// for a page in a web view (the phone app), to go to PearKit beside it.
+export { QRScanner } from './pending-pearkit/QRScanner';
+export type { QRCameraPermission, QRCameraProps, QRScannerProps } from './pending-pearkit/QRScanner';
+export { WebQRCamera, hasWebCamera, useWebQRCamera } from './pending-pearkit/WebQRCamera';
