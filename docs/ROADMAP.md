@@ -7,6 +7,25 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **New project: never blocked, and where it lives at a glance** (2026-12-07, phone memo `2026-12-07T13-57-01`,
+  15 min, recorded on Mission Control Toolkit's new-project window). Guy: "I should never not be able to create a new
+  project on my phone because it should just exist only on my phone if ... I otherwise can't connect"; "any time that
+  we are feeling the need ... to explain something with two sentences, I want to rethink how to do it". Today the
+  window (`NewProjectDialog.tsx`) refuses an offline device ("MacBook Pro · offline", disabled), names the
+  organization with tag chips and a text field, and the keyboard covers its field and buttons on the phone. Wanted:
+  (1) the window rests on top of the keyboard (compact, or scrolls so its foot sits on the keyboard): the field and
+  Create are never lost;
+  (2) an offline device does not stop anything: the project starts on the phone as a local space (talk, files, a
+  PPQ agent beside it), a "waiting for the MacBook" mark instead of text; when it comes online the request is
+  delivered, accepted by itself because it is one of Guy's devices, the folder made and everything synced;
+  (3) where the folder lives and where the main agent runs, chosen in one obvious way (this device, or a device
+  added to the account), related to PearDrive's host mark; more agents from other accounts or tools;
+  (4) organizations drawn as the same scrolling icons everywhere (PearKit `OrgTabs`), with + to add one;
+  (5) PearDrive mobile's look: solid embossed icons, glassy raised buttons (PearKit `embossPad`, PR #51);
+  (6) five versions to choose from: `docs/design/new-project-options.html` (PENDING): two rows (the simplest),
+  Connect bar (Spotify Connect, AirPlay), Create on (Xbox remote install, Steam, VS Code Remote; with the waiting
+  card after Create), Party (game character creation), Map. Open: which one; Claude's pick is 1 with 3's waiting
+  card.
 - **Test build, ship, release: what is left here** (2026-12-01; Guy: an app is run in exactly one of three ways,
   "the same overall icon, but just a little indicator in the bottom right", "it wont help in testing really if it
   isn't pulling from the same set of keys and spaces"). Today: `npm start` is the test build and "rKeyChat Beta" is
