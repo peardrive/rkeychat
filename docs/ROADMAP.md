@@ -13,7 +13,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   for GUI and interface design ... we can literally have it run a little tiny fake pair core that syncs files ...
   for now let's do this for the phone build and make sure to add a mic or some way for me to communicate and do the
   equivalent of a debug note to the desktop MacBook so that my movements, taps, and comments are received
-  immediately"). Built the same day, commit PENDING: `npm --prefix app run dev:phone` (Vite on the network, HTTPS
+  immediately"). Built the same day, commit cfb748d: `npm --prefix app run dev:phone` (Vite on the network, HTTPS
   self-signed for the microphone, the fake daemon, Add to Home Screen opens it full screen), and its debug notes
   streaming to `~/.anjou/dev-notes/rkeychat/<id>/` as they record (`app/scripts/dev-notes-plugin.mjs`, through
   PearKit's NoteSink). The rule is in AGENTS.md ("Interface work: on the live dev page first").
