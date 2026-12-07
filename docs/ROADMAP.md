@@ -84,7 +84,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      from develop in `app/src/pending-pearkit/QRScanner.tsx` until the move to develop), reading the code with
      jsQR in the web view (`pending-pearkit/WebQRCamera.tsx`, to go to PearKit beside QRScanner), with "Paste a
      code instead". A computer keeps the paste field. GUI tests: the invitation QR on desktop and phone, and a
-     fake camera showing a code that knocks with nothing pressed. Commit PENDING. Not yet: tried with the real
+     fake camera showing a code that knocks with nothing pressed. Commit 61a2a51. Not yet: tried with the real
      camera on the iPhone and on Android (needs a phone build); WebQRCamera into PearKit.
   2. The first contact takes 12 to 40 seconds on a network of two devices before the owner is asked, and the
      person joining sees only "waiting for the other device". Wanted: say what is happening (found the other
