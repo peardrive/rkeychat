@@ -1,11 +1,14 @@
 /**
  * The four pages behind the dock, remembered across launches, and the organization filter of Projects.
+ *
+ * 2026-12-07 (Guy): Activity folded into Home ("combine the notifications and the home page into one"), and the
+ * fourth place is the account: Home, Projects, Settings, Account. A remembered 'activity' opens Home.
  */
 import type { RoomSummary } from '../types';
 import { orgOf } from './selectors';
 
-export type DockPage = 'home' | 'activity' | 'projects' | 'settings';
-export const DOCK_PAGES: DockPage[] = ['home', 'activity', 'projects', 'settings'];
+export type DockPage = 'home' | 'projects' | 'settings' | 'account';
+export const DOCK_PAGES: DockPage[] = ['home', 'projects', 'settings', 'account'];
 export const isDockPage = (v: unknown): v is DockPage => typeof v === 'string' && (DOCK_PAGES as string[]).includes(v);
 
 const DOCK_KEY = 'rkc.app.dock';

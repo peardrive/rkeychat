@@ -2,7 +2,7 @@
  * What a debug note is stamped with: where the app is (`where`) and what a click hit (`describe`).
  * Pure functions, so they can be tested without a DOM or the store.
  */
-export type DebugPage = 'home' | 'activity' | 'projects' | 'conversation' | 'files' | 'project' | 'profile' | 'settings';
+export type DebugPage = 'home' | 'activity' | 'projects' | 'conversation' | 'files' | 'project' | 'profile' | 'settings' | 'account';
 
 export interface WhereInput {
   page: DebugPage;

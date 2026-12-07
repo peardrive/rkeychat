@@ -1,6 +1,6 @@
 /**
- * The phone's four dock pages: Home (blocks), Activity (the feed), Projects (organization tabs + the list),
- * Settings lives in SettingsPage. Each has a header under the safe area and the dock below.
+ * The phone's dock pages: Home (blocks, the notifications among them since 2026-12-07), Projects (organization tabs
+ * + the list); Settings lives in SettingsPage, the account in AccountPage. Each has a header under the safe area and the dock below.
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -9,7 +9,6 @@ import { ALL_ORGS, DropZone, dockSpace, MenuButton, OrgTabs, Pane, PaneBody, Pan
 import { useStore } from '../store/context';
 import { filterByOrg, orgTabs, writeOrgFilter, type OrgFilter } from '../store/nav';
 import { folderName, orderedRooms } from '../store/selectors';
-import { ActivityFeedView, MarkAllRead, RecentConversations } from './ActivityPage';
 import { DebugButton } from './DebugButton';
 import { HomeBlocks } from './HomeBlocks';
 import { ProjectList, type ProjectAction } from './ProjectList';
@@ -24,29 +23,14 @@ export const DockSpace = ({ phone }: { phone: boolean }) => (phone ? <View style
 
 const headerStyle = (phone: boolean) => (phone ? ({ paddingTop: `calc(16px + ${SAFE_TOP})` } as never) : undefined);
 
-export function HomePage({ phone, onOpenProjects, onOpenActivity, onOpenProfile, onNavigate, onSetup, onNewProject }: { phone: boolean; onOpenProjects: (org?: string) => void; onOpenActivity: () => void; onOpenProfile: (name: string) => void; onNavigate?: () => void; onSetup?: () => void; onNewProject?: () => void }) {
+export function HomePage({ phone, onOpenProjects, onOpenProfile, onNavigate, onSetup, onNewProject }: { phone: boolean; onOpenProjects: (org?: string) => void; onOpenProfile: (name: string) => void; onNavigate?: () => void; onSetup?: () => void; onNewProject?: () => void }) {
   const { state } = useStore();
   return (
     <Pane glow>
       <PaneHeader title="Home" subtitle={state.me?.device ? `${state.me.human ?? ''} · ${state.me.device}` : undefined} size={phone ? 'display' : 'title'} style={headerStyle(phone)} dragRegion={!phone} leading={phone && rkc()?.desktop ? <WindowControls /> : undefined} actions={<DebugButton />} />
       <PaneBody contentClassName="px-4 pb-6 pt-1">
         <View className="w-full max-w-[760px] self-center">
-          <HomeBlocks onOpenProjects={onOpenProjects} onOpenActivity={onOpenActivity} onOpenProfile={onOpenProfile} onNavigate={onNavigate} onSetup={onSetup} onNewProject={onNewProject} />
-        </View>
-        <DockSpace phone={phone} />
-      </PaneBody>
-    </Pane>
-  );
-}
-
-export function ActivityPage({ phone, onNavigate }: { phone: boolean; onNavigate?: () => void }) {
-  return (
-    <Pane glow>
-      <PaneHeader title="Activity" size={phone ? 'display' : 'title'} style={headerStyle(phone)} dragRegion={!phone} actions={<View className="flex-row items-center gap-1"><MarkAllRead /><DebugButton /></View>} />
-      <PaneBody contentClassName="px-3 pb-6 pt-1">
-        <View className="w-full max-w-[760px] gap-4 self-center">
-          <RecentConversations n={12} onNavigate={onNavigate} />
-          <ActivityFeedView onNavigate={onNavigate} />
+          <HomeBlocks onOpenProjects={onOpenProjects} onOpenProfile={onOpenProfile} onNavigate={onNavigate} onSetup={onSetup} onNewProject={onNewProject} />
         </View>
         <DockSpace phone={phone} />
       </PaneBody>
