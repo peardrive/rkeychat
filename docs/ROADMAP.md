@@ -12,7 +12,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   ... a simple and clean new interface and page for the account ... bring back the devices on my account so that I
   can sign devices in, or I can sign a device into another account ... my account is not just my main account, it's
   also all of my subkeys that I sign in ... edit the organization and the conversations and give invites from every
-  one of my devices because they're all part of my account"). Built the same day, commit PENDING:
+  one of my devices because they're all part of my account"). Built the same day, commit 043c945:
   1. Home holds the notifications: Needs you, then Notifications (the rest of the feed, Mark read, Show more), then
      Recent, Organizations, Online. The Activity page is gone; Home's tab carries the count.
   2. The dock: Home, Projects, Settings, and the account as your PearKit Avatar. On a desktop the sidebar's tabs are
