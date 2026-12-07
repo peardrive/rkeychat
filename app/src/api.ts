@@ -51,6 +51,8 @@ export interface Api {
   /** "Stop asking", or take an answered knock off the list. */
   stopKnock(topic: string): Promise<unknown>;
   /** The owner lets a person who is not one of their own keys wake the project's agents, or stops letting them. */
+  /** Add a person from your other projects to this one (`POST /api/rooms/add`). */
+  addMember(b: { room: string; name: string }): Promise<unknown>;
   allowMember(b: { room: string; name: string; wake: boolean }): Promise<{ name: string; wake: boolean }>;
   /** Close an invitation before it is used or runs out. */
   cancelInvitation(topic: string): Promise<unknown>;
@@ -214,6 +216,7 @@ export const httpApi: Api = {
   claimInvitation: (code) => post('login/claim', { code, wait: false }),
   knocks: () => get('login/knocks'),
   stopKnock: (topic) => post('login/stop', { topic }),
+  addMember: (b) => post('rooms/add', b),
   allowMember: (b) => post('members/allow', b),
   cancelInvitation: (topic) => post('login/cancel', { topic }),
   removeMember: (b) => post('members/remove', b),

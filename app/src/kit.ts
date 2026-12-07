@@ -118,4 +118,13 @@ export type { SwipeAction } from './pending-pearkit/SwipeRow';
 
 // Pending in PearKit: the two ways to start at the top of Home, new (left) and join with a key (right), as PearDrive.
 export { StartTiles } from './pending-pearkit/StartTiles';
+// 2026-12-07, the new-project steps: a device as a square, an agent or a person as a chip with one badge, steps that
+// shrink as they are done, a window that rests on the keyboard
+export { DeviceCarousel, DeviceGlyph, DeviceMark, DeviceTile, deviceKind } from './pending-pearkit/DeviceTile';
+export type { DeviceChoice, DeviceKind, DeviceTileProps } from './pending-pearkit/DeviceTile';
+export { AgentBadge, AgentChip, PersonChip } from './pending-pearkit/PeerChoice';
+export type { AgentState } from './pending-pearkit/PeerChoice';
+export { StepFlow } from './pending-pearkit/StepFlow';
+export type { FlowStep } from './pending-pearkit/StepFlow';
+export { KeyboardSheet, useKeyboardInset } from './pending-pearkit/KeyboardSheet';
 export type { StartTile, StartTilesProps } from './pending-pearkit/StartTiles';

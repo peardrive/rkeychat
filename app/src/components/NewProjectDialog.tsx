@@ -1,6 +1,6 @@
 /**
- * "New project": a name, where it lives (one of your devices), an optional existing folder when it lives here
- * and the desktop picker exists, an optional prompt. "Change folder": a path for this device.
+ * "Change folder": a path for this device. "New project" is NewProjectFlow (organization, name, home base, peers);
+ * its older form below is kept until the steps have been walked through.
  */
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -10,10 +10,23 @@ import { Button, Chip, Dialog, SegmentedControl, StatusDot, Text, TextField } fr
 import { useStore } from '../store/context';
 import { folderName, orderDevices, orderedRooms, orgNames, slugOf } from '../store/selectors';
 import { OrgChips } from './ProjectDialogs';
+import { NewProjectFlow } from './NewProjectFlow';
 import { chosenPlace, homePath, insideByDefault, placeOptions } from '../store/places';
 import type { Device, PlacesInfo } from '../types';
 
-export type NewProjectSubmit = { name: string; home?: string; folder?: string; inside?: boolean; prompt?: string; org?: string; place?: string };
+export type NewProjectSubmit = {
+  name: string;
+  home?: string;
+  folder?: string;
+  inside?: boolean;
+  prompt?: string;
+  org?: string;
+  place?: string;
+  /** The seat's provider when it is made here: null for the Claude login, a provider's name, undefined to leave it. */
+  provider?: string | null;
+  /** People from your other projects to add once it is made here. */
+  people?: string[];
+};
 
 export interface NewProjectDialogProps {
   open: boolean;
@@ -24,7 +37,14 @@ export interface NewProjectDialogProps {
   onRebind: (folder: string) => Promise<void>;
 }
 
-export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onRebind }: NewProjectDialogProps) {
+/** A new project is made in steps (NewProjectFlow); "Change folder" stays the form below. */
+export function NewProjectDialog(props: NewProjectDialogProps) {
+  if (props.mode === 'create') return <NewProjectFlow open={props.open} prefill={props.prefill} onClose={props.onClose} onCreate={props.onCreate} />;
+  return <FolderDialog {...props} />;
+}
+
+/** The one-form version: "Change folder", and the older "New project" form until the steps have been walked through. */
+function FolderDialog({ open, mode, prefill, onClose, onCreate, onRebind }: NewProjectDialogProps) {
   const { state, actions } = useStore();
   const [name, setName] = useState('');
   const [home, setHome] = useState<string>('');
@@ -134,6 +154,7 @@ export function NewProjectDialog({ open, mode, prefill, onClose, onCreate, onReb
 
   const title = mode === 'create' ? 'New project' : 'Change folder';
   const slug = slugOf(name.trim() || 'project');
+
 
   return (
     <Dialog
