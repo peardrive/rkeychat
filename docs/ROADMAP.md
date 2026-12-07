@@ -44,7 +44,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   device is back, so the popup says so; (ii) more than one agent in a conversation (one seat per conversation today:
   one agent is chosen); (iii) people and another agent for a project made on another device; (iv) Claude from the
   phone (a session that sees only what the project shares; reaching the rest of the computer stays with Guy's own
-  device keys); (v) the wake button on a sleeping agent outside this window; (vi) the pieces into PearKit.
+  device keys); (v) the wake button on a sleeping agent outside this window; (vi) the pieces into PearKit: done on
+  the branch `feat/new-project-pieces` from `develop` (ed65427, `~/Anjou/pearkit--feat-new-project-pieces`), to push and
+  open as a pull request; rKeyChat keeps its staged copies until a released PearKit carries them.
 - **Test build, ship, release: what is left here** (2026-12-01; Guy: an app is run in exactly one of three ways,
   "the same overall icon, but just a little indicator in the bottom right", "it wont help in testing really if it
   isn't pulling from the same set of keys and spaces"). Today: `npm start` is the test build and "rKeyChat Beta" is
