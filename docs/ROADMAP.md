@@ -26,6 +26,25 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Connect bar (Spotify Connect, AirPlay), Create on (Xbox remote install, Steam, VS Code Remote; with the waiting
   card after Create), Party (game character creation), Map. Open: which one; Claude's pick is 1 with 3's waiting
   card.
+  **Decided 2026-12-07 (Guy, after the page):** none of the five as drawn. The window is steps, one open at a time;
+  a finished step shrinks to one dimmer line, a ✓ in each step's bottom-right corner, then a review where every line
+  is bright again and Create sits small in the bottom-right corner. (a) Organization: the round icons, + in the same
+  row. (b) Name: the organization's projects under the field, as the sidebar draws them ("crap, I already did read
+  952"), the new name typed in an empty first row. (c) Home base: option 4's wide card, the organization's usual
+  device first. (d) Peers, not "party": agents and people. Devices are squares with the peer list's own dot (green
+  and glowing, or grey) over the corner, no clock and no "later" wording; this device is ringed, not dotted. An agent
+  wears one badge: online dot, "zz" asleep (a tap wakes it), a spinner while waking, grey offline. An offline home
+  base: one line at Create ("MacBook Pro is offline. It will sync this when it comes back online"). Colours only
+  through the theme (pear green for now; the brand later, with April). Then the pieces go into PearKit.
+  **Built** (PENDING, test build): `components/NewProjectFlow.tsx` with `store/newProject.ts`; staged in
+  `pending-pearkit/`: `DeviceTile` (DeviceMark, DeviceTile, DeviceCarousel), `PeerChoice` (AgentChip, AgentBadge,
+  PersonChip), `StepFlow`, `KeyboardSheet` (the window rests on the keyboard). The chosen agent and people are applied
+  when the project is made on this device. Left: (i) the project starts on the phone as a local space while the home
+  base is offline, and the home base adopts it later; today the request waits and the project appears when that
+  device is back, so the popup says so; (ii) more than one agent in a conversation (one seat per conversation today:
+  one agent is chosen); (iii) people and another agent for a project made on another device; (iv) Claude from the
+  phone (a session that sees only what the project shares; reaching the rest of the computer stays with Guy's own
+  device keys); (v) the wake button on a sleeping agent outside this window; (vi) the pieces into PearKit.
 - **Test build, ship, release: what is left here** (2026-12-01; Guy: an app is run in exactly one of three ways,
   "the same overall icon, but just a little indicator in the bottom right", "it wont help in testing really if it
   isn't pulling from the same set of keys and spaces"). Today: `npm start` is the test build and "rKeyChat Beta" is

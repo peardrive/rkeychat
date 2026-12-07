@@ -612,24 +612,104 @@ test('members: somebody removed from every project is listed in Settings, and is
   }
 });
 
-test('new project: a folder chosen that already is a project gets the new one inside it, named after the name typed (2026-12-03)', async () => {
+// New project in steps (Guy, 2026-12-07): organization, name (with the organization's projects under the field), home
+// base, peers, then a review with Create in the bottom-right corner.
+async function startNewProject(page, phone) {
+  if (phone) {
+    await page.getByRole('tab', { name: 'Projects' }).tap();
+    await page.getByLabel('New', { exact: true }).first().tap();
+    await page.getByRole('menuitem', { name: 'New project' }).tap();
+  } else await page.getByText('Create new', { exact: true }).first().click();
+  const sheet = page.getByTestId('new-project');
+  await sheet.getByTestId('step-org').waitFor();
+  return sheet;
+}
+
+test('new project on the phone: one step open at a time, the field and its tick above the keyboard, a request to the home base (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    const sheet = await startNewProject(page, true);
+    // step 1 is open, the later ones are only their titles
+    assert.equal(await sheet.getByTestId('step-name').count(), 0, 'the name step waits');
+    await sheet.getByRole('tab', { name: 'Anjou' }).tap();
+    // step 2: the field first, the organization's projects under it; step 1 shrank to its answer
+    await sheet.getByTestId('step-name').waitFor();
+    assert.ok(await sheet.getByTestId('step-org-line').getByText('Anjou').isVisible(), 'the organization chosen, on one line');
+    assert.ok(await sheet.getByTestId('org-context').getByText('PearDrive').isVisible(), "Anjou's projects are shown under the field");
+    // the keyboard comes up: the field and the tick stay above it
+    await page.setViewportSize({ width: PHONE.width, height: PHONE.height - KEYBOARD });
+    await page.waitForTimeout(250);
+    const field = await box(sheet.getByTestId('new-project-name'));
+    const tick = await box(sheet.getByTestId('step-name-done'));
+    assert.ok(field.y >= 0 && field.y + field.height <= PHONE.height - KEYBOARD, 'the name field is above the keyboard');
+    assert.ok(tick.y + tick.height <= PHONE.height - KEYBOARD + 1, 'its tick is above the keyboard');
+    await page.setViewportSize(PHONE);
+    await sheet.getByTestId('new-project-name').fill('Episode Notes');
+    await page.keyboard.press('Enter');
+    // step 3: the phone cannot hold a folder, so the home base is a computer, with the peer list's dot
+    await sheet.getByTestId('home-base').getByText('macbook').waitFor();
+    await sheet.getByTestId('step-home-done').tap();
+    await sheet.getByTestId('agent-home').waitFor();
+    await sheet.getByTestId('step-peers-done').tap();
+    // the review: every answer on its line, Create bottom right
+    for (const t of ['Anjou', 'Episode Notes', 'macbook', 'Claude']) assert.ok(await sheet.getByText(t, { exact: true }).first().isVisible(), `the review shows ${t}`);
+    const create = await box(sheet.getByTestId('new-project-create'));
+    const card = await box(sheet);
+    assert.ok(create.x + create.width > card.x + card.width - 40, 'Create sits at the right');
+    await sheet.getByTestId('new-project-create').tap();
+    await page.getByText('Asked macbook to create it.').waitFor({ timeout: 6000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('new project: an offline home base says so in one line and the request goes anyway (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    const sheet = await startNewProject(page, true);
+    await sheet.getByRole('tab', { name: 'None' }).tap();
+    await sheet.getByTestId('new-project-name').fill('Read 953');
+    await sheet.getByTestId('step-name-done').tap();
+    // flip to zorin, which is offline: greyed, with the grey dot, and the word under its name
+    await sheet.getByLabel('Next device').tap();
+    await sheet.getByTestId('home-base').getByText('zorin').waitFor();
+    assert.ok(await sheet.getByTestId('home-base').getByText('Offline').isVisible());
+    await sheet.getByTestId('step-home-done').tap();
+    await sheet.getByTestId('step-peers-done').tap();
+    await sheet.getByTestId('new-project-create').tap();
+    await page.getByText('zorin is offline').waitFor();
+    await page.getByText('It makes the project and syncs everything when it reconnects.').waitFor();
+    await page.getByTestId('offline-ok').tap();
+    await page.getByText('Asked zorin to create it.').waitFor({ timeout: 6000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('new project on the desktop: a name already in the organization is caught; made here with PPQ and a person (2026-12-07)', async () => {
   const { page, ctx, errors } = await open({ phone: false });
   try {
-    // the desktop's folder picker, answered with PearDrive's own folder (an Anjou project)
-    await page.evaluate(() => { globalThis.rkc = { ...(globalThis.rkc ?? {}), pickFolder: async () => '/Users/guy/Anjou/peardrive' }; });
-    await page.getByLabel('Projects', { exact: true }).first().click();
-    await page.getByLabel('New', { exact: true }).first().click();
-    await page.getByRole('menuitem', { name: 'New project' }).click();
-    await page.getByText('Where it lives').waitFor();
-    await page.getByPlaceholder('What the project is called').fill('Episode Notes');
-    // the organization Anjou: its folder from Settings and the one its projects live in
-    await page.getByPlaceholder('Optional · a name a set of projects belongs to').fill('Anjou');
-    await page.getByText('Will be created in ~/Anjou/episode-notes').waitFor({ timeout: 4000 });
-    await page.getByRole('button', { name: 'Another folder…' }).click();
-    await page.getByText('Will be created in ~/Anjou/peardrive/episode-notes').waitFor({ timeout: 4000 });
-    assert.equal(await page.getByPlaceholder('What the project is called').inputValue(), 'Episode Notes', 'the name typed stays');
-    await page.getByRole('button', { name: 'Create' }).click();
+    const sheet = await startNewProject(page, false);
+    await sheet.getByRole('tab', { name: 'Anjou' }).click();
+    await sheet.getByTestId('new-project-name').fill('peardrive ');
+    await sheet.getByText('Already a project in Anjou').waitFor();
+    assert.equal(await sheet.getByTestId('step-name-done').getAttribute('aria-disabled'), 'true', 'the tick waits for a free name');
+    await sheet.getByTestId('new-project-name').fill('Episode Notes');
+    await sheet.getByTestId('step-name-done').click();
+    // this computer holds Anjou's projects: it is the home base, ringed as this device
+    await sheet.getByTestId('home-base').getByText('This device').waitFor();
+    await sheet.getByTestId('step-home-done').click();
+    await sheet.getByTestId('agent-p:ppq').click();
+    assert.equal(await sheet.getByTestId('agent-p:ppq').getAttribute('aria-checked'), 'true');
+    assert.equal(await sheet.getByTestId('agent-claude').getAttribute('aria-checked'), 'false', 'one agent per conversation');
+    await sheet.getByTestId('person-jeffrey').click();
+    await sheet.getByTestId('step-peers-done').click();
+    await sheet.getByText('PPQ, jeffrey').waitFor();
+    await sheet.getByTestId('new-project-create').click();
     await page.getByText('Project ready.').waitFor({ timeout: 6000 });
+    assert.equal(await page.getByText(/Could not add/).count(), 0, 'the agent and the person were both applied');
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

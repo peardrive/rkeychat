@@ -701,6 +701,11 @@ export const mockApi: Api = {
     emit('knocks', { knocks: [...mockKnocks], asking: [...mockAsking] });
     return { stopped: topic };
   },
+  async addMember({ room: key, name }) {
+    await sleep(LATENCY);
+    find(key);
+    return { added: name };
+  },
   async allowMember({ name, wake }) {
     await sleep(LATENCY);
     return { name, wake };

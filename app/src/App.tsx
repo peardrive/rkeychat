@@ -10,6 +10,7 @@ import { ConversationPane } from './components/ConversationPane';
 import { DebugSyncBubble } from './components/DebugSyncBubble';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ActivityPage, HomePage, ProjectsPage } from './components/HomePage';
+import { getApi } from './api';
 import { NewProjectDialog, type NewProjectSubmit } from './components/NewProjectDialog';
 import { ProfilePage } from './components/ProfilePage';
 import { MoveToOrgDialog, NewOrgDialog, RemoveProjectDialog, RenameProjectDialog } from './components/ProjectDialogs';
@@ -100,12 +101,22 @@ function Shell() {
 
   const createProject = useCallback(
     async (p: NewProjectSubmit) => {
-      const res = await actions.createProject(p);
+      const { provider, people, ...made } = p;
+      const res = await actions.createProject(made);
       if ('pending' in res) {
         toast({ title: `Asked ${res.asked} to create it.`, description: res.online ? 'It will appear in a moment.' : `It will appear when ${res.asked} is online.`, tone: 'info', duration: 6000 });
         return;
       }
-      toast({ title: 'Project ready.', description: `@${res.seat} is listening.`, tone: 'success' });
+      // what the steps chose beyond the project itself: the agent's provider, the people. A failure here leaves the
+      // project made and says what is left to do by hand.
+      const left: string[] = [];
+      if (provider !== undefined) {
+        const seat = res.room.topic ? res.seat : null;
+        if (seat) await getApi().seatControl({ room: res.room.topic, agent: seat, seat: { provider } }).catch(() => left.push('the agent'));
+      }
+      for (const name of people ?? []) await getApi().addMember({ room: res.room.topic, name }).catch(() => left.push(name));
+      if (left.length) toast({ title: 'Project ready.', description: `Could not add ${left.join(', ')}: add them from Members.`, tone: 'warning', duration: 8000 });
+      else toast({ title: 'Project ready.', description: `@${res.seat} is listening.`, tone: 'success' });
       goConversation();
     },
     [actions, toast, goConversation],
