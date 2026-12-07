@@ -2,7 +2,7 @@
  * Debug notes: the one module every app gets (pearkit/src/debug). A voice note plus every step taken while it
  * ran, saved by the daemon (`POST /api/debug/note`) into the notes space, so an agent on the Mac can pull it.
  */
-import { createDebugNotes, type DebugNotes } from 'pearkit';
+import { createDebugNotes, type DebugNotes, type NoteSink } from 'pearkit';
 import { getApi } from './api';
 import { describeFrom, whereFrom, type WhereInput } from './debug/where';
 
@@ -83,6 +83,28 @@ export function onNoteSaveFailed(fn: (message: string) => void): () => void {
 
 let notes: DebugNotes | null = null;
 
+/**
+ * The live dev page (`npm run dev:phone`, Guy 2026-12-07): its notes go to the dev server on the Mac as they are taken
+ * (scripts/dev-notes-plugin.mjs), the voice about once a second and the steps every few seconds, into
+ * ~/.anjou/dev-notes/rkeychat. Only when VITE_DEV_NOTES is set; the app's build never has it.
+ */
+export const DEV_NOTES = import.meta.env?.VITE_DEV_NOTES === '1';
+const devPost = async (route: string, body: BodyInit, q = '') => {
+  const r = await fetch(`/__dev-notes/${route}${q}`, { method: 'POST', body });
+  if (!r.ok) throw new Error(`the dev server refused the note (${r.status})`);
+  return r.json();
+};
+const devSink: NoteSink = {
+  begin: ({ id, type, meta }) => devPost('begin', JSON.stringify({ id, type, meta })),
+  chunk: (id, data) => devPost('chunk', data, `?id=${encodeURIComponent(id)}&type=${encodeURIComponent(data.type)}`),
+  steps: (id, steps) => devPost('steps', JSON.stringify({ steps }), `?id=${encodeURIComponent(id)}`),
+};
+async function devSave(note: NoteToSave & { streamed?: boolean }) {
+  const type = note.type ?? note.blob?.type ?? '';
+  if (note.blob?.size && !note.streamed) await devPost('audio', note.blob, `?id=${encodeURIComponent(note.id)}&type=${encodeURIComponent(type)}`);
+  return devPost('save', JSON.stringify({ id: note.id, trace: note.steps, meta: note.meta }));
+}
+
 /** The one notes object; made on first use (it installs document listeners). */
 export function debugNotes(): DebugNotes {
   if (notes) return notes;
@@ -90,7 +112,7 @@ export function debugNotes(): DebugNotes {
     app: 'rkeychat',
     where: () => whereFrom(whereNow()) as unknown as Record<string, unknown>,
     describe: (target, hit) => describeFrom(target, hit),
-    save: (note) => saveNote(note),
+    ...(DEV_NOTES ? { sink: devSink, save: (note) => devSave(note as never) } : { save: (note) => saveNote(note) }),
   });
   return notes;
 }

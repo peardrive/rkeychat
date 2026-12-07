@@ -7,6 +7,22 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The live dev page: play with the interface on the phone as it is edited** (2026-12-07; Guy: "a live HTML website
+  of the interface so that we could very quickly iterate on ... serve to my phone ... I just kind of hit the refresh
+  button and play with the new version as if it is a mobile app full screen on my phone"; then "add this to our rules
+  for GUI and interface design ... we can literally have it run a little tiny fake pair core that syncs files ...
+  for now let's do this for the phone build and make sure to add a mic or some way for me to communicate and do the
+  equivalent of a debug note to the desktop MacBook so that my movements, taps, and comments are received
+  immediately"). Built the same day, commit PENDING: `npm --prefix app run dev:phone` (Vite on the network, HTTPS
+  self-signed for the microphone, the fake daemon, Add to Home Screen opens it full screen), and its debug notes
+  streaming to `~/.anjou/dev-notes/rkeychat/<id>/` as they record (`app/scripts/dev-notes-plugin.mjs`, through
+  PearKit's NoteSink). The rule is in AGENTS.md ("Interface work: on the live dev page first").
+  Left: (1) the rKeyChat debug-notes watcher picks those notes up and wakes @claude once Guy adds the line
+  "Dev page ~/.anjou/dev-notes/rkeychat" to its Notes folders in Pear Watchers (another repo; not changed from
+  here); (2) the same for the desktop window (a second size of the same page) and for the other apps, which needs
+  the rule in ~/Anjou/AGENTS.md (Guy's to add); (3) Guy's "tiny fake pearcore that syncs files": today the fake
+  daemon is in the page itself, so two phones on the dev page do not see each other; a small shared fake daemon in
+  the dev server would make them.
 - **One Home, and the account with its devices** (2026-12-07; Guy: "combine the notifications and the home page into
   one ... add a profile or account tab to the right next to settings ... a pear kit item for my peer or my account
   ... a simple and clean new interface and page for the account ... bring back the devices on my account so that I

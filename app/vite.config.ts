@@ -3,6 +3,14 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 // @ts-expect-error pearkit/vite is plain CommonJS without a declaration file
 import { pearkit } from 'pearkit/vite';
+import basicSsl from '@vitejs/plugin-basic-ssl';
+// @ts-expect-error a plain .mjs plugin beside the scripts
+import { devNotes } from './scripts/dev-notes-plugin.mjs';
+
+// `npm run dev:phone` (Guy, 2026-12-07): the interface live on the network for a phone to open full screen, on the
+// fake daemon, every saved file showing at once. HTTPS (self-signed) because a phone gives a page its microphone
+// only on a secure page; debug notes from it stream to this Mac (scripts/dev-notes-plugin.mjs).
+const DEV_PHONE = process.env.DEV_PHONE === '1';
 
 // The daemon serves app/dist at /app/; in development Vite proxies the API to it.
 const DAEMON = 'http://127.0.0.1:4455';
@@ -13,7 +21,7 @@ const PEARKIT_SRC = path.resolve(here, '../../pearkit--projects-shell/src/index.
 
 export default defineConfig({
   base: '/app/',
-  plugins: [pearkit()],
+  plugins: [pearkit(), ...(DEV_PHONE ? [basicSsl({ name: 'rkeychat-dev' }), devNotes()] : [])],
   resolve: {
     alias: [
       { find: /^pearkit$/, replacement: PEARKIT_SRC },
@@ -28,8 +36,9 @@ export default defineConfig({
   },
   build: { outDir: 'dist', emptyOutDir: true },
   server: {
-    port: 5180,
+    port: DEV_PHONE ? 5181 : 5180,
     strictPort: true,
+    ...(DEV_PHONE ? { host: '0.0.0.0' } : {}),
     proxy: {
       '/api': {
         target: DAEMON,
