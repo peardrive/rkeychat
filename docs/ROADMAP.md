@@ -22,7 +22,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   added to the account), related to PearDrive's host mark; more agents from other accounts or tools;
   (4) organizations drawn as the same scrolling icons everywhere (PearKit `OrgTabs`), with + to add one;
   (5) PearDrive mobile's look: solid embossed icons, glassy raised buttons (PearKit `embossPad`, PR #51);
-  (6) five versions to choose from: `docs/design/new-project-options.html` (PENDING): two rows (the simplest),
+  (6) five versions to choose from: `docs/design/new-project-options.html` (75f5add): two rows (the simplest),
   Connect bar (Spotify Connect, AirPlay), Create on (Xbox remote install, Steam, VS Code Remote; with the waiting
   card after Create), Party (game character creation), Map. Open: which one; Claude's pick is 1 with 3's waiting
   card.
