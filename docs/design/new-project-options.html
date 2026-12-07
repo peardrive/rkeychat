@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New Project Options</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e0f11;--panel:#17181b;--block:#1f2125;--line:#2a2d32;--text:#eceef1;--muted:#9aa0a8;--dim:#6b7078;--accent:#7c9cff;--accent-lo:#4a64c9;--ok:#3ecf8e;--warn:#e5a23a;--ov:255,255,255;--sheet:#1a1b1f;--kb:#2b2d31;--key:#45484e}
+:root[data-theme="light"]{--bg:#f4f5f7;--panel:#fff;--block:#eef0f3;--line:#dfe2e7;--text:#16181c;--muted:#5c636d;--dim:#8a909a;--ov:0,0,0;--sheet:#fff;--kb:#d1d4da;--key:#fff}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f4f5f7;--panel:#fff;--block:#eef0f3;--line:#dfe2e7;--text:#16181c;--muted:#5c636d;--dim:#8a909a;--ov:0,0,0;--sheet:#fff;--kb:#d1d4da;--key:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:30px;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:21px;margin:44px 0 10px}
+h3{font-size:18px;margin:0}
+p{margin:6px 0 10px;color:var(--muted);max-width:760px}
+ul{color:var(--muted);max-width:800px;padding-left:20px}li{margin:4px 0}li b{color:var(--text)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}
+/* the switches for every phone at once */
+.bar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);margin:18px 0 0}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;padding:6px 12px 6px 8px;border-radius:99px;cursor:pointer;user-select:none;border:0;color:var(--text);font-family:inherit}
+.opt{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;margin:22px 0}
+.opt-head{display:flex;gap:14px;align-items:flex-start}
+.num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none}
+.from{font-size:12.5px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.optbody{display:grid;grid-template-columns:320px 1fr;gap:26px;margin-top:16px;align-items:start}
+@media (max-width:760px){.optbody{grid-template-columns:1fr}.phone{margin:0 auto}}
+.pill{font-size:11px;font-weight:800;color:#10204d;background:var(--accent);border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+
+/* ── the raised pad: PearKit embossPad(), the same lighting as the PearDrive phone app ── */
+.pad{background:linear-gradient(180deg,rgba(var(--ov),.09),rgba(var(--ov),.03));box-shadow:inset 0 1px 1.5px rgba(255,255,255,.1),inset 0 -1px 1.5px rgba(0,0,0,.26),0 1px 2px rgba(0,0,0,.28)}
+.pad.on{background:linear-gradient(180deg,rgba(var(--ov),.15),rgba(var(--ov),.06));box-shadow:inset 0 1px 1.5px rgba(255,255,255,.16),inset 0 -1px 1.5px rgba(0,0,0,.34),0 2px 6px -1px rgba(0,0,0,.45),0 0 0 1.5px var(--accent)}
+.pad.primary{color:#fff;background:linear-gradient(180deg,#93afff,var(--accent) 45%,var(--accent-lo));box-shadow:inset 0 1px 1.5px rgba(255,255,255,.35),inset 0 -1px 1.5px rgba(0,0,0,.3),0 2px 6px -1px rgba(0,0,0,.45)}
+svg.i{width:1em;height:1em;fill:currentColor;flex:none;filter:drop-shadow(0 1px .6px rgba(0,0,0,.45))}
+
+/* ── the phone ── */
+.phone{width:300px;height:620px;border-radius:40px;background:#000;padding:9px;box-shadow:0 0 0 1px var(--line),0 20px 40px -20px #000a;position:relative;flex:none}
+.screen{width:100%;height:100%;border-radius:32px;overflow:hidden;position:relative;background:#0b0c0e;display:flex;flex-direction:column}
+:root[data-theme="light"] .screen{background:#e9ebef}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .screen{background:#e9ebef}}
+.status{height:30px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:700;color:var(--text)}
+.behind{flex:1;padding:4px 14px;opacity:.35;font-size:13px;color:var(--muted)}
+.behind div{height:44px;border-radius:12px;background:rgba(var(--ov),.06);margin:8px 0}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:22px 22px 0 0;display:flex;flex-direction:column;max-height:92%;box-shadow:0 -10px 30px #0008;transition:bottom .25s ease}
+.sheet .grab{width:36px;height:5px;border-radius:9px;background:rgba(var(--ov),.2);margin:7px auto 2px;flex:none}
+.sheet .top{display:flex;align-items:center;justify-content:space-between;padding:4px 14px 6px;flex:none}
+.sheet .top b{font-size:15px}
+.sheet .body{overflow-y:auto;padding:4px 14px 10px;flex:1;min-height:0;scrollbar-width:none}
+.sheet .foot{flex:none;padding:8px 14px 14px;border-top:1px solid var(--line);background:var(--sheet)}
+.kb{position:absolute;left:0;right:0;bottom:0;height:206px;background:var(--kb);padding:8px 3px 30px;display:none;flex-direction:column;gap:9px;z-index:5}
+.kb.up{display:flex}
+.kb .r{display:flex;gap:5px;justify-content:center}
+.kb .r span{width:24px;height:36px;border-radius:5px;background:var(--key);box-shadow:0 1px 0 #0006}
+.kb .r span.w{width:120px}
+.iconbtn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:0;color:var(--muted);cursor:pointer;font-size:14px}
+
+/* ── the three universal pieces ── */
+.lbl{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 6px}
+.lbl svg{font-size:13px}
+.field{width:100%;border:0;outline:0;border-radius:12px;padding:11px 12px;font:600 16px "Plus Jakarta Sans",system-ui;color:var(--text);background:rgba(var(--ov),.06);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.field::placeholder{color:var(--dim);font-weight:500}
+.field:focus{box-shadow:inset 0 1px 2px rgba(0,0,0,.35),0 0 0 1.5px var(--accent)}
+.orgs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+.org{width:58px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-size:10.5px;font-weight:600;color:var(--muted);text-align:center;line-height:1.2}
+.org .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px;color:#fff;box-shadow:inset 0 1px 1.5px rgba(255,255,255,.3),inset 0 -1.5px 2px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.4)}
+.org.on{color:var(--text)}
+.org.on .av{box-shadow:inset 0 1px 1.5px rgba(255,255,255,.3),inset 0 -1.5px 2px rgba(0,0,0,.35),0 0 0 2px var(--sheet),0 0 0 4px var(--accent)}
+.org .av.none{background:rgba(var(--ov),.08);color:var(--muted);font-size:18px}
+.org .av.add{background:transparent;border:1.5px dashed rgba(var(--ov),.25);color:var(--muted);box-shadow:none}
+.devs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+.dev{position:relative;width:70px;flex:none;border-radius:14px;padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-size:10.5px;font-weight:600;color:var(--muted);text-align:center;line-height:1.15}
+.dev .g{font-size:24px;color:var(--text)}
+.dev.on{color:var(--text)}
+.dev.off .g{opacity:.45}
+.dev .badge{position:absolute;top:-4px;right:-4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#3a2604;background:linear-gradient(180deg,#ffe08a,#f0b93a 50%,#b9811c);box-shadow:inset 0 1px 0 #fff8,0 1px 2px #0007}
+.dev .here{position:absolute;top:5px;left:6px;width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.agents{display:flex;gap:6px;flex-wrap:wrap}
+.agent{display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 7px;border-radius:99px;font-size:12.5px;font-weight:600;cursor:pointer;position:relative}
+.agent .face{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#fff}
+.agent.wait{opacity:.7}
+.agent .zz{font-size:11px;color:var(--warn)}
+.agent.add{color:var(--muted)}
+.go{width:100%;border:0;border-radius:14px;padding:12px;font:700 15px "Plus Jakarta Sans",system-ui;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.note{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--warn);font-weight:600;margin-top:6px}
+.note.ok{color:var(--ok)}
+.waitline{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-top:6px;font-weight:600}
+/* the opened project, after Create */
+.opened{position:absolute;inset:30px 0 0;background:inherit;display:flex;flex-direction:column;padding:6px 12px 12px;gap:8px;z-index:3}
+.ph{display:flex;align-items:center;gap:8px}
+.ph .av{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:800}
+.banner{border-radius:14px;padding:9px 11px;display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:600}
+.banner .sp{flex:1}
+.msg{max-width:85%;border-radius:14px;padding:8px 10px;font-size:12.5px;background:rgba(var(--ov),.07)}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fff}
+.compose{margin-top:auto;display:flex;gap:6px;align-items:center}
+.compose .field{font-size:13px;padding:9px 11px}
+.again{font-size:11.5px;color:var(--accent);cursor:pointer;font-weight:700;text-align:center;margin-top:4px}
+
+/* option 2: the picker list */
+.where{display:flex;align-items:center;gap:10px;border-radius:14px;padding:10px 12px;cursor:pointer;margin-top:12px}
+.where .k{font-size:22px}
+.where .t{flex:1;min-width:0;font-size:13px;font-weight:700;line-height:1.25}
+.where .t span{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.list{position:absolute;left:0;right:0;bottom:0;top:22%;background:var(--sheet);border-radius:22px 22px 0 0;z-index:4;display:flex;flex-direction:column;box-shadow:0 -10px 30px #000a}
+.list .rows{overflow-y:auto;padding:0 10px 12px}
+.lrow{display:flex;align-items:center;gap:11px;padding:10px 8px;border-radius:12px;cursor:pointer}
+.lrow .k{font-size:24px;width:30px;text-align:center}
+.lrow .t{flex:1;font-size:13.5px;font-weight:700;line-height:1.25}
+.lrow .t span{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.lrow.off .k{opacity:.45}
+.lrow .tick{color:var(--accent);font-size:16px}
+.seg{display:flex;padding:3px;border-radius:12px;background:rgba(var(--ov),.06);margin:0 10px 8px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);font:700 12.5px "Plus Jakarta Sans";padding:7px;border-radius:9px;cursor:pointer;display:flex;gap:6px;align-items:center;justify-content:center}
+.seg button.on{color:var(--text)}
+
+/* option 4: the character creator */
+.hero{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 4px}
+.emblem{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;font-size:38px;font-weight:800;color:#fff;cursor:pointer;box-shadow:inset 0 2px 3px rgba(255,255,255,.35),inset 0 -3px 4px rgba(0,0,0,.35),0 6px 16px -4px rgba(0,0,0,.6);transition:background .2s}
+.bigname{text-align:center;font-size:20px;font-weight:800;background:transparent;box-shadow:none;border-bottom:2px dashed rgba(var(--ov),.18);border-radius:0;padding:6px}
+.bigname:focus{box-shadow:none;border-bottom-color:var(--accent)}
+.carousel{display:flex;align-items:center;gap:6px}
+.carousel .arrow{width:30px;height:46px;border-radius:12px;display:grid;place-items:center;border:0;color:var(--text);cursor:pointer;font-size:14px;flex:none}
+.carousel .card{flex:1;border-radius:16px;padding:10px;display:flex;align-items:center;gap:10px;position:relative;min-height:62px}
+.carousel .card .k{font-size:30px}
+.carousel .card .t{font-weight:800;font-size:14px;line-height:1.2}
+.carousel .card .t span{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.dots{display:flex;gap:4px;justify-content:center;margin-top:5px}
+.dots i{width:5px;height:5px;border-radius:50%;background:rgba(var(--ov),.2)}
+.dots i.on{background:var(--accent)}
+.party{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.slot{border-radius:14px;padding:9px 4px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:700;cursor:pointer;min-height:76px;justify-content:center;position:relative;text-align:center;line-height:1.15}
+.slot .face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:16px}
+.slot.empty{border:1.5px dashed rgba(var(--ov),.2);background:transparent;box-shadow:none;color:var(--dim)}
+.slot .zz{position:absolute;top:4px;right:6px;font-size:11px;color:var(--warn);font-weight:800}
+.picker{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+
+/* option 5: the map */
+.map{position:relative;height:250px;border-radius:18px;background:radial-gradient(circle at 50% 50%,rgba(124,156,255,.14),transparent 62%),rgba(var(--ov),.03);margin-top:6px;overflow:hidden}
+.map svg.lines{position:absolute;inset:0;width:100%;height:100%}
+.node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-size:10.5px;font-weight:700;color:var(--muted);width:76px;text-align:center;line-height:1.15}
+.node .disc{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:var(--text);position:relative}
+.node.off .disc{opacity:.5}
+.node.on{color:var(--text)}
+.node .flag,.node .bot{position:absolute;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#fff}
+.node .flag{top:-5px;left:-5px;background:linear-gradient(180deg,#ffe08a,#f0b93a 50%,#b9811c);color:#3a2604}
+.node .bot{top:-5px;right:-5px;background:linear-gradient(180deg,#93afff,var(--accent) 45%,var(--accent-lo))}
+.core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:62px;height:62px;border-radius:20px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#fff;box-shadow:0 0 0 6px rgba(124,156,255,.12),0 0 30px rgba(124,156,255,.45),inset 0 2px 3px rgba(255,255,255,.35),inset 0 -3px 4px rgba(0,0,0,.35)}
+.tool{display:flex;gap:6px;margin-top:8px}
+.tool .t{flex:1;border-radius:12px;padding:7px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;border:0;color:var(--text);font-family:inherit}
+@keyframes pulse{50%{opacity:.4}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+.cmpt td:first-child{font-weight:700;color:var(--text);white-space:nowrap}
+.shared{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:10px}
+.shared>div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.shared .t{font-weight:700;margin-bottom:8px}
+</style></head><body><main>
+
+<h1>New project: five options</h1>
+<p>From your memo of 7 December, recorded on the phone. Each phone below works: type a name, tap things. The switches stay at the top while you scroll. Turn the MacBook Pro off to see what an offline device does, and bring the keyboard up to see the window stay above it.</p>
+
+<div class="bar" id="bar"></div>
+
+<h2>The same three pieces in every version</h2>
+<p>You asked that someone who sees the screen for an instant can say "a new project, my organizations, my devices". So the five versions differ in layout, but the pieces are drawn the same way every time, and the same way they look elsewhere in the app:</p>
+<div class="shared">
+  <div><div class="t">Organizations</div><div id="s-org"></div><p style="font-size:13px">PearKit's <code>OrgTabs</code>: round icons that scroll sideways, with + at the end. The same row as the Home page's organization tabs, not tag chips.</p></div>
+  <div><div class="t">Your devices</div><div id="s-dev"></div><p style="font-size:13px">A device is always its own shape. A green dot means this device, a dimmed device is offline, and a gold clock means the device will act as soon as it's back.</p></div>
+  <div><div class="t">Agents</div><div id="s-ag"></div><p style="font-size:13px">One chip per agent, with the device or account it runs from. A sleeping agent is marked zz. An agent from an account, such as PPQ, works from anywhere.</p></div>
+</div>
+
+<h2>What happens when the device you chose is offline</h2>
+<ul>
+<li><b>Nothing waits.</b> The project starts on the phone as a local space, so the conversation, files and history work straight away.</li>
+<li><b>The MacBook Pro gets the project when it's back.</b> It accepts by itself because it's your device, makes the folder and catches up on everything said and dropped in meanwhile.</li>
+<li><b>Meanwhile, an agent that works from anywhere</b> (PPQ) takes the empty seat in one tap. You choose that; it isn't added for you.</li>
+<li>The screen shows this with the gold clock on the device and one short line, not a paragraph. Option 3 walks through it after Create.</li>
+</ul>
+
+<div id="opts"></div>
+
+<h2>Side by side</h2>
+<div class="tablewrap"><table class="cmpt">
+<tr><th></th><th>Taps to create (name, org, Mac)</th><th>Where the folder and agent live</th><th>Familiar from</th><th>Risk</th></tr>
+<tr><td>1 · Two rows</td><td>type + 2</td><td>Always visible as two rows</td><td>Any settings form</td><td>Plain. The agent row can feel like a second question.</td></tr>
+<tr><td>2 · Connect bar</td><td>type + 1 (or 3 to change)</td><td>One bar, tap to change</td><td>Spotify Connect, AirPlay, Sonos</td><td>Where it lives is one tap away, so it's easy to miss</td></tr>
+<tr><td>3 · Create on</td><td>type + 2</td><td>"Create on" device, then a waiting card</td><td>Xbox remote install, Steam remote downloads, VS Code Remote</td><td>The after-Create screen is new work. It's needed whichever option wins.</td></tr>
+<tr><td>4 · Party</td><td>type + 1–3</td><td>A base you cycle through, plus up to three agent slots</td><td>Game character and party screens</td><td>Playful. Could feel like a toy for serious work.</td></tr>
+<tr><td>5 · Map</td><td>type + 2</td><td>Flags on your devices around the project</td><td>Tailscale's machine map, strategy-game maps</td><td>Crowded with more than six devices</td></tr>
+</table></div>
+<p><b>My pick:</b> 1 for the form, plus 3's waiting card and after-Create screen. Those work with any form. If you want it to feel more fun, 4 uses the same pieces, so moving 1 → 4 later costs little.</p>
+
+<h2>Where the familiar ones come from</h2>
+<ul>
+<li><b>Spotify Connect / AirPlay / Sonos:</b> one "playing on" bar. Tapping it opens a list of your devices; the current one has a tick, and devices you can't reach yet are greyed. You never fill in a form to say where music plays. → Option 2.</li>
+<li><b>Xbox app remote install, Steam remote downloads:</b> from the phone you pick a game and a console or PC on your account. If the console is off, the install is queued and starts when it wakes. That's exactly your MacBook case. → Option 3.</li>
+<li><b>VS Code Remote / GitHub Codespaces:</b> a small permanent indicator says where the work runs ("SSH: mini"), and "Open on…" lists local and remote places. → The "where" line under the header in option 3.</li>
+<li><b>Tailscale / Syncthing:</b> your devices as a list or map with online dots; adding a device is account-based, never by address. → The device pieces and option 5.</li>
+</ul>
+</main>
+
+<script>
+const IC={
+'monitor':'<path d="M232,64V176a24,24,0,0,1-24,24H48a24,24,0,0,1-24-24V64A24,24,0,0,1,48,40H208A24,24,0,0,1,232,64ZM160,216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Z"/>',
+'devices':'<path d="M224,72H208V64a24,24,0,0,0-24-24H40A24,24,0,0,0,16,64v96a24,24,0,0,0,24,24H152v8a24,24,0,0,0,24,24h48a24,24,0,0,0,24-24V96A24,24,0,0,0,224,72Zm8,120a8,8,0,0,1-8,8H176a8,8,0,0,1-8-8V96a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Zm-96,16a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h40A8,8,0,0,1,136,208Zm80-96a8,8,0,0,1-8,8H192a8,8,0,0,1,0-16h16A8,8,0,0,1,216,112Z"/>',
+'robot':'<path d="M200,48H136V16a8,8,0,0,0-16,0V48H56A32,32,0,0,0,24,80V192a32,32,0,0,0,32,32H200a32,32,0,0,0,32-32V80A32,32,0,0,0,200,48ZM172,96a12,12,0,1,1-12,12A12,12,0,0,1,172,96ZM96,184H80a16,16,0,0,1,0-32H96ZM84,120a12,12,0,1,1,12-12A12,12,0,0,1,84,120Zm60,64H112V152h32Zm32,0H160V152h16a16,16,0,0,1,0,32Z"/>',
+'folder':'<path d="M216,72H131.31L104,44.69A15.88,15.88,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.41,15.41,0,0,0,39.39,216h177.5A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40Z"/>',
+'plus':'<path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"/>',
+'check':'<path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"/>',
+'clock':'<path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"/>',
+'lightning':'<path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/>',
+'wifi-off':'<path d="M213.92,210.62a8,8,0,1,1-11.84,10.76l-33.67-37-28.1,33.88A15.93,15.93,0,0,1,128,224h0a15.93,15.93,0,0,1-12.31-5.77L11.65,92.8A15.65,15.65,0,0,1,8.11,80.91,15.93,15.93,0,0,1,14.28,70.1,188.26,188.26,0,0,1,46.6,50.35l-4.29-4.72a8.22,8.22,0,0,1,.13-11.38,8,8,0,0,1,11.48.37Zm34-129.71a15.93,15.93,0,0,0-6.17-10.81A186.67,186.67,0,0,0,128,32a191,191,0,0,0-42.49,4.75,4,4,0,0,0-2,6.59L186,156.07a4,4,0,0,0,6-.14L244.35,92.8A15.65,15.65,0,0,0,247.89,80.91Z"/>',
+'globe':'<path d="M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm78.36,64H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM216,128a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM128,43a115.27,115.27,0,0,1,26,45H102A115.11,115.11,0,0,1,128,43ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48Zm50.35,61.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z"/>',
+'chat':'<path d="M232,128A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Z"/>',
+'paperclip':'<path d="M212.48,136.49l-82.06,82a60,60,0,0,1-84.85-84.88l98.16-97.89a40,40,0,0,1,56.56,56.59l-.17.16-95.8,92.22a12,12,0,1,1-16.64-17.3l95.71-92.12a16,16,0,0,0-22.7-22.56L62.53,150.57a36,36,0,0,0,50.93,50.91l82.06-82a12,12,0,0,1,17,17Z"/>',
+'key':'<path d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM180,92a16,16,0,1,1,16-16A16,16,0,0,1,180,92Z"/>',
+'users-three':'<path d="M64.12,147.8a4,4,0,0,1-4,4.2H16a8,8,0,0,1-7.8-6.17,8.35,8.35,0,0,1,1.62-6.93A67.79,67.79,0,0,1,37,117.51a40,40,0,1,1,66.46-35.8,3.94,3.94,0,0,1-2.27,4.18A64.08,64.08,0,0,0,64,144C64,145.28,64,146.54,64.12,147.8Zm182-8.91A67.76,67.76,0,0,0,219,117.51a40,40,0,1,0-66.46-35.8,3.94,3.94,0,0,0,2.27,4.18A64.08,64.08,0,0,1,192,144c0,1.28,0,2.54-.12,3.8a4,4,0,0,0,4,4.2H240a8,8,0,0,0,7.8-6.17A8.33,8.33,0,0,0,246.17,138.89Zm-89,43.18a48,48,0,1,0-58.37,0A72.13,72.13,0,0,0,65.07,212,8,8,0,0,0,72,224H184a8,8,0,0,0,6.93-12A72.15,72.15,0,0,0,157.19,182.07Z"/>',
+'house':'<path d="M224,120v96a8,8,0,0,1-8,8H160a8,8,0,0,1-8-8V164a4,4,0,0,0-4-4H108a4,4,0,0,0-4,4v52a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a16,16,0,0,1,4.69-11.31l80-80a16,16,0,0,1,22.62,0l80,80A16,16,0,0,1,224,120Z"/>',
+'user-plus':'<path d="M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136ZM144,157.68a68,68,0,1,0-71.9,0c-20.65,6.76-39.23,19.39-54.17,37.17A8,8,0,0,0,24,208H192a8,8,0,0,0,6.13-13.15C183.18,177.07,164.6,164.44,144,157.68Z"/>',
+'caret-right':'<path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"/>',
+'x':'<path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/>',
+'sliders':'<path d="M32,80a8,8,0,0,1,8-8H77.17a28,28,0,0,1,53.66,0H216a8,8,0,0,1,0,16H130.83a28,28,0,0,1-53.66,0H40A8,8,0,0,1,32,80Zm184,88H194.83a28,28,0,0,0-53.66,0H40a8,8,0,0,0,0,16H141.17a28,28,0,0,0,53.66,0H216a8,8,0,0,0,0-16Z"/>',
+'star':'<path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/>',
+};
+
+IC.phone='<path d="M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM128,224a12,12,0,1,1,12-12A12,12,0,0,1,128,224Z"/>';
+IC.laptop='<path d="M232,168h-8V72a24,24,0,0,0-24-24H56A24,24,0,0,0,32,72v96H24a8,8,0,0,0-8,8v16a24,24,0,0,0,24,24H216a24,24,0,0,0,24-24V176A8,8,0,0,0,232,168Z"/>';
+IC.server='<path d="M208,40H48A16,16,0,0,0,32,56V96a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40ZM180,88a12,12,0,1,1,12-12A12,12,0,0,1,180,88Zm28,56H48a16,16,0,0,0-16,16v40a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V160A16,16,0,0,0,208,144Zm-28,48a12,12,0,1,1,12-12A12,12,0,0,1,180,192Z"/>';
+IC.keyboard='<path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM64,168H56a8,8,0,0,1,0-16h8a8,8,0,0,1,0,16Zm136,0H96a8,8,0,0,1,0-16H200a8,8,0,0,1,0,16Zm0-32H56a8,8,0,0,1,0-16H200a8,8,0,0,1,0,16Zm0-32H56a8,8,0,0,1,0-16H200a8,8,0,0,1,0,16Z"/>';
+IC.flag='<path d="M232,56V176a8,8,0,0,1-2.76,6c-15.28,13.23-29.89,18-43.82,18-18.91,0-36.57-8.74-53-16.85C105.87,170,82.46,158.49,56,177.76V224a8,8,0,0,1-16,0V56a8,8,0,0,1,2.77-6h0c36-31.18,68.31-15.21,96.79-1.12C167,62.46,190.79,74.2,218.76,50A8,8,0,0,1,232,56Z"/>';
+const ic=(n,cls='')=>`<svg class="i ${cls}" viewBox="0 0 256 256">${IC[n]||''}</svg>`;
+
+/* the world every phone shows */
+const G={macOn:false,kb:false,theme:null};
+const ORGS=[{k:'anjou',n:'Anjou',c:'#3f7d5a'},{k:'ba',n:'Bitcoin Audible',c:'#c2652d'},{k:'pp',n:'PearPlay',c:'#7a4fc9'}];
+const DEVS=[{k:'phone',n:'This iPhone',i:'phone',here:true},{k:'mbp',n:'MacBook Pro',i:'laptop'},{k:'mini',n:'Mac mini',i:'monitor'},{k:'zorin',n:'Zorin box',i:'server'}];
+const online=d=>d.here||(d.k==='mbp'?G.macOn:true);
+const dev=k=>DEVS.find(d=>d.k===k);
+const AG=[{k:'claude',n:'Claude',c:'#d0764f',from:'device'},{k:'codex',n:'Codex',c:'#3a3d44',from:'device'},{k:'ppq',n:'PPQ',c:'#3b82c4',from:'account'},{k:'or',n:'OpenRouter',c:'#6b5bd6',from:'account'}];
+const ag=k=>AG.find(a=>a.k===k);
+const agWhere=(a,home)=>a.from==='account'?'any device':(dev(home)?.n||'');
+const agAwake=(a,home)=>a.from==='account'||online(dev(home)||{});
+const initial=s=>(s||'?').trim().charAt(0).toUpperCase()||'?';
+
+/* the three universal pieces, one function each */
+function orgRow(v,id){return `<div class="orgs">${[{k:'',n:'None'}].concat(ORGS).map(o=>`<div class="org ${v===o.k?'on':''}" data-a="org" data-v="${o.k}" data-o="${id}"><div class="av ${o.k?'':'none'}" style="${o.c?`background:linear-gradient(180deg,${o.c}ee,${o.c})`:''}">${o.k?initial(o.n):'·'}</div>${o.n}</div>`).join('')}<div class="org" data-a="noop"><div class="av add">${ic('plus')}</div>New</div></div>`}
+function devTile(d,on,id,act='home'){const off=!online(d);return `<div class="dev pad ${on?'on':''} ${off?'off':''}" data-a="${act}" data-v="${d.k}" data-o="${id}">${d.here?'<i class="here"></i>':''}${off&&on?`<span class="badge">${ic('clock')}</span>`:''}<span class="g">${ic(d.i)}</span>${d.n}${off?'<span style="font-size:9.5px;color:var(--dim)">offline</span>':''}</div>`}
+function devRow(v,id,act){return `<div class="devs">${DEVS.map(d=>devTile(d,v===d.k,id,act)).join('')}</div>`}
+function agentChip(a,home,on,id,act='agent'){const awake=agAwake(a,home);return `<span class="agent pad ${on?'on':''} ${awake?'':'wait'}" data-a="${act}" data-v="${a.k}" data-o="${id}"><span class="face" style="background:${a.c}">${ic('robot')}</span>${a.n}<span style="color:var(--dim);font-weight:500">· ${agWhere(a,home)}</span>${awake?'':'<span class="zz">zz</span>'}</span>`}
+
+/* each option keeps its own answers */
+const S={};
+const base=()=>({name:'',org:'anjou',home:'mbp',agents:['claude'],created:false,list:null,listTab:'folder',color:0});
+for(let i=1;i<=5;i++)S[i]=base();
+
+function nameField(st,id,cls='',ph='Project name'){return `<input class="field ${cls}" data-in="${id}" value="${st.name.replace(/"/g,'&quot;')}" placeholder="${ph}" autocomplete="off">`}
+function goBtn(st,id,label='Create'){const h=dev(st.home);const later=!online(h);return `<button class="go pad primary" data-a="create" data-o="${id}">${ic(later?'clock':'check')}${later?`${label} · ${h.n} later`:label}</button>`}
+function offlineLine(st){const h=dev(st.home);if(online(h))return '';return `<div class="note">${ic('clock')}Starts here. ${h.n} joins when it's on.</div>`}
+function shell(id,sheetTitle,body,foot){
+  return `<div class="status"><span>9:41</span><span>${ic('wifi-off','')}</span></div>
+  <div class="behind"><b style="color:var(--text);font-size:15px">Home</b><div></div><div></div><div></div></div>
+  <div class="sheet" style="${G.kb?'bottom:206px;max-height:calc(100% - 236px)':''}"><div class="grab"></div><div class="top"><b>${sheetTitle}</b><button class="iconbtn pad" data-a="noop">${ic('x')}</button></div>
+  <div class="body">${body}</div><div class="foot">${foot}</div></div>
+  <div class="kb ${G.kb?'up':''}">${['qwertyuiop','asdfghjkl','zxcvbnm'].map(r=>`<div class="r">${[...r].map(()=>'<span></span>').join('')}</div>`).join('')}<div class="r"><span class="w"></span></div></div>`;
+}
+function opened(st,id){
+  const h=dev(st.home),later=!online(h);const o=ORGS.find(x=>x.k===st.org);
+  const seats=st.agents.map(ag);
+  return `<div class="opened">
+   <div class="ph"><div class="av" style="background:${o?o.c:'#555'}">${initial(st.name||'Untitled')}</div><div style="flex:1;min-width:0"><b style="font-size:14px">${st.name||'Untitled'}</b><div style="font-size:11px;color:var(--muted);display:flex;gap:5px;align-items:center">${ic(h.i)} ${later?'This iPhone → '+h.n:h.n}</div></div></div>
+   ${later?`<div class="banner pad">${ic('clock','pulse')}<span class="sp">Waiting for ${h.n}</span><span style="color:var(--dim);font-size:11px">queued</span></div>`:`<div class="banner pad" style="color:var(--ok)">${ic('check')}<span class="sp">Folder made on ${h.n}</span></div>`}
+   <div style="display:flex;gap:6px;flex-wrap:wrap">${seats.map(a=>agentChip(a,st.home,false,id,'noop')).join('')}${later&&!st.agents.includes('ppq')?`<span class="agent pad primary" data-a="addppq" data-o="${id}">${ic('plus')}PPQ now</span>`:''}</div>
+   <div class="msg">${later?'Talk and drop files now: they wait in this space and the MacBook catches up.':'Ready.'}</div>
+   ${st.agents.includes('ppq')?'<div class="msg">PPQ here. What are we making?</div>':''}
+   <div class="compose"><input class="field" placeholder="Message"><span class="iconbtn pad">${ic('paperclip')}</span></div>
+   <div class="again" data-a="reset" data-o="${id}">↺ try again</div>
+  </div>`;
+}
+
+/* ── 1 · Two rows ── */
+function v1(st,id){
+  const body=`${nameField(st,id)}
+   <div class="lbl">${ic('users-three')}Organization</div>${orgRow(st.org,id)}
+   <div class="lbl">${ic('folder')}Folder on</div>${devRow(st.home,id)}
+   <div class="lbl">${ic('robot')}Agents</div><div class="agents">${AG.map(a=>agentChip(a,st.home,st.agents.includes(a.k),id)).join('')}</div>
+   ${offlineLine(st)}`;
+  return shell(id,'New project',body,goBtn(st,id));
+}
+/* ── 2 · Connect bar ── */
+function v2(st,id){
+  const h=dev(st.home);const names=st.agents.map(k=>ag(k).n).join(' + ');
+  const body=`${nameField(st,id)}
+   <div class="lbl">${ic('users-three')}Organization</div>${orgRow(st.org,id)}
+   <div class="where pad" data-a="list" data-o="${id}"><span class="k">${ic(h.i)}</span><div class="t">${h.n}${online(h)?'':` <span style="display:inline;color:var(--warn)">· later</span>`}<span>${ic('robot')} ${names}</span></div>${ic('caret-right')}</div>`;
+  let s=shell(id,'New project',body,goBtn(st,id));
+  if(st.list){
+    const tab=st.listTab;
+    const rows=tab==='folder'?DEVS.map(d=>`<div class="lrow ${online(d)?'':'off'}" data-a="home" data-v="${d.k}" data-o="${id}"><span class="k">${ic(d.i)}</span><div class="t">${d.n}<span>${d.here?'here':online(d)?'online':'when it’s on'}</span></div>${st.home===d.k?`<span class="tick">${ic('check')}</span>`:''}</div>`).join('')
+      :AG.map(a=>`<div class="lrow ${agAwake(a,st.home)?'':'off'}" data-a="agent" data-v="${a.k}" data-o="${id}"><span class="k"><span class="face" style="width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;background:${a.c};color:#fff;font-size:14px">${ic('robot')}</span></span><div class="t">${a.n}<span>${agWhere(a,st.home)}${agAwake(a,st.home)?'':' · asleep'}</span></div>${st.agents.includes(a.k)?`<span class="tick">${ic('check')}</span>`:''}</div>`).join('');
+    s+=`<div class="list"><div class="grab" style="width:36px;height:5px;border-radius:9px;background:rgba(var(--ov),.2);margin:7px auto 8px"></div>
+      <div class="seg"><button class="${tab==='folder'?'on pad':''}" data-a="tab" data-v="folder" data-o="${id}">${ic('folder')}Folder</button><button class="${tab==='agent'?'on pad':''}" data-a="tab" data-v="agent" data-o="${id}">${ic('robot')}Agents</button></div>
+      <div class="rows">${rows}</div><div style="padding:8px 14px 14px"><button class="go pad" data-a="list" data-o="${id}" style="color:var(--text)">Done</button></div></div>`;
+  }
+  return s;
+}
+/* ── 3 · Create on, then the waiting card ── */
+function v3(st,id){
+  const body=`${nameField(st,id)}
+   <div class="lbl">${ic('users-three')}Organization</div>${orgRow(st.org,id)}
+   <div class="lbl">${ic('flag')}Create on</div>${devRow(st.home,id)}
+   <div class="waitline">${ic('robot')}${st.agents.map(k=>ag(k).n).join(' + ')} from ${dev(st.home).n}</div>`;
+  return shell(id,'New project',body,goBtn(st,id));
+}
+/* ── 4 · Party ── */
+const EMB=['#7c9cff','#3f7d5a','#c2652d','#7a4fc9','#d0457a','#2a9d8f'];
+function v4(st,id){
+  const i=DEVS.findIndex(d=>d.k===st.home),h=DEVS[i];const off=!online(h);
+  const slots=[0,1,2].map(n=>{const k=st.agents[n];if(!k)return `<div class="slot empty" data-a="slot" data-o="${id}">${ic('plus')}<span>${n===0?'Agent':'Add'}</span></div>`;const a=ag(k);const aw=agAwake(a,st.home);return `<div class="slot pad" data-a="agent" data-v="${k}" data-o="${id}">${aw?'':'<span class="zz">zz</span>'}<span class="face" style="background:${a.c};${aw?'':'opacity:.55'}">${ic('robot')}</span>${a.n}<span style="color:var(--dim);font-weight:600">${agWhere(a,st.home)}</span></div>`}).join('');
+  const body=`<div class="hero"><div class="emblem" data-a="color" data-o="${id}" style="background:linear-gradient(160deg,${EMB[st.color]}, ${EMB[st.color]}aa)">${initial(st.name||'+')}</div>${nameField(st,id,'bigname','Name it')}</div>
+   ${orgRow(st.org,id)}
+   <div class="lbl">${ic('house')}Base</div>
+   <div class="carousel"><button class="arrow pad" data-a="cyc" data-v="-1" data-o="${id}" style="transform:scaleX(-1)">${ic('caret-right')}</button>
+     <div class="card pad ${off?'':'on'}">${off?`<span class="badge" style="position:absolute;top:-5px;right:-5px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#3a2604;background:linear-gradient(180deg,#ffe08a,#f0b93a 50%,#b9811c)">${ic('clock')}</span>`:''}<span class="k" style="${off?'opacity:.5':''}">${ic(h.i)}</span><div class="t">${h.n}<span>${h.here?'stays on this phone':off?'asleep · joins later':'awake'}</span></div></div>
+     <button class="arrow pad" data-a="cyc" data-v="1" data-o="${id}">${ic('caret-right')}</button></div>
+   <div class="dots">${DEVS.map((d,j)=>`<i class="${j===i?'on':''}"></i>`).join('')}</div>
+   <div class="lbl">${ic('robot')}Party</div><div class="party">${slots}</div>
+   ${st.pick?`<div class="picker">${AG.filter(a=>!st.agents.includes(a.k)).map(a=>agentChip(a,st.home,false,id)).join('')}</div>`:''}`;
+  return shell(id,'',body,`<button class="go pad primary" data-a="create" data-o="${id}" style="font-size:17px;padding:14px">${ic('lightning')}Go</button>`);
+}
+/* ── 5 · Map ── */
+function v5(st,id){
+  const pos=[[50,86],[18,30],[82,30],[50,12]];const map={phone:0,mbp:1,mini:2,zorin:3};
+  const agentHost=st.agentHost||st.home;
+  const lines=DEVS.map(d=>{const [x,y]=pos[map[d.k]];const on=d.k===st.home||d.k===agentHost;return `<line x1="50%" y1="50%" x2="${x}%" y2="${y}%" stroke="${on?(online(d)?'#7c9cff':'#f0b93a'):'rgba(150,150,160,.18)'}" stroke-width="${on?2.5:1}" ${online(d)?'':'stroke-dasharray="4 4"'}/>`}).join('');
+  const nodes=DEVS.map(d=>{const [x,y]=pos[map[d.k]];return `<div class="node ${online(d)?'':'off'} ${d.k===st.home?'on':''}" style="left:${x}%;top:${y}%" data-a="${st.tool==='agent'?'agenthost':'home'}" data-v="${d.k}" data-o="${id}"><div class="disc pad">${ic(d.i)}${d.k===st.home?`<span class="flag">${ic('folder')}</span>`:''}${d.k===agentHost?`<span class="bot">${ic('robot')}</span>`:''}</div>${d.n}${online(d)?'':'<span style="font-size:9.5px;color:var(--warn)">later</span>'}</div>`}).join('');
+  const o=ORGS.find(x=>x.k===st.org);
+  const body=`${nameField(st,id)}${orgRow(st.org,id)}
+   <div class="map"><svg class="lines">${lines}</svg><div class="core" style="background:linear-gradient(160deg,${o?o.c:'#555'},${o?o.c+'aa':'#333'})">${initial(st.name||'+')}</div>${nodes}</div>
+   <div class="tool"><button class="t pad ${st.tool!=='agent'?'on':''}" data-a="tool" data-v="folder" data-o="${id}">${ic('folder')}Place folder</button><button class="t pad ${st.tool==='agent'?'on':''}" data-a="tool" data-v="agent" data-o="${id}">${ic('robot')}Place agent</button></div>`;
+  return shell(id,'New project',body,goBtn(st,id));
+}
+
+const OPTS=[
+ {n:1,t:'Two rows',from:'The simplest',why:'Name, then three rows of the same pieces: organization, the device the folder goes on, the agents. Nothing is hidden, and nothing needs explaining.',r:v1,pros:['<b>Fastest to read:</b> every choice is in view','<b>Choosing the folder’s device</b> also moves the device agents (Claude on the MacBook)','<b>Agents from an account</b> (PPQ) say "any device"']},
+ {n:2,t:'Connect bar',from:'Familiar · Spotify Connect, AirPlay',why:'Where it lives is one bar under the name, like "playing on". Tap it for your devices and agents in one list, with a tick on the chosen one.',r:v2,pros:['<b>Smallest window</b>, so it never fights the keyboard','<b>The same list</b> can open from the project header later ("move to…")','Easy to <b>skip without noticing</b>']},
+ {n:3,t:'Create on',from:'Familiar · Xbox remote install, Steam, VS Code Remote',why:'You choose a device to create it on, like installing a game on your console from the phone. Press Create with the MacBook off: the project opens anyway, with a waiting card, and PPQ is one tap away.',r:v3,pros:['<b>The offline path</b> from the memo, start to finish','<b>The waiting card</b> is the same piece the project header would show','Agents follow the device; you add others after Create']},
+ {n:4,t:'Party',from:'Creative · character creation in games',why:'Tap the emblem to change its colour, type a name, flip through your devices for its base, and fill up to three party slots with agents. One big Go.',r:v4,pros:['<b>Tap tap type go:</b> made to feel like a start screen, not a form','<b>Party slots</b> make "add a PPQ agent beside Claude" obvious','A sleeping member shows <b>zz</b>, not a sentence']},
+ {n:5,t:'Map',from:'Creative · a map of your devices',why:'The project sits in the middle and your devices around it. Tap a device to put the folder there, or switch to "Place agent" to choose where the agent runs. Lines show what links to what; a dashed gold line waits for a sleeping device.',r:v5,pros:['<b>Shows where everything is</b> in one picture','<b>Folder and agent</b> can sit on different devices','Becomes the account’s device page later']},
+];
+
+function bar(){
+  document.getElementById('bar').innerHTML=`
+   <button class="sw pad ${G.macOn?'on':''}" data-a="mac">${ic('laptop')}MacBook Pro ${G.macOn?'online':'offline'}</button>
+   <button class="sw pad ${G.kb?'on':''}" data-a="kb">${ic('keyboard')}Keyboard ${G.kb?'up':'down'}</button>
+   <button class="sw pad" data-a="theme">${ic('star')}${document.documentElement.dataset.theme==='light'?'Light':document.documentElement.dataset.theme==='dark'?'Dark':'System'} theme</button>
+   <button class="sw pad" data-a="resetall">↺ Start over</button>`;
+}
+function renderOpt(o){
+  const st=S[o.n];const el=document.getElementById('scr'+o.n);if(!el)return;
+  const focus=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.in==String(o.n)?document.activeElement.selectionStart:null;
+  el.innerHTML=o.r(st,o.n)+(st.created?opened(st,o.n):'');
+  if(focus!==null){const f=el.querySelector(`[data-in="${o.n}"]`);if(f){f.focus();f.setSelectionRange(focus,focus)}}
+}
+function renderAll(){bar();OPTS.forEach(renderOpt)}
+function build(){
+  document.getElementById('opts').innerHTML=OPTS.map(o=>`<section class="opt" id="o${o.n}"><div class="opt-head"><div class="num pad">${o.n}</div><div><div class="from">${o.from}</div><h3>${o.t}</h3><p>${o.why}</p></div></div>
+    <div class="optbody"><div class="phone"><div class="screen" id="scr${o.n}"></div></div><div><ul>${o.pros.map(p=>`<li>${p}</li>`).join('')}</ul><p style="font-size:13px">Try: type a name, turn the MacBook off, press Create.</p></div></div></section>`).join('');
+  const sh=base();
+  document.getElementById('s-org').innerHTML=orgRow('anjou','x');
+  document.getElementById('s-dev').innerHTML=`<div class="devs">${DEVS.map(d=>devTile(d,d.k==='mbp','x','noop')).join('')}</div>`;
+  document.getElementById('s-ag').innerHTML=`<div class="agents">${agentChip(ag('claude'),'mbp',true,'x','noop')}${agentChip(ag('ppq'),'mbp',false,'x','noop')}</div>`;
+  renderAll();
+}
+document.addEventListener('input',e=>{const id=e.target.dataset.in;if(!id)return;S[id].name=e.target.value;
+  // only the parts that show the name change; keep the field and the keyboard where they are
+  if(id==='4'||id==='5'){const em=document.querySelector(`#scr${id} .emblem, #scr${id} .core`);if(em)em.textContent=initial(e.target.value||'+')}});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,v=t.dataset.v,id=t.dataset.o,st=S[id];
+  if(a==='mac'){G.macOn=!G.macOn;return renderAll()}
+  if(a==='kb'){G.kb=!G.kb;renderAll();if(G.kb){const f=document.querySelector('#scr1 .field');}return}
+  if(a==='theme'){const r=document.documentElement,c=r.dataset.theme;r.dataset.theme=!c?'light':c==='light'?'dark':'';if(!r.dataset.theme)delete r.dataset.theme;return bar()}
+  if(a==='resetall'){for(let i=1;i<=5;i++)S[i]=base();return renderAll()}
+  if(!st)return;
+  const o=OPTS.find(x=>x.n==id);
+  if(a==='org')st.org=v;
+  else if(a==='home'){st.home=v;if(st.list)st.list=st.list;st.agentHost=null}
+  else if(a==='agenthost'){st.agentHost=v}
+  else if(a==='agent'){if(st.agents.includes(v)){if(st.agents.length>1)st.agents=st.agents.filter(x=>x!==v)}else if(st.agents.length<3)st.agents.push(v);st.pick=false}
+  else if(a==='slot'){st.pick=!st.pick}
+  else if(a==='cyc'){const i=DEVS.findIndex(d=>d.k===st.home);st.home=DEVS[(i+ +v+DEVS.length)%DEVS.length].k}
+  else if(a==='color'){st.color=(st.color+1)%EMB.length}
+  else if(a==='list'){st.list=!st.list}
+  else if(a==='tab'){st.listTab=v}
+  else if(a==='tool'){st.tool=v}
+  else if(a==='create'){st.created=true}
+  else if(a==='addppq'){if(!st.agents.includes('ppq'))st.agents.push('ppq')}
+  else if(a==='reset'){S[id]=base()}
+  else return;
+  renderOpt(o);
+});
+build();
+</script>
+</body></html>
