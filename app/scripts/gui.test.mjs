@@ -721,7 +721,7 @@ test('new project on the desktop: a name already in the organization is caught; 
   }
 });
 
-test('join with key: Home has Create new and Join with key; a pasted invitation knocks and waits on Home and in Activity until Stop asking (2026-12-04)', async () => {
+test('join with key: Home has Create new and Join with key; a pasted invitation knocks and waits on Home until Stop asking (2026-12-04)', async () => {
   const { page, ctx, errors } = await open({ phone: false });
   try {
     await page.getByTestId('start-new').first().waitFor({ timeout: 4000 });
@@ -738,9 +738,7 @@ test('join with key: Home has Create new and Join with key; a pasted invitation 
     await waiting.waitFor({ timeout: 4000 });
     assert.match(await waiting.innerText(), /Anjou › Memo by Anjou › General/);
     assert.match(await waiting.innerText(), /Waiting for jeffrey to let you in/);
-    // the same knock in Activity
-    await page.getByLabel('Activity', { exact: true }).first().click();
-    await page.getByTestId('knock-waiting').first().waitFor({ timeout: 4000 });
+    // Activity is part of Home since 2026-12-07: the knock waits there, and Stop asking takes it off
     await page.getByTestId('knock-stop').first().click();
     await page.getByTestId('knock-waiting').first().waitFor({ state: 'detached', timeout: 4000 });
     assert.deepEqual(errors, []);
@@ -861,6 +859,66 @@ test('invite on the phone: the QR code on top, big enough to scan from another p
     assert.ok(code.y + code.height <= copy.y, 'the code sits above the link and its buttons');
     await qr.getByText('Share').waitFor();
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-invite-qr-phone.png') });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('dock on the phone: Home, Projects, Settings and the account; Home holds the notifications, with their count on its tab (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    const tabs = await page.getByRole('tab').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent?.trim()));
+    for (const t of ['Home', 'Projects', 'Settings', 'Account']) assert.ok(tabs.some((x) => x?.startsWith(t)), `a ${t} tab (${tabs.join(', ')})`);
+    assert.ok(!tabs.some((x) => x?.startsWith('Activity')), 'no Activity tab');
+    const notes = page.getByTestId('home-notifications');
+    await notes.waitFor({ timeout: 4000 });
+    assert.ok((await notes.innerText()).trim().length > 0, 'the notifications are on Home');
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-home-phone.png'), fullPage: false });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('account on the phone: the picture, the devices with this one marked, Add a device as a QR code, and signing in to another account (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    await page.getByRole('tab', { name: 'Account' }).tap();
+    await page.getByTestId('account-page').waitFor({ timeout: 4000 });
+    assert.equal((await page.getByTestId('account-name').innerText()).trim(), 'guy');
+    const devices = await page.getByTestId('account-devices').innerText();
+    assert.match(devices, /This device/);
+    assert.match(devices, /macbook[\s\S]*Online/);
+    assert.match(devices, /zorin[\s\S]*Offline/);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-account-phone.png') });
+    await page.getByTestId('account-add-device').tap();
+    const qr = page.getByTestId('account-device-qr');
+    await qr.waitFor({ timeout: 4000 });
+    await qr.getByLabel('QR code for Add a device').waitFor();
+    assert.match(await qr.innerText(), /pearcore:\/\//);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-account-qr-phone.png') });
+    await page.keyboard.press('Escape');
+    await qr.waitFor({ state: 'detached', timeout: 4000 });
+    await page.getByTestId('account-sign-in').tap();
+    await page.getByText('Join with key').last().waitFor({ timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('account on the desktop: under Settings at the bottom left, opens in the middle; Sync brings every device into every project (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('guy', { exact: true }).last().click();
+    await page.getByTestId('account-page').waitFor({ timeout: 4000 });
+    await page.getByTestId('account-sync').click();
+    await page.getByText(/Every device is in all \d+ projects/).waitFor({ timeout: 4000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-account-desktop.png') });
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

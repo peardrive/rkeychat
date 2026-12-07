@@ -19,6 +19,11 @@ describe('dock', () => {
     s.setItem('rkc.app.dock', 'bogus');
     expect(readDock(s)).toBe('home');
     expect(readDock(null)).toBe('home');
+    // Activity became part of Home (2026-12-07): a remembered 'activity' opens Home; the account is a page
+    s.setItem('rkc.app.dock', 'activity');
+    expect(readDock(s)).toBe('home');
+    writeDock('account', s);
+    expect(readDock(s)).toBe('account');
   });
   it('remembers the organization filter', () => {
     const s = mem();

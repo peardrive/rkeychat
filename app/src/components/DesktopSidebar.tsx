@@ -1,17 +1,17 @@
 /**
- * The desktop sidebar: the four dock pages as small tabs at the top; the body shows Home's blocks, the Activity
- * feed or the Projects (organization tabs + list). Settings opens the page in the middle.
+ * The desktop sidebar: Home and Projects as small tabs at the top; the body shows Home's blocks (the notifications
+ * among them since 2026-12-07) or the Projects (organization tabs + list). Settings and the Account, at the bottom
+ * left, open their page in the middle.
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { rkc, type TextInputRef } from '../hooks';
-import { ALL_ORGS, DropZone, IconButton, MenuButton, OrgTabs, SearchField, SegmentedControl, Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarItem, SidebarSpacer, SidebarToggle, UpdateNotice, useSidebar, useToast, type DroppedItem, type MenuItem } from '../kit';
+import { ALL_ORGS, Avatar, DropZone, IconButton, MenuButton, OrgTabs, SearchField, SegmentedControl, Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarItem, SidebarSpacer, SidebarToggle, UpdateNotice, useSidebar, useToast, type DroppedItem, type MenuItem } from '../kit';
 import { noticeOf } from '../store/updates';
 import { useStore } from '../store/context';
 import { feedUnread } from '../store/feed';
 import { filterByOrg, orgTabs, writeOrgFilter, type DockPage, type OrgFilter } from '../store/nav';
 import { folderName, orderedRooms } from '../store/selectors';
-import { ActivityFeedView, MarkAllRead } from './ActivityPage';
 import { HomeBlocks } from './HomeBlocks';
 import { ProjectList, type ProjectAction } from './ProjectList';
 
@@ -92,6 +92,7 @@ export function DesktopSidebar({ tab, onTab, orgFilter, onOrgFilter, onNewProjec
         <SidebarFooter className="pt-2">
           <UpdateBanner />
           <SettingsEntry active={tab === 'settings'} onPress={() => onTab('settings')} />
+          <AccountEntry active={tab === 'account'} onPress={() => onTab('account')} />
         </SidebarFooter>
       </DropZone>
     </Sidebar>
@@ -118,13 +119,22 @@ function SettingsEntry({ active, onPress }: { active: boolean; onPress: () => vo
   return <SidebarItem label="Settings" icon="gear-solid" selected={active} onPress={onPress} />;
 }
 
+/** The account, under Settings: your picture and name; the picture alone when the sidebar is collapsed. */
+function AccountEntry({ active, onPress }: { active: boolean; onPress: () => void }) {
+  const { collapsed } = useSidebar();
+  const { state } = useStore();
+  const name = state.me?.human ?? 'Account';
+  const avatar = <Avatar seed={`person:${name}`} size={collapsed ? 22 : 20} label={name.slice(0, 1).toUpperCase()} />;
+  if (collapsed) return <IconButton icon={avatar} size="sm" active={active} tooltip={{ label: 'Account', placement: 'right' }} onPress={onPress} />;
+  return <SidebarItem label={name} icon={avatar} selected={active} onPress={onPress} />;
+}
+
 function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => void; unread: number }) {
   const { collapsed } = useSidebar();
   if (collapsed) {
     return (
       <View className="items-center gap-1">
-        <IconButton icon="house-solid" size="sm" active={tab === 'home'} tooltip={{ label: 'Home', placement: 'right' }} onPress={() => onTab('home')} />
-        <IconButton icon="bell-solid" size="sm" active={tab === 'activity'} tooltip={{ label: `Activity${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('activity')} />
+        <IconButton icon="house-solid" size="sm" active={tab === 'home'} tooltip={{ label: `Home${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('home')} />
         <IconButton icon="folder-solid" size="sm" active={tab === 'projects'} tooltip={{ label: 'Projects', placement: 'right' }} onPress={() => onTab('projects')} />
       </View>
     );
@@ -136,11 +146,10 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
       <SegmentedControl
         fullWidth
         size="md"
-        value={tab}
+        value={tab === 'projects' ? 'projects' : 'home'}
         onChange={(v) => onTab(v as DockPage)}
         options={[
-          { value: 'home', icon: 'house-solid', accessibilityLabel: 'Home' },
-          { value: 'activity', icon: 'bell-solid', label: unread ? String(unread) : undefined, accessibilityLabel: 'Activity' },
+          { value: 'home', icon: 'house-solid', label: unread ? String(unread) : undefined, accessibilityLabel: 'Home' },
           { value: 'projects', icon: 'folder-solid', accessibilityLabel: 'Projects' },
         ]}
       />
@@ -154,17 +163,7 @@ function Body({ tab, query, setQuery, searchRef, tabs, current, onOrgFilter, onN
   if (tab === 'home') {
     return (
       <SidebarContent className="pb-3">
-        <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenActivity={() => onTabChange('activity')} onOpenProfile={onOpenProfile} onSetup={onSetup} onNewProject={onNewProject} />
-      </SidebarContent>
-    );
-  }
-  if (tab === 'activity') {
-    return (
-      <SidebarContent className="pb-3">
-        <View className="flex-row justify-end px-1">
-          <MarkAllRead />
-        </View>
-        <ActivityFeedView compact />
+        <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenProfile={onOpenProfile} onSetup={onSetup} onNewProject={onNewProject} />
       </SidebarContent>
     );
   }

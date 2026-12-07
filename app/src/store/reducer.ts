@@ -19,7 +19,7 @@ export type State = {
   ready: boolean;
   connected: boolean;
   error: string | null;
-  me: { device: string; ref?: string; human: string | null; canHost?: boolean } | null;
+  me: { device: string; ref?: string; human: string | null; canHost?: boolean; /** The account's root key, when this device holds it (only that device makes invitations). */ root?: string | null } | null;
   /** The owner's devices, this one first. */
   devices: Device[];
   /** The home feed, newest first (feed.ts). */
@@ -79,7 +79,7 @@ export const initialState: State = {
 };
 
 export type Action =
-  | { type: 'init'; device: { name: string; ref?: string; human: string | null; canHost?: boolean }; rooms: RoomSummary[]; current?: RoomSnapshot | null }
+  | { type: 'init'; device: { name: string; ref?: string; human: string | null; canHost?: boolean; root?: string | null }; rooms: RoomSummary[]; current?: RoomSnapshot | null }
   | { type: 'devices'; devices: Device[] }
   | { type: 'pendingProject'; id: string; name: string; asked: string; online?: boolean }
   | { type: 'pendingDone'; id: string }
@@ -211,7 +211,7 @@ function applyRooms(state: State, rooms: RoomSummary[], announce = false): State
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'init': {
-      let s = applyRooms({ ...state, ready: true, error: null, me: { device: action.device.name, ref: action.device.ref, human: action.device.human, canHost: action.device.canHost } }, action.rooms);
+      let s = applyRooms({ ...state, ready: true, error: null, me: { device: action.device.name, ref: action.device.ref, human: action.device.human, canHost: action.device.canHost, root: action.device.root ?? null } }, action.rooms);
       if (action.current) s = reducer(s, { type: 'room', snapshot: action.current });
       return s;
     }

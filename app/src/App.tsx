@@ -9,7 +9,8 @@ import { View } from 'react-native';
 import { ConversationPane } from './components/ConversationPane';
 import { DebugSyncBubble } from './components/DebugSyncBubble';
 import { DesktopSidebar } from './components/DesktopSidebar';
-import { ActivityPage, HomePage, ProjectsPage } from './components/HomePage';
+import { HomePage, ProjectsPage } from './components/HomePage';
+import { AccountPage } from './components/AccountPage';
 import { getApi } from './api';
 import { NewProjectDialog, type NewProjectSubmit } from './components/NewProjectDialog';
 import { ProfilePage } from './components/ProfilePage';
@@ -21,7 +22,7 @@ import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
 import { SAFE_BOTTOM, rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
-import { AppWindow, CalloutBlock, Dock, EmptyState, Pane, PaneHeader, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
+import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Pane, PaneHeader, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { feedUnread } from './store/feed';
 import { conversationPageName, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
@@ -77,7 +78,7 @@ function Shell() {
       const room = selectedRoom(s);
       const conv = selectedConv(s);
       // a desktop shows the conversation whenever one is selected and neither Settings nor a profile covers it
-      const inConversation = o.kind === 'conversation' || (!ph && o.kind === 'none' && d !== 'settings' && !!conv);
+      const inConversation = o.kind === 'conversation' || (!ph && o.kind === 'none' && d !== 'settings' && d !== 'account' && !!conv);
       const page = o.kind === 'profile' ? 'profile' : inConversation ? conversationPageName(t) : d;
       return { page, org: room?.app?.org ?? null, project: room?.name ?? null, conversation: conv ? convTitle(conv) : null };
     });
@@ -224,19 +225,21 @@ function Shell() {
 
   const unread = feedUnread(state.feed);
   const dockItems: DockItem[] = [
-    { key: 'home', icon: 'house-solid', label: 'Home' },
-    { key: 'activity', icon: 'bell-solid', label: 'Activity', badge: unread || undefined },
+    // Home holds the notifications (Activity folded in, 2026-12-07), so it carries their count
+    { key: 'home', icon: 'house-solid', label: 'Home', badge: unread || undefined },
     { key: 'projects', icon: 'folder-solid', label: 'Projects' },
     { key: 'settings', icon: 'gear-solid', label: 'Settings' },
+    // the account: your own picture, as PearKit draws a person (Guy, 2026-12-07: "a pear kit item for my peer or my account")
+    { key: 'account', icon: <Avatar seed={`person:${state.me?.human ?? 'me'}`} size={dock === 'account' ? 30 : 27} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} />, label: 'Account' },
   ];
 
   const pageNode = (dockPage: DockPage) =>
     dockPage === 'home' ? (
-      <HomePage phone={phone} onOpenProjects={openProjects} onOpenActivity={() => setDock('activity')} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} onNewProject={() => newProject()} />
-    ) : dockPage === 'activity' ? (
-      <ActivityPage phone={phone} onNavigate={goConversation} />
+      <HomePage phone={phone} onOpenProjects={openProjects} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} onNewProject={() => newProject()} />
     ) : dockPage === 'projects' ? (
       <ProjectsPage phone={phone} orgFilter={orgFilter} onOrgFilter={setOrgFilter} onNewProject={newProject} onNewOrg={() => setOrgDialog(true)} onProjectAction={onProjectAction} onNavigate={goConversation} />
+    ) : dockPage === 'account' ? (
+      <AccountPage phone={phone} />
     ) : (
       <SettingsPage phone={phone} dock />
     );
@@ -279,6 +282,8 @@ function Shell() {
   const middle =
     dock === 'settings' ? (
       <SettingsPage phone={false} onBack={() => setDock(state.selected.conv ? 'projects' : 'home')} />
+    ) : dock === 'account' ? (
+      <AccountPage phone={false} />
     ) : overlay.kind === 'profile' ? (
       overlayNode
     ) : state.selected.topic && state.selected.conv ? (

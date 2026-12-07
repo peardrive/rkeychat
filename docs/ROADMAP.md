@@ -7,6 +7,34 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **One Home, and the account with its devices** (2026-12-07; Guy: "combine the notifications and the home page into
+  one ... add a profile or account tab to the right next to settings ... a pear kit item for my peer or my account
+  ... a simple and clean new interface and page for the account ... bring back the devices on my account so that I
+  can sign devices in, or I can sign a device into another account ... my account is not just my main account, it's
+  also all of my subkeys that I sign in ... edit the organization and the conversations and give invites from every
+  one of my devices because they're all part of my account"). Built the same day, commit PENDING:
+  1. Home holds the notifications: Needs you, then Notifications (the rest of the feed, Mark read, Show more), then
+     Recent, Organizations, Online. The Activity page is gone; Home's tab carries the count.
+  2. The dock: Home, Projects, Settings, and the account as your PearKit Avatar. On a desktop the sidebar's tabs are
+     Home and Projects, and the account is a row under Settings at the bottom left.
+  3. The account page (`app/src/components/AccountPage.tsx`): the picture and name, the devices (DeviceMark, this
+     one ringed, the others' dot), "Add a device" (a login invitation as PearKit ShareLinkCard: scanned with Join
+     with key on the new device, it knocks, and once let in it is enrolled in every project; login.js), "Bring every
+     device into every project" (`POST /api/rooms/devices` for each project you own), and "Sign this device in to
+     another account" (Join with key with that account's device invitation).
+  What already worked underneath and was only out of reach: the device login (login.js), every new project taking
+  all the account's devices (daemon `enrollOwnDevices`), and the owner's devices writing the account-gated
+  controls (rename, organization, conversations, seats).
+  Left, each its own piece:
+  (i) **Invitations from any of your devices.** Today only the device holding the account root makes one (login.js
+      `offer`). Open question for Guy and Kimi: the other device asks the root device through a signed control and
+      the link comes back (but a control is readable by every member of the room it travels in, so the link must
+      not ride in clear), or each device gets a delegated key that may enroll (rKey `delegate`; see
+      rotation-delegation-and-frost.md). Not chosen.
+  (ii) Taking a device off the account from this page (revoke its key in every project); today per project only.
+  (iii) A device that already has projects of its own refuses to become another account (login.js
+      `#becomeIfLogin`, so nothing is overwritten); signing in elsewhere works on a fresh device.
+  (iv) Editing the profile (picture, name) from the page.
 - **New project: never blocked, and where it lives at a glance** (2026-12-07, phone memo `2026-12-07T13-57-01`,
   15 min, recorded on Mission Control Toolkit's new-project window). Guy: "I should never not be able to create a new
   project on my phone because it should just exist only on my phone if ... I otherwise can't connect"; "any time that

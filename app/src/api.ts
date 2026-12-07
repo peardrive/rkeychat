@@ -44,6 +44,10 @@ export interface Api {
   removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
   /** Make an invitation to this room: a pearcore:// link, good once, for an hour. Only on the owner's device. */
   offerInvitation(room: string, conv?: string | null): Promise<Invitation>;
+  /** An invitation for a DEVICE: used on a new device, it logs that device in to this account (login.js). */
+  offerLogin(): Promise<Invitation>;
+  /** Bring every device of the account (known from its other rooms) into this room; the owner's device only. */
+  bringDevices(room: string): Promise<{ added: unknown }>;
   /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
   claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null }>;
   /** What this device is waiting to join, was refused from, or has just joined. */
@@ -213,6 +217,8 @@ export const httpApi: Api = {
   fetchFile: (b) => post('fetch', b),
   removeFile: (b) => post('files/remove', b),
   offerInvitation: (room, conv) => post('login/offer', { room, conv: conv ?? undefined }),
+  offerLogin: () => post('login/offer', {}),
+  bringDevices: (room) => post('rooms/devices', { room }),
   claimInvitation: (code) => post('login/claim', { code, wait: false }),
   knocks: () => get('login/knocks'),
   stopKnock: (topic) => post('login/stop', { topic }),

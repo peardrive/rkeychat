@@ -672,6 +672,15 @@ export const mockApi: Api = {
     emit('file-removed', { topic: r.topic, hash: f.hash });
     return { hash: f.hash, removed: true, deleted: true, kept: null };
   },
+  async offerLogin() {
+    await sleep(LATENCY);
+    return { code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'K')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, room: null, action: 'login' };
+  },
+  async bringDevices(key) {
+    await sleep(LATENCY);
+    find(key);
+    return { added: [] };
+  },
   async offerInvitation(key) {
     await sleep(LATENCY);
     const r = find(key);
