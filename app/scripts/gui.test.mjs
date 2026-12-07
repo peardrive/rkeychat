@@ -8,9 +8,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import fs from 'node:fs';
+import os from 'node:os';
+import { createRequire } from 'node:module';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(path.join(here, '..')); // Tailwind's content globs are relative to the working directory: run from app/ wherever we were started
+// the QR encoder PearKit's QRCode uses, from PearKit's own modules (the app takes it through PearKit too)
+const qrcode = createRequire(path.join(here, '../../../pearkit--projects-shell/package.json'))('qrcode-generator');
 const PORT = Number(process.env.GUI_PORT || 5199);
 const PHONE = { width: 390, height: 844 };
 const KEYBOARD = 336; // what an iPhone keyboard takes
@@ -763,6 +768,99 @@ test('a knock at a project: the card sits in its settings above Invite and in th
     await page.getByTestId('knock-let-in-agents').first().click();
     await page.getByText('jeff is in').first().waitFor({ timeout: 4000 });
     await page.getByTestId('knock-card').first().waitFor({ state: 'detached', timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('invite: the invitation opens as its QR code and link (PearKit ShareLinkCard); closed, "QR code" brings it back (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('Why does sync stall on Zorin?').first().click();
+    await page.getByRole('tab', { name: 'Project settings' }).click();
+    await page.getByTestId('project-invite').first().click();
+    const qr = page.getByTestId('invitation-qr');
+    await qr.waitFor({ timeout: 4000 });
+    await qr.getByLabel('QR code for Invitation').waitFor();
+    assert.match(await qr.innerText(), /pearcore:\/\//);
+    assert.match(await qr.innerText(), /Copy Link/);
+    await page.waitForTimeout(500); // the dialog fades in
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-invite-qr-desktop.png') });
+    await page.keyboard.press('Escape');
+    await qr.waitFor({ state: 'detached', timeout: 4000 });
+    await page.getByTestId('invitation-show-qr').first().click();
+    await page.getByTestId('invitation-qr').waitFor({ timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+// a camera that shows one QR code: Chromium's fake camera plays a .y4m file, white with the code in black
+function qrVideo(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const W = 640, H = 480, cell = Math.floor(360 / (n + 8));
+  const x0 = Math.floor((W - cell * n) / 2), y0 = Math.floor((H - cell * n) / 2);
+  const y = Buffer.alloc(W * H, 235);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c))
+    for (let dy = 0; dy < cell; dy++) y.fill(16, (y0 + r * cell + dy) * W + x0 + c * cell, (y0 + r * cell + dy) * W + x0 + (c + 1) * cell);
+  const uv = Buffer.alloc((W / 2) * (H / 2) * 2, 128);
+  const frame = Buffer.concat([Buffer.from('FRAME\n'), y, uv]);
+  const file = path.join(os.tmpdir(), `rkc-qr-${process.pid}.y4m`);
+  fs.writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), ...Array(10).fill(frame)]));
+  return file;
+}
+
+test('join on the phone: the camera opens, reads the invitation\'s QR code and knocks; "Paste a code instead" gives the field (2026-12-07)', async () => {
+  const video = qrVideo('pearcore://3mJr7AoUXx2WqdKKKK');
+  const cam = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`] });
+  const ctx = await cam.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, colorScheme: 'dark', permissions: ['camera'] });
+  try {
+    await ctx.addInitScript(() => { window.rkcMobile = { copy: () => true, share: () => true }; });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`http://127.0.0.1:${PORT}/app/`, { waitUntil: 'networkidle' });
+    await page.getByTestId('start-join').first().tap();
+    await page.getByTestId('join-scanner').waitFor({ timeout: 4000 });
+    // first the way out of the camera, then back to it
+    await page.getByText('Paste a code instead').tap();
+    await page.getByTestId('join-code').waitFor();
+    await page.getByTestId('join-scan').tap();
+    await page.getByTestId('join-scanner').waitFor();
+    await page.waitForTimeout(700); // the dialog fades in, the camera starts
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-join-scan-phone.png') });
+    // the code is read and this device knocks, with nothing pressed
+    await page.getByTestId('knock-waiting').first().waitFor({ timeout: 8000 });
+    assert.match(await page.getByTestId('knock-waiting').first().innerText(), /Waiting for jeffrey to let you in/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+    await cam.close();
+    fs.rmSync(video, { force: true });
+  }
+});
+
+test('invite on the phone: the QR code on top, big enough to scan from another phone, the link and Share under it (2026-12-07)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    await page.evaluate(() => { window.rkcMobile = { copy: () => true, share: () => true }; });
+    await openThread(page);
+    await page.getByRole('tab', { name: 'Project settings' }).tap();
+    await page.locator('[data-project-settings]').waitFor({ timeout: 4000 });
+    await page.getByTestId('project-invite').first().tap();
+    const qr = page.getByTestId('invitation-qr');
+    await qr.waitFor({ timeout: 4000 });
+    await page.waitForTimeout(500);
+    const [code, copy] = await Promise.all([box(qr.getByLabel('QR code for Invitation')), box(qr.getByText('Copy Link'))]);
+    assert.ok(code.width >= 180, 'the code is at least 180 px across');
+    assert.ok(code.y + code.height <= copy.y, 'the code sits above the link and its buttons');
+    await qr.getByText('Share').waitFor();
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-invite-qr-phone.png') });
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

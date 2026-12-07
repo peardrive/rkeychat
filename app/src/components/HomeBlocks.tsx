@@ -78,7 +78,7 @@ export function HomeBlocks({ onOpenProjects, onOpenActivity, onOpenProfile, onNa
           compact={compact}
           tiles={[
             { key: 'new', icon: 'add', title: 'Create new', subtitle: 'A project, in a folder of yours', onPress: () => onNewProject?.(), testID: 'start-new' },
-            { key: 'join', icon: 'link', title: 'Join with key', subtitle: 'Paste an invitation someone sent you', onPress: () => setJoining(true), testID: 'start-join' },
+            { key: 'join', icon: 'link', title: 'Join with key', subtitle: window.rkcMobile ? 'Scan or paste an invitation' : 'Paste an invitation someone sent you', onPress: () => setJoining(true), testID: 'start-join' },
           ]}
         />
         <WaitingKnocks onOpen={openJoined} />
