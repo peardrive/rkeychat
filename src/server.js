@@ -475,7 +475,7 @@ export function serve ({ app }) {
       need(String(name ?? '').trim(), 'the agent needs a name')
       if (home && home !== device.ref && home !== cfg.deviceName) throw Object.assign(new Error('add this agent from that device for now (rKeyChat there, Peers, +)'), { status: 400 })
       const clean = String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
-      const dir = join(app.workspace(), 'agents', clean)
+      const dir = join(app.placeFor({}), 'agents', clean) // the workspace rules (src/places.js), as projects
       mkdirSync(dir, { recursive: true })
       const rooms = (Array.isArray(projects) ? projects : []).map((k) => app.find(k)?.room?.topic).filter(Boolean)
       const r = await app.addAgent({ name: clean, dir, via: 'acp', engine: agent === 'hermes' ? 'hermes' : 'claude', rooms })
