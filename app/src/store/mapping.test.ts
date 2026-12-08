@@ -57,14 +57,15 @@ describe('mergeThread', () => {
 });
 
 describe('collapseActivity', () => {
-  it('keeps the last step of each run and counts the rest', async () => {
+  it('each run of steps is one line that counts them and opens to each (2026-12-08: one line, always)', async () => {
     const { collapseActivity } = await import('./mapping');
     const a = (id: string, ts: number): Rec => ({ ...rec, id, kind: 'activity', ts, text: `step ${id}` });
     const m = (id: string, ts: number): Rec => ({ ...rec, id, ts });
     const out = collapseActivity([a('1', 1), a('2', 2), a('3', 3), m('x', 4), a('4', 5), m('y', 6)]);
-    expect(out.map((r) => r.id)).toEqual(['3', 'x', '4', 'y']);
-    expect(out[0].text).toBe('step 3  (+2 earlier steps)');
-    expect(out[2].text).toBe('step 4');
+    expect(out.map((r) => r.id)).toEqual(['1~fold', 'x', '4~fold', 'y']);
+    expect(out[0].text).toBe('3 steps');
+    expect(out[0].fold?.items?.map((i) => i.text)).toEqual(['step 1', 'step 2', 'step 3']);
+    expect(out[2].text).toBe('1 step');
   });
 });
 
@@ -93,41 +94,40 @@ describe('the quiet thread (2026-11-23 memo)', () => {
     expect(asks.get('q2')?.answer).toBeNull();
   });
 
-  it('folds the asks between two messages into ONE block; the open ask stands; the answered one at the tail joins the block at once (8:58 memo)', async () => {
+  it('everything between two messages is ONE line: steps, answered asks, settings; an open ask stands; the tail says what the agent is doing (2026-12-08)', async () => {
     const { collapseActivity, inThread, pairAsks } = await import('./mapping');
     const items: Rec[] = [m('g1', 1), ask('q1', 2), ans('n1', 'q1', 3), a('s1', 4), a('s2', 5), ask('q2', 6), ans('n2', 'q2', 7), a('s3', 8), m('b1', 9), ask('q3', 10), ans('n3', 'q3', 11), a('s4', 12), ask('q4', 13)];
     const asks = pairAsks(items);
     const out = collapseActivity(items.filter(inThread), asks, NOW);
-    expect(out.map((r) => r.id)).toEqual(['g1', 'q1~fold', 'b1', 'q3~fold', 's4', 'q4']);
-    // between guy's message and the bot's reply: one block, two asks allowed, three steps folded with it
-    expect(out[1]).toMatchObject({ kind: 'fold', name: 'rkeychat', text: 'asked for 2 permissions · 2 allowed · 3 steps' });
-    expect(out[1].fold?.asks.map((x) => [x.what, x.status, x.by])).toEqual([['cmd q1', 'allowed', 'guy'], ['cmd q2', 'allowed', 'guy']]);
-    // the tail: the ask just answered is a line of its block (not a card), the live step line is under it, q4 is open
-    expect(out[3]).toMatchObject({ kind: 'fold', text: 'asked for Bash: cmd q3 · allowed' });
-    expect(out[4]).toMatchObject({ kind: 'activity', text: 'step s4' });
-    expect(out[5].kind).toBe('ask');
+    expect(out.map((r) => r.id)).toEqual(['g1', 'q1~fold', 'b1', 'q3~fold', 'q4']);
+    expect(out[1]).toMatchObject({ kind: 'fold', name: 'rkeychat', text: '3 steps · 2 permissions, all allowed' });
+    expect(out[1].fold?.items?.map((x) => x.kind)).toEqual(['ask', 'step', 'step', 'ask', 'step']);
+    expect(out[1].fold?.live).toBeNull();
+    // the tail: the answered ask and the live step are one line, which says what the agent is doing now
+    expect(out[3]).toMatchObject({ kind: 'fold', text: '1 step · 1 permission, all allowed' });
+    expect(out[3].fold?.live).toBe('step s4');
+    expect(out[4].kind).toBe('ask');
   });
 
-  it('ten allows are ten lines of one block, never ten blocks', async () => {
+  it('ten allows and their steps are one line, never ten', async () => {
     const { collapseActivity, inThread, pairAsks } = await import('./mapping');
     const items: Rec[] = [m('g1', 0)];
     for (let i = 1; i <= 10; i++) items.push(ask(`q${i}`, i * 3), ans(`n${i}`, `q${i}`, i * 3 + 1), a(`s${i}`, i * 3 + 2));
     items.push(m('b1', 100));
     const out = collapseActivity(items.filter(inThread), pairAsks(items), NOW);
     expect(out.map((r) => r.id)).toEqual(['g1', 'q1~fold', 'b1']);
-    expect(out[1].text).toBe('asked for 10 permissions · 10 allowed · 10 steps');
-    expect(out[1].fold?.asks).toHaveLength(10);
+    expect(out[1].text).toBe('10 steps · 10 permissions, all allowed');
+    expect(out[1].fold?.items).toHaveLength(20);
   });
 
-  it('a refused ask and a lapsed one are lines of the block too, said so; steps alone keep their one line', async () => {
+  it('a refused ask and a lapsed one are counted; steps alone are one line too', async () => {
     const { collapseActivity, pairAsks } = await import('./mapping');
     const lapsed: Rec = { ...ask('q0', 1), expires: NOW - 1 };
     const items: Rec[] = [m('g1', 0), lapsed, a('s1', 2), ask('q1', 3), ans('n1', 'q1', 4, 'reject_once'), m('b1', 5), a('s2', 6), a('s3', 7), m('b2', 8)];
     const asks = pairAsks(items);
     const out = collapseActivity(items.filter((r) => r.kind !== 'control'), asks, NOW);
-    expect(out.map((r) => r.id)).toEqual(['g1', 'q0~fold', 'b1', 's3', 'b2']);
-    expect(out[1].text).toBe('asked for 2 permissions · 1 refused · 1 lapsed · 1 step');
-    expect(out[1].fold?.asks.map((x) => x.status)).toEqual(['lapsed', 'refused']);
-    expect(out[3].text).toBe('step s3  (+1 earlier step)');
+    expect(out.map((r) => r.id)).toEqual(['g1', 'q0~fold', 'b1', 's2~fold', 'b2']);
+    expect(out[1].text).toBe('1 step · 2 permissions, 1 refused, 1 lapsed');
+    expect(out[3].text).toBe('2 steps');
   });
 });

@@ -262,7 +262,7 @@ export type Rec = {
   /** Local only: an optimistic send that the daemon has not confirmed yet. */
   pending?: boolean;
   /** Local only (a `fold` record the shell makes): the asks of one stretch of work, folded into one block. */
-  fold?: { asks: FoldedAsk[]; steps: number };
+  fold?: { asks: FoldedAsk[]; steps: number; items?: { id: string; kind: 'step' | 'ask' | 'note'; text: string; status?: FoldedAsk['status']; by?: string | null }[]; live?: string | null };
 };
 
 /** One thing the owner let a project's agents do without asking (`GET /api/grants`). */

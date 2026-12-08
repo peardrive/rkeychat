@@ -2,7 +2,7 @@
  * Daemon records → PearKit chat shapes.
  */
 import type { AskAnswer, AskChoice, ChatMessage } from '../kit';
-import { askFoldLine, askStatus, type FoldedAsk } from 'pearkit/asks';
+import { askStatus, type FoldedAsk } from 'pearkit/asks';
 import type { Attachment, Reactions, Rec } from '../types';
 import { autoWords, runLine } from './seatSettings';
 
@@ -116,49 +116,64 @@ export function pairAsks(items: Rec[]): Map<string, PairedAsk> {
   return out;
 }
 
+/** One line of a fold, as it opens: a step, an ask with its answer, or a note (a seat or a cap changed). */
+export type FoldItem = { id: string; kind: 'step' | 'ask' | 'note'; text: string; status?: FoldedAsk['status']; by?: string | null };
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** The fold's one line: what happened, counted ("12 steps · 3 permissions, 2 allowed, 1 refused · 1 setting"). */
+export function foldLine(items: FoldItem[]): string {
+  const steps = items.filter((i) => i.kind === 'step').length;
+  const asks = items.filter((i) => i.kind === 'ask');
+  const notes = items.filter((i) => i.kind === 'note').length;
+  const parts: string[] = [];
+  if (steps) parts.push(plural(steps, 'step'));
+  if (asks.length) {
+    const n = (st: string) => asks.filter((x) => x.status === st).length;
+    const said = [n('allowed') && `${n('allowed')} allowed`, n('refused') && `${n('refused')} refused`, n('lapsed') && `${n('lapsed')} lapsed`].filter(Boolean);
+    parts.push(said.length === 1 && n('allowed') === asks.length ? `${plural(asks.length, 'permission')}, all allowed` : `${plural(asks.length, 'permission')}${said.length ? `, ${said.join(', ')}` : ''}`);
+  }
+  if (notes) parts.push(plural(notes, 'setting'));
+  return parts.join(' · ');
+}
+
 /**
- * Collapse the quiet stretches of a thread. A run of consecutive steps (activity) and settled asks (answered, or
- * lapsed with nobody answering) between two messages becomes one line. With no asks in it: the last step's text,
- * with the rest counted ("+4 earlier steps"). With asks: ONE `fold` record, the block of permissions asked
- * ("asked for 3 permissions · 3 allowed · 8 steps"), which the UI opens to one line per ask (2026-11-23 memo:
- * "they only ever take up one block"). An open ask always stands as its card. At the end of the thread the block
- * comes first and the live step line under it, so what the bot is doing now stays in view. "All steps" in the UI
- * turns the folding off.
+ * Collapse the quiet stretches of a thread (Guy, 2026-12-08: "between one of my pearcore links at 4:37 and the leaf
+ * note agent response at 4:39, I have an entire page ... of just different updates for what the agent did ... it
+ * should literally always just take up essentially one line ... and then I should be able to expand to see the
+ * details"). Everything between two messages that is not an open ask (the agent's steps, the asks answered or
+ * lapsed, the seat and Auto lines) is ONE `fold` record, its line counting what is in it and opening to one line
+ * per item. An open ask stands as its card. At the end of the thread, while the agent works, the fold's line says
+ * what it is doing now (the last step). "All steps" in the UI turns the folding off.
  */
 export function collapseActivity(items: Rec[], asks: Map<string, PairedAsk> = new Map(), now = Date.now()): Rec[] {
   const status = (r: Rec) => askStatus({ expires: r.expires ?? 0 }, asks.get(r.id)?.answer ?? null, now);
-  const settled = (r: Rec) => r.kind === 'ask' && status(r) !== 'open';
-  const folded = (r: Rec): FoldedAsk => ({ id: r.id, tool: r.tool ?? 'a tool', what: r.what ?? '', status: status(r), by: asks.get(r.id)?.answer?.by ?? null });
+  const quiet = (r: Rec) => r.kind === 'activity' || r.kind === 'control' || (r.kind === 'ask' && status(r) !== 'open');
+  const item = (r: Rec): FoldItem =>
+    r.kind === 'ask'
+      ? { id: r.id, kind: 'ask', text: `${r.tool ?? 'a tool'}: ${r.what ?? ''}`, status: status(r), by: asks.get(r.id)?.answer?.by ?? null }
+      : r.kind === 'control'
+        ? { id: r.id, kind: 'note', text: controlLine(r) }
+        : { id: r.id, kind: 'step', text: r.text ?? '' };
   let lastMsg = -1;
   items.forEach((r, i) => { if (r.kind === 'msg') lastMsg = i; });
   const out: Rec[] = [];
   let run: Rec[] = [];
   let runStart = 0;
-  const stepLine = (steps: Rec[]) => {
-    if (!steps.length) return;
-    const last = steps[steps.length - 1];
-    out.push(steps.length > 1 ? { ...last, text: `${last.text}  (+${plural(steps.length - 1, 'earlier step')})` } : last);
-  };
-  const fold = (asked: Rec[], steps: number) => {
-    const first = asked[0];
-    const list = asked.map(folded);
-    out.push({ ...first, kind: 'fold', id: `${first.id}~fold`, text: askFoldLine(list, steps), fold: { asks: list, steps } });
-  };
   const flush = (tail: boolean) => {
     if (!run.length) return;
-    const steps = run.filter((r) => r.kind === 'activity');
-    const asked = run.filter((r) => r.kind === 'ask');
-    if (!asked.length) stepLine(steps);
-    else if (tail) {
-      fold(asked, 0);
-      stepLine(steps);
-    } else fold(asked, steps.length);
+    const list = run.map(item);
+    const first = run[0];
+    // the agent that worked (a step's or an ask's author), else whoever wrote the first line
+    const who = run.find((r) => r.kind !== 'control')?.name ?? first.name;
+    const folded: FoldedAsk[] = run.filter((r) => r.kind === 'ask').map((r) => ({ id: r.id, tool: r.tool ?? 'a tool', what: r.what ?? '', status: status(r), by: asks.get(r.id)?.answer?.by ?? null }));
+    const lastStep = [...run].reverse().find((r) => r.kind === 'activity');
+    const line = foldLine(list);
+    out.push({ ...first, name: who, kind: 'fold', id: `${first.id}~fold`, text: line, fold: { asks: folded, steps: list.filter((i) => i.kind === 'step').length, items: list, live: tail && lastStep ? lastStep.text ?? null : null } });
     run = [];
   };
   items.forEach((r, i) => {
-    if (r.kind === 'activity' || settled(r)) {
+    if (quiet(r)) {
       if (!run.length) runStart = i;
       run.push(r);
     } else {

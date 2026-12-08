@@ -26,6 +26,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
+- **One line for what an agent did between two messages, on the phone and the desktop alike** (2026-12-08; Guy:
+  "between one of my pearcore links at 4:37 and the leaf note agent response at 4:39, I have an entire page ... of
+  just different updates ... it should literally always just take up essentially one line ... expand to see the
+  details"; and "all of our changes should exist in both ... a wide screen view and a small screen view of one
+  system"). Done the same day (commit PENDING): collapseActivity folds every stretch between two messages (steps,
+  asks answered or lapsed, seat and Auto lines) into ONE line ("rkeychat · 12 steps · 3 permissions, all allowed";
+  while the agent works: "rkeychat is working: <its last step>"), which opens to one line per item
+  (app/src/pending-pearkit/ActivityFold.tsx, one piece in the conversation both layouts use). An open ask stands
+  as its card. The paperclip and the add window are in that same conversation, so the phone has them too.
+  Left: the "<button> inside <button>" warning on Settings › Updates (seen in the GUI tests).
 - **Files into a conversation, and answered asks that fold at once** (2026-12-08; Guy: "I cannot actually add a file
   ... I literally have no input ... adding a file should literally be the exact same as it is on PearDrive ... get a
   drag and drop in the text field ... a little attachment, like paperclip button over to the right side of that text

@@ -131,6 +131,8 @@ export { StepFlow } from './pending-pearkit/StepFlow';
 export { Dock, DockButton } from './pending-pearkit/Dock';
 export { Glyph } from './pending-pearkit/DockGlyphs';
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';
+export { ActivityFold } from './pending-pearkit/ActivityFold';
+export type { ActivityFoldItem, ActivityFoldProps } from './pending-pearkit/ActivityFold';
 export type { AddFilesSheetProps, AddItem } from './pending-pearkit/AddFilesSheet';
 export type { GlyphName } from './pending-pearkit/DockGlyphs';
 export type { DockButtonProps, DockItem, DockProps } from './pending-pearkit/Dock';
