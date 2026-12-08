@@ -33,7 +33,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   ask in that same kind of three-step process ... do you want to invite them to an organization? ... What
   organization? And, if not, you just want to add them as a contact ... a tiny little space that's just the two of
   you ... the same thing with the agents ... where the agent lives, and what agent we're adding"). Built the same day
-  (commit PENDING): the blocks' icons are the dock's filled people glyph and Phosphor's filled robot; each row is the
+  (commit 524ae2c): the blocks' icons are the dock's filled people glyph and Phosphor's filled robot; each row is the
   picture with PearKit's StatusDot (green with its glow online, grey offline) and the name; the counts are gone; each
   block has PearKit's embossed round + (GlassBarButton with a filled plus) opening AddPeerFlow: a person into an
   organization or as a contact, then the QR code; an agent: where it lives, which agent, its name, its projects.
