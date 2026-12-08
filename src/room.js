@@ -597,7 +597,8 @@ export class Room extends EventEmitter {
         if (this.state?.can(fromDevice, SCOPES.host)) {
           this.presence.set(fromDevice, { ts: Date.now(), participants: content.participants ?? [] })
           this.#noteRules(fromDevice, content.rules)
-          this.emit('presence')
+          // `remote`: another device spoke (agents.js wakes on this, never on this device's own state changes)
+          this.emit('presence', { remote: true })
         }
     }
   }
