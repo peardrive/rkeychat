@@ -7,7 +7,7 @@ import { getApi, type SharedFile } from '../api';
 import { connectEvents } from '../events';
 import type { AgentRule, AutoLimit, Conversation, Device, PendingProject, RemoveResult, RoomSummary, SeatChange } from '../types';
 import { convKey, initialState, reducer, type Action, type State } from './reducer';
-import { catchUp, HIDDEN_GAP_MS } from './gap';
+import { catchUp, HIDDEN_GAP_MS, LATE_LOOKS } from './gap';
 import type { Seat } from '../types';
 
 const SELECTED_KEY = 'rkc.app.selected';
@@ -479,18 +479,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // Back from the background (the phone slept, the window was hidden): the page was frozen and the stream may
     // look open while what was pushed meanwhile never reached it. Load the open thread and the rooms again.
     let hiddenAt = 0;
+    const later: ReturnType<typeof setTimeout>[] = [];
     const onVisible = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
       if (hiddenAt && Date.now() - hiddenAt >= HIDDEN_GAP_MS) {
         catchUp(stateRef.current.selected, dispatch, actions.select);
         void actions.reload();
+        // the stream may be dead without saying so: open it again. And what the other devices kept for us arrives a
+        // few seconds later still (the daemon meets them again, then catches up): look again then (2026-12-08: the
+        // Leaf Note reply was on the phone, but the open conversation never showed it)
+        sink.restart?.();
+        for (const ms of LATE_LOOKS) later.push(setTimeout(() => catchUp(stateRef.current.selected, dispatch, actions.select), ms));
       }
       hiddenAt = 0;
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
+      for (const t of later) clearTimeout(t);
       sink.close();
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
     };
