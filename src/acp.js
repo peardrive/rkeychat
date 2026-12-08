@@ -36,7 +36,8 @@ import { agentSession, sessionKeyOf } from './config.js'
 import { MAIN } from './proto.js'
 import { autoState } from './seat-settings.js'
 
-const IDLE_MS = 30 * 60_000
+// Keep ACP project agents warm across conversations (docs/agent-always-ready.md: park only after 14 days idle).
+const IDLE_MS = Number(process.env.RKEYCHAT_ACP_IDLE_MS) || 14 * 24 * 60 * 60_000
 export const ASK_TIMEOUT_MS = 24 * 60 * 60_000 // the default; the runner's askMinutes() says what applies
 const TURN_TIMEOUT_MS = 20 * 60_000
 const require = createRequire(import.meta.url)
@@ -44,6 +45,30 @@ const require = createRequire(import.meta.url)
 // The adapter's entry point, run with this daemon's node (it needs Node 22+).
 export function adapterPath () {
   return join(dirname(require.resolve('@agentclientprotocol/claude-agent-acp/package.json')), 'dist', 'index.js')
+}
+
+// Resolve Hermes Agent's ACP server command + args (`hermes-acp`, or `hermes [--profile P] acp`).
+export function hermesAcpCommand (profile = null) {
+  const cleanProfile = typeof profile === 'string' && profile.trim() ? profile.trim() : null
+  if (cleanProfile) {
+    const hermesBin = [
+      process.env.HERMES_BIN,
+      join(homedir(), '.local', 'bin', 'hermes'),
+      join(homedir(), 'Ai', 'Hermes', 'hermes-agent', 'venv', 'bin', 'hermes')
+    ].find((p) => p && existsSync(p)) ?? 'hermes'
+    return { command: hermesBin, args: ['--profile', cleanProfile, 'acp'] }
+  }
+  const acpBin = [
+    process.env.HERMES_ACP_BIN,
+    join(homedir(), 'Ai', 'Hermes', 'hermes-agent', 'venv', 'bin', 'hermes-acp'),
+    join(homedir(), '.local', 'bin', 'hermes-acp')
+  ].find((p) => p && existsSync(p))
+  if (acpBin) return { command: acpBin, args: [] }
+  const hermesBin = [
+    process.env.HERMES_BIN,
+    join(homedir(), '.local', 'bin', 'hermes')
+  ].find((p) => p && existsSync(p)) ?? 'hermes'
+  return { command: hermesBin, args: ['acp'] }
 }
 
 // The environment a child that must be plain Node gets. Inside the desktop app the daemon's `process.execPath` is
@@ -82,6 +107,8 @@ export class AcpProcess {
 
   get alive () { return !!this.child }
   get sessionKey () { return sessionKeyOf(this.room.topic, this.conv) }
+  #isHermes () { return this.bridge.engine === 'hermes' || /hermes/i.test(String(this.bridge.command ?? '')) }
+  #label () { return this.#isHermes() ? (this.bridge.profile ? `Hermes (${this.bridge.profile})` : 'Hermes') : 'Claude Code' }
 
   // ---- lifecycle ----
 
@@ -91,13 +118,30 @@ export class AcpProcess {
     // the seat's provider (or nothing: the login), and its model as the session's default; the model is also set
     // on the session once open, so a change takes effect without a restart
     Object.assign(env, this.env())
-    if (this.bridge.model) env.ANTHROPIC_MODEL = this.bridge.model; else delete env.ANTHROPIC_MODEL
-    const command = this.bridge.command ?? process.execPath
-    // the app's own program runs the agent; if the app was moved or replaced while running, that path is gone and
-    // every start fails the same way: say what to do instead of "spawn … ENOENT"
-    if (!this.bridge.command && !existsSync(command)) throw new Error(MOVED(command))
-    const args = this.bridge.command ? (this.bridge.args ?? []) : [adapterPath()]
-    if (!this.bridge.command) nodeEnv(env)
+    const isHermes = this.#isHermes()
+    if (!isHermes) {
+      if (this.bridge.model) env.ANTHROPIC_MODEL = this.bridge.model; else delete env.ANTHROPIC_MODEL
+    } else {
+      env.HERMES_ACP_APPROVAL_TIMEOUT = String(Math.max(60, Math.round(this.askMinutes() * 60)))
+    }
+    let command = this.bridge.command ?? null
+    let args = this.bridge.args ?? null
+    if (!command && this.bridge.engine === 'hermes') {
+      const h = hermesAcpCommand(this.bridge.profile)
+      command = h.command
+      args = h.args
+    }
+    const useBuiltinClaude = !command
+    if (useBuiltinClaude) {
+      command = process.execPath
+      // the app's own program runs the agent; if the app was moved or replaced while running, that path is gone and
+      // every start fails the same way: say what to do instead of "spawn … ENOENT"
+      if (!existsSync(command)) throw new Error(MOVED(command))
+      args = [adapterPath()]
+      nodeEnv(env)
+    } else {
+      args = args ?? []
+    }
     const child = spawn(command, args, { cwd: this.bridge.dir, env, stdio: ['pipe', 'pipe', 'pipe'] })
     this.child = child
     this.stderr = []
@@ -134,7 +178,7 @@ export class AcpProcess {
     if (saved) {
       try {
         this.loading = true
-        await this.cx.request('session/load', { sessionId: saved, cwd, mcpServers: [], ...(systemPrompt ? { systemPrompt } : {}) })
+        await this.cx.request('session/load', { sessionId: saved, cwd, mcpServers: [], ...(systemPrompt ? { systemPrompt, _meta: { systemPrompt } } : {}) })
         sessionId = saved
       } catch (err) {
         this.onActivity(`the saved session could not be resumed (${String(err?.message ?? err).slice(0, 80)}); starting a fresh one`)
@@ -142,14 +186,14 @@ export class AcpProcess {
       } finally { this.loading = false }
     }
     if (!sessionId) {
-      const res = await this.cx.request('session/new', { cwd, mcpServers: [], ...(systemPrompt ? { systemPrompt } : {}) })
+      const res = await this.cx.request('session/new', { cwd, mcpServers: [], ...(systemPrompt ? { systemPrompt, _meta: { systemPrompt } } : {}) })
       sessionId = res.sessionId
       agentSession(this.p, this.sessionKey, sessionId)
     }
     this.sessionId = sessionId
     const mode = await this.setMode(this.bridge.permissionMode, { quiet: true })
     if (this.bridge.model) await this.setModel(this.bridge.model, { quiet: true })
-    this.onActivity(`${saved && sessionId === saved ? 'resumed' : 'started'} Claude Code over ACP in ${cwd} (session ${sessionId.slice(0, 8)}, ${mode}${this.bridge.model ? `, ${this.bridge.model}` : ''}${this.bridge.provider ? `, via ${this.bridge.provider}` : ''})`)
+    this.onActivity(`${saved && sessionId === saved ? 'resumed' : 'started'} ${this.#label()} over ACP in ${cwd} (session ${sessionId.slice(0, 8)}, ${mode}${this.bridge.model ? `, ${this.bridge.model}` : ''}${this.bridge.provider ? `, via ${this.bridge.provider}` : ''})`)
   }
 
   // The permission mode, applied to the open session (`session/set_mode`); the next open applies the bridge's.
@@ -190,8 +234,9 @@ export class AcpProcess {
 
   // One turn in, one reply out: { reply, usage, cancelled }. Rejects if the agent dies or the
   // turn times out; the runner marks the seat as errored and the next poke tries again.
-  prompt (text) {
+  prompt (text, { human = false } = {}) {
     if (this.pending) return Promise.reject(new Error('a turn is already in flight'))
+    if (human) this.failures = 0
     if (this.failures >= 3 && Date.now() - (this.lastFailAt ?? 0) < 5 * 60_000) return Promise.reject(new Error('the agent keeps failing; backing off for five minutes'))
     return new Promise((resolve, reject) => {
       const pend = { resolve, reject: (e) => { this.lastFailAt = Date.now(); reject(e) }, timer: null, text, reply: '', usage: null, retried: false }
@@ -211,7 +256,7 @@ export class AcpProcess {
     clearTimeout(pend.timer)
     const u = res.usage
     const usage = u || pend.usage
-      ? { model: pend.usage?.model ?? this.bridge.model ?? 'claude', in: u?.inputTokens, out: u?.outputTokens, cacheRead: u?.cachedReadTokens, cacheWrite: u?.cachedWriteTokens, costUsd: pend.usage?.costUsd }
+      ? { model: pend.usage?.model ?? this.bridge.model ?? (this.#isHermes() ? 'hermes' : 'claude'), in: u?.inputTokens, out: u?.outputTokens, cacheRead: u?.cachedReadTokens, cacheWrite: u?.cachedWriteTokens, costUsd: pend.usage?.costUsd }
       : null
     this.failures = 0
     if (this.retireAfterTurn) { this.retireAfterTurn = false; this.stop('idle') } else this.#armIdle()
@@ -244,7 +289,7 @@ export class AcpProcess {
     const t = setTimeout(() => { try { c.kill('SIGKILL') } catch {} }, 3000); t.unref?.()
     try { c.kill('SIGTERM') } catch {}
     this.cx = null
-    if (why !== 'idle') this.onActivity(`Claude Code (ACP) ${why}`)
+    if (why !== 'idle') this.onActivity(`${this.#label()} (ACP) ${why}`)
     if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error(why)) }
   }
 
@@ -300,8 +345,8 @@ export class AcpProcess {
   // rules); what it does not cover is asked of a person through the room, and the answer
   // picked from the agent's own options. No answer in time is a refusal.
   async #permission ({ toolCall, options }) {
-    const tool = toolCall?._meta?.claudeCode?.toolName ?? toolCall?.name ?? ''
-    const input = toolCall?.rawInput ?? {}
+    const tool = toolCall?._meta?.claudeCode?.toolName ?? toolCall?.name ?? (toolCall?.kind === 'execute' ? 'Bash' : '')
+    const input = toolCall?.rawInput ?? (tool === 'Bash' && toolCall?.title ? { command: toolCall.title } : {})
     const what = summarize(input) || toolCall?.title || tool
     const pick = (kinds) => options?.find((o) => kinds.includes(o.kind)) ?? null
     const answer = (choice) => choice ? { outcome: { outcome: 'selected', optionId: choice.optionId } } : { outcome: { outcome: 'cancelled' } }
