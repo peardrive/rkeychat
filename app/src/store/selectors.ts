@@ -32,7 +32,14 @@ export function groupByOrg(rooms: RoomSummary[]): { ungrouped: RoomSummary[]; or
 /** Every organization name in use, alphabetical. */
 export const orgNames = (rooms: RoomSummary[]) => [...new Set(rooms.map(orgOf).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 
-export const orderedRooms = (s: State) => s.roomOrder.map((t) => s.rooms[t]).filter(Boolean);
+/** A contact's space: two people, made by Peers' "Just you two" (2026-12-08). Not a project: kept out of the lists. */
+export const isContactRoom = (r: Pick<RoomSummary, 'app'>) => r.app?.role === 'contact';
+
+/** Every room in order, the contacts' spaces too (Peers reads who is in each). */
+export const allRooms = (s: State) => s.roomOrder.map((t) => s.rooms[t]).filter(Boolean);
+
+/** The projects in order: every room but the contacts' spaces. */
+export const orderedRooms = (s: State) => allRooms(s).filter((r) => !isContactRoom(r));
 
 export function convTitle(c: Pick<Conversation, 'conv' | 'title' | 'last'> | null | undefined): string {
   if (!c) return '';

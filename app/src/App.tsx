@@ -106,6 +106,16 @@ function Shell() {
   }, [state.selected]);
 
   const goConversation = useCallback(() => setOverlay({ kind: 'conversation' }), []);
+  // a contact's Message: their space's conversation, from Peers or a profile
+  const messageIn = useCallback(
+    async (topic: string, conv: string) => {
+      setDockState('projects');
+      writeDock('projects');
+      await actions.select(topic, conv);
+      setOverlay({ kind: 'conversation' });
+    },
+    [actions],
+  );
   const closeOverlay = useCallback(() => setOverlay({ kind: 'none' }), []);
 
   const toggleProject = useCallback(() => setTab(toggleSettingsTab), []);
@@ -266,7 +276,7 @@ function Shell() {
     overlay.kind === 'conversation' ? (
       <ConversationPane phone={phone} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} />
     ) : overlay.kind === 'profile' ? (
-      <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onBack={() => setOverlay(state.selected.topic && state.selected.conv && !phone ? { kind: 'conversation' } : { kind: 'none' })} />
+      <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onMessage={messageIn} onBack={() => setOverlay(state.selected.topic && state.selected.conv && !phone ? { kind: 'conversation' } : { kind: 'none' })} />
     ) : null;
 
   // a fresh install: nothing is shown until the daemon has said whether the first-run steps are done, so the shell

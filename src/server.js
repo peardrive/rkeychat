@@ -467,6 +467,24 @@ export function serve ({ app }) {
       need(name, 'which agent?')
       return app.setAgentVia(name, via)
     },
+    // Peers' + for agents (2026-12-08): a new agent on this device, in its own folder under the workspace, joining
+    // only the projects chosen. `agent`: 'claude' (this computer's login), 'hermes' (Hermes over ACP) or a provider's
+    // name from setup. Another device's agent is added on that device for now.
+    'POST /api/agents/add': async (req) => {
+      const { home, agent = 'claude', name, projects = [] } = await body(req)
+      need(String(name ?? '').trim(), 'the agent needs a name')
+      if (home && home !== device.ref && home !== cfg.deviceName) throw Object.assign(new Error('add this agent from that device for now (rKeyChat there, Peers, +)'), { status: 400 })
+      const clean = String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+      const dir = join(app.workspace(), 'agents', clean)
+      mkdirSync(dir, { recursive: true })
+      const rooms = (Array.isArray(projects) ? projects : []).map((k) => app.find(k)?.room?.topic).filter(Boolean)
+      const r = await app.addAgent({ name: clean, dir, via: 'acp', engine: agent === 'hermes' ? 'hermes' : 'claude', rooms })
+      if (agent !== 'claude' && agent !== 'hermes' && agent !== 'home' && cfg.providers?.[agent]) {
+        cfg.participants[clean].bridge.provider = agent
+        saveConfig(cfg)
+      }
+      return { name: r.name, enrolled: r.enrolled, dir: r.dir }
+    },
     'POST /api/agents/engine': async (req) => {
       const { name, engine, profile } = await body(req)
       need(name, 'which agent?')
@@ -937,6 +955,28 @@ export function serve ({ app }) {
       const { room, conv } = await body(req).catch(() => ({}))
       const o = await app.login.offer({ room, conv })
       return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
+    },
+    // Peers' + (2026-12-08): one invitation for a person. Nothing chosen: a contact (a small space for the two of you,
+    // made now); `org`: every project of that organization this device owns; `room` (and `conv`): that project.
+    'POST /api/peers/invite': async (req) => {
+      need(!isRemote(req), 'start this from the device that holds the account', 403)
+      const { org = null, room = null, conv = null } = await body(req).catch(() => ({}))
+      const o = await app.login.offer({ org: org || null, room: room || null, conv: conv || null, contact: !org && !room })
+      return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
+    },
+    // A contact you already have, into every project of an organization you own: no new invitation, they are added
+    // with the keys you already know (app.addMember). Answers which projects took them and which did not.
+    'POST /api/peers/add-to-org': async (req) => {
+      const { name, org } = await body(req)
+      need(String(name ?? '').trim(), 'who?'); need(String(org ?? '').trim(), 'which organization?')
+      const rooms = [...app.rooms.values()].map((r) => r.room).filter((r) => r.isOwner && !r.closedBy?.() && (r.appInfo?.()?.org ?? null) === org)
+      need(rooms.length, `you own no project in "${org}"`)
+      const added = []; const failed = []; const justAdded = []
+      for (const r of rooms) {
+        if (r.participantsList().some((p) => p.name === name && p.status === 'active')) { added.push(r.cfg.name); continue }
+        try { await app.addMember(r.topic, name, { skip: justAdded }); added.push(r.cfg.name); justAdded.push(r.topic) } catch (err) { failed.push({ project: r.cfg.name, why: err.message }) }
+      }
+      return { name, org, added, failed }
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
     'POST /api/login/grant': async (req) => { const { topic, wake } = await body(req); return app.login.grant(topic, { wake: !!wake }) },

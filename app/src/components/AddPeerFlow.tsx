@@ -1,22 +1,20 @@
 /**
  * The + on the Peers page (Guy, 2026-12-08), step by step like New project:
  *
- * - A person: "do you want to invite them to an organization? Oh, you do? What organization? And, if not, you just
- *   want to add them as a contact ... into a tiny little space that's just the two of you". Then the invitation as a
- *   QR code to scan, with the link to copy or share.
+ * - A person: "Invite a peer", the QR for a contact first, an organization, project or conversation as choices.
  * - An agent: "the same agent adding process ... where the agent lives, and what agent we're adding": the device it
  *   lives on, which agent, its name, the projects it joins.
  *
- * Both answer from the fake daemon only so far (api.invitePeer, api.addAgent); the daemon's side is on the roadmap.
+ * The daemon answers both (POST /api/peers/invite, POST /api/agents/add).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { getApi } from '../api';
-import { AgentChip, Avatar, Button, DeviceCarousel, DeviceMark, Dialog, KeyboardSheet, OrgTabs, PersonChip, ShareLinkCard, StartTiles, StepFlow, Text, TextField, useToast, type DeviceChoice, type FlowStep } from '../kit';
+import { ALL_ORGS, AgentChip, Button, Chip, DeviceCarousel, DeviceMark, Icon, KeyboardSheet, OrgTabs, PersonChip, ShareLinkCard, StepFlow, Text, TextField, cn, useToast, type DeviceChoice, type FlowStep } from '../kit';
 import { useStore } from '../store/context';
 import { readInvitation } from '../store/invitation';
 import { agentOptions, defaultAgent, deviceChoices } from '../store/newProject';
-import { orderDevices, orderedRooms, orgNames, orgOf } from '../store/selectors';
+import { convTitle, orderDevices, orderedRooms, orgNames, orgOf } from '../store/selectors';
 import type { Invitation, Provider } from '../types';
 
 export type AddPeerKind = 'person' | 'agent';
@@ -43,31 +41,48 @@ function useSteps(open: boolean, first = 0) {
   return { step, setStep, reached, next };
 }
 
+/**
+ * "Invite a peer" (Guy, 2026-12-08, a dev-page note): one sheet, one heading. The QR for a contact is the first thing
+ * on it; under it, the narrower invitations as choices that start empty: Organization (none), Project (skip),
+ * Conversation (skip). "I hit to add a contact, and then it pops up, and there's like a show QR ... and then there's
+ * like a couple of options ... organization says none, project says skip, conversation says skip." The QR shows in
+ * the same sheet, which closes with its X, a tap outside, or a pull down on its bar.
+ */
 function InvitePerson({ open, startOrg, onClose }: { open: boolean; startOrg: string | null; onClose: () => void }) {
   const { state } = useStore();
   const { toast } = useToast();
   const { width } = useWindowDimensions();
-  const orgs = orgNames(orderedRooms(state));
-  // null: not chosen yet; 'org' or 'contact'
-  const [to, setTo] = useState<'org' | 'contact' | null>(startOrg ? 'org' : null);
+  const owned = orderedRooms(state).filter((r) => r.owner && !r.closed);
+  const orgs = orgNames(owned);
   const [org, setOrg] = useState<string | null>(startOrg);
+  const [project, setProject] = useState<string | null>(null);
+  const [conv, setConv] = useState<string | null>(null);
+  const [picking, setPicking] = useState<'org' | 'project' | 'conv' | null>(null);
   const [busy, setBusy] = useState(false);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
-  const { step, setStep, next } = useSteps(open, startOrg ? 2 : 0);
   useEffect(() => {
     if (!open) return;
-    setTo(startOrg ? 'org' : null);
     setOrg(startOrg);
+    setProject(null);
+    setConv(null);
+    setPicking(null);
     setInvitation(null);
     setBusy(false);
   }, [open, startOrg]);
 
+  const projects = owned.filter((r) => !org || orgOf(r) === org);
+  const chosenProject = owned.find((r) => r.topic === project) ?? null;
+  const convs = chosenProject ? chosenProject.convs.filter((c) => !c.archived) : [];
+  const chosenConv = convs.find((c) => c.conv === conv) ?? null;
+  const what = chosenConv ? `${chosenProject?.name} · ${convTitle(chosenConv)}` : chosenProject ? chosenProject.name : org ? `every project of ${org}` : 'a space for the two of you';
+
   const make = async () => {
     setBusy(true);
     try {
-      const made = readInvitation(await getApi().invitePeer({ org: to === 'org' ? org : null }));
+      const made = readInvitation(await getApi().invitePeer(chosenProject ? { room: chosenProject.topic, conv } : org ? { org } : {}));
       if (!made) throw new Error('rKeyChat did not answer with an invitation link');
       setInvitation(made);
+      setPicking(null);
     } catch (e) {
       toast({ title: 'Could not make the invitation', description: (e as Error).message, tone: 'danger' });
     } finally {
@@ -75,79 +90,77 @@ function InvitePerson({ open, startOrg, onClose }: { open: boolean; startOrg: st
     }
   };
 
-  const steps: FlowStep[] = [
-    {
-      key: 'to',
-      title: 'Invite them',
-      noCheck: true,
-      summary: (
-        <Text variant="body-sm" weight="semibold" numberOfLines={1}>
-          {to === 'org' ? 'Into an organization' : 'As a contact'}
+  const choice = (key: 'org' | 'project' | 'conv', label: string, value: string | null, empty: string, disabled = false) => (
+    <Pressable
+      onPress={() => !disabled && setPicking(picking === key ? null : key)}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value ?? empty}`}
+      className={cn('flex-row items-center justify-between rounded-lg px-3 py-2.5', picking === key ? 'bg-overlay/[0.08]' : 'active:bg-overlay/[0.06]', disabled && 'opacity-40')}
+      testID={`invite-${key}`}
+    >
+      <Text variant="body-sm" weight="semibold">
+        {label}
+      </Text>
+      <View className="flex-row items-center" style={{ gap: 6 }}>
+        <Text variant="body-sm" tone={value ? 'foreground' : 'subtle'} numberOfLines={1}>
+          {value ?? empty}
         </Text>
-      ),
-      content: (
-        <StartTiles
-          tiles={[
-            { key: 'org', icon: 'group', title: 'Organization', subtitle: 'Every project', onPress: () => (setTo('org'), next(0)), testID: 'invite-to-org' },
-            { key: 'contact', icon: 'people', title: 'Contact', subtitle: 'Just you two', onPress: () => (setTo('contact'), setOrg(null), next(0, 2)), testID: 'invite-contact' },
-          ]}
-        />
-      ),
-    },
-    ...(to === 'contact'
-      ? []
-      : [
-          {
-            key: 'org',
-            title: 'Organization',
-            noCheck: true,
-            summary: org ? (
-              <>
-                <Avatar seed={`org:${org}`} size={20} label={org.slice(0, 1)} />
-                <Text variant="body-sm" weight="semibold" numberOfLines={1}>
-                  {org}
-                </Text>
-              </>
-            ) : null,
-            content: orgs.length ? (
-              <OrgTabs hideAll items={orgs.map((o) => ({ key: o, name: o, avatar: { seed: `org:${o}` } }))} value={org ?? ''} onChange={(o) => (setOrg(o), next(1))} />
-            ) : (
-              <Text variant="caption" tone="subtle">
-                No organization yet: make one from New project, or invite them as a contact.
-              </Text>
-            ),
-          } satisfies FlowStep,
-        ]),
-  ];
-  const reviewAt = steps.length;
+        <Icon name={picking === key ? 'chevron-down' : 'chevron-right'} size={14} tone="icon" />
+      </View>
+    </Pressable>
+  );
 
   return (
-    <>
-      <KeyboardSheet open={open && !invitation} onClose={onClose} title="Invite someone" testID="invite-person">
-        <StepFlow
-          steps={steps}
-          active={Math.min(step, reviewAt)}
-          onOpen={setStep}
-          onNext={() => next(step)}
-          final={<Button label="Make the invitation" variant="primary" loading={busy} disabled={!to || (to === 'org' && !org)} onPress={() => void make()} testID="invite-person-make" />}
-        />
-      </KeyboardSheet>
-      <Dialog open={open && !!invitation} onClose={() => (setInvitation(null), onClose())} width={width < 640 ? undefined : 520}>
-        {invitation ? (
-          <View testID="invite-person-qr">
-            <ShareLinkCard
-              link={invitation.code}
-              title={to === 'org' && org ? `Into ${org}` : 'A contact'}
-              description={to === 'org' && org ? `They scan it with Join with key and come into every project of ${org}. Good once, for an hour.` : 'They scan it with Join with key: a space for the two of you. Good once, for an hour.'}
-              layout={width < 640 ? 'vertical' : 'horizontal'}
-              qrSize={width < 640 ? 200 : 148}
-              onCopy={(_v, ok) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 })}
-              secondaryAction={window.rkcMobile?.share ? { label: 'Share', icon: 'share', onPress: () => window.rkcMobile?.share?.(invitation.code) } : null}
-            />
+    <KeyboardSheet open={open} onClose={onClose} title="Invite a peer" testID="invite-person">
+      {invitation ? (
+        <View style={{ gap: 12 }} testID="invite-person-qr">
+          <ShareLinkCard
+            link={invitation.code}
+            title={chosenProject || org ? `Into ${what}` : 'A contact'}
+            description={`They scan it with Join with key${chosenProject || org ? '' : ': a space for the two of you'}. Good once, for an hour; you let them in when they knock.`}
+            layout="vertical"
+            qrSize={width < 640 ? 200 : 180}
+            onCopy={(_v, ok) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 })}
+            secondaryAction={window.rkcMobile?.share ? { label: 'Share', icon: 'share', onPress: () => window.rkcMobile?.share?.(invitation.code) } : null}
+          />
+          <Button label="Done" variant="secondary" onPress={onClose} className="self-stretch" testID="invite-person-done" />
+        </View>
+      ) : (
+        <View style={{ gap: 10 }}>
+          <Button label="Show QR" icon={'qr-solid' as never} variant="primary" size="lg" loading={busy} onPress={() => void make()} className="self-stretch" testID="invite-person-make" />
+          <Text variant="caption" tone="subtle" className="px-1">
+            {`Invites them to ${what}.`}
+          </Text>
+          <View className="rounded-xl border border-overlay/10 p-1">
+            {choice('org', 'Organization', org, 'None', !orgs.length)}
+            {picking === 'org' ? (
+              <View className="px-1 pb-2">
+                <OrgTabs items={orgs.map((o) => ({ key: o, name: o, avatar: { seed: `org:${o}` } }))} value={org ?? ALL_ORGS} allLabel="None" onChange={(o) => (setOrg(o === ALL_ORGS ? null : o), setProject(null), setConv(null), setPicking(null))} />
+              </View>
+            ) : null}
+            {choice('project', 'Project', chosenProject?.name ?? null, 'Skip', !projects.length)}
+            {picking === 'project' ? (
+              <View className="flex-row flex-wrap px-2 pb-2" style={{ gap: 6 }}>
+                <Chip label="Skip" selected={!project} onPress={() => (setProject(null), setConv(null), setPicking(null))} />
+                {projects.map((r) => (
+                  <Chip key={r.topic} label={r.name} selected={project === r.topic} onPress={() => (setProject(r.topic), setConv(null), setPicking(null))} />
+                ))}
+              </View>
+            ) : null}
+            {choice('conv', 'Conversation', chosenConv ? convTitle(chosenConv) : null, 'Skip', !chosenProject)}
+            {picking === 'conv' ? (
+              <View className="flex-row flex-wrap px-2 pb-2" style={{ gap: 6 }}>
+                <Chip label="Skip" selected={!conv} onPress={() => (setConv(null), setPicking(null))} />
+                {convs.map((c) => (
+                  <Chip key={c.conv} label={convTitle(c)} selected={conv === c.conv} onPress={() => (setConv(c.conv), setPicking(null))} />
+                ))}
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </Dialog>
-    </>
+        </View>
+      )}
+    </KeyboardSheet>
   );
 }
 

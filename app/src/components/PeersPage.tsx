@@ -16,7 +16,7 @@ import { SAFE_TOP } from '../hooks';
 import { ALL_ORGS, AgentMark, Avatar, GlassBarButton, Glyph, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, Text } from '../kit';
 import { useStore } from '../store/context';
 import { inOrg, peersOf, type Peer } from '../store/peers';
-import { orderedRooms, orgOf } from '../store/selectors';
+import { allRooms, orgOf } from '../store/selectors';
 import type { Participant, Person } from '../types';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
@@ -54,7 +54,7 @@ function AddButton({ label, onPress, testID }: { label: string; onPress: () => v
 
 export function PeersPage({ phone, onOpenProfile }: { phone: boolean; onOpenProfile: (name: string) => void }) {
   const { state } = useStore();
-  const rooms = orderedRooms(state).filter((r) => !r.closed);
+  const rooms = allRooms(state).filter((r) => !r.closed);
   const [org, setOrg] = useState<string>(ALL_ORGS);
   const [people, setPeople] = useState<{ local: Person[]; known: Person[] } | null>(null);
   // who is in each project: what the store has, and the rest asked for once (a project not opened yet has no details)

@@ -49,11 +49,13 @@ export interface Api {
   /** Bring every device of the account (known from its other rooms) into this room; the owner's device only. */
   bringDevices(room: string): Promise<{ added: unknown }>;
   /**
-   * Peers' + (2026-12-08): an invitation for a person, into an organization (every project of it) or, without one, a
-   * small space for the two of you. On the fake daemon only so far: the daemon's side is on the roadmap.
+   * Peers' + (2026-12-08): an invitation for a person. Nothing chosen: a contact (a small space for the two of you,
+   * made now); `org`: every project of that organization you own; `room` (and `conv`): that project.
    */
-  invitePeer(body: { org?: string | null }): Promise<Invitation>;
-  /** Peers' + for agents: a new agent on a device, joining the projects named. Fake daemon only so far. */
+  invitePeer(body: { org?: string | null; room?: string | null; conv?: string | null }): Promise<Invitation>;
+  /** A contact you already have, into every project of an organization you own, with no new invitation. */
+  addToOrg(body: { name: string; org: string }): Promise<{ name: string; org: string; added: string[]; failed: { project: string; why: string }[] }>;
+  /** Peers' + for agents: a new agent on this device, in the projects named. */
   addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string }>;
   /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
   claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null }>;
@@ -227,6 +229,7 @@ export const httpApi: Api = {
   offerLogin: () => post('login/offer', {}),
   bringDevices: (room) => post('rooms/devices', { room }),
   invitePeer: (b) => post('peers/invite', b),
+  addToOrg: (b) => post('peers/add-to-org', b),
   addAgent: (b) => post('agents/add', b),
   claimInvitation: (code) => post('login/claim', { code, wait: false }),
   knocks: () => get('login/knocks'),

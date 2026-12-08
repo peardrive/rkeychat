@@ -26,6 +26,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
+- **Peers that work for real, the invite sheet, bold icons everywhere, Peers on the desktop** (2026-12-08; Guy: "without
+  these new functions though to add devices to an account and then add or invite people to be peers or be part of an
+  organization, none of these changes provide any value at all"; "please dear god stop using the old thin line icons
+  ... always use the bold, filled, embossed icons for all things moving forward ... home and project header/tab icons
+  should update to match those in the mobile"; and the invite flow of dev note 2026-12-08T17-59-23). Built the same
+  day (commit PENDING):
+  1. The daemon: `POST /api/peers/invite` — nothing chosen makes a contact (a new two-person space, role `contact`,
+     named "<you> · <them>" once they are let in), `org` one invitation into every project of that organization you
+     own (one yes, as a guest), `room`/`conv` one project; `POST /api/peers/add-to-org` adds a contact you already
+     have to every project of an organization with no new QR (the notice goes through a room their device already
+     has); `POST /api/agents/add` adds an agent on this device to the chosen projects only. Proven between practice
+     daemons (11 checks) and test/peers-invite.test.js.
+  2. "Invite a peer": one sheet, Show QR first (a contact), Organization / Project / Conversation as choices that
+     start at None / Skip, the QR in the same sheet, a bold X, and a pull bar that drags the sheet away.
+  3. A contact's profile: Message (your two-person space) and Invite to an organization. Contact spaces stay out
+     of the projects lists.
+  4. Every icon bold, filled and embossed: PearKit's Icon is replaced at build time by a staged one that draws
+     develop's `*-solid` set for every old name (app/src/pending-pearkit/Icon.tsx, solidIcons.ts); the desktop
+     sidebar's tabs are the dock's bell, chat bubbles and people.
+  5. Peers on the desktop: a third sidebar tab, the page in the middle.
+  Left: (1) an agent on another of your devices (today it is added from that device); (2) Hermes in the agent
+  choices of the + flow; (3) PearKit develop takes the solid Icon, the AgentMark, the sheet's drag and the dock
+  look, so the staged copies go.
 - **One agent picture, one green, one picture per person** (2026-12-08, dev note 2026-12-08T17-59-23: "change the
   agent icon everywhere ... the profile image is completely different than it is right here, and it needs to be the
   same ... pulled from the same place ... the online indicator ... is not the right color green ... the People page
