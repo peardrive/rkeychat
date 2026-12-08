@@ -1,9 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { spawnSync } from 'node:child_process'
 import { AcpProcess, hermesAcpCommand } from '../src/acp.js'
+
+// The end-to-end test runs Hermes itself: only on a machine that has it (the Zorin box), skipped elsewhere.
+const HERMES = (() => {
+  const { command } = hermesAcpCommand()
+  if (command.includes('/')) return existsSync(command)
+  return spawnSync('which', [command]).status === 0
+})()
 
 test('hermesAcpCommand resolves hermes-acp or profile args', () => {
   const base = hermesAcpCommand()
@@ -12,7 +20,7 @@ test('hermesAcpCommand resolves hermes-acp or profile args', () => {
   assert.deepEqual(prof.args, ['--profile', 'work', 'acp'])
 })
 
-test('AcpProcess drives Hermes ACP end-to-end (systemPrompt, setModel, prompt, human backoff reset)', async () => {
+test('AcpProcess drives Hermes ACP end-to-end (systemPrompt, setModel, prompt, human backoff reset)', { skip: !HERMES && 'Hermes is not installed here' }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'rkeychat-hermes-acp-'))
   const activities = []
   let savedSession = null
