@@ -132,7 +132,7 @@ function InvitePerson({ open, startOrg, onClose }: { open: boolean; startOrg: st
           final={<Button label="Make the invitation" variant="primary" loading={busy} disabled={!to || (to === 'org' && !org)} onPress={() => void make()} testID="invite-person-make" />}
         />
       </KeyboardSheet>
-      <Dialog open={!!invitation} onClose={onClose} width={width < 640 ? undefined : 520}>
+      <Dialog open={open && !!invitation} onClose={() => (setInvitation(null), onClose())} width={width < 640 ? undefined : 520}>
         {invitation ? (
           <View testID="invite-person-qr">
             <ShareLinkCard

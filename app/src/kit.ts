@@ -78,6 +78,8 @@ export {
   Text,
   TextField,
   ThemeProvider,
+  darkTheme,
+  AgentMark,
   Thumbnail,
   ToastProvider,
   Toggle,

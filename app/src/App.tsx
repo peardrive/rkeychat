@@ -23,7 +23,7 @@ import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
 import { rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
-import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, Pane, PaneHeader, Glyph, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
+import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { needsYou } from './store/home';
 import { conversationPageName, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
@@ -34,10 +34,18 @@ import { needsAgent, needsSetup } from './store/setup';
 /** What sits on top of the dock pages. */
 type Overlay = { kind: 'none' } | { kind: 'conversation' } | { kind: 'profile'; topic: string; name: string };
 
+/**
+ * rKeyChat's theme on top of PearKit's (Guy, 2026-12-08, a dev-page note: the online dot "is not the right color
+ * green ... it looks a little bluer ... the People page highlighted in the dock, that icon is now green. That is the
+ * green the online indicator should show ... and it should be glowing"): PearKit's `success`, the colour of every
+ * online dot (StatusDot, PresenceRow, DeviceMark), is the dock's green, the primary, instead of PearKit's mint.
+ */
+const THEME_OVERRIDES = { colors: { success: darkTheme.colors.primary } };
+
 export function App() {
   // the phone app is always dark (userInterfaceStyle); the live dev page is dark too, whatever Safari's setting
   return (
-    <ThemeProvider theme={import.meta.env?.VITE_THEME === 'dark' ? 'dark' : 'system'}>
+    <ThemeProvider theme={import.meta.env?.VITE_THEME === 'dark' ? 'dark' : 'system'} overrides={THEME_OVERRIDES}>
       <ToastProvider>
         <StoreProvider>
           <Shell />
@@ -236,7 +244,7 @@ function Shell() {
     { key: 'projects', icon: <Glyph name="chats-circle-solid" size={dockSize('projects') - 3} tone={dockTone('projects')} />, label: 'Chats' },
     { key: 'peers', icon: <Glyph name="users-three-solid" size={dockSize('peers') - 3} tone={dockTone('peers')} />, label: 'Peers' },
     // the account: your own picture, as PearKit draws a person (Guy, 2026-12-07: "a pear kit item for my peer or my account")
-    { key: 'account', icon: <Avatar seed={`person:${state.me?.human ?? 'me'}`} size={dockSize('account')} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} />, label: 'Account' },
+    { key: 'account', icon: <Avatar seed={state.me?.human ?? 'me'} size={dockSize('account')} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} />, label: 'Account' },
   ];
 
   const pageNode = (dockPage: DockPage) =>

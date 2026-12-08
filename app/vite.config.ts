@@ -17,11 +17,27 @@ const DAEMON = 'http://127.0.0.1:4455';
 const here = path.dirname(fileURLToPath(import.meta.url));
 // PearKit is a file: dependency on a worktree that is being extended as we go, so the app reads
 // its sources directly (new components appear without rebuilding lib/).
+/**
+ * PearKit's AgentMark, replaced by rKeyChat's staged one (app/src/pending-pearkit/AgentMark.tsx: the filled robot,
+ * Guy 2026-12-08) wherever PearKit itself imports it, so an agent looks the same on every page. Goes when rKeyChat
+ * moves to PearKit develop, where the change is made in AgentMark itself.
+ */
+const STAGED_AGENT_MARK = path.resolve(here, 'src/pending-pearkit/AgentMark.tsx');
+function stagedAgentMark() {
+  return {
+    name: 'rkeychat-staged-agent-mark',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer?: string) {
+      if (importer && importer.includes('pearkit--projects-shell/src/') && /(^\.\/|\/Chat\/)AgentMark$/.test(source)) return STAGED_AGENT_MARK;
+      return null;
+    },
+  };
+}
 const PEARKIT_SRC = path.resolve(here, '../../pearkit--projects-shell/src/index.ts');
 
 export default defineConfig({
   base: '/app/',
-  plugins: [pearkit(), ...(DEV_PHONE ? [basicSsl({ name: 'rkeychat-dev' }), devNotes()] : [])],
+  plugins: [stagedAgentMark(), pearkit(), ...(DEV_PHONE ? [basicSsl({ name: 'rkeychat-dev' }), devNotes()] : [])],
   resolve: {
     alias: [
       { find: /^pearkit$/, replacement: PEARKIT_SRC },

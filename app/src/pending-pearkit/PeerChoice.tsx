@@ -103,7 +103,7 @@ export interface PersonChipProps {
 export function PersonChip({ name, seed, online = null, selected, disabled, onPress, testID }: PersonChipProps) {
   return (
     <ChipShell selected={selected} disabled={disabled} onPress={onPress} accessibilityLabel={name} testID={testID}>
-      <Avatar seed={seed ?? `person:${name}`} size={24} label={name.slice(0, 1).toUpperCase()} />
+      <Avatar seed={seed ?? name} size={24} label={name.slice(0, 1).toUpperCase()} />
       <Text variant="body-sm" weight="semibold" numberOfLines={1}>
         {name}
       </Text>

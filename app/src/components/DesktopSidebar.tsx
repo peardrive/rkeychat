@@ -124,7 +124,7 @@ function AccountEntry({ active, onPress }: { active: boolean; onPress: () => voi
   const { collapsed } = useSidebar();
   const { state } = useStore();
   const name = state.me?.human ?? 'Account';
-  const avatar = <Avatar seed={`person:${name}`} size={collapsed ? 22 : 20} label={name.slice(0, 1).toUpperCase()} />;
+  const avatar = <Avatar seed={name} size={collapsed ? 22 : 20} label={name.slice(0, 1).toUpperCase()} />;
   if (collapsed) return <IconButton icon={avatar} size="sm" active={active} tooltip={{ label: 'Account', placement: 'right' }} onPress={onPress} />;
   return <SidebarItem label={name} icon={avatar} selected={active} onPress={onPress} />;
 }

@@ -79,7 +79,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
       <PaneBody contentClassName="gap-3 px-4 pb-8 pt-1">
         <View className="w-full max-w-[720px] gap-3 self-center" testID="account-page">
           <View className="items-center gap-2 py-3">
-            <Avatar seed={`person:${name}`} size={84} label={name.slice(0, 1).toUpperCase()} />
+            <Avatar seed={name} size={84} label={name.slice(0, 1).toUpperCase()} />
             <Text variant="title" weight="bold" testID="account-name">
               {name}
             </Text>
