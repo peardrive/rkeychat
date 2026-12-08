@@ -30,7 +30,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   "between one of my pearcore links at 4:37 and the leaf note agent response at 4:39, I have an entire page ... of
   just different updates ... it should literally always just take up essentially one line ... expand to see the
   details"; and "all of our changes should exist in both ... a wide screen view and a small screen view of one
-  system"). Done the same day (commit PENDING): collapseActivity folds every stretch between two messages (steps,
+  system"). Done the same day (commit f9c4e3b): collapseActivity folds every stretch between two messages (steps,
   asks answered or lapsed, seat and Auto lines) into ONE line ("rkeychat · 12 steps · 3 permissions, all allowed";
   while the agent works: "rkeychat is working: <its last step>"), which opens to one line per item
   (app/src/pending-pearkit/ActivityFold.tsx, one piece in the conversation both layouts use). An open ask stands
