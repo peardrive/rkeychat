@@ -676,6 +676,14 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'K')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, room: null, action: 'login' };
   },
+  async invitePeer({ org }) {
+    await sleep(LATENCY);
+    return { code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'P')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, room: null, roomName: org ?? null, action: 'join' } as never;
+  },
+  async addAgent({ name }) {
+    await sleep(LATENCY);
+    return { name };
+  },
   async bringDevices(key) {
     await sleep(LATENCY);
     find(key);
