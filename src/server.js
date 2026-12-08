@@ -787,6 +787,28 @@ export function serve ({ app }) {
       await new Promise((resolve, reject) => { const w = createWriteStream(file); req.pipe(w); w.on('finish', resolve); w.on('error', reject); req.on('error', reject) })
       return room.shareFile(file)
     },
+    // A file from an address (the add-files window's "Download from link", as PearDrive's): fetched to disk here, then
+    // shared into the space like an upload. A plain file address; a page (a post, a video page) comes back as that page.
+    'POST /api/upload-link': async (req) => {
+      const { room: key, url } = await body(req)
+      const { room } = pick(key)
+      let u
+      try { u = new URL(String(url ?? '').trim()) } catch { throw Object.assign(new Error('that is not an address'), { status: 400 }) }
+      need(u.protocol === 'https:' || u.protocol === 'http:', 'only http and https addresses')
+      const res = await fetch(u, { redirect: 'follow' })
+      need(res.ok && res.body, `the address answered ${res.status}`)
+      const cd = res.headers.get('content-disposition') ?? ''
+      const fromHeader = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)?.[1]
+      const fromPath = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? '')
+      const name = (fromHeader || fromPath || u.hostname).replace(/[\/\\]/g, '_').trim().slice(0, 200) || 'download'
+      const dir = join(room.store.dir, 'files', 'incoming', randomBytes(6).toString('hex')); mkdirSync(dir, { recursive: true })
+      const file = join(dir, name)
+      const { createWriteStream } = await import('node:fs')
+      const { Readable } = await import('node:stream')
+      const { pipeline } = await import('node:stream/promises')
+      await pipeline(Readable.fromWeb(res.body), createWriteStream(file))
+      return room.shareFile(file)
+    },
     // Share a file already on this device (CLI, agents): no copy, the original is the source.
     'POST /api/share': async (req) => {
       const { room: key, path, name } = await body(req)
