@@ -26,6 +26,21 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
+- **Peers: one line per peer, a status dot always, and + for people and agents** (2026-12-08, dev note
+  2026-12-08T17-29-59: "the people icon down in the dock is the one that I want in the list ... a little robot icon
+  that is aligned with that ... there should always be a little indicator to show whether or not they're online or
+  offline ... we don't need the text underneath ... less is more ... in the top right ... a plus button ... it should
+  ask in that same kind of three-step process ... do you want to invite them to an organization? ... What
+  organization? And, if not, you just want to add them as a contact ... a tiny little space that's just the two of
+  you ... the same thing with the agents ... where the agent lives, and what agent we're adding"). Built the same day
+  (commit PENDING): the blocks' icons are the dock's filled people glyph and Phosphor's filled robot; each row is the
+  picture with PearKit's StatusDot (green with its glow online, grey offline) and the name; the counts are gone; each
+  block has PearKit's embossed round + (GlassBarButton with a filled plus) opening AddPeerFlow: a person into an
+  organization or as a contact, then the QR code; an agent: where it lives, which agent, its name, its projects.
+  Left: (1) the daemon's side: `POST /api/peers/invite` (one invitation into every project of an organization, or a
+  new two-person space for a contact) and `POST /api/agents/add` (a seat on a device, joining projects); today only
+  the fake daemon answers them, so on a real device the + says it could not; (2) showing a peer's organization again
+  in some smaller way ("we'll figure out what information we actually need later").
 - **The phone's dock: one bar, the bell, the chats, Peers, and you; settings under the account** (2026-12-08, dev
   notes 2026-12-08T15-22-24 and 16-57-55: "one long oval ... a bar with rounded ends ... the same style as these
   buttons with the nice little emboss and the slight drop shadow"; "the home icon ... back to the notifications icon,

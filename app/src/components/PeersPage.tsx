@@ -3,33 +3,51 @@
  * group and how do we just connect directly to and talk directly to individual people").
  *
  * - The organizations at the top (PearKit's OrgTabs, as on Projects): All, then each organization.
- * - All: everyone you share a project with, and the people and agents this device knows; online first.
- * - An organization: who is in it (in at least one of its projects), and adding someone: an invitation to each of
- *   its projects you own, one per project they should see.
- * - A touch on someone opens their profile.
+ * - People, then Agents: one line each, the picture with its status dot and the name (Guy, 2026-12-08: "less is
+ *   more"); a touch opens the profile. Each block's + (an embossed round button) starts AddPeerFlow: a person into
+ *   an organization or as a contact, an agent on one of your devices.
  *
- * Not yet (roadmap): talking to one person directly (there is no one-to-one conversation yet), and adding someone to
- * every project of an organization in one step.
+ * Not yet (roadmap): talking to one person directly, and the daemon's side of both + flows.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
-import { ALL_ORGS, Avatar, EmptyState, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text } from '../kit';
+import { ALL_ORGS, Avatar, GlassBarButton, Glyph, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, Text } from '../kit';
 import { useStore } from '../store/context';
 import { inOrg, peersOf, type Peer } from '../store/peers';
 import { orderedRooms, orgOf } from '../store/selectors';
 import type { Participant, Person } from '../types';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
-import { InviteButton } from './Invitations';
+import { AddPeerFlow, type AddPeerKind } from './AddPeerFlow';
 
-/** A peer's picture with a green dot when online, as PresenceRow draws it. */
+/**
+ * A peer's picture with PearKit's status dot, always (Guy, 2026-12-08: "there should always be a little indicator to
+ * show whether or not they're online or offline"): green with its glow online, grey offline, as PresenceRow draws it.
+ */
 function PeerFace({ peer }: { peer: Peer }) {
   return (
-    <View className="relative">
+    <View className="relative" style={{ width: 34, height: 34 }}>
       <Avatar seed={`person:${peer.name}`} size={34} label={peer.name.slice(0, 1).toUpperCase()} />
-      {peer.online ? <View className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-pane bg-success" /> : null}
+      <View className="absolute -bottom-px -right-px items-center justify-center rounded-full border-2 border-pane" style={{ width: 15, height: 15 }}>
+        <StatusDot tone={peer.online ? 'success' : 'neutral'} size={11} glow={peer.online} />
+      </View>
+    </View>
+  );
+}
+
+const Empty = ({ text }: { text: string }) => (
+  <Text variant="caption" tone="subtle" className="px-1 pb-3">
+    {text}
+  </Text>
+);
+
+/** The embossed + in a block's header: PearKit's raised round button with a filled glyph. */
+function AddButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return (
+    <View testID={testID}>
+      <GlassBarButton icon={<Glyph name="plus-solid" size={16} tone="foreground" />} accessibilityLabel={label} onPress={onPress} />
     </View>
   );
 }
@@ -82,19 +100,10 @@ export function PeersPage({ phone, onOpenProfile }: { phone: boolean; onOpenProf
   const shown = chosen ? inOrg(peers, chosen) : peers;
   const humans = shown.filter((p) => !p.agent);
   const agents = shown.filter((p) => p.agent);
-  const orgProjects = chosen ? rooms.filter((r) => orgOf(r) === chosen) : [];
-  const ownProjects = orgProjects.filter((r) => r.owner);
+  const [adding, setAdding] = useState<AddPeerKind | null>(null);
 
-  const row = (p: Peer, i: number, list: Peer[]) => (
-    <SettingsRow
-      key={p.name}
-      label={p.name}
-      hint={[p.online ? 'Online' : 'Offline', chosen ? `${p.projects.filter((n) => orgProjects.some((r) => r.name === n)).length} of ${orgProjects.length} projects` : p.orgs.length ? p.orgs.join(', ') : p.projects.length ? `${p.projects.length} ${p.projects.length === 1 ? 'project' : 'projects'}` : 'no shared project yet'].join(' · ')}
-      icon={<PeerFace peer={p} />}
-      onPress={() => onOpenProfile(p.name)}
-      divider={i < list.length - 1}
-    />
-  );
+  // one line: the picture with its dot and the name (Guy, 2026-12-08: "less is more ... as little as possible")
+  const row = (p: Peer, i: number, list: Peer[]) => <SettingsRow key={p.name} label={p.name} icon={<PeerFace peer={p} />} onPress={() => onOpenProfile(p.name)} divider={i < list.length - 1} />;
 
   return (
     <Pane glow>
@@ -103,38 +112,17 @@ export function PeersPage({ phone, onOpenProfile }: { phone: boolean; onOpenProf
         <View className="w-full max-w-[720px] gap-3 self-center" testID="peers-page">
           {orgs.length ? <OrgTabs items={orgs.map((o) => ({ key: o, name: o, count: inOrg(peers, o).length, avatar: { seed: `org:${o}` } }))} value={chosen ?? ALL_ORGS} onChange={setOrg} className="-mx-4" /> : null}
 
-          {shown.length === 0 ? (
-            <EmptyState icon="people" title={chosen ? `No one in ${chosen} yet` : 'No peers yet'} description={chosen ? 'Invite someone to one of its projects below.' : 'Everyone you share a project with shows here.'} className="py-6" />
-          ) : null}
+          <SettingsBlock icon={<Glyph name="users-three-solid" size={18} />} title={chosen ? `People in ${chosen}` : 'People'} trailing={<AddButton label="Invite someone" onPress={() => setAdding('person')} testID="peers-add-person" />}>
+            <View testID="peers-people">{humans.length ? humans.map(row) : <Empty text={chosen ? `No one in ${chosen} yet` : 'No one yet'} />}</View>
+          </SettingsBlock>
 
-          {humans.length ? (
-            <SettingsBlock icon="people" title={chosen ? `People in ${chosen}` : 'People'} description={`${humans.filter((p) => p.online).length} of ${humans.length} online`}>
-              <View testID="peers-people">{humans.map(row)}</View>
-            </SettingsBlock>
-          ) : null}
-
-          {agents.length ? (
-            <SettingsBlock icon="robot" title={chosen ? `Agents in ${chosen}` : 'Agents'} description={`${agents.filter((p) => p.online).length} of ${agents.length} awake`}>
-              <View testID="peers-agents">{agents.map(row)}</View>
-            </SettingsBlock>
-          ) : null}
-
-          {chosen ? (
-            <SettingsBlock icon="add" title={`Add someone to ${chosen}`} description="an invitation per project they should see">
-              <View testID="peers-add">
-                {ownProjects.length ? (
-                  ownProjects.map((r, i) => <SettingsRow key={r.topic} label={r.name} control={<InviteButton topic={r.topic} hint={false} />} divider={i < ownProjects.length - 1} />)
-                ) : (
-                  <Text variant="caption" tone="subtle" className="px-1 pb-3">
-                    You own none of its projects; their owners invite people.
-                  </Text>
-                )}
-              </View>
-            </SettingsBlock>
-          ) : null}
+          <SettingsBlock icon={<Glyph name="robot-solid" size={18} />} title={chosen ? `Agents in ${chosen}` : 'Agents'} trailing={<AddButton label="Add an agent" onPress={() => setAdding('agent')} testID="peers-add-agent" />}>
+            <View testID="peers-agents">{agents.length ? agents.map(row) : <Empty text={chosen ? `No agent in ${chosen} yet` : 'No agent yet'} />}</View>
+          </SettingsBlock>
         </View>
         <DockSpace phone={phone} />
       </PaneBody>
+      <AddPeerFlow kind={adding ?? 'person'} open={!!adding} org={chosen} onClose={() => setAdding(null)} />
     </Pane>
   );
 }

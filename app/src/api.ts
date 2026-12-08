@@ -48,6 +48,13 @@ export interface Api {
   offerLogin(): Promise<Invitation>;
   /** Bring every device of the account (known from its other rooms) into this room; the owner's device only. */
   bringDevices(room: string): Promise<{ added: unknown }>;
+  /**
+   * Peers' + (2026-12-08): an invitation for a person, into an organization (every project of it) or, without one, a
+   * small space for the two of you. On the fake daemon only so far: the daemon's side is on the roadmap.
+   */
+  invitePeer(body: { org?: string | null }): Promise<Invitation>;
+  /** Peers' + for agents: a new agent on a device, joining the projects named. Fake daemon only so far. */
+  addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string }>;
   /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
   claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null }>;
   /** What this device is waiting to join, was refused from, or has just joined. */
@@ -219,6 +226,8 @@ export const httpApi: Api = {
   offerInvitation: (room, conv) => post('login/offer', { room, conv: conv ?? undefined }),
   offerLogin: () => post('login/offer', {}),
   bringDevices: (room) => post('rooms/devices', { room }),
+  invitePeer: (b) => post('peers/invite', b),
+  addAgent: (b) => post('agents/add', b),
   claimInvitation: (code) => post('login/claim', { code, wait: false }),
   knocks: () => get('login/knocks'),
   stopKnock: (topic) => post('login/stop', { topic }),
