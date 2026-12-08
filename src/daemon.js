@@ -35,6 +35,14 @@ function checkVia (via) {
   return via
 }
 
+const ENGINES = ['claude', 'hermes']
+function checkEngine (engine) {
+  if (engine == null || engine === '') return 'claude'
+  engine = String(engine).trim().toLowerCase()
+  if (!ENGINES.includes(engine)) throw new Error(`unknown engine "${engine}" (claude or hermes)`)
+  return engine
+}
+
 async function openCore (cfg) {
   // RKEYCHAT_BOOTSTRAP ('host:port'): the one meeting point this copy is given. Only the practice profile of a test
   // build sets it (scripts/start.sh --practice, scripts/practice-network.mjs), so that copy never reaches the real network.
@@ -179,10 +187,12 @@ export class App extends EventEmitter {
   // in `dir/.rkeychat/agent.json`. Added live — no daemon restart — and signed into
   // every room this device owns right away; rooms owned elsewhere need an invitation
   // from their owner (rkeychat room join LINK) and the owner's yes, like any new key on this device.
-  async addAgent ({ name, dir, permissionMode = 'acceptEdits', tools, model = null, via = 'cli', rooms = null }) {
+  async addAgent ({ name, dir, permissionMode = 'acceptEdits', tools, model = null, via = 'cli', engine = 'claude', profile = null, rooms = null }) {
     name = String(name ?? '').trim().toLowerCase()
     permissionMode = checkPermissionMode(permissionMode ?? 'acceptEdits')
     model = checkModel(model)
+    engine = checkEngine(engine)
+    const cleanProfile = typeof profile === 'string' && profile.trim() ? profile.trim() : null
     if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name)) throw new Error('an agent name is 1-40 characters: letters, digits, - and _')
     if (this.cfg.participants[name]) throw new Error(`there is already a participant called ${name} on this device`)
     dir = resolve(String(dir ?? '').trim() || process.cwd())
@@ -192,11 +202,10 @@ export class App extends EventEmitter {
     // Unset means the lab preset; `none` is the old behaviour (ask, so headless: refuse).
     tools = parseTools(tools)
     if (tools !== undefined) resolveTools(tools, dir) // throws on an unknown preset, before anything is written
-    // `via` is how the daemon drives Claude Code: `cli` (claude -p, stream-json) or `acp`
-    // (the Agent Client Protocol adapter, src/acp.js: permissions answered from the tool
-    // list, a person's message cancels a running turn, sessions resumed by id).
-    via = checkVia(via)
-    const bridge = { kind: 'claude', dir, permissionMode, ...(via === 'acp' ? { via } : {}), ...(tools !== undefined ? { tools } : {}), ...(model ? { model } : {}) }
+    // `via` is how the daemon drives the agent: `cli` (claude -p, stream-json) or `acp`
+    // (the Agent Client Protocol adapter, src/acp.js). Hermes engine always uses ACP.
+    via = engine === 'hermes' ? 'acp' : checkVia(via)
+    const bridge = { kind: 'claude', dir, permissionMode, ...(via === 'acp' ? { via } : {}), ...(engine !== 'claude' ? { engine } : {}), ...(cleanProfile ? { profile: cleanProfile } : {}), ...(tools !== undefined ? { tools } : {}), ...(model ? { model } : {}) }
     // the device's choice from setup (settings.agent): a provider's name puts every new seat on it; 'claude' or
     // nothing leaves the seat on this computer's login
     const chosen = loadSettings().agent
@@ -224,7 +233,7 @@ export class App extends EventEmitter {
       }
     }
     this.emit('agents-changed')
-    return { name, dir, keyFile, ref: p.signer.ref, account: p.account?.ref ?? null, enrolled, tools: describeTools(tools), via }
+    return { name, dir, keyFile, ref: p.signer.ref, account: p.account?.ref ?? null, enrolled, tools: describeTools(tools), via, engine, ...(cleanProfile ? { profile: cleanProfile } : {}) }
   }
 
   // How long an agent's ask waits for a person: per seat (its bridge), else the device default (config.json
@@ -421,6 +430,31 @@ export class App extends EventEmitter {
     return { name, via }
   }
 
+  // Switch a project agent's ACP engine (claude | hermes) and optional Hermes profile. Live: retires the
+  // process after any active turn; the next turn spawns the new ACP engine.
+  setAgentEngine (name, engine, { profile = undefined, quiet = false } = {}) {
+    const raw = this.cfg.participants[name]
+    if (!raw) throw new Error(`no agent ${name} on this device`)
+    if (raw.bridge?.kind !== 'claude') throw new Error(`${name} is not a project agent (its bridge is ${raw.bridge?.kind ?? 'stream'})`)
+    engine = checkEngine(engine)
+    if (engine === 'hermes') {
+      raw.bridge.engine = 'hermes'
+      raw.bridge.via = 'acp'
+      if (profile !== undefined) {
+        const clean = typeof profile === 'string' && profile.trim() ? profile.trim() : null
+        if (clean) raw.bridge.profile = clean; else delete raw.bridge.profile
+      }
+    } else {
+      delete raw.bridge.engine
+      delete raw.bridge.profile
+    }
+    saveConfig(this.cfg)
+    for (const { runners } of this.rooms.values()) runners.get(name)?.reconfigured?.()
+    this.emit('agents-changed')
+    if (!quiet) this.announceSeat(name)
+    return { name, engine, via: raw.bridge.via ?? 'cli', profile: raw.bridge.profile ?? null }
+  }
+
   // Change what a project agent may do without asking. Live: its process is retired (after
   // its turn, if one is in flight) and the next turn starts one with the new flags.
   setAgentTools (name, tools) {
@@ -440,7 +474,7 @@ export class App extends EventEmitter {
 
   agents () {
     return Object.entries(this.cfg.participants).filter(([, p]) => p.role === 'agent').map(([name, p]) => ({
-      name, bridge: p.bridge?.kind ?? 'stream', via: p.bridge?.kind === 'claude' ? (p.bridge.via ?? 'cli') : null, dir: p.bridge?.dir ?? null, keyFile: p.keyFile ?? null, ref: p.ref,
+      name, bridge: p.bridge?.kind ?? 'stream', engine: p.bridge?.kind === 'claude' ? (p.bridge.engine ?? 'claude') : null, profile: p.bridge?.profile ?? null, via: p.bridge?.kind === 'claude' ? (p.bridge.via ?? 'cli') : null, dir: p.bridge?.dir ?? null, keyFile: p.keyFile ?? null, ref: p.ref,
       tools: p.bridge?.kind === 'claude' ? describeTools(p.bridge.tools) : null,
       ...(p.bridge?.kind === 'claude' ? { permissionMode: p.bridge.permissionMode ?? 'acceptEdits', auto: p.bridge.permissionMode === 'auto' ? (p.bridge.auto ?? null) : null, model: p.bridge.model ?? null, provider: p.bridge.provider ?? null, askMinutes: p.bridge.askMinutes ?? null, run: describeRun(p.bridge) } : {}),
       sessions: p.keyFile ? (() => { try { return readKeyFile(p.keyFile).sessions ?? {} } catch { return {} } })() : {},
@@ -480,7 +514,7 @@ export class App extends EventEmitter {
   // A project: a room bound to a folder on this device, with its own seat (a project agent in that
   // folder, driven over ACP unless said otherwise) and the signed note that says what the room is.
   // One gesture from the shell: drop a folder, and the room, the chain, the seat and the note exist.
-  async createProject ({ folder, name, agent, via = 'acp', org, request } = {}) {
+  async createProject ({ folder, name, agent, via = 'acp', engine = 'claude', profile = null, org, request } = {}) {
     if (!canHost()) throw new Error('this device cannot hold a project; pick one of your computers')
     folder = resolve(String(folder ?? '').trim())
     if (!folder || !existsSync(folder)) throw new Error(`no such folder: ${folder}`)
@@ -512,7 +546,7 @@ export class App extends EventEmitter {
       await room.approve({ participants: [{ ref: p.signer.ref, name: seat, role: 'agent', consent: await consent(p.signer, room.cfg.root) }] }, { addBack: true })
       seatInfo = { name: seat, dir: folder, existing: true }
     } else {
-      seatInfo = await this.addAgent({ name: seat, dir: folder, via, rooms: [room.topic] })
+      seatInfo = await this.addAgent({ name: seat, dir: folder, via, engine, profile, rooms: [room.topic] })
     }
     this.emit('rooms-changed')
     return { room: this.list().find((r) => r.topic === room.topic), seat: seatInfo }

@@ -124,6 +124,12 @@ export class AgentRunner {
     this.turns = new Map()
     this.room.on('record', () => this.poke())
     this.room.on('changed', () => this.poke())
+    this.room.on('caught-up', () => this.poke())
+    this.room.on('presence', () => this.poke())
+    // Safety-net sweep once a minute (docs/agent-always-ready.md): a message that arrived during a
+    // network gap or restart can never sit unanswered.
+    this.sweepTimer = setInterval(() => this.poke(), 60_000)
+    this.sweepTimer.unref?.()
     // a stream agent isn't listening until something connects to /api/wait
     if (bridge.kind === 'stream') this.room.agentState.set(name, 'offline')
   }
@@ -216,7 +222,14 @@ export class AgentRunner {
     // is a change that pokes this runner: without the rest a seat that cannot start tries again at once, forever
     // (2026-12-03: an agent whose program had moved away tried 42,000 times and the Mac app stopped answering).
     // Only something new from a person ends the rest early, once: what was offered is not fresh again.
-    if (!t.busy && t.restUntil > now && !fresh.some((x) => x.human)) return
+    if (!t.busy && t.restUntil > now) {
+      if (!fresh.some((x) => x.human)) return
+      // A person spoke: clear any backoff immediately so they never wait on a past error.
+      t.restUntil = 0
+      t.fails = 0
+      clearTimeout(t.restTimer)
+      t.restTimer = null
+    }
     if (t.busy) {
       // Only a person preempts. An agent answering an agent can wait its turn.
       if (!fresh.some((x) => x.human)) return
@@ -280,7 +293,7 @@ export class AgentRunner {
     // the agent asks for goes to the owner (Guy, 2026-12-04: "gate any actions ... STRICTLY when it comes to other
     // users, while my keys can more freely navigate what is on my host machine").
     t.proc.guestTurn = turn.triggers.filter((x) => x.human && !this.room.isOwnerKey?.(x.author)).map((x) => x.name)
-    const { reply, usage, cancelled } = await t.proc.prompt(turn.text)
+    const { reply, usage, cancelled } = await t.proc.prompt(turn.text, { human: turn.triggers.some((x) => x.human) })
     if (usage) await this.room.activity(this.name, cancelled ? 'interrupted' : 'answered', { usage, conv: t.conv }).catch(() => {})
     if (cancelled) {
       // a person spoke mid-turn: nothing is posted; the next poke renders a turn with both
@@ -293,7 +306,7 @@ export class AgentRunner {
     await this.#deliver(reply, turn.triggers.map((x) => x.id), t)
   }
 
-  stop () { for (const t of this.turns.values()) { clearTimeout(t.restTimer); t.proc?.stop() } }
+  stop () { clearInterval(this.sweepTimer); for (const t of this.turns.values()) { clearTimeout(t.restTimer); t.proc?.stop() } }
 
   // The bridge's tool list (or how it is driven) changed: the flags are fixed at spawn, so each
   // process is retired — now if it is idle, after its turn if one is in flight.
