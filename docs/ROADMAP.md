@@ -31,7 +31,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   because a dark red looks scary"; then "That's a bad color choice ... that should be a variable in the theme ...
   PearKit should allow custom settings for those"). PearKit PR #54 (peardrive/pearkit, into develop): `Theme.tones`,
   `tones.badge` default `warning`, `badgeTone` per item. rKeyChat stages the dock in `pending-pearkit/Dock.tsx`
-  (commit PENDING) until it moves to develop.
+  (commit 1bf9b35) until it moves to develop.
 - **One Home, and the account with its devices** (2026-12-07; Guy: "combine the notifications and the home page into
   one ... add a profile or account tab to the right next to settings ... a pear kit item for my peer or my account
   ... a simple and clean new interface and page for the account ... bring back the devices on my account so that I
