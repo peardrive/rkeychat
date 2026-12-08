@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
-import { AddFilesSheet, AskCard, AskFold, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { ActivityFold, AddFilesSheet, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { canSaveCopy, saveCopy } from './FilesView';
 import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
@@ -294,7 +294,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             renderMessage={(m) => {
               // the permissions of one stretch of work, as one block (collapseActivity)
               const f = folds.get(m.id);
-              if (f?.fold) return <AskFold agent={f.name} asks={f.fold.asks} steps={f.fold.steps} className="my-0.5" />;
+              if (f?.fold) return <ActivityFold agent={f.name} line={f.text ?? ''} items={f.fold.items ?? []} live={f.fold.live ?? null} className="my-0.5" />;
               const a = asks.get(m.id);
               if (!a) return undefined;
               return <AskCard agent={a.rec.name} tool={a.rec.tool ?? ''} what={a.rec.what ?? ''} detail={a.rec.input} ts={a.rec.ts} expires={a.rec.expires ?? 0} always={a.rec.rule ? (a.rec.ruleLabel ?? a.rec.rule) : null} answer={a.answer} canAnswer={canAnswer} lockHint="Only the owner's own devices can answer" busy={answering === m.id} onAnswer={(c) => void answerAsk(m.id, c)} className="my-1" />;

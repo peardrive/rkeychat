@@ -142,6 +142,14 @@ const peardrive = room({
     { id: 'ask0000000000000001', kind: 'ask', ts: min(1), name: 'rkeychat', human: false, text: '', conv: 'main', tool: 'Bash', what: 'npm run release -- --tag 0.4.0', input: 'npm run release -- --tag 0.4.0 && git push origin v0.4.0', rule: 'Bash(npm:*)', ruleLabel: 'run npm commands', options: [{ id: 'o1', kind: 'allow_once' }, { id: 'o2', kind: 'allow_always' }, { id: 'o3', kind: 'reject_once' }], expires: Date.now() + 9 * 60_000 },
     msg(ME, 'Can we make the share row match the Figma: thumbnail, name, meta line, status pill on the right?', min(299), 'a1b2c3d4e5f60718'),
     msg('rkeychat', 'Yes. PearKit already has `ShareRow` with exactly that layout. I will replace the custom row in `ShareList.tsx` and delete the old styles.\n\n- `ShareRow` takes `name`, `meta`, `thumbnail`, `status`, `progress`\n- the favourite star becomes `onFavorite`', min(297), 'a1b2c3d4e5f60718'),
+    // a busy stretch, as a real agent leaves one (2026-12-08: "an entire page ... of just different updates"):
+    // it folds into one line
+    act('rkeychat', 'reading src/renderer/ShareRow.tsx', min(299.5), 'a1b2c3d4e5f60718'),
+    act('rkeychat', 'reading src/renderer/transfer.css', min(299.2), 'a1b2c3d4e5f60718'),
+    act('rkeychat', 'ran git status', min(298.9), 'a1b2c3d4e5f60718'),
+    act('rkeychat', 'ran npm run lint', min(298.4), 'a1b2c3d4e5f60718'),
+    act('rkeychat', 'edited src/renderer/ShareRow.tsx', min(297.8), 'a1b2c3d4e5f60718'),
+    act('rkeychat', 'edited src/renderer/transfer.css', min(297.3), 'a1b2c3d4e5f60718'),
     act('rkeychat', 'edited src/renderer/ShareList.tsx', min(296), 'a1b2c3d4e5f60718'),
     act('rkeychat', 'ran npm test: 48 passed', min(295), 'a1b2c3d4e5f60718'),
     // a code block whose one line is wider than a phone (Guy's note 2026-11-30T13-50-18: it showed cut off, and copying must give the whole command)

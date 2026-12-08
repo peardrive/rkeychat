@@ -326,16 +326,16 @@ test('an agent asks for a permission: the card sits in the conversation; Allow o
     assert.ok(await page.getByText('asks for Bash').first().isVisible(), 'the ask is in Needs you');
     await openThread(page, /Reading the folder/);
     await page.locator('[data-ask-state="open"]').getByRole('button', { name: 'Allow once' }).tap();
-    // answered, the card is gone: the ask is one line of the block of permissions asked (the 8:58 memo), closed
-    const fold = page.locator('[data-ask-fold]');
+    // answered, the card is gone: the ask is a line of the one fold of what the agent did (2026-12-08), closed
+    const fold = page.locator('[data-activity-fold]').last();
     await fold.waitFor({ timeout: 4000 });
     assert.equal(await page.locator('[data-ask-state]').count(), 0, 'no card is left once the ask is answered');
-    assert.match(await fold.textContent(), /rkeychat asked for Bash: npm run release -- --tag 0\.4\.0 · allowed/);
-    assert.equal(await fold.getAttribute('data-ask-fold'), 'closed');
+    assert.match(await fold.textContent(), /rkeychat · 1 permission, all allowed/);
+    assert.equal(await fold.getAttribute('data-activity-fold'), 'closed');
     await fold.getByRole('button').first().tap();
     await page.waitForTimeout(300);
-    assert.equal(await fold.getAttribute('data-ask-fold'), 'open');
-    assert.match(await fold.textContent(), /Bash: npm run release.*allowed · guy/s, 'open: one line per ask with its answer');
+    assert.equal(await fold.getAttribute('data-activity-fold'), 'open');
+    assert.match(await fold.textContent(), /Bash: npm run release.*allowed · guy/s, 'open: one line per item, the ask with its answer');
     const foldBox = await box(fold);
     assert.ok(foldBox.x >= 0 && foldBox.x + foldBox.width <= PHONE.width, 'the block fits the screen');
     // and it left Needs you
