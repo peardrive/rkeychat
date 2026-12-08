@@ -57,7 +57,7 @@ const bottomEdgeText = (list) =>
 
 // the phone's conversation: Projects in the dock, then a PearDrive thread ("The long one" is taller than any screen)
 async function openThread(page, title = 'The long one') {
-  await page.getByRole('tab', { name: 'Projects' }).tap();
+  await page.getByRole('tab', { name: 'Chats' }).tap();
   await page.waitForTimeout(400);
   await page.getByText(title).first().tap();
   await page.getByLabel('Message PearDrive').waitFor();
@@ -240,7 +240,7 @@ test('desktop: Enter sends, Shift+Enter makes a new line', async () => {
 test('debug note: a bubble at the bottom follows the note to the Mac and goes once it is there; the button shows the Mac connected', async () => {
   const { page, ctx, errors } = await open();
   try {
-    await page.getByRole('tab', { name: 'Projects' }).tap();
+    await page.getByRole('tab', { name: 'Chats' }).tap();
     await page.waitForTimeout(400);
     const start = page.getByRole('button', { name: /^Start a debug note/ }).first();
     // the dot: the mock's Mac is on the notes space
@@ -252,7 +252,7 @@ test('debug note: a bubble at the bottom follows the note to the Mac and goes on
     // the bubble comes up at the bottom, above the dock, and says the note is on its way
     const bubble = page.locator('[data-sync-state]');
     await bubble.waitFor({ timeout: 3000 });
-    const [b, dock] = [await box(bubble), await box(page.getByRole('tab', { name: 'Projects' }))];
+    const [b, dock] = [await box(bubble), await box(page.getByRole('tab', { name: 'Chats' }))];
     assert.ok(b.y + b.height <= dock.y + 1, `the bubble sits above the dock (bubble bottom ${Math.round(b.y + b.height)}, dock top ${Math.round(dock.y)})`);
     assert.ok(PHONE.height - (b.y + b.height) < 130, `the bubble is right at the bottom (${Math.round(PHONE.height - (b.y + b.height))}px up)`);
     assert.ok(Math.abs(b.x + b.width / 2 - PHONE.width / 2) < 4, 'the bubble is centred');
@@ -621,7 +621,7 @@ test('members: somebody removed from every project is listed in Settings, and is
 // base, peers, then a review with Create in the bottom-right corner.
 async function startNewProject(page, phone) {
   if (phone) {
-    await page.getByRole('tab', { name: 'Projects' }).tap();
+    await page.getByRole('tab', { name: 'Chats' }).tap();
     await page.getByLabel('New', { exact: true }).first().tap();
     await page.getByRole('menuitem', { name: 'New project' }).tap();
   } else await page.getByText('Create new', { exact: true }).first().click();
@@ -869,7 +869,8 @@ test('dock on the phone: Home, Projects, Settings and the account; Home holds th
   const { page, ctx, errors } = await open();
   try {
     const tabs = await page.getByRole('tab').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent?.trim()));
-    for (const t of ['Home', 'Projects', 'Settings', 'Account']) assert.ok(tabs.some((x) => x?.startsWith(t)), `a ${t} tab (${tabs.join(', ')})`);
+    for (const t of ['Home', 'Chats', 'Peers', 'Account']) assert.ok(tabs.some((x) => x?.startsWith(t)), `a ${t} tab (${tabs.join(', ')})`);
+    assert.ok(!tabs.some((x) => x?.startsWith('Settings')), 'no Settings tab on the phone: the settings are under Account (2026-12-08)');
     assert.ok(!tabs.some((x) => x?.startsWith('Activity')), 'no Activity tab');
     const notes = page.getByTestId('home-notifications');
     await notes.waitFor({ timeout: 4000 });

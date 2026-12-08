@@ -4,7 +4,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { SAFE_BOTTOM, SAFE_TOP, isTouch, rkc } from '../hooks';
+import { SAFE_TOP, isTouch, rkc } from '../hooks';
 import { ALL_ORGS, DropZone, dockSpace, MenuButton, OrgTabs, Pane, PaneBody, PaneHeader, SearchField, WindowControls, useToast, type DroppedItem, type MenuItem } from '../kit';
 import { useStore } from '../store/context';
 import { filterByOrg, orgTabs, writeOrgFilter, type OrgFilter } from '../store/nav';
@@ -17,8 +17,15 @@ import { ProjectList, type ProjectAction } from './ProjectList';
  * Space the dock takes at the bottom of a page: the bar on the bottom edge (larger icons, no words; Guy,
  * 2026-12-01), a little air above it, and the phone's own bottom inset, which the bar also covers.
  */
-export const DOCK_SPACE = dockSpace('edge', 'lg') + 12;
-export const dockRoom = `calc(${DOCK_SPACE}px + ${SAFE_BOTTOM})`;
+/**
+ * The phone's dock (Guy, 2026-12-08: "I would like the dock to basically rest on the bottom, maybe 15 pixels worth of
+ * margin at the bottom ... more room on the left and right side"): 15 px above the bottom edge, over the home bar,
+ * and well in from the sides so its places sit closer together.
+ */
+export const DOCK_LIFT = 15;
+export const DOCK_SIDE = 44;
+export const DOCK_SPACE = dockSpace('float', 'lg') - 12 + DOCK_LIFT + 12;
+export const dockRoom = `${DOCK_SPACE}px`;
 export const DockSpace = ({ phone }: { phone: boolean }) => (phone ? <View style={{ height: dockRoom } as never} /> : null);
 
 const headerStyle = (phone: boolean) => (phone ? ({ paddingTop: `calc(16px + ${SAFE_TOP})` } as never) : undefined);

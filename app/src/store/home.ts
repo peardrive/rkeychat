@@ -7,22 +7,12 @@ import type { State } from './reducer';
 import { orgOf } from './selectors';
 import { isHere } from './people';
 
-/** Unread approvals and mentions, newest first. */
+/** Home's Notifications, and the count on Home's tab: unread approvals (asks, knocks) and mentions, newest first. */
 export const needsYou = (feed: FeedItem[]) => feed.filter((f) => f.unread && (f.kind === 'approval' || f.kind === 'mention'));
-
-/**
- * Home's Notifications (Activity folded into Home, Guy 2026-12-07): the feed without what "Needs you" already shows
- * above it, newest first as the feed keeps it, the first `n` (null: all).
- */
-export function notificationsOf(feed: FeedItem[], n: number | null = null): { items: FeedItem[]; more: number } {
-  const above = new Set(needsYou(feed).map((f) => f.id));
-  const rest = feed.filter((f) => !above.has(f.id));
-  return n === null ? { items: rest, more: 0 } : { items: rest.slice(0, n), more: Math.max(0, rest.length - n) };
-}
 
 export type RecentConversation = { topic: string; room: string; conv: Conversation; ts: number };
 
-/** The last `n` conversations with a message, across every project. */
+/** Home's Recent: the `n` most recently active conversations, across every project. */
 export function recentConversations(state: Pick<State, 'rooms' | 'roomOrder' | 'convs'>, n = 5): RecentConversation[] {
   const out: RecentConversation[] = [];
   for (const topic of state.roomOrder) {

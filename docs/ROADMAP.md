@@ -26,6 +26,25 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
+- **The phone's dock: one bar, the bell, the chats, Peers, and you; settings under the account** (2026-12-08, dev
+  notes 2026-12-08T15-22-24 and 16-57-55: "one long oval ... a bar with rounded ends ... the same style as these
+  buttons with the nice little emboss and the slight drop shadow"; "the home icon ... back to the notifications icon,
+  the bell ... rather than notifications ... needs your attention"; "the projects folder ... two little chat bubbles
+  responding to each other"; "get rid of the settings button and put those settings underneath ... account"; "this
+  button I want to be peers ... organizations at the top ... exactly who is in each organization ... where we added
+  new people to an organization ... how do we just connect directly to and talk directly to individual people"; then
+  "squeeze them a little closer ... icons a tiny bit bigger ... the dock to basically rest on the bottom, maybe 15
+  pixels ... I don't want to see anything really underneath it"). Built the same day (commit PENDING): the staged
+  dock is one embossed bar 15 px over the bottom edge, nearly opaque, with only the chosen place raised; the count is
+  the iOS one (solid red, white number); Home's top block is "Needs your attention" (what needs you is the
+  notifications, the separate feed block is gone; Recent is the most recently active conversations); the Peers page
+  (organizations as round tabs, people and agents with who is online, who is in an organization, and inviting someone
+  to its projects); the settings under Account on the phone.
+  Left: (1) talking to one person directly: there is no one-to-one conversation yet; (2) adding someone to every
+  project of an organization in one step (today one invitation per project); (3) the bar dock, the iOS count and
+  the two glyphs into PearKit (PR #54 has the tone setting; the bar look and `chats-circle-solid` follow once Guy
+  settles them on the dev page); (4) the desktop: still Home and Projects tabs with Settings and the account at the
+  bottom left; Peers is not there yet; (5) "a full rundown and cleanup of all of the settings stuff in just a little bit".
 - **The dock's count is light orange, and a theme setting** (2026-12-07, dev note 2026-12-08T01-17-31: "the
   notification for things that need to be dealt with is dark red, and it should just be a light orange or yellow,
   because a dark red looks scary"; then "That's a bad color choice ... that should be a variable in the theme ...

@@ -1,15 +1,15 @@
 /**
- * Home's blocks: the ways to start, what needs you, the notifications (Activity folded into Home, Guy 2026-12-07:
- * "combine the notifications and the home page into one"), recent conversations, organizations, who is online.
+ * Home's blocks: the ways to start, the notifications (what needs you: asks, knocks, mentions; Activity folded into
+ * Home, Guy 2026-12-07), the most recently active conversations, organizations, who is online.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
-import { ActivityFeed, Avatar, Button, CalloutBlock, EmptyState, HomeBlock, HomeGrid, PresenceRow, StartTiles, Text, cn, useToast, type ActivityItem } from '../kit';
+import { ActivityFeed, Avatar, CalloutBlock, HomeBlock, HomeGrid, PresenceRow, StartTiles, Text, cn, useToast, type ActivityItem } from '../kit';
 import { needsAgent } from '../store/setup';
 import { useStore } from '../store/context';
-import { feedUnread, type FeedItem } from '../store/feed';
-import { needsYou, notificationsOf, onlineNow, orgSummaries, recentConversations } from '../store/home';
+import type { FeedItem } from '../store/feed';
+import { needsYou, onlineNow, orgSummaries, recentConversations } from '../store/home';
 import { orderedRooms } from '../store/selectors';
 import type { Person } from '../types';
 import { RecentList } from './ActivityPage';
@@ -39,7 +39,7 @@ function SetupCallout({ size: _size, ...props }: React.ComponentProps<typeof Cal
 }
 
 export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact, onSetup, onNewProject }: HomeBlocksProps) {
-  const { state, actions, dispatch } = useStore();
+  const { state, actions } = useStore();
   const { toast } = useToast();
   const [joining, setJoining] = useState(false);
   const openJoined = (name: string) => {
@@ -68,12 +68,6 @@ export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact,
   const rooms = orderedRooms(state);
   const orgs = useMemo(() => orgSummaries(rooms), [rooms]);
   const online = useMemo(() => onlineNow(state, people), [state, people]);
-  const unread = feedUnread(state.feed);
-  const [allNotes, setAllNotes] = useState(false);
-  const notes = useMemo(() => notificationsOf(state.feed, allNotes ? null : compact ? 6 : 10), [state.feed, allNotes, compact]);
-  // what this block counts is what it shows: the approvals and mentions are counted in Needs you above it
-  const noteUnread = useMemo(() => notificationsOf(state.feed).items.filter((f) => f.unread).length, [state.feed]);
-  const noteItems = useMemo(() => toActivityItems(notes.items, grant, answer, setApproval), [notes.items, grant, answer]);
 
   return (
     <HomeGrid columns={compact ? 1 : undefined}>
@@ -89,20 +83,18 @@ export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact,
         <WaitingKnocks onOpen={openJoined} />
       </Row>
       {needsAgent(state.setup) && onSetup ? <SetupCallout size="wide" icon="robot" title="Connect your AI" description="Projects need an agent. Log in with Claude, or add PPQ, OpenRouter or llama.cpp." action={compact ? undefined : { label: 'Set up', onPress: onSetup }} onPress={onSetup} /> : null}
-      <HomeBlock title="Needs you" icon="alert-circle" size="wide" count={needs.length || undefined}>
-        {needs.length ? (
-          <ActivityFeed items={needsItems} onOpen={openItem} compact groupByDay={false} showWhere={!compact} />
-        ) : (
-          <Text variant="caption" tone="subtle">
-            Nothing waiting on you.
-          </Text>
-        )}
-      </HomeBlock>
-
-      <HomeBlock title="Notifications" icon="bell-fill" size="wide" count={noteUnread || undefined} action={noteUnread ? { label: `Mark ${noteUnread} read`, onPress: () => dispatch({ type: 'feedOpenAll' }) } : undefined}>
+      {/* Notifications are what needs you: asks, knocks, mentions (Guy, 2026-12-07, a dev-page note: "the recents and
+          the notifications should be the same thing ... the needs you probably ought to be the notifications. They're
+          the top. And then recent is just the most recently active conversations") */}
+      <HomeBlock title="Needs your attention" icon="bell-fill" size="wide" count={needs.length || undefined}>
         <View testID="home-notifications">
-          <ActivityFeed items={noteItems} onOpen={openItem} compact={compact} groupByDay={!compact} showWhere emptyState={<EmptyState icon="bell-fill" title="Nothing new" description="Mentions, finished turns, new projects and conversations, and files land here." className="py-4" />} />
-          {notes.more ? <Button label={`Show ${notes.more} more`} variant="ghost" size="sm" onPress={() => setAllNotes(true)} className="self-start" testID="home-notifications-more" /> : null}
+          {needs.length ? (
+            <ActivityFeed items={needsItems} onOpen={openItem} compact groupByDay={false} showWhere={!compact} />
+          ) : (
+            <Text variant="caption" tone="subtle">
+              Nothing waiting on you.
+            </Text>
+          )}
         </View>
       </HomeBlock>
 

@@ -7,8 +7,13 @@
 import type { RoomSummary } from '../types';
 import { orgOf } from './selectors';
 
-export type DockPage = 'home' | 'projects' | 'settings' | 'account';
-export const DOCK_PAGES: DockPage[] = ['home', 'projects', 'settings', 'account'];
+export type DockPage = 'home' | 'projects' | 'peers' | 'settings' | 'account';
+export const DOCK_PAGES: DockPage[] = ['home', 'projects', 'peers', 'settings', 'account'];
+/**
+ * The phone's dock (Guy, 2026-12-08): the bell (Home, what needs you), the chats (Projects), Peers, and you (the
+ * account, with the settings under it). 'settings' stays a page for the desktop, which shows it in the middle.
+ */
+export const PHONE_DOCK: DockPage[] = ['home', 'projects', 'peers', 'account'];
 export const isDockPage = (v: unknown): v is DockPage => typeof v === 'string' && (DOCK_PAGES as string[]).includes(v);
 
 const DOCK_KEY = 'rkc.app.dock';
@@ -17,9 +22,11 @@ const ORG_KEY = 'rkc.app.org-filter';
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 const ls = (): Store | null => (typeof localStorage !== 'undefined' ? localStorage : null);
 
-export function readDock(store: Store | null = ls()): DockPage {
+export function readDock(store: Store | null = ls(), phone = false): DockPage {
   const v = store?.getItem(DOCK_KEY);
-  return isDockPage(v) ? v : 'home';
+  if (!isDockPage(v)) return 'home';
+  // the phone has no Settings place any more: its settings are under the account
+  return phone && v === 'settings' ? 'account' : v;
 }
 export function writeDock(page: DockPage, store: Store | null = ls()) {
   try {
