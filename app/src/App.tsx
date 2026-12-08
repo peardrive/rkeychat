@@ -302,6 +302,8 @@ function Shell() {
       <AccountPage phone={false} />
     ) : overlay.kind === 'profile' ? (
       overlayNode
+    ) : dock === 'peers' ? (
+      <PeersPage phone={false} onOpenProfile={openProfile} />
     ) : state.selected.topic && state.selected.conv ? (
       <ConversationPane phone={false} tab={tab} onTab={setTab} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} />
     ) : (

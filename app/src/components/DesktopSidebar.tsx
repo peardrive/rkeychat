@@ -136,6 +136,7 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
       <View className="items-center gap-1">
         <IconButton icon="house-solid" size="sm" active={tab === 'home'} tooltip={{ label: `Home${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('home')} />
         <IconButton icon="folder-solid" size="sm" active={tab === 'projects'} tooltip={{ label: 'Projects', placement: 'right' }} onPress={() => onTab('projects')} />
+        <IconButton icon="people" size="sm" active={tab === 'peers'} tooltip={{ label: 'Peers', placement: 'right' }} onPress={() => onTab('peers')} />
       </View>
     );
   }
@@ -146,11 +147,14 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
       <SegmentedControl
         fullWidth
         size="md"
-        value={tab === 'projects' ? 'projects' : 'home'}
+        value={tab === 'projects' || tab === 'peers' ? tab : 'home'}
         onChange={(v) => onTab(v as DockPage)}
         options={[
           { value: 'home', icon: 'house-solid', label: unread ? String(unread) : undefined, accessibilityLabel: 'Home' },
           { value: 'projects', icon: 'folder-solid', accessibilityLabel: 'Projects' },
+          // Peers on the desktop too (Guy, 2026-12-08: "I can't actually get the functionality of the options if those
+          // elements aren't updated on desktop as well"): the page opens in the middle, the sidebar keeps Home
+          { value: 'peers', icon: 'people', accessibilityLabel: 'Peers' },
         ]}
       />
     </View>
@@ -160,7 +164,7 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
 function Body({ tab, query, setQuery, searchRef, tabs, current, onOrgFilter, onNewOrg, plusItems, shown, onProjectAction, onOpenProfile, onTabChange, onSetup, onNewProject }: { onSetup?: () => void; onNewProject?: () => void; tab: DockPage; query: string; setQuery: (q: string) => void; searchRef: React.RefObject<TextInputRef | null>; tabs: ReturnType<typeof orgTabs>; current: OrgFilter; onOrgFilter: (f: OrgFilter) => void; onNewOrg: () => void; plusItems: MenuItem[]; shown: ReturnType<typeof filterByOrg>; onProjectAction: (a: ProjectAction, t: string) => void; onOpenProfile: (n: string) => void; onTabChange: (t: DockPage) => void }) {
   const { collapsed } = useSidebar();
   if (collapsed) return null;
-  if (tab === 'home') {
+  if (tab === 'home' || tab === 'peers') {
     return (
       <SidebarContent className="pb-3">
         <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenProfile={onOpenProfile} onSetup={onSetup} onNewProject={onNewProject} />
