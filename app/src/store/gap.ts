@@ -20,3 +20,5 @@ export function catchUp(
 
 /** Back on screen after at least this long hidden: assume pushes were lost while the page was frozen. */
 export const HIDDEN_GAP_MS = 5_000;
+/** After coming back, the open thread is loaded again at these delays too: the daemon's own catch-up lands later. */
+export const LATE_LOOKS = [4_000, 12_000, 30_000];

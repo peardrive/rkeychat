@@ -12,6 +12,11 @@ export type EventHandlers = { [K in EventName]?: (data: Events[K]) => void } & {
 
 export interface EventSink {
   close(): void;
+  /**
+   * Open the stream again now. After the phone slept the stream can look open while nothing reaches it any more (iOS
+   * froze the page and the daemon's end went away): the page calls this when it is shown again (2026-12-08).
+   */
+  restart?(): void;
   readonly connected: boolean;
 }
 
@@ -84,6 +89,16 @@ function sseFactory(handlers: EventHandlers): EventSink {
       if (timer) clearTimeout(timer);
       es?.close();
       es = null;
+    },
+    restart() {
+      if (closed) return;
+      if (timer) clearTimeout(timer);
+      es?.close();
+      es = null;
+      // a fresh stream counts as a reconnect: onOpen(true) loads the open thread and the rooms again
+      attempts = Math.max(attempts, 1);
+      connected = false;
+      open();
     },
     get connected() {
       return connected;
