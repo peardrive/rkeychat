@@ -23,7 +23,7 @@ export type ConvSummary = Pick<Conversation, 'conv' | 'title' | 'archived' | 'la
 /** The signed app note; `home` is the device whose disk holds the folder (projects-home-and-sync.md §1). */
 export type AppRecord = {
   app: 'rkeychat';
-  role: 'project' | 'chat';
+  role: 'project' | 'chat' | 'contact';
   name: string;
   icon?: string;
   home?: { device: string; name: string } | null;

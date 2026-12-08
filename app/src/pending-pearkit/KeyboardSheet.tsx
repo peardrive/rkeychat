@@ -7,9 +7,9 @@
  * The keyboard is read from the visual viewport (the part of the page the keyboard leaves visible), which is what
  * a phone's web view shrinks when the keyboard comes up; elsewhere it is taken as 0.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { vars } from 'nativewind';
-import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollView as ScrollViewType } from 'react-native';
+import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollView as ScrollViewType } from 'react-native';
 import { IconButton, Text, cn, themeToCssVariables, useTheme } from 'pearkit';
 
 /** How much of the window the keyboard covers, and the height left above it. */
@@ -51,6 +51,71 @@ export function KeyboardSheet({ open, onClose, title, children, width = 480, she
   const { inset, visible } = useKeyboardInset();
   const sheet = w < sheetBelow;
   const room = (visible ?? h) - (sheet ? 24 : 48);
+  // the pull bar works (Guy, 2026-12-08: "I've got the little bar at the top ... as if I can tap to drag it, but I
+  // cannot ... I should be able to just click and drag it down and make it go away"): the top of the sheet follows a
+  // finger down; let go far enough (or flick) and it closes, otherwise it springs back
+  const drag = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (open) drag.setValue(0);
+  }, [open, drag]);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 4,
+        onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_e, g) => {
+          if (g.dy > 90 || g.vy > 0.8) {
+            Animated.timing(drag, { toValue: 600, duration: 160, useNativeDriver: false }).start(() => onClose());
+          } else {
+            Animated.spring(drag, { toValue: 0, useNativeDriver: false, bounciness: 4 }).start();
+          }
+        },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: false }).start(),
+      }),
+    [drag, onClose],
+  );
+  // in a browser (the phone app is one) the pointer is followed directly: touch and mouse alike
+  const handle = useRef<unknown>(null);
+  useEffect(() => {
+    const el = handle.current as unknown as HTMLElement | null;
+    if (!open || Platform.OS !== 'web' || !el?.addEventListener) return;
+    let start: number | null = null;
+    let last = 0;
+    let lastAt = 0;
+    let speed = 0;
+    const down = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('[role="button"]')) return; // the X stays a button
+      start = e.clientY;
+      last = e.clientY;
+      lastAt = e.timeStamp;
+      el.setPointerCapture?.(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      if (start === null) return;
+      speed = (e.clientY - last) / Math.max(1, e.timeStamp - lastAt);
+      last = e.clientY;
+      lastAt = e.timeStamp;
+      drag.setValue(Math.max(0, e.clientY - start));
+    };
+    const up = (e: PointerEvent) => {
+      if (start === null) return;
+      const dy = e.clientY - start;
+      start = null;
+      if (dy > 90 || speed > 0.8) Animated.timing(drag, { toValue: 600, duration: 160, useNativeDriver: false }).start(() => onClose());
+      else Animated.spring(drag, { toValue: 0, useNativeDriver: false, bounciness: 4 }).start();
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+  }, [open, drag, onClose, sheet]);
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -61,6 +126,7 @@ export function KeyboardSheet({ open, onClose, title, children, width = 480, she
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <View className={cn('flex-1', sheet ? 'justify-end' : 'items-center justify-center p-6')} style={[themeVars, sheet ? { paddingBottom: inset } : null]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" className="absolute inset-0 bg-black/60" onPress={onClose} focusable={false} />
+        <Animated.View style={{ width: '100%', alignItems: sheet ? undefined : 'center', transform: [{ translateY: drag }] } as never}>
         <View
           accessibilityRole={Platform.OS === 'web' ? ('dialog' as never) : undefined}
           aria-modal
@@ -69,17 +135,21 @@ export function KeyboardSheet({ open, onClose, title, children, width = 480, she
           className={cn('w-full overflow-hidden border border-overlay/10 bg-pane', sheet ? 'rounded-t-2xl' : 'rounded-xl')}
           style={{ maxWidth: sheet ? undefined : width, maxHeight: Math.max(240, room), boxShadow: '0px 30px 70px 0px rgba(0,0,0,0.55)' } as never}
         >
-          {sheet ? <View className="mt-2 self-center rounded-full bg-overlay/20" style={{ width: 36, height: 5 }} /> : null}
-          <View className="flex-row items-center justify-between px-4 pt-3">
-            <Text variant="title" weight="bold" accessibilityRole="header">
-              {title}
-            </Text>
-            <IconButton icon="close" size="sm" accessibilityLabel="Close" onPress={onClose} />
+          <View ref={handle as never} {...(sheet && Platform.OS !== 'web' ? pan.panHandlers : {})} style={sheet ? ({ cursor: 'grab', touchAction: 'none' } as never) : undefined}>
+            {sheet ? <View className="mt-2 self-center rounded-full bg-overlay/30" style={{ width: 40, height: 5 }} testID="sheet-grabber" /> : null}
+            <View className="flex-row items-center justify-between px-4 pt-3">
+              <Text variant="title" weight="bold" accessibilityRole="header">
+                {title}
+              </Text>
+              {/* a bold, thick X (Guy, 2026-12-08: "not a little, thin, flimsy X button") */}
+              <IconButton icon="close" size="md" variant="subtle" accessibilityLabel="Close" onPress={onClose} />
+            </View>
           </View>
           <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 12, paddingBottom: 16 }}>
             {children}
           </ScrollView>
         </View>
+        </Animated.View>
       </View>
     </Modal>
   );

@@ -990,12 +990,14 @@ export class App extends EventEmitter {
     return (this.cfg.removedEverywhere ?? []).some((e) => e.keys.some((k) => set.has(k)))
   }
 
-  async addMember (topic, name) {
+  // `skip`: rooms the person was added to a moment ago (Peers' add-to-org adds several in a row): their device has not
+  // opened those yet, so a notice sent through one of them would reach nobody
+  async addMember (topic, name, { skip = [] } = {}) {
     const target = this.rooms.get(topic)?.room
     if (!target?.isOwner) throw new Error('you can only add people to rooms you own')
     // removed from this room by me: adding them is the undo
     if (target.gone().some((g) => g.name === name && g.how === 'removed')) return { added: name, ...(await this.addBack(topic, name)) }
-    const source = [...this.rooms.values()].map((r) => r.room).find((r) => r.isOwner && r !== target && r.cfg.root === target.cfg.root && r.enrollmentOf(name))
+    const source = [...this.rooms.values()].map((r) => r.room).find((r) => r.isOwner && r !== target && !skip.includes(r.topic) && r.cfg.root === target.cfg.root && r.enrollmentOf(name))
     if (!source) throw new Error(`${name} isn't in any of your other rooms yet — invite them the usual way`)
     const { participant, device } = source.enrollmentOf(name)
     if (!device) throw new Error(`couldn't tell which device ${name} is on`)

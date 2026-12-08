@@ -23,12 +23,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
  * moves to PearKit develop, where the change is made in AgentMark itself.
  */
 const STAGED_AGENT_MARK = path.resolve(here, 'src/pending-pearkit/AgentMark.tsx');
+const STAGED_ICON = path.resolve(here, 'src/pending-pearkit/Icon.tsx');
 function stagedAgentMark() {
   return {
-    name: 'rkeychat-staged-agent-mark',
+    name: 'rkeychat-staged-pearkit-pieces',
     enforce: 'pre' as const,
     resolveId(source: string, importer?: string) {
-      if (importer && importer.includes('pearkit--projects-shell/src/') && /(^\.\/|\/Chat\/)AgentMark$/.test(source)) return STAGED_AGENT_MARK;
+      if (!importer || !importer.includes('pearkit--projects-shell/src/')) return null;
+      if (/(^\.\/|\/Chat\/)AgentMark$/.test(source)) return STAGED_AGENT_MARK;
+      // every icon PearKit draws, bold and filled (app/src/pending-pearkit/Icon.tsx, Guy 2026-12-08)
+      if ((importer.includes('/src/icons/') && source === './Icon') || /\/icons\/Icon$/.test(source)) return STAGED_ICON;
       return null;
     },
   };

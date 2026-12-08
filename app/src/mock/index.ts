@@ -201,6 +201,18 @@ const family = room({
 family.participants = family.participants.filter((p) => p.role === 'human');
 family.mine = false; // Jeffrey's space: this device is a member, so it can leave, not delete
 
+// a contact's space: Peers' "Just you two" (2026-12-08); not a project, so the lists leave it out
+const withJeffrey = room({
+  name: `${ME} · jeffrey`,
+  folder: null,
+  seats: [],
+  charter: '',
+  convs: [{ conv: 'main', title: 'General', created: min(5000) }],
+  log: [msg('jeffrey', 'Got your invite. Is this the new contacts thing?', min(30), 'main'), msg(ME, 'Yes: just the two of us.', min(28), 'main')],
+});
+withJeffrey.participants = [...withJeffrey.participants.filter((p) => p.role === 'human'), { name: 'jeffrey', role: 'human', online: false, local: false }];
+withJeffrey.app = { ...withJeffrey.app!, role: 'contact' };
+
 // somebody else's space, deleted by its owner: this device keeps a copy to read
 const cabin = room({
   name: 'Cabin trip',
@@ -221,7 +233,7 @@ const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: num
 const noteSavedAt = new Map<string, number>(); // when a note was saved here (the sync bubble's clock); older notes count as long fetched
 const MAC_KEY = '0431eed5ea51a96bb00eb76482a30f0a050c5625fd98bc6fc73fa15f61bfa3da';
 const following: string[] = [];
-const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, cabin].map((r) => [r.topic, r]));
+const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, withJeffrey, cabin].map((r) => [r.topic, r]));
 // ?proposal=1: the phone proposed deleting pearcast and its files; this device holds it and answers
 let mockProposals: Proposal[] = QUERY.get('proposal') === '1' && HOLDER ? [{ id: 'p0001', topic: pearcast.topic, room: pearcast.name, what: 'delete', files: true, by: ME, device: "Guy's iPhone", ts: min(4), mine: false, canApprove: true, folder: pearcast.folder, home: DEVICE }] : [];
 peardrive.reactions[peardrive.log[6].id] = { '👍': [ME] }; // emoji-ok: a reaction
@@ -678,7 +690,11 @@ export const mockApi: Api = {
   },
   async invitePeer({ org }) {
     await sleep(LATENCY);
-    return { code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'P')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, room: null, roomName: org ?? null, action: 'join' } as never;
+    return { code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'P')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, room: null, roomName: org ?? null, action: org ? 'org' : 'contact' } as never;
+  },
+  async addToOrg({ name, org }) {
+    await sleep(LATENCY);
+    return { name, org, added: [`${org} projects`], failed: [] };
   },
   async addAgent({ name }) {
     await sleep(LATENCY);

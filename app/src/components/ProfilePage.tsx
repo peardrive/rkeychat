@@ -7,6 +7,8 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SAFE_TOP } from '../hooks';
+import { getApi } from '../api';
+import { allRooms, isContactRoom, orderedRooms, orgNames } from '../store/selectors';
 import { Button, Chip, EmptyState, IconButton, Pane, PaneBody, PaneHeader, ProfileCard, SegmentedControl, StatusDot, Text, TextField, useToast, type ProfileSection } from '../kit';
 import { useStore } from '../store/context';
 import { homeOf, thinkingIn } from '../store/selectors';
@@ -19,6 +21,8 @@ export interface ProfilePageProps {
   name: string;
   phone: boolean;
   onBack: () => void;
+  /** Open a conversation (the contact's space, from Message). */
+  onMessage?: (topic: string, conv: string) => void;
 }
 
 const WAKES = [
@@ -27,7 +31,7 @@ const WAKES = [
   { value: 'backup', label: 'Backup' },
 ];
 
-export function ProfilePage({ topic, name, phone, onBack }: ProfilePageProps) {
+export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePageProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = state.rooms[topic];
@@ -354,8 +358,51 @@ export function ProfilePage({ topic, name, phone, onBack }: ProfilePageProps) {
             onEditName={() => toast({ title: 'A seat is named after its project', description: 'Renaming a bot comes with the next daemon round.' })}
             actions={isAgent && owner ? <Button label="Save" variant="primary" disabled={!dirty} loading={saving} onPress={save} /> : undefined}
           />
+          {!isAgent && name !== state.me?.human ? <ContactActions name={name} onMessage={onMessage} /> : null}
         </View>
       </PaneBody>
     </Pane>
+  );
+}
+
+/**
+ * A contact's two actions (Guy, 2026-12-08): talk to them directly, in the space for the two of you ("how do we just
+ * connect directly to and talk directly to individual people"), and bring them into an organization with the keys
+ * you already have, no new QR ("I have his contact. Now I just want to send him information to join my project").
+ */
+function ContactActions({ name, onMessage }: { name: string; onMessage?: (topic: string, conv: string) => void }) {
+  const { state } = useStore();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const space = allRooms(state).find((r) => isContactRoom(r) && !r.closed && (r.name.endsWith(` · ${name}`) || (state.details[r.topic]?.participants ?? []).some((p) => p.name === name)));
+  const conv = space?.convs.find((c) => !c.archived) ?? null;
+  const orgs = orgNames(orderedRooms(state).filter((r) => r.owner && !r.closed));
+  const addTo = async (org: string) => {
+    setBusy(org);
+    try {
+      const r = await getApi().addToOrg({ name, org });
+      toast(r.failed.length ? { title: `${name} is in ${r.added.length} of ${r.added.length + r.failed.length} projects of ${org}`, description: r.failed.map((f) => `${f.project}: ${f.why}`).join('; '), tone: 'danger' } : { title: `${name} is in every project of ${org}`, tone: 'success' });
+      setPicking(false);
+    } catch (e) {
+      toast({ title: `Could not add ${name} to ${org}`, description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <View className="mt-3 gap-2" testID="contact-actions">
+      <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+        {space && conv && onMessage ? <Button label="Message" icon={'chat-solid' as never} variant="primary" onPress={() => onMessage(space.topic, conv.conv)} testID="contact-message" /> : null}
+        {orgs.length ? <Button label="Invite to an organization" icon={'users-three-solid' as never} variant="secondary" onPress={() => setPicking(!picking)} testID="contact-to-org" /> : null}
+      </View>
+      {picking ? (
+        <View className="flex-row flex-wrap" style={{ gap: 6 }}>
+          {orgs.map((o) => (
+            <Chip key={o} label={busy === o ? `${o}…` : o} onPress={() => void addTo(o)} disabled={!!busy} />
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }

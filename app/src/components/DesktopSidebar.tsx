@@ -134,9 +134,9 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
   if (collapsed) {
     return (
       <View className="items-center gap-1">
-        <IconButton icon="house-solid" size="sm" active={tab === 'home'} tooltip={{ label: `Home${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('home')} />
-        <IconButton icon="folder-solid" size="sm" active={tab === 'projects'} tooltip={{ label: 'Projects', placement: 'right' }} onPress={() => onTab('projects')} />
-        <IconButton icon="people" size="sm" active={tab === 'peers'} tooltip={{ label: 'Peers', placement: 'right' }} onPress={() => onTab('peers')} />
+        <IconButton icon="bell-solid" size="sm" active={tab === 'home'} tooltip={{ label: `Home${unread ? ` · ${unread}` : ''}`, placement: 'right' }} onPress={() => onTab('home')} />
+        <IconButton icon={'chats-circle-solid' as never} size="sm" active={tab === 'projects'} tooltip={{ label: 'Projects', placement: 'right' }} onPress={() => onTab('projects')} />
+        <IconButton icon={'users-three-solid' as never} size="sm" active={tab === 'peers'} tooltip={{ label: 'Peers', placement: 'right' }} onPress={() => onTab('peers')} />
       </View>
     );
   }
@@ -150,11 +150,12 @@ function Tabs({ tab, onTab, unread }: { tab: DockPage; onTab: (t: DockPage) => v
         value={tab === 'projects' || tab === 'peers' ? tab : 'home'}
         onChange={(v) => onTab(v as DockPage)}
         options={[
-          { value: 'home', icon: 'house-solid', label: unread ? String(unread) : undefined, accessibilityLabel: 'Home' },
-          { value: 'projects', icon: 'folder-solid', accessibilityLabel: 'Projects' },
+          // the dock's glyphs (Guy, 2026-12-08: "home and project header/tab icons should update to match those in the mobile")
+          { value: 'home', icon: 'bell-solid', label: unread ? String(unread) : undefined, accessibilityLabel: 'Home' },
+          { value: 'projects', icon: 'chats-circle-solid' as never, accessibilityLabel: 'Projects' },
           // Peers on the desktop too (Guy, 2026-12-08: "I can't actually get the functionality of the options if those
           // elements aren't updated on desktop as well"): the page opens in the middle, the sidebar keeps Home
-          { value: 'peers', icon: 'people', accessibilityLabel: 'Peers' },
+          { value: 'peers', icon: 'users-three-solid' as never, accessibilityLabel: 'Peers' },
         ]}
       />
     </View>
