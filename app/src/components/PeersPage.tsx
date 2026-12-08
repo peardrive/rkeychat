@@ -13,7 +13,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
-import { ALL_ORGS, Avatar, GlassBarButton, Glyph, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, Text } from '../kit';
+import { ALL_ORGS, AgentMark, Avatar, GlassBarButton, Glyph, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, Text } from '../kit';
 import { useStore } from '../store/context';
 import { inOrg, peersOf, type Peer } from '../store/peers';
 import { orderedRooms, orgOf } from '../store/selectors';
@@ -29,7 +29,7 @@ import { AddPeerFlow, type AddPeerKind } from './AddPeerFlow';
 function PeerFace({ peer }: { peer: Peer }) {
   return (
     <View className="relative" style={{ width: 34, height: 34 }}>
-      <Avatar seed={`person:${peer.name}`} size={34} label={peer.name.slice(0, 1).toUpperCase()} />
+      {peer.agent ? <AgentMark size={34} accessibilityLabel={peer.name} /> : <Avatar seed={peer.name} size={34} label={peer.name.slice(0, 1).toUpperCase()} />}
       <View className="absolute -bottom-px -right-px items-center justify-center rounded-full border-2 border-pane" style={{ width: 15, height: 15 }}>
         <StatusDot tone={peer.online ? 'success' : 'neutral'} size={11} glow={peer.online} />
       </View>

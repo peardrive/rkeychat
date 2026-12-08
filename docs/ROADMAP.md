@@ -26,6 +26,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
+- **One agent picture, one green, one picture per person** (2026-12-08, dev note 2026-12-08T17-59-23: "change the
+  agent icon everywhere ... the profile image is completely different than it is right here, and it needs to be the
+  same ... pulled from the same place ... the online indicator ... is not the right color green ... the People page
+  highlighted in the dock, that icon is now green. That is the green ... and it should be glowing"). Done the same
+  day (commit PENDING): rKeyChat's theme makes PearKit's `success` (every online dot) the primary green, glowing;
+  PearKit's AgentMark is replaced at build time by a staged one with the filled robot (vite.config.ts), so chat,
+  asks, profiles, Home and Peers draw an agent the same way; every person's picture is seeded by the plain name, as
+  chat messages are. The same note asks for the invite flow reworked (one "Invite a peer" heading; adding a contact
+  first and straight to the QR, with organization / project / conversation as optional choices; inviting a contact to
+  an organization later from their contact; a bolder close button; a pull bar that swipes the sheet away; a QR window
+  that can be closed) — next.
 - **Peers: one line per peer, a status dot always, and + for people and agents** (2026-12-08, dev note
   2026-12-08T17-29-59: "the people icon down in the dock is the one that I want in the list ... a little robot icon
   that is aligned with that ... there should always be a little indicator to show whether or not they're online or
