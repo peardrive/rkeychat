@@ -26,7 +26,6 @@ export {
   CountBadge,
   DangerZone,
   DebugNotesButton,
-  Dock,
   dockSpace,
   Dialog,
   Divider,
@@ -109,7 +108,7 @@ export {
   useToast,
   withAlpha,
 } from 'pearkit';
-export type { AccessItem, ActivityItem, ActivityKind, AskAnswer, AskChoice, ChatAttachment, ChatMessage, ColorToken, DockItem, DroppedItem, IconName, IconSource, FileViewColors, FileViewItem, FileViewMode, FolderTab, MenuItem, NetworkState, OrgTabItem, PaneHeaderAction, PresencePerson, ProfileSection, StatusTone, SyncState, ToastOptions, UpdateChannelState, UpdateRelease, UpdateVersion, UpdatesStatus } from 'pearkit';
+export type { AccessItem, ActivityItem, ActivityKind, AskAnswer, AskChoice, ChatAttachment, ChatMessage, ColorToken,  DroppedItem, IconName, IconSource, FileViewColors, FileViewItem, FileViewMode, FolderTab, MenuItem, NetworkState, OrgTabItem, PaneHeaderAction, PresencePerson, ProfileSection, StatusTone, SyncState, ToastOptions, UpdateChannelState, UpdateRelease, UpdateVersion, UpdatesStatus } from 'pearkit';
 
 // Pending in PearKit: sidebar rows with two lines (a group head with avatar + subtitle; a thread with a snippet).
 export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRows';
@@ -127,6 +126,8 @@ export type { DeviceChoice, DeviceKind, DeviceTileProps } from './pending-pearki
 export { AgentBadge, AgentChip, PersonChip } from './pending-pearkit/PeerChoice';
 export type { AgentState } from './pending-pearkit/PeerChoice';
 export { StepFlow } from './pending-pearkit/StepFlow';
+export { Dock, DockButton } from './pending-pearkit/Dock';
+export type { DockButtonProps, DockItem, DockProps } from './pending-pearkit/Dock';
 export type { FlowStep } from './pending-pearkit/StepFlow';
 export { KeyboardSheet, useKeyboardInset } from './pending-pearkit/KeyboardSheet';
 export type { StartTile, StartTilesProps } from './pending-pearkit/StartTiles';

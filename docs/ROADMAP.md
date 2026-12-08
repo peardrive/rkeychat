@@ -23,6 +23,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the rule in ~/Anjou/AGENTS.md (Guy's to add); (3) Guy's "tiny fake pearcore that syncs files": today the fake
   daemon is in the page itself, so two phones on the dev page do not see each other; a small shared fake daemon in
   the dev server would make them.
+  Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
+  Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
+  app), and a note that said "Saved on this device" when it was already on the Mac.
+- **The dock's count is light orange, and a theme setting** (2026-12-07, dev note 2026-12-08T01-17-31: "the
+  notification for things that need to be dealt with is dark red, and it should just be a light orange or yellow,
+  because a dark red looks scary"; then "That's a bad color choice ... that should be a variable in the theme ...
+  PearKit should allow custom settings for those"). PearKit PR #54 (peardrive/pearkit, into develop): `Theme.tones`,
+  `tones.badge` default `warning`, `badgeTone` per item. rKeyChat stages the dock in `pending-pearkit/Dock.tsx`
+  (commit PENDING) until it moves to develop.
 - **One Home, and the account with its devices** (2026-12-07; Guy: "combine the notifications and the home page into
   one ... add a profile or account tab to the right next to settings ... a pear kit item for my peer or my account
   ... a simple and clean new interface and page for the account ... bring back the devices on my account so that I
