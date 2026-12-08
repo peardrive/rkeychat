@@ -26,7 +26,7 @@ export function DebugButton({ className, expanded }: { className?: string; expan
       className={cn('self-center', className)}
       connection={connectionOf(sync)}
       connectionLabel={connectionLabel(sync)}
-      onStopped={(saved) => noteSaved(saved ? { id: saved.id, shared: saved.shared !== false && typeof saved.sharelink === 'string', recorded: saved.recorded } : null)}
+      onStopped={(saved) => noteSaved(saved ? { id: saved.id, shared: saved.shared !== false && typeof saved.sharelink === 'string', recorded: saved.recorded, mac: (saved as { mac?: boolean }).mac === true } : null)}
     />
   );
 }

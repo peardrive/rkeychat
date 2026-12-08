@@ -11,7 +11,7 @@ import type { NetworkState } from './kit';
 import type { DebugNoteSync, DebugSyncInfo } from './types';
 
 /** What the button hands over when a note stops: null when it could not be saved at all. */
-export type SavedNote = { id: string; shared: boolean; recorded: boolean } | null;
+export type SavedNote = { id: string; shared: boolean; recorded: boolean; mac?: boolean } | null;
 export type Bubble = { state: SyncState; label: string; detail?: string };
 
 /** The device the note is going to, by name when one is known: the reader that has it, else any reader, else "the Mac". */
@@ -24,6 +24,8 @@ export function readerName(sync: DebugSyncInfo | null, note?: DebugNoteSync): st
 /** The bubble for the note just saved, `waitedMs` after it was. */
 export function bubbleFor(saved: SavedNote, sync: DebugSyncInfo | null, waitedMs: number): Bubble {
   if (!saved) return { state: 'failed', label: 'Debug note not saved' };
+  // the live dev page writes its notes straight onto the Mac (app/scripts/dev-notes-plugin.mjs): there is nothing to wait for
+  if (saved.mac) return { state: 'synced', label: 'On the Mac', detail: 'sent while it recorded' };
   if (!saved.shared) return { state: 'offline', label: 'Saved on this device', detail: 'the notes space is down; it goes when the space is back' };
   const note = sync?.notes[saved.id];
   const who = readerName(sync, note);

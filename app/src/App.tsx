@@ -34,8 +34,9 @@ import { needsAgent, needsSetup } from './store/setup';
 type Overlay = { kind: 'none' } | { kind: 'conversation' } | { kind: 'profile'; topic: string; name: string };
 
 export function App() {
+  // the phone app is always dark (userInterfaceStyle); the live dev page is dark too, whatever Safari's setting
   return (
-    <ThemeProvider theme="system">
+    <ThemeProvider theme={import.meta.env?.VITE_THEME === 'dark' ? 'dark' : 'system'}>
       <ToastProvider>
         <StoreProvider>
           <Shell />
