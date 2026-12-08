@@ -31,7 +31,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   drag and drop in the text field ... a little attachment, like paperclip button over to the right side of that text
   field ... the files tab ... drag and drop into that as well ... a little message in the chat that Guy added 4 files
   ... with little thumbnails"; and "I hit allow once ... it still just sits there with the allow and refuse
-  buttons ... it should collapse basically into a single line"). Done the same day (commit PENDING):
+  buttons ... it should collapse basically into a single line"). Done the same day (commit 19805da):
   1. The add window (app/src/pending-pearkit/AddFilesSheet.tsx, PearDrive's Adder as a component): the files as
      tiles with thumbnails, "Add files" and "Download from link" items, words to go with them, one button. Opened by
      the paperclip on the right of the field, or by files dropped on the chat or the Files tab.
