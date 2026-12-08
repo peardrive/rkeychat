@@ -38,7 +38,7 @@ export default defineConfig({
   server: {
     port: DEV_PHONE ? 5181 : 5180,
     strictPort: true,
-    ...(DEV_PHONE ? { host: '0.0.0.0' } : {}),
+    ...(DEV_PHONE ? { host: '0.0.0.0', allowedHosts: ['.ts.net'] } : {}),
     proxy: {
       '/api': {
         target: DAEMON,

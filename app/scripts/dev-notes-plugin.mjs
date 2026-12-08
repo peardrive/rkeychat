@@ -93,12 +93,23 @@ export function devNotes({ dir = DEV_NOTES, print = (l) => console.log(l) } = {}
       const d = noteDir(n.id);
       const steps = Array.isArray(n.trace) ? n.trace : [];
       writeSteps(n.id, steps);
-      const audio = live.get(n.id)?.audio ?? (fs.readdirSync(d).find((f) => /^note\.(webm|m4a|ogg)$/.test(f)) || null);
+      let audio = live.get(n.id)?.audio ?? (fs.readdirSync(d).find((f) => /^note\.(webm|m4a|ogg)$/.test(f)) || null);
+      // Safari often names no type when it starts, so the file was opened as .webm; its bytes say MP4 ("ftyp")
+      if (audio === 'note.webm') {
+        const head = Buffer.alloc(8);
+        const fd = fs.openSync(path.join(d, audio), 'r');
+        fs.readSync(fd, head, 0, 8, 0);
+        fs.closeSync(fd);
+        if (head.toString('latin1', 4, 8) === 'ftyp') {
+          fs.renameSync(path.join(d, audio), path.join(d, 'note.m4a'));
+          audio = 'note.m4a';
+        }
+      }
       const meta = { ...(n.meta ?? {}), id: n.id, app: 'rkeychat', from: 'dev page', steps: steps.length, audio, trace: 'trace.jsonl' };
       writeMeta(n.id, meta);
       live.delete(n.id);
       print(`[dev note ${n.id}] saved: ${steps.length} steps${audio ? `, voice ${(fs.statSync(path.join(d, audio)).size / 1024).toFixed(0)} KB` : ''} → ${d}`);
-      return { id: n.id, dir: d, recorded: !!audio, shared: false };
+      return { id: n.id, dir: d, recorded: !!audio, shared: false, mac: true };
     },
   };
 
