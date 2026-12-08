@@ -302,7 +302,7 @@ export function serve ({ app }) {
 
     // ---- projects: a room bound to a folder, with its own seat ----
     'POST /api/projects': async (req) => {
-      const { folder, name, agent, via, home, prompt, org, place, inside = false } = await body(req)
+      const { folder, name, agent, via, engine, profile, home, prompt, org, place, inside = false } = await body(req)
       // on another of the owner's devices: ask it (a signed, account-gated control); here: make it now
       if (home && home !== device.ref && home !== cfg.deviceName) return { pending: true, ...(await app.requestProject({ name, home, prompt, org })) }
       const sub = (base) => join(base, String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
@@ -310,7 +310,7 @@ export function serve ({ app }) {
         need(String(name ?? '').trim(), 'a project needs a folder or a name')
         const dir = sub(app.placeFor({ org, place }))
         mkdirSync(dir, { recursive: true })
-        return app.createProject({ folder: dir, name, agent, via, org })
+        return app.createProject({ folder: dir, name, agent, via, engine, profile, org })
       }
       // `inside`: the folder chosen is where the project's own folder goes, not the project's folder. So is a folder
       // that already belongs to a project: a second project there would only be refused
@@ -320,9 +320,9 @@ export function serve ({ app }) {
         const dir = sub(resolvePath(String(folder).trim()))
         need(!app.isProjectFolder(dir), `${dir} is already a project: choose another name`)
         mkdirSync(dir, { recursive: true })
-        return app.createProject({ folder: dir, name, agent, via, org })
+        return app.createProject({ folder: dir, name, agent, via, engine, profile, org })
       }
-      return app.createProject({ folder, name, agent, via, org })
+      return app.createProject({ folder, name, agent, via, engine, profile, org })
     },
     // the owner's devices, for "where should this project live?": [{ ref, name, online, here }]
     'GET /api/devices': () => app.devices(),
@@ -395,9 +395,9 @@ export function serve ({ app }) {
     // keyed from a project folder. Adding one is live; no restart.
     'GET /api/agents': async () => app.agents(),
     'POST /api/agents': async (req) => {
-      const { name, dir, permissionMode, tools, model, via } = await body(req)
+      const { name, dir, permissionMode, tools, model, via, engine, profile } = await body(req)
       need(name, 'an agent needs a name'); need(dir, 'an agent needs a project folder (dir)')
-      return app.addAgent({ name, dir, permissionMode, tools, model, via })
+      return app.addAgent({ name, dir, permissionMode, tools, model, via, engine, profile })
     },
     // how the daemon drives a project agent's Claude Code: cli (claude -p) or acp
     // how long an agent's ask waits for a person (minutes, 1–1440): one seat, or every seat on this device with name
@@ -466,6 +466,11 @@ export function serve ({ app }) {
       const { name, via } = await body(req)
       need(name, 'which agent?')
       return app.setAgentVia(name, via)
+    },
+    'POST /api/agents/engine': async (req) => {
+      const { name, engine, profile } = await body(req)
+      need(name, 'which agent?')
+      return app.setAgentEngine(name, engine, { profile })
     },
     // what a project agent may do without asking: a preset (lab, none) or a list of rules
     'POST /api/agents/tools': async (req) => {
