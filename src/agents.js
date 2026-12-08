@@ -125,7 +125,14 @@ export class AgentRunner {
     this.room.on('record', () => this.poke())
     this.room.on('changed', () => this.poke())
     this.room.on('caught-up', () => this.poke())
-    this.room.on('presence', () => this.poke())
+    // Another device came by (it may hold a message this one missed): look again, at most once in two seconds. Never
+    // on this device's own presence: setAgentState emits it, and an agent that sets its state while being offered a
+    // turn woke itself again on every change, the main process at 100% and typing frozen (2026-12-08, 0.3.19).
+    this.room.on('presence', (e) => {
+      if (!e?.remote || this.presenceTimer) return
+      this.presenceTimer = setTimeout(() => { this.presenceTimer = null; this.poke() }, 2000)
+      this.presenceTimer.unref?.()
+    })
     // Safety-net sweep once a minute (docs/agent-always-ready.md): a message that arrived during a
     // network gap or restart can never sit unanswered.
     this.sweepTimer = setInterval(() => this.poke(), 60_000)
@@ -306,7 +313,7 @@ export class AgentRunner {
     await this.#deliver(reply, turn.triggers.map((x) => x.id), t)
   }
 
-  stop () { clearInterval(this.sweepTimer); for (const t of this.turns.values()) { clearTimeout(t.restTimer); t.proc?.stop() } }
+  stop () { clearInterval(this.sweepTimer); clearTimeout(this.presenceTimer); for (const t of this.turns.values()) { clearTimeout(t.restTimer); t.proc?.stop() } }
 
   // The bridge's tool list (or how it is driven) changed: the flags are fixed at spawn, so each
   // process is retired — now if it is idle, after its turn if one is in flight.
