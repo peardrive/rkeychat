@@ -34,7 +34,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   button I want to be peers ... organizations at the top ... exactly who is in each organization ... where we added
   new people to an organization ... how do we just connect directly to and talk directly to individual people"; then
   "squeeze them a little closer ... icons a tiny bit bigger ... the dock to basically rest on the bottom, maybe 15
-  pixels ... I don't want to see anything really underneath it"). Built the same day (commit PENDING): the staged
+  pixels ... I don't want to see anything really underneath it"). Built the same day (commit fd2b634): the staged
   dock is one embossed bar 15 px over the bottom edge, nearly opaque, with only the chosen place raised; the count is
   the iOS one (solid red, white number); Home's top block is "Needs your attention" (what needs you is the
   notifications, the separate feed block is gone; Recent is the most recently active conversations); the Peers page
