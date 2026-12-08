@@ -127,6 +127,8 @@ export { AgentBadge, AgentChip, PersonChip } from './pending-pearkit/PeerChoice'
 export type { AgentState } from './pending-pearkit/PeerChoice';
 export { StepFlow } from './pending-pearkit/StepFlow';
 export { Dock, DockButton } from './pending-pearkit/Dock';
+export { Glyph } from './pending-pearkit/DockGlyphs';
+export type { GlyphName } from './pending-pearkit/DockGlyphs';
 export type { DockButtonProps, DockItem, DockProps } from './pending-pearkit/Dock';
 export type { FlowStep } from './pending-pearkit/StepFlow';
 export { KeyboardSheet, useKeyboardInset } from './pending-pearkit/KeyboardSheet';

@@ -9,8 +9,9 @@ import { View } from 'react-native';
 import { ConversationPane } from './components/ConversationPane';
 import { DebugSyncBubble } from './components/DebugSyncBubble';
 import { DesktopSidebar } from './components/DesktopSidebar';
-import { HomePage, ProjectsPage } from './components/HomePage';
+import { DOCK_LIFT, DOCK_SIDE, HomePage, ProjectsPage } from './components/HomePage';
 import { AccountPage } from './components/AccountPage';
+import { PeersPage } from './components/PeersPage';
 import { getApi } from './api';
 import { NewProjectDialog, type NewProjectSubmit } from './components/NewProjectDialog';
 import { ProfilePage } from './components/ProfilePage';
@@ -21,10 +22,10 @@ import { ProjectPane } from './components/ProjectPane';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
-import { SAFE_BOTTOM, rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
-import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Pane, PaneHeader, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
+import { rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
+import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, Pane, PaneHeader, Glyph, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
-import { feedUnread } from './store/feed';
+import { needsYou } from './store/home';
 import { conversationPageName, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
 import { convTitle, orgNames, orderedRooms, selectedConv, selectedRoom } from './store/selectors';
 import { needsAgent, needsSetup } from './store/setup';
@@ -50,7 +51,7 @@ function Shell() {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const { phone } = useViewport();
-  const [dock, setDockState] = useState<DockPage>(readDock);
+  const [dock, setDockState] = useState<DockPage>(() => readDock(undefined, phone));
   const [orgFilter, setOrgFilter] = useState<OrgFilter>(readOrgFilter);
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
   // which of a conversation's three tabs is open (chat · files · the project's settings); a new conversation opens on its chat
@@ -224,14 +225,18 @@ function Shell() {
     </>
   );
 
-  const unread = feedUnread(state.feed);
+  const unread = needsYou(state.feed).length; // Home's count is its Notifications: what needs you
+  // the phone's dock (Guy, 2026-12-08): the bell (Home: what needs your attention, with its count), the chats
+  // (Projects), Peers, and you (the account, with the settings under it)
+  const phoneDock: DockPage = dock === 'settings' ? 'account' : dock;
+  const dockSize = (k: DockPage) => (phoneDock === k ? 32 : 30);
+  const dockTone = (k: DockPage) => (phoneDock === k ? 'primary' : 'icon-strong');
   const dockItems: DockItem[] = [
-    // Home holds the notifications (Activity folded in, 2026-12-07), so it carries their count
-    { key: 'home', icon: 'house-solid', label: 'Home', badge: unread || undefined },
-    { key: 'projects', icon: 'folder-solid', label: 'Projects' },
-    { key: 'settings', icon: 'gear-solid', label: 'Settings' },
+    { key: 'home', icon: <Icon name="bell-solid" size={dockSize('home')} tone={dockTone('home')} emboss />, label: 'Home', badge: unread || undefined },
+    { key: 'projects', icon: <Glyph name="chats-circle-solid" size={dockSize('projects') - 3} tone={dockTone('projects')} />, label: 'Chats' },
+    { key: 'peers', icon: <Glyph name="users-three-solid" size={dockSize('peers') - 3} tone={dockTone('peers')} />, label: 'Peers' },
     // the account: your own picture, as PearKit draws a person (Guy, 2026-12-07: "a pear kit item for my peer or my account")
-    { key: 'account', icon: <Avatar seed={`person:${state.me?.human ?? 'me'}`} size={dock === 'account' ? 30 : 27} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} />, label: 'Account' },
+    { key: 'account', icon: <Avatar seed={`person:${state.me?.human ?? 'me'}`} size={dockSize('account')} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} />, label: 'Account' },
   ];
 
   const pageNode = (dockPage: DockPage) =>
@@ -239,7 +244,9 @@ function Shell() {
       <HomePage phone={phone} onOpenProjects={openProjects} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} onNewProject={() => newProject()} />
     ) : dockPage === 'projects' ? (
       <ProjectsPage phone={phone} orgFilter={orgFilter} onOrgFilter={setOrgFilter} onNewProject={newProject} onNewOrg={() => setOrgDialog(true)} onProjectAction={onProjectAction} onNavigate={goConversation} />
-    ) : dockPage === 'account' ? (
+    ) : dockPage === 'peers' ? (
+      <PeersPage phone={phone} onOpenProfile={openProfile} />
+    ) : dockPage === 'account' || phone ? (
       <AccountPage phone={phone} />
     ) : (
       <SettingsPage phone={phone} dock />
@@ -270,8 +277,8 @@ function Shell() {
     return (
       <AppWindow>
         <View className="relative min-h-0 flex-1">
-          {overlayNode ?? pageNode(dock)}
-          {overlay.kind === 'none' ? <Dock items={dockItems} value={dock} onChange={(k) => setDock(k as DockPage)} placement="edge" size="lg" labels={false} inset={SAFE_BOTTOM} /> : null}
+          {overlayNode ?? pageNode(phoneDock)}
+          {overlay.kind === 'none' ? <Dock items={dockItems} value={phoneDock} onChange={(k) => setDock(k as DockPage)} placement="float" size="lg" labels={false} lift={DOCK_LIFT} side={DOCK_SIDE} /> : null}
           <DebugSyncBubble phone />
         </View>
         {dialogs}

@@ -9,7 +9,7 @@ import { rkc, type TextInputRef } from '../hooks';
 import { ALL_ORGS, Avatar, DropZone, IconButton, MenuButton, OrgTabs, SearchField, SegmentedControl, Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarItem, SidebarSpacer, SidebarToggle, UpdateNotice, useSidebar, useToast, type DroppedItem, type MenuItem } from '../kit';
 import { noticeOf } from '../store/updates';
 import { useStore } from '../store/context';
-import { feedUnread } from '../store/feed';
+import { needsYou } from '../store/home';
 import { filterByOrg, orgTabs, writeOrgFilter, type DockPage, type OrgFilter } from '../store/nav';
 import { folderName, orderedRooms } from '../store/selectors';
 import { HomeBlocks } from './HomeBlocks';
@@ -39,7 +39,7 @@ export function DesktopSidebar({ tab, onTab, orgFilter, onOrgFilter, onNewProjec
   const tabs = useMemo(() => orgTabs(rooms), [rooms]);
   const current = tabs.some((t) => t.key === orgFilter) ? orgFilter : 'all';
   const shown = useMemo(() => filterByOrg(rooms, current), [rooms, current]);
-  const unread = feedUnread(state.feed);
+  const unread = needsYou(state.feed).length; // Home's count is its Notifications: what needs you
 
   const plusItems: MenuItem[] = [
     { key: 'project', label: 'New project', icon: 'folder', onSelect: () => onNewProject(current !== 'all' && current !== 'none' ? { org: current } : undefined) },

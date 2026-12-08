@@ -24,6 +24,7 @@ import type { Invitation } from '../types';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
 import { JoinDialog } from './Invitations';
+import { SettingsPage } from './SettingsPage';
 
 export function AccountPage({ phone }: { phone: boolean }) {
   const { state, actions } = useStore();
@@ -130,6 +131,15 @@ export function AccountPage({ phone }: { phone: boolean }) {
             />
           </SettingsBlock>
         </View>
+        {phone ? (
+          // the settings live here on the phone: the dock's places are Home, chats, peers and you (Guy, 2026-12-08)
+          <View className="w-full max-w-[720px] gap-3 self-center pt-4" testID="account-settings">
+            <Text variant="title" weight="bold">
+              Settings
+            </Text>
+            <SettingsPage phone bare />
+          </View>
+        ) : null}
         <DockSpace phone={phone} />
       </PaneBody>
 
