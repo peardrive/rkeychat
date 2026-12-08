@@ -78,7 +78,8 @@ export async function makeMessage (signer, { room, text, mentions = [], re = [],
 // Permissions (docs/project-agents.md "Asking a person"): an agent's 'ask' record (kind 'ask', below) is answered
 // by an 'answer' control { ask: <the ask's id>, choice } from one of the owner's own keys only (account-gated).
 export const ASK_CHOICES = ['allow_once', 'allow_always', 'reject_once', 'reject_always']
-export const APP_ROLES = ['chat', 'project']
+// 'contact': a small space for two people (Peers' "Just you two", 2026-12-08); an older device reads it as 'chat'
+export const APP_ROLES = ['chat', 'project', 'contact']
 export const WAKE_MODES = ['order', 'mention', 'backup']
 export function cleanAgentRules (agents) {
   if (!agents || typeof agents !== 'object') return undefined

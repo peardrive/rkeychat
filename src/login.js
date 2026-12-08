@@ -107,13 +107,28 @@ export class Login {
   // An hour by default: long enough to send someone the link and let them get to it,
   // short enough that a forgotten one dies on its own. It is used-once regardless,
   // and the host can see and cancel every live one (`pending`, `cancel`).
-  async offer ({ room: roomKey, conv = null, ttl = TTL } = {}) {
+  //
+  // Peers' invitations (Guy, 2026-12-08): `org` lets the person into every project of that organization this device
+  // owns, with one link and one yes; `contact` first makes a small space for the two of you and invites to it. Both
+  // are room invitations underneath: the same approval, the same checks, for more than one room or a new one.
+  async offer ({ room: roomKey, conv = null, org = null, contact = false, ttl = TTL } = {}) {
     const cfg = this.app.cfg
     const [name] = Object.entries(cfg.participants).find(([, p]) => p.role === 'human') ?? []
     if (!name) throw new Error('this device has no account to invite anyone with')
     if (!cfg.root) throw new Error('only the device that holds the account root can hand out invitations')
-    let room = null
-    if (roomKey) {
+    let rooms = null
+    if (org) {
+      rooms = [...this.app.rooms.values()].map((r) => r.room).filter((r) => r.isOwner && !r.closedBy?.() && (r.appInfo?.()?.org ?? null) === org)
+      if (!rooms.length) throw new Error(`you own no project in "${org}" to invite anyone to`)
+    }
+    if (contact && !roomKey) {
+      const made = await this.app.createRoom(`${name} · new contact ${randomBytes(2).toString('hex')}`)
+      const r = made.room ?? made
+      await r.setApp(name, { role: 'contact', title: r.cfg.name }).catch((err) => console.error('[login] contact app note', err.message))
+      roomKey = r.cfg.name
+    }
+    let room = rooms ? rooms[0] : null
+    if (!room && roomKey) {
       room = this.app.find(roomKey)?.room
       if (!room) throw new Error(`no room called "${roomKey}" on this device`)
       if (!room.isOwner) throw new Error(`you don't own "${room.cfg.name}", so you can't invite to it`)
@@ -129,13 +144,15 @@ export class Login {
     this.offers.set(space.topicHash, {
       space, expires, name, done: false, used: null,
       nonce: decodeShareLink(space.sharelink).nonce,
-      room: room?.topic ?? null, roomName: room?.cfg.name ?? null,
-      org: room?.appInfo?.()?.org ?? null, conv: convo ? convo.conv : null, convTitle: convo ? convo.title : null
+      room: room?.topic ?? null, roomName: org ?? room?.cfg.name ?? null,
+      org: org ?? room?.appInfo?.()?.org ?? null, conv: convo ? convo.conv : null, convTitle: convo ? convo.title : null,
+      ...(rooms ? { rooms: rooms.map((r) => r.topic) } : {}),
+      ...(contact ? { contact: true } : {})
     })
     this.#sweep(space.topicHash).catch(() => {})
     this.#armExpiry(space.topicHash)
     this.#saveOffers()
-    return { code: space.sharelink, expires, name, room: room?.cfg.name ?? null, action: room ? 'room' : 'login', topic: space.topicHash }
+    return { code: space.sharelink, expires, name, room: org ?? room?.cfg.name ?? null, action: org ? 'org' : contact ? 'contact' : room ? 'room' : 'login', topic: space.topicHash, ...(rooms ? { rooms: rooms.length } : {}) }
   }
 
   // An invitation nobody used dies at its hour. One that was used waits for its answer: no clock closes it.
@@ -205,10 +222,16 @@ export class Login {
     // the room refused what its owner approved: the owner is told as plainly as the waiting device
     if (why) throw new Error(`${o.asked.deviceName} was not let in: ${why}`)
     if (o.room) {
-      const room = this.app.rooms.get(o.room)?.room
       const humans = (o.request?.participants ?? []).filter((p) => p.role === 'human').map((p) => String(p.name))
-      for (const n of humans) await this.app.setAllow?.(o.room, n, { wake: !!wake }).catch((err) => console.error('[login] allow', err.message))
-      if (room) this.app.emit('knocks', {})
+      for (const topic of o.rooms ?? [o.room]) {
+        for (const n of humans) await this.app.setAllow?.(topic, n, { wake: !!wake }).catch((err) => console.error('[login] allow', err.message))
+      }
+      // a contact's space is named for the two of you once you know who came
+      if (o.contact && humans[0]) {
+        const room = this.app.rooms.get(o.room)?.room
+        await room?.control(o.name, 'rename', { name: `${o.name} · ${humans[0]}` }).catch((err) => console.error('[login] contact name', err.message))
+      }
+      this.app.emit('knocks', {})
     }
     return { granted: o.asked.deviceName, room: o.roomName, wake: !!wake }
   }
@@ -216,7 +239,7 @@ export class Login {
   // Sign the device into what the invitation is for, and tell it where the rooms are. Answers with the reason
   // when it could not be done (the waiting device has been told), with nothing when it was.
   async #letIn (topic, o, device, request) {
-    const owned = [...this.app.rooms.values()].filter(({ room }) => room.isOwner && (!o.room || room.topic === o.room))
+    const owned = [...this.app.rooms.values()].filter(({ room }) => room.isOwner && (o.rooms ? o.rooms.includes(room.topic) : (!o.room || room.topic === o.room)))
     if (o.room && !owned.length) { await this.#refuse(o, 'that room is gone'); return 'that room is gone' }
     const first = !o.used
     o.used = device // before anything is awaited: from here on the invitation is this device's and nobody else's
