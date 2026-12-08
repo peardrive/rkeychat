@@ -26,6 +26,23 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
+- **Files into a conversation, and answered asks that fold at once** (2026-12-08; Guy: "I cannot actually add a file
+  ... I literally have no input ... adding a file should literally be the exact same as it is on PearDrive ... get a
+  drag and drop in the text field ... a little attachment, like paperclip button over to the right side of that text
+  field ... the files tab ... drag and drop into that as well ... a little message in the chat that Guy added 4 files
+  ... with little thumbnails"; and "I hit allow once ... it still just sits there with the allow and refuse
+  buttons ... it should collapse basically into a single line"). Done the same day (commit PENDING):
+  1. The add window (app/src/pending-pearkit/AddFilesSheet.tsx, PearDrive's Adder as a component): the files as
+     tiles with thumbnails, "Add files" and "Download from link" items, words to go with them, one button. Opened by
+     the paperclip on the right of the field, or by files dropped on the chat or the Files tab.
+  2. One message carries the files (up to 64; "Added 4 files" when no words). The daemon: `POST /api/upload-link`
+     fetches an address and shares it; a message may carry 64 files (was 4).
+  3. The answer to an ask is a room-wide control; arriving live it was put in General, so an ask in any other
+     conversation never learnt its answer and kept its buttons. It now goes to the thread that holds its ask, and the
+     run of answered asks folds into PearKit's one line ("asked for 5 permissions · 4 allowed · 1 refused", opens to
+     the list).
+  Left: a dropped folder (files only today); rich links (a post on X, a video page) come back as the page, not the
+  media: PearDrive's link engine (src/engine/link-picks.js) is the way to them.
 - **Peers that work for real, the invite sheet, bold icons everywhere, Peers on the desktop** (2026-12-08; Guy: "without
   these new functions though to add devices to an account and then add or invite people to be peers or be part of an
   organization, none of these changes provide any value at all"; "please dear god stop using the old thin line icons

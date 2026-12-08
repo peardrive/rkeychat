@@ -308,7 +308,12 @@ export function reducer(state: State, action: Action): State {
       // learns its outcome), and the ask leaves Needs you
       // a seat's settings (the request, and the host's word on how the bot now runs) read as lines in the thread
       if (rec.kind === 'ask' || (rec.kind === 'control' && (rec.action === 'answer' || rec.action === 'seat' || rec.action === 'auto'))) {
-        const key = convKey(action.topic, rec.conv!);
+        // an answer is a room-wide control (no conversation of its own): it goes to the thread that holds its ask, or
+        // the card in any conversation but General never learnt it was answered and kept its buttons (2026-12-08)
+        const askConv = rec.kind === 'control' && rec.action === 'answer' && !action.rec.conv
+          ? Object.entries(state.threads).find(([k, t]) => k.startsWith(`${action.topic}/`) && t.items.some((x) => x.id === rec.ask))?.[0]
+          : undefined;
+        const key = askConv ?? convKey(action.topic, rec.conv!);
         const thread = state.threads[key];
         const threads = thread ? { ...state.threads, [key]: { ...thread, items: upsert(thread.items, rec) } } : state.threads;
         let feed = state.feed;

@@ -15,7 +15,11 @@ export interface Api {
   /** Delete a conversation (never the main one), or bring it back with `deleted: false`. */
   deleteConv(body: { room: string; conv: string; deleted?: boolean }): Promise<Conversation>;
   setConvRuntime(body: { room: string; conv: string; runtime: string | null }): Promise<Conversation>;
-  send(body: { room: string; as: string; text: string; conv: string; re?: string[] }): Promise<Rec>;
+  send(body: { room: string; as: string; text: string; conv: string; re?: string[]; att?: SharedFile[] }): Promise<Rec>;
+  /** A file from this device into the room's files (POST /api/upload, the bytes as the body): what a message carries. */
+  upload(room: string, file: Blob, name: string): Promise<SharedFile>;
+  /** A file fetched from an address into the room's files (POST /api/upload-link). */
+  uploadLink(room: string, url: string): Promise<SharedFile>;
   search(q: { q: string; room?: string; conv?: string; limit?: number }): Promise<{ results: SearchHit[] }>;
   activity(q: { room: string; conv?: string }): Promise<unknown>;
   /** `home` (a device ref or name) elsewhere → the daemon asks that device and answers `{ pending: true, … }`. */
@@ -169,6 +173,9 @@ const qs = (q: Record<string, string | number | null | undefined>) => {
   return s ? `?${s}` : '';
 };
 
+/** A file shared into a room (room.shareFile): put in a message's `att` to show it there. */
+export type SharedFile = { kind: 'file'; hash: string; name: string; path: string; size: number; mime: string; w?: number; h?: number };
+
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -203,6 +210,13 @@ export const httpApi: Api = {
   deleteConv: (b) => post('convs/delete', b),
   setConvRuntime: (b) => post('convs/runtime', b),
   send: (b) => post('send', b),
+  upload: async (room, file, name) => {
+    const res = await fetch(`/api/upload${qs({ room, name })}`, { method: 'POST', body: file });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, String((data as { error?: string }).error ?? res.statusText));
+    return data as SharedFile;
+  },
+  uploadLink: (room, url) => post('upload-link', { room, url }),
   search: (q) => get('search', q),
   activity: (q) => get('activity', q),
   createProject: (b) => post('projects', b),
