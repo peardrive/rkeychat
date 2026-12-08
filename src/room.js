@@ -988,7 +988,7 @@ export class Room extends EventEmitter {
     if (!isConvId(conv)) throw new Error('not a conversation id')
     // signed statements are integer-only: durations in ms, peaks 0-100
     att = Array.isArray(att) && att.length
-      ? att.slice(0, 4).map((a) => ({
+      ? att.slice(0, 64).map((a) => ({ // 64 files in one message (Peers' "added 12 files"); receivers take any number
           hash: String(a.hash),
           kind: a.kind === 'file' ? 'file' : undefined,
           name: a.kind === 'file' ? String(a.name).slice(0, 255) : undefined,
