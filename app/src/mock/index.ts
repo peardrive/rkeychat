@@ -512,18 +512,36 @@ export const mockApi: Api = {
     setTimeout(() => pushConvs(r), 50);
     return c;
   },
-  async send({ room: key, as, text, conv, re }) {
+  async send({ room: key, as, text, conv, re, att }) {
     await sleep(LATENCY + 120);
     const r = find(key);
     if (r.closed) throw new ApiError(400, 'the owner deleted this space; it can be read, not written');
-    const m = msg(as, text, Date.now(), conv || 'main', { re: re ?? [] });
+    const m = msg(as, text, Date.now(), conv || 'main', { re: re ?? [], ...(att?.length ? { att: att as never } : {}) });
     r.log.push(m);
+    if (att?.length) {
+      r.files.push(...att.map((a): FileEntry => ({ hash: a.hash, kind: 'file', name: a.name, path: a.path, size: a.size, mime: a.mime, by: as, ts: m.ts, local: true, providers: 1, ...((a as { url?: string }).url ? { url: (a as { url?: string }).url } : {}) })));
+      setTimeout(() => emit('record', { topic: r.topic, rec: m }), 60);
+      return m;
+    }
     setTimeout(() => {
       emit('record', { topic: r.topic, rec: m });
       pushConvs(r);
     }, 60);
     if (/@\w+/.test(text) || r.seats.length) void reply(r, conv || 'main', `On it. (mock reply to: "${text.slice(0, 60)}")\n\nThis is **Markdown**: a list,\n\n- one\n- two\n\nand \`code\`.`);
     return m;
+  },
+  // the add-files window: a picked file becomes a shared file at once; a picture keeps its look (an object URL)
+  async upload(room, file, name) {
+    await sleep(LATENCY);
+    find(room);
+    const mime = file.type || 'application/octet-stream';
+    return { kind: 'file', hash: hex() + hex(), name, path: `/chat/${name}`, size: file.size, mime, ...(mime.startsWith('image/') ? { url: URL.createObjectURL(file) } : {}) } as never;
+  },
+  async uploadLink(room, url) {
+    await sleep(LATENCY + 300);
+    find(room);
+    const name = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() ?? 'download');
+    return { kind: 'file', hash: hex() + hex(), name, path: `/chat/${name}`, size: 1024 * 200, mime: /\.(png|jpe?g|gif|webp)$/i.test(name) ? 'image/png' : 'application/octet-stream' } as never;
   },
   async search({ q, room: key }) {
     await sleep(LATENCY);

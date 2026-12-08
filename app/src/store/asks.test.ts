@@ -66,3 +66,14 @@ describe('an agent asking for a permission', () => {
     expect(controlLine({ ...answer, action: 'rename', choice: undefined })).toBe('guy renamed the project');
   });
 });
+
+describe('an answer arriving live finds its ask in any conversation (2026-12-08)', () => {
+  it('the card in a conversation other than General learns its answer', () => {
+    let s = booted();
+    const topic = 't1';
+    const key = `${topic}/c-work`;
+    s = { ...s, threads: { ...s.threads, [key]: { items: [{ id: 'q9', kind: 'ask', ts: 1, name: 'rkeychat', conv: 'c-work', tool: 'Bash', what: 'ls', expires: Date.now() + 60_000 } as never], loaded: true } as never } };
+    s = reducer(s, { type: 'record', topic, rec: { id: 'a9', kind: 'control', action: 'answer', ask: 'q9', choice: 'allow_once', name: 'guy', ts: 2 } as never });
+    expect(s.threads[key].items.map((x) => x.id)).toEqual(['q9', 'a9']);
+  });
+});

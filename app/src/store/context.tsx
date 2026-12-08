@@ -3,7 +3,7 @@
  * /api/events are dispatched straight into the reducer.
  */
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
-import { getApi } from '../api';
+import { getApi, type SharedFile } from '../api';
 import { connectEvents } from '../events';
 import type { AgentRule, AutoLimit, Conversation, Device, PendingProject, RemoveResult, RoomSummary, SeatChange } from '../types';
 import { convKey, initialState, reducer, type Action, type State } from './reducer';
@@ -34,6 +34,12 @@ export interface Actions {
   select(topic: string | null, conv: string | null): Promise<void>;
   loadOlder(topic: string, conv: string): Promise<void>;
   send(topic: string, conv: string, text: string, re?: string[]): Promise<void>;
+  /**
+   * Files into the conversation, as one message (Guy, 2026-12-08: "it should just show a little message in the chat
+   * that Guy added 4 files ... with little thumbnails or icons"): each file uploaded (or fetched from its address),
+   * then one message carries them all, with the words if any. Answers which could not be added.
+   */
+  sendFiles(topic: string, conv: string, items: { file?: Blob; name?: string; url?: string }[], text?: string): Promise<{ added: number; failed: string[] }>;
   createConversation(topic: string, title?: string, text?: string): Promise<Conversation>;
   renameConversation(topic: string, conv: string, title: string): Promise<void>;
   archiveConversation(topic: string, conv: string, archived: boolean): Promise<void>;
@@ -175,6 +181,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dispatch({ type: 'sendFailed', topic, conv, localId });
           throw e;
         }
+      },
+      async sendFiles(topic, conv, items, text = '') {
+        const me = stateRef.current.me?.human;
+        if (!me) throw new Error('No human on this device to post as.');
+        const att: SharedFile[] = [];
+        const failed: string[] = [];
+        for (const it of items) {
+          try {
+            if (it.url) att.push(await api().uploadLink(topic, it.url));
+            else if (it.file) att.push(await api().upload(topic, it.file, it.name ?? (it.file as File).name ?? 'file'));
+          } catch (e) {
+            failed.push(`${it.name ?? it.url ?? 'a file'}: ${(e as Error).message}`);
+          }
+        }
+        if (!att.length) return { added: 0, failed };
+        // no words: the message says what happened ("Added 4 files"); 64 files to a message (the daemon's limit), more go
+        // as several messages, the words with the first
+        const words = text.trim() || `Added ${att.length} ${att.length === 1 ? 'file' : 'files'}`;
+        for (let i = 0; i < att.length; i += 64) {
+          const rec = await api().send({ room: topic, as: me, text: i === 0 ? words : '', conv, att: att.slice(i, i + 64) });
+          dispatch({ type: 'record', topic, rec: { ...rec, conv } });
+        }
+        return { added: att.length, failed };
       },
       async createConversation(topic, title = 'New conversation', text) {
         const c = await api().createConv({ room: topic, title, text });

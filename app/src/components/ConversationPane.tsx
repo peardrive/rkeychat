@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
-import { AskCard, AskFold, Button, Composer, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { AddFilesSheet, AskCard, AskFold, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { canSaveCopy, saveCopy } from './FilesView';
 import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
@@ -124,6 +124,14 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
       saveEmojiCounts(next);
     }
     actions.react(topic!, id, emoji, !mine).catch((e) => toast({ title: 'Could not react', description: (e as Error).message, tone: 'danger' }));
+  };
+
+  // the add window: open with what was dropped, or empty from the paperclip
+  const [adding, setAdding] = useState<{ files: File[] } | null>(null);
+  const dropFiles = (items: DroppedItem[]) => {
+    const files = items.filter((i) => i.kind === 'file' && i.file).map((i) => i.file as File);
+    if (files.length) setAdding({ files });
+    else if (items.length) toast({ title: 'Only files for now', description: 'A folder dropped here is not added yet; drop the files in it.' });
   };
 
   const send = async () => {
@@ -266,7 +274,9 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         pageClassName="min-h-0 flex-1 overflow-hidden"
       >
       {/* one pixel in from the page's frame, and clipped to its corners, so what scrolls never covers the lit edge */}
-      <View className="m-px min-h-0 flex-1 overflow-hidden rounded-[11px]" {...({ dataSet: { folderPage: tab } } as object)}>
+      {/* files dropped on the chat or the files tab open the add window with them (Guy, 2026-12-08) */}
+      <DropZone onDrop={dropFiles} disabled={tab === 'settings' || !!closed || !state.me?.human} overlay="Drop files to add them to this conversation" className="m-px min-h-0 flex-1 overflow-hidden rounded-[11px]">
+      <View className="min-h-0 flex-1" {...({ dataSet: { folderPage: tab } } as object)}>
       {tab === 'settings' ? (
         settings
       ) : tab === 'files' ? (
@@ -384,6 +394,8 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             placeholder={`Message ${room.name}`}
             replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
             onCancelReply={() => setReply(null)}
+            // the paperclip on the right of the field (Guy, 2026-12-08): the add window, as PearDrive's
+            trailing={<IconButton icon="paperclip" size="sm" variant="subtle" accessibilityLabel="Add files" onPress={() => setAdding({ files: [] })} disabled={!state.me?.human || !!closed} testID="composer-attach" />}
             disabled={!state.me?.human}
             // the field sits on the page, not on a band of its own
             className="border-t-0 bg-transparent"
@@ -391,7 +403,19 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         </View>
       ) : null}
       </View>
+      </DropZone>
       </FolderTabs>
+      <AddFilesSheet
+        open={!!adding}
+        initial={adding?.files}
+        onClose={() => setAdding(null)}
+        where={room ? `To ${room.name} · ${convTitle(state.convs[topic!]?.find((c) => c.conv === convId) ?? null) || 'this conversation'}` : undefined}
+        onAdd={async (items, text) => {
+          const r = await actions.sendFiles(topic!, convId!, items, text);
+          if (r.failed.length) toast({ title: `${r.added} added, ${r.failed.length} could not be`, description: r.failed.join('; '), tone: 'danger', duration: 12_000 });
+          if (!r.added) throw new Error('nothing added');
+        }}
+      />
       <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={canSaveCopy() ? saveCopy : undefined} shareLabel="Save a copy" insets={viewerInsets()} />
       <DocumentViewer
         open={reading !== null}

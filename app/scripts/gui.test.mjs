@@ -925,3 +925,29 @@ test('account on the desktop: under Settings at the bottom left, opens in the mi
     await ctx.close();
   }
 });
+
+test('files into a conversation: the paperclip on the right of the field opens the add window; two files go as one message (2026-12-08)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    await openThread(page);
+    const clip = page.getByTestId('composer-attach');
+    await clip.waitFor({ timeout: 4000 });
+    const [field, pin] = [await page.getByRole('textbox').last().boundingBox(), await clip.boundingBox()];
+    assert.ok(pin.x > field.x, 'the paperclip is to the right of the field');
+    await clip.tap();
+    await page.getByTestId('add-files').waitFor({ timeout: 4000 });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rkc-files-'));
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'one');
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'two');
+    await page.setInputFiles('[data-testid="add-files-input"]', [path.join(dir, 'a.txt'), path.join(dir, 'b.txt')]);
+    assert.equal(await page.getByTestId('add-files-done').innerText(), 'Add 2 files');
+    await page.getByTestId('add-files-done').tap();
+    await page.getByText('Added 2 files').first().waitFor({ timeout: 6000 });
+    assert.ok(await page.getByText('a.txt').first().isVisible(), 'the files show in the message');
+    await page.getByTestId('add-files').waitFor({ state: 'detached', timeout: 4000 }); // the window closed
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
