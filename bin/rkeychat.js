@@ -39,10 +39,11 @@ talk                                   (--room R picks the room; default: the fi
 
 agents
   rkeychat add NAME [--hermes URL --key KEY]   add an agent on this device
-  rkeychat agent init NAME [--dir DIR]         a project agent: this folder gets its own seat (key in DIR/.rkeychat, a Claude Code conversation per room, run by the daemon)
+  rkeychat agent init NAME [--dir DIR] [--acp] [--engine claude|hermes] [--profile P]  a project agent: this folder gets its own seat (key in DIR/.rkeychat, run by the daemon)
   rkeychat agent list                          project and device agents, with their rooms and session ids
   rkeychat agent tools NAME lab|none|RULES     what a project agent may do without asking (default lab: git, npm, node, rkeychat, read-only shell, reading the folders beside it)
   rkeychat agent via NAME acp|cli              how the daemon drives it: acp (Agent Client Protocol: permissions answered from the tool list, a person interrupts a turn) or cli (claude -p); init takes --acp
+  rkeychat agent engine NAME claude|hermes [--profile P]   switch a project agent's ACP engine (Hermes uses ACP + shares your Hermes memory/models; --profile isolates one)
   rkeychat control pause|resume [AGENT]        everyone, or one agent
   rkeychat control limit AGENT N               max posts per human message (0 = no limit)
   rkeychat control rounds N                    rounds per human message, standing (0 = the default 3)
@@ -95,6 +96,8 @@ const { values: opt, positionals: pos } = parseArgs({
     turns: { type: 'string' },
     tools: { type: 'string' },
     acp: { type: 'boolean' },
+    engine: { type: 'string' },
+    profile: { type: 'string' },
     conv: { type: 'string' },
     agent: { type: 'string' },
     create: { type: 'string' },
@@ -201,15 +204,15 @@ switch (cmd) {
     // conversation per room, owned and resumed by the daemon.
     const sub = pos[0] ?? 'list'
     if (sub === 'init' || sub === 'add') {
-      const name = pos[1] ?? die('usage: rkeychat agent init NAME [--dir DIR] [--permission acceptEdits|plan|default] [--tools Read,Edit,Bash] [--model M]')
+      const name = pos[1] ?? die('usage: rkeychat agent init NAME [--dir DIR] [--acp] [--engine claude|hermes] [--profile P] [--permission acceptEdits|plan|default] [--tools Read,Edit,Bash] [--model M]')
       const dir = resolve(opt.dir ?? process.cwd())
       if (!(await running())) die('the daemon isn\'t running. Start it: rkeychat start --background')
-      const r = await api('POST', '/api/agents', { name, dir, permissionMode: opt.permission, tools: opt.tools, model: opt.model, via: opt.acp ? 'acp' : undefined })
+      const r = await api('POST', '/api/agents', { name, dir, permissionMode: opt.permission, tools: opt.tools, model: opt.model, via: opt.acp ? 'acp' : undefined, engine: opt.engine, profile: opt.profile })
       console.log(`@${r.name} lives in ${r.dir}\n  key: ${r.keyFile}\n  session key ${r.ref.slice(0, 24)}… · account ${r.account?.slice(0, 24) ?? '—'}…`)
       console.log(`  ${r.tools}   (change it: rkeychat agent tools ${r.name} lab|none|RULE,RULE…)`)
-      console.log(`  driven via ${r.via}${r.via === 'acp' ? ' (Agent Client Protocol: permissions answered from the tool list, a person\'s message interrupts a turn)' : ' (claude -p; switch: rkeychat agent via ' + r.name + ' acp)'}`)
+      console.log(`  engine ${r.engine ?? 'claude'}${r.profile ? ` (profile ${r.profile})` : ''} · driven via ${r.via}${r.via === 'acp' ? ' (Agent Client Protocol: permissions answered from the tool list, a person\'s message interrupts a turn)' : ' (claude -p; switch: rkeychat agent via ' + r.name + ' acp)'}`)
       console.log(r.enrolled.length ? `  signed into: ${r.enrolled.join(', ')}` : `  no rooms owned on this device; for others: ${NEW_INVITATION}`)
-      console.log(`  mention @${r.name} in a room and that folder answers. Open its conversation by hand: cd ${r.dir} && claude --resume <session id from rkeychat agent list>`)
+      console.log(`  mention @${r.name} in a room and that folder answers.${r.engine === 'hermes' ? '' : ` Open its conversation by hand: cd ${r.dir} && claude --resume <session id from rkeychat agent list>`}`)
       break
     }
     if (sub === 'list') {
@@ -217,7 +220,8 @@ switch (cmd) {
       const agents = await api('GET', '/api/agents')
       if (!agents.length) { console.log('no agents on this device. rkeychat agent init NAME (project) or rkeychat add NAME (device)'); break }
       for (const a of agents) {
-        console.log(`@${a.name.padEnd(18)} ${(a.via ? `${a.bridge}/${a.via}` : a.bridge).padEnd(10)} ${a.dir ?? ''}`)
+        const label = a.engine && a.engine !== 'claude' ? `${a.engine}/${a.via ?? 'acp'}${a.profile ? `:${a.profile}` : ''}` : (a.via ? `${a.bridge}/${a.via}` : a.bridge)
+        console.log(`@${a.name.padEnd(18)} ${label.padEnd(14)} ${a.dir ?? ''}`)
         if (a.tools) console.log(`    ${a.tools}`)
         if (a.run) console.log(`    ${a.run}${a.askMinutes ? ` · an ask waits ${a.askMinutes} min` : ''}`)
         for (const r of a.rooms) console.log(`    ${r.name.padEnd(18)} ${r.enrolled ? 'enrolled' : 'not enrolled'}  ${r.state}${a.sessions[r.topic] ? `  session ${a.sessions[r.topic]}` : ''}`)
@@ -244,6 +248,14 @@ switch (cmd) {
       const name = pos[1] ?? die('usage: rkeychat agent via NAME acp|cli')
       const r = await api('POST', '/api/agents/via', { name, via: pos[2] ?? die('usage: rkeychat agent via NAME acp|cli') })
       console.log(`@${r.name}: driven via ${r.via} from its next turn (same conversation, resumed by session id)`)
+      break
+    }
+    if (sub === 'engine') {
+      // switch a project agent between Claude Code ACP and Hermes ACP
+      const name = pos[1] ?? die('usage: rkeychat agent engine NAME claude|hermes [--profile P]')
+      const engine = pos[2] ?? die('usage: rkeychat agent engine NAME claude|hermes [--profile P]')
+      const r = await api('POST', '/api/agents/engine', { name, engine, ...(opt.profile !== undefined ? { profile: opt.profile } : {}) })
+      console.log(`@${r.name}: engine ${r.engine}${r.profile ? ` (profile ${r.profile})` : ''} via ${r.via} from its next turn`)
       break
     }
     if (sub === 'mode') {
@@ -417,11 +429,11 @@ switch (cmd) {
   }
   case 'project': {
     // a folder becomes a project: a room bound to it, the app note, and a seat in that folder
-    if (pos[0] !== 'init') die('usage: rkeychat project init [DIR] [--name N] [--agent SEAT]')
+    if (pos[0] !== 'init') die('usage: rkeychat project init [DIR] [--name N] [--agent SEAT] [--engine claude|hermes] [--profile P]')
     if (!(await running())) die("the daemon isn't running. Start it: rkeychat start --background")
     const folder = resolve(pos[1] ?? opt.dir ?? process.cwd())
-    const r = await api('POST', '/api/projects', { folder, name: opt.name, agent: opt.agent, via: 'acp' })
-    console.log(`project "${r.room.name}" → ${folder}\n  seat @${r.seat.name}${r.seat.existing ? ' (already in this folder)' : ''} · talk to it: rkeychat send --room "${r.room.name}" "@${r.seat.name} hi"`)
+    const r = await api('POST', '/api/projects', { folder, name: opt.name, agent: opt.agent, via: 'acp', engine: opt.engine, profile: opt.profile })
+    console.log(`project "${r.room.name}" → ${folder}\n  seat @${r.seat.name}${r.seat.existing ? ' (already in this folder)' : ''}${r.seat.engine && r.seat.engine !== 'claude' ? ` (${r.seat.engine})` : ''} · talk to it: rkeychat send --room "${r.room.name}" "@${r.seat.name} hi"`)
     break
   }
   case 'control': {
