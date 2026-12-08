@@ -224,9 +224,9 @@ export class AgentRunner {
     // Only something new from a person ends the rest early, once: what was offered is not fresh again.
     if (!t.busy && t.restUntil > now) {
       if (!fresh.some((x) => x.human)) return
-      // A person spoke: clear any backoff immediately so they never wait on a past error.
+      // A person spoke: end the rest at once so they never wait on a past error. The count of failures stays, so a
+      // seat that still cannot start rests longer next time (the 2026-12-03 loop: test/agent-rest-after-failure).
       t.restUntil = 0
-      t.fails = 0
       clearTimeout(t.restTimer)
       t.restTimer = null
     }
