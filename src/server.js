@@ -803,10 +803,9 @@ export function serve ({ app }) {
       const name = (fromHeader || fromPath || u.hostname).replace(/[\/\\]/g, '_').trim().slice(0, 200) || 'download'
       const dir = join(room.store.dir, 'files', 'incoming', randomBytes(6).toString('hex')); mkdirSync(dir, { recursive: true })
       const file = join(dir, name)
-      const { createWriteStream } = await import('node:fs')
-      const { Readable } = await import('node:stream')
-      const { pipeline } = await import('node:stream/promises')
-      await pipeline(Readable.fromWeb(res.body), createWriteStream(file))
+      // read whole (no node:stream: the phone's daemon runs on Bare, which has none, and bare-pack follows every
+      // import, a dynamic one too); a link is a file to share, not a stream to hold
+      writeFileSync(file, Buffer.from(await res.arrayBuffer()))
       return room.shareFile(file)
     },
     // Share a file already on this device (CLI, agents): no copy, the original is the source.
