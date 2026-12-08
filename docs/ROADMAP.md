@@ -31,7 +31,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   organization, none of these changes provide any value at all"; "please dear god stop using the old thin line icons
   ... always use the bold, filled, embossed icons for all things moving forward ... home and project header/tab icons
   should update to match those in the mobile"; and the invite flow of dev note 2026-12-08T17-59-23). Built the same
-  day (commit PENDING):
+  day (commit ac34556):
   1. The daemon: `POST /api/peers/invite` — nothing chosen makes a contact (a new two-person space, role `contact`,
      named "<you> · <them>" once they are let in), `org` one invitation into every project of that organization you
      own (one yes, as a guest), `room`/`conv` one project; `POST /api/peers/add-to-org` adds a contact you already
