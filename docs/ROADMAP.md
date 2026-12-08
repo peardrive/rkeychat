@@ -30,7 +30,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   agent icon everywhere ... the profile image is completely different than it is right here, and it needs to be the
   same ... pulled from the same place ... the online indicator ... is not the right color green ... the People page
   highlighted in the dock, that icon is now green. That is the green ... and it should be glowing"). Done the same
-  day (commit PENDING): rKeyChat's theme makes PearKit's `success` (every online dot) the primary green, glowing;
+  day (commit 9ba6620): rKeyChat's theme makes PearKit's `success` (every online dot) the primary green, glowing;
   PearKit's AgentMark is replaced at build time by a staged one with the filled robot (vite.config.ts), so chat,
   asks, profiles, Home and Peers draw an agent the same way; every person's picture is seeded by the plain name, as
   chat messages are. The same note asks for the invite flow reworked (one "Invite a peer" heading; adding a contact
