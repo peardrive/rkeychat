@@ -17,12 +17,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   files under `sources/x/` and Files showed one, the one it had posted (and that one could not be opened: Done,
   below).
   Wanted, in pieces that can ship one at a time:
-  1. One folder in every project folder (`sources`, the name to settle) that the project watches. A file that lands
-     in it is in the project's space and on Files on every device, with no message needed. The seat is told to save
-     there by default ("whenever the agent by default downloads into that location, and then that shows up in the
-     space").
-  2. A file in that folder that changes: Files shows it as it is now. (A file posted in a message stays as it was
-     posted; that is the other kind, and since today the room keeps its own copy of it.)
+  1. and 2. (the folder watched; a file that changes shown as it is now): Done, below ("The sources folder of a
+     project is watched by the app").
   3. The project is one thing across apps, with the app's own files kept apart: "when I connect that space to
      pearcast, or that folder to pearcast, pearcast will be able to make its own folder of the timeline or the
      project and everything inside that space. But I think that should not show up in the chat. There should be
@@ -31,11 +27,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      then see like JSON, like tag files or take elements and subtitles and timeline chunks ... Whereas all the media
      and stuff inside the space I still do want to be able to access, but there's certain places where I would want
      to access that and then certain places where I would not."
-  Open, to propose to Guy before anything is built: one folder or the whole project folder with things left out;
-  which device watches (the project's home, or every device that has the folder); what a deletion or a change made
-  on another device does (one way from the folder, or both ways); how an app's own files are told from sources (a
-  folder per app, or the app manifest of `docs/app-spaces.md`); whether a large source comes down on the phone by
-  itself as a shared file does.
+  4. A file deleted from `sources/` on one device: today it stays in the space and on the other devices (the
+     folder only collects). Wanted: decide with Guy whether a deletion follows to every device, and if so how it is
+     undone (nothing irrevocable, as with people).
+  5. The download setting (Guy's third answer, below): what comes down by itself and what waits for a touch, by
+     size, as a setting with a default. Today every shared file comes down by itself on every device.
+  6. More than 1000 files in a sources folder: the rest are not shared and only the daemon's log says so. Wanted:
+     the Files page says it.
+  Asked of Guy on 2026-12-09 (one folder or the whole project folder; which devices may add; a large source on
+  the phone), and his answers the same day: "1. the one sources folder, imo 2. yes they can all work from the same
+  source and if there isn't one any can add it 3. touch above a size. downloads should be selective or auto when
+  desired. it should be a setting by default". Answers 1 and 2 are built (Done, below); answer 3 is piece 5.
+  Still open: how an app's own files are told from sources (a folder per app, or the app manifest of
+  `docs/app-spaces.md`), piece 3; what a deletion does, piece 4.
   The same day, a second note (`2026-12-09T19-15-39`; Guy: "when I drop images into this chat this should literally
   go to the sources for this conversation, like I can look at it but the agent should be able to see it too ... this
   is going to some rKeyChat room's incoming folder, this should go straight to the project's folder, so maybe it's
@@ -43,8 +47,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the agent drops something in it should be seen in the files in the space and I should be able to pull it and view
   it. That is the entire interaction here"). The first half is built: Done, below ("What is shared in a project's
   conversation is in the project's folder"). The second half today needs the seat to post the file (`--file`); it is
-  told so in its first turn, and to save what it collects in `sources/`. Piece 1 above, the folder watched so no
-  message is needed, is still to build, and still waits for Guy's answers to the open questions.
+  told so in its first turn, and to save what it collects in `sources/`. (Since the folder is watched, Done below,
+  the second half needs no post and no seat either.)
   The rule for all of it (Guy, 2026-12-09, after the report of the first half): "It should never, ever need an AI
   agent to do a core function of the app itself. The agent is there to help ... the agent shouldn't run the chat.
   The chat should run itself ... dropping things into the chat should be adding the files to the space ... If the
@@ -52,8 +56,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   be no tokens related to this. The agent should simply get the link or the connection to the file so that it has
   access to it from the sources folder." Held for the drop: the daemon puts the file in the space and in
   `sources/` at the drop, before any message and with no seat (and, since 5b80d1e, for every older file by
-  itself). Not yet held for what a seat saves: that still needs the seat to post it, which is exactly what this
-  rule forbids, so piece 1 (the folder watched by the app) is what closes it.
+  itself). Held for what is saved in the folder too, by anyone, since the folder is watched (Done, below): the app
+  shares it, with no message, no seat and no tokens.
 
 - **Emoji reactions: PearKit's one tool, behind a small emoji-plus** (2026-12-09, the same note; Guy: "the emoji
   reactions are not accurate or not correct. We just built a system for this inside of PearDrive ... I want to adopt
@@ -633,6 +637,35 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **The sources folder of a project is watched by the app: what is saved there is in the space, with no message
+  and no agent** (2026-12-09; Guy's words, his rule and his three answers are on "A project's sources" in Next).
+  A file saved in `<the project's folder>/sources/` (or a folder inside it) by anyone, a person in Finder or a seat
+  at work, is shared by the app itself: put in the project's space at the same path, listed under Files on every
+  device ("in sources/threads"), brought down there and put at the same path in that device's own sources folder.
+  No message is written, nobody is woken, nothing costs a token, and no seat needs to exist. Any device that has
+  the project's folder may add a file (Guy's second answer). A file that changes is shared again and Files shows
+  the newest for that path; the one before is dropped from each device. A file dropped in the conversation (which
+  the app already put in `sources/`) is not shared a second time. How: the daemon looks at the folder when the
+  folder says something changed, with every keep pass and every 30 s (`room.scanSources`, `src/room.js`), and
+  says what it found with a signed `source` record that carries the file and is not a message (`src/proto.js`;
+  anyone who may write in the room may sign one, and it is taken only for one file inside `sources/`). Left out
+  by itself: hidden files, keys and certificates (`.key`, `.pem`, `.p8`, `.p12`), logs, half-written downloads,
+  `node_modules`, links that lead out of the folder, empty files; a file is taken once it has been still for 2 s,
+  and at most every 30 s. A file a person changed here is never written over by one from another device: theirs
+  is shared and is the newest. A file an admin removed from the room does not come back this way. Twelve tests
+  (`test/file-keep.test.js`), two for the page; proven on two throwaway devices run from this source on a
+  network of their own, with no seat on either: a file saved in `sources/threads/` was under Files on both after
+  9 s and in the other device's folder after 11 s, a change to it reached the other folder in 4 s with one file
+  listed, a file saved on the second device reached the first, a `.env` was not shared, and a picture dropped in
+  the conversation was listed once. The page: looked at on the live dev page, phone and desktop. Commit PENDING.
+  In the source only: the installed 0.3.21 gets it with a test build or a ship, on Guy's word; the phone has no
+  project folder, so there it lists and opens these files and adds none (its copy of `src/` is due before a phone
+  bundle). Left (pieces 4 to 6 in Next): a deletion in the folder stays local; two devices changing the same file at
+  once, the last one shared is the file; over 1000 files the rest wait; a device on the version before (tried beside
+  one on this source) lists these files too, every version of one and not only the newest, shows a folded "source"
+  line for each in the conversation, and goes on talking and taking dropped files as before; a project's folder that
+  is a git repository has a `sources/` folder to commit or ignore.
 
 - **What is shared in a project's conversation is in the project's folder, where its seat can read it**
   (2026-12-09, debug note `2026-12-09T19-15-39`; Guy's words are on "A project's sources" in Next). The fault: a

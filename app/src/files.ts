@@ -71,6 +71,16 @@ export function failureNote(message: string | null | undefined): string {
   return 'Could not download';
 }
 
+/**
+ * Where a file of the project's sources folder sits, as its row says it: "in sources", "in sources/threads". Null
+ * for a file a message brought. (A file saved in that folder is in the space by the app itself, with no message.)
+ */
+export function sourcePlace(f: Pick<FileEntry, 'source'>): string | null {
+  if (!f.source) return null;
+  const i = f.source.lastIndexOf('/');
+  return i < 0 ? 'in sources' : `in sources/${f.source.slice(0, i)}`;
+}
+
 /** What PearKit's file views are given for one file. `detail` and `thumbnail` are the page's (size, who, when; a picture that is here). */
 export function fileViewItemOf(f: FileEntry, situation: FileSituation & { detail?: string | null; thumbnail?: string | null } = {}): FileViewItem<FileEntry> {
   const standing = fileStanding(f, situation);

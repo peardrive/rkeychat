@@ -2,15 +2,17 @@
 // everything should just be default downloaded. And then … I can individually delete them").
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { RoomStore } from '../src/store.js'
 import { Room } from '../src/room.js'
-import { SCOPES } from '../src/proto.js'
-import { SOURCES, fileAttachments, isInside, placedName, placedNames, retryAfter, wantedFiles } from '../src/file-keep.js'
+import { SCOPES, makeControl } from '../src/proto.js'
+import { addressedTo } from '../src/turns.js'
+import { SOURCES, fileAttachments, isInside, placedName, placedNames, retryAfter, sourceRel, sourceSkips, walkSources, wantedFiles } from '../src/file-keep.js'
 import { renderTurn } from '../src/agents.js'
 import { verdict } from '../src/acp.js'
 import { isForbidden } from '../src/grants.js'
@@ -69,11 +71,13 @@ test('inside the room\'s own folder, or not', () => {
 // A room on a pearcore that holds nothing: its listing says who has which file, and a download writes the file.
 async function roomWith ({ providers = {}, folder } = {}) {
   const root = generate('bip340'); const r = root.ref
-  const device = generate('ed25519'); const guy = generate('ed25519')
+  const device = generate('ed25519'); const guy = generate('ed25519'); const bot = generate('ed25519')
   const chain = await Chain.create(root, { label: 'root' })
   const add = async (o) => chain.append(await enroll(root, { root: r, ...o }), root)
   await add({ key: device.ref, consent: await consent(device, r), scope: ['bind', SCOPES.host], label: 'device:macbook' })
   await add({ key: guy.ref, consent: await consent(guy, r), scope: ['bind', SCOPES.chat, SCOPES.admin], label: 'guy@macbook' })
+  // a seat on another device: it may write here, and nothing more
+  await add({ key: bot.ref, consent: await consent(bot, r), scope: ['bind', SCOPES.chat], label: 'bot@mini' })
   const dir = mkdtempSync(join(tmpdir(), 'rkc-keep-'))
   const store = new RoomStore(dir)
   store.writeJSON('chain.json', chain.toJSON())
@@ -104,7 +108,7 @@ async function roomWith ({ providers = {}, folder } = {}) {
   }
   const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r, ...(folder ? { folder } : {}) }, device, root, participants: { guy: { signer: guy, role: 'human' } } })
   room.chain = new Chain(chain.toJSON())
-  return { room, store, dir, downloads, withdrawn, added, listing, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
+  return { room, store, dir, downloads, withdrawn, added, listing, guy, bot, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
 }
 const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms))
 
@@ -374,4 +378,214 @@ test('the app puts a project\'s shared files in its folder by itself: no seat, n
     assert.equal(existsSync(placed), false)
     assert.equal(room.placeInFolder(a), placed)
   } finally { done(); rmSync(folder, { recursive: true, force: true }) }
+})
+
+// ---- the sources folder, watched: what is saved there is in the space, by the app, with no message ----
+
+// a file as it is a while after it was written (a file written this second is still being written)
+const save = (path, words, agoMs = 10_000) => {
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, words)
+  const t = (Date.now() - agoMs) / 1000
+  utimesSync(path, t, t)
+}
+const project = async (opts = {}) => {
+  const folder = mkdtempSync(join(tmpdir(), 'rkc-project-'))
+  const r = await roomWith({ folder, ...opts })
+  return { ...r, folder, sources: join(folder, SOURCES), done: () => { r.done(); rmSync(folder, { recursive: true, force: true }) } }
+}
+const hashOf = (words) => createHash('sha256').update(words).digest('hex')
+
+test('a path in the sources folder: only inside it, every part a plain name', () => {
+  assert.equal(sourceRel('/sources/threads/tweets.md'), 'threads/tweets.md')
+  assert.equal(sourceRel('sources/a.png'), 'a.png')
+  for (const no of ['/chat/a.png', '/sources/', '/sources/../../.ssh/id', '/sources/a/./b', '/sources/a/b/c/d/e/f/g/h/i.txt', '', null]) assert.equal(sourceRel(no), null, String(no))
+  assert.equal(sourceRel('/sources/.hidden/a'), '_hidden/a', 'a hidden name from another device is not hidden here')
+})
+
+test('what a sources folder never shares by itself: hidden files, keys, logs, half-written downloads', () => {
+  for (const no of ['.env', '.DS_Store', 'server.pem', 'AuthKey.p8', 'id.key', 'debug.log', 'film.mp4.crdownload', '~$report.docx', 'notes.md~', 'node_modules']) assert.equal(sourceSkips(no), true, no)
+  for (const yes of ['notes.md', 'photo.jpg', 'keys-explained.md', 'log.txt']) assert.equal(sourceSkips(yes), false, yes)
+})
+
+test('walking a sources folder: files in folders, no links followed, nothing empty, and a stop at the most it holds', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rkc-walk-'))
+  const outside = mkdtempSync(join(tmpdir(), 'rkc-outside-'))
+  try {
+    save(join(dir, 'a.md'), 'a'); save(join(dir, 'x', 'b.md'), 'b'); save(join(dir, 'x', 'y', 'c.md'), 'c')
+    save(join(dir, '.env'), 'SECRET=1'); save(join(dir, 'node_modules', 'm.js'), 'm'); writeFileSync(join(dir, 'empty.md'), '')
+    save(join(outside, 'secret.md'), 'not the project\'s'); symlinkSync(outside, join(dir, 'link')); symlinkSync(join(outside, 'secret.md'), join(dir, 'secret.md'))
+    assert.deepEqual(walkSources(fs, dir).files.map((f) => f.rel), ['a.md', 'x/b.md', 'x/y/c.md'])
+    const few = walkSources(fs, dir, { most: 2 })
+    assert.equal(few.over, true)
+    assert.equal(few.files.length, 2)
+    assert.deepEqual(walkSources(fs, dir, { deep: 2 }).files.map((f) => f.rel), ['a.md', 'x/b.md'], 'no deeper than a path may be')
+  } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }) }
+})
+
+test('a file saved in the sources folder is in the space by the app itself: no message, no seat, nobody woken', async () => {
+  const { room, added, sources, done } = await project()
+  try {
+    save(join(sources, 'threads', 'tweets.md'), 'the thread')
+    save(join(sources, '.env'), 'SECRET=1')
+    const before = room.log().length
+    assert.deepEqual(await room.scanSources(), { shared: 1, waiting: false })
+    // in the space at the same path, and among the room's files
+    assert.deepEqual(added.map((a) => a.path), ['sources/threads/tweets.md'])
+    assert.deepEqual(room.files().map((f) => [f.name, f.path, f.hash]), [['tweets.md', '/sources/threads/tweets.md', hashOf('the thread')]])
+    // one signed note, which is not a message: nothing in the conversation, nobody woken
+    const fresh = room.log().slice(before)
+    assert.deepEqual(fresh.map((r) => [r.kind, r.action, r.name]), [['control', 'source', 'guy']])
+    assert.equal(addressedTo(fresh[0], 'claude'), false)
+    assert.equal(room.page()?.log.some((r) => r.action === 'source') ?? false, false, 'the conversation does not show it')
+    assert.equal(room.conversations()[0].count, 0)
+    // looked at again: nothing new
+    assert.deepEqual(await room.scanSources(), { shared: 0, waiting: false })
+    assert.equal(room.log().length, before + 1)
+  } finally { done() }
+})
+
+test('a file still being written waits; a file changed is shared again and the newest is the file at that path', async () => {
+  const { room, sources, done } = await project()
+  try {
+    const p = join(sources, 'notes.md')
+    save(p, 'first', 0) // written this second
+    assert.deepEqual(await room.scanSources(), { shared: 0, waiting: true })
+    save(p, 'first')
+    assert.equal((await room.scanSources()).shared, 1)
+    // changed straight away: not shared again at once (a file that keeps changing is not a record a second)
+    save(p, 'second, longer', 5000)
+    assert.deepEqual(await room.scanSources(), { shared: 0, waiting: true })
+    room.sourceShared.clear() // half a minute later
+    assert.equal((await room.scanSources()).shared, 1)
+    assert.deepEqual(room.files().map((f) => f.hash), [hashOf('second, longer')], 'one file at that path: the newest')
+    assert.equal(room.sourceAt('/sources/notes.md').hash, hashOf('second, longer'))
+    await settle()
+    assert.equal(room.localFile(hashOf('first')), null, 'the earlier one is no longer kept')
+    assert.ok(room.localFile(hashOf('second, longer')))
+  } finally { done() }
+})
+
+test('a file of a conversation that the app put in the sources folder is not shared a second time, until it is changed there', async () => {
+  const { room, store, sources, done } = await project()
+  try {
+    const dir = join(store.dir, 'files', 'incoming', 'abc123'); mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'chart.png'), 'a picture')
+    const a = await room.shareFile(join(dir, 'chart.png'))
+    await room.post('guy', 'look', { att: [a] })
+    assert.equal(room.placeInFolder(a), join(sources, 'chart.png'))
+    assert.deepEqual(await room.scanSources(), { shared: 0, waiting: false })
+    assert.equal(room.files().length, 1)
+    // edited in the folder: that is a new file of the project, at that path
+    save(join(sources, 'chart.png'), 'the picture, drawn over')
+    assert.equal((await room.scanSources()).shared, 1)
+    assert.deepEqual(room.files().map((f) => f.path).sort(), ['/chat/chart.png', '/sources/chart.png'])
+  } finally { done() }
+})
+
+test('a file posted from the sources folder and written to again afterwards: the newer one is shared by itself', async () => {
+  // 2026-12-09: a seat posted tweets.md from its folder, went on writing it, and nobody ever saw the newer one
+  const { room, sources, done } = await project()
+  try {
+    const p = join(sources, 'tweets.md')
+    save(p, 'three tweets')
+    const a = await room.shareFile(p)
+    await room.post('guy', 'so far', { att: [a] })
+    assert.deepEqual(await room.scanSources(), { shared: 0, waiting: false }, 'as posted: once is enough')
+    save(p, 'three tweets and a fourth', 5000)
+    assert.equal((await room.scanSources()).shared, 1)
+    assert.equal(room.sourceAt('/sources/tweets.md').hash, hashOf('three tweets and a fourth'))
+    assert.ok(room.files().some((f) => f.hash === a.hash), 'the one that came with the message is still the message\'s')
+  } finally { done() }
+})
+
+test('a file another device added to its sources folder is listed, comes down and is put at the same path here', async () => {
+  const { room, store, listing, downloads, bot, sources, done } = await project()
+  try {
+    const one = { kind: 'file', hash: '1'.repeat(64), name: 'thread.md', path: '/sources/x/thread.md', size: 5, mime: 'text/markdown' }
+    listing[one.path] = { [one.hash]: { peers: { feed: { timestamp: 1, signature: 's' } } } }
+    // signed by a seat on another device: anyone who may write here may add a file
+    assert.equal(room.receive(await makeControl(bot, { room: room.topic, action: 'source', att: [one] })), 'ok')
+    assert.deepEqual(room.files().map((f) => f.path), ['/sources/x/thread.md'])
+    room.keepFiles()
+    await settle()
+    assert.deepEqual(downloads, [one.hash])
+    const here = join(sources, 'x', 'thread.md')
+    assert.equal(readFileSync(here, 'utf8'), 'bytes')
+    assert.equal(store.sourceIndex()['x/thread.md'].hash, one.hash)
+    // it is not this device's news: the folder's watch says nothing back
+    const n = room.log().length
+    assert.deepEqual(await room.scanSources(), { shared: 0, waiting: false })
+    assert.equal(room.log().length, n)
+
+    // a newer one for the same path: it takes the place of the one before, which was untouched here
+    const two = { ...one, hash: '2'.repeat(64) }
+    listing[two.path][two.hash] = { peers: { feed: { timestamp: 2, signature: 's' } } }
+    assert.equal(room.receive(await makeControl(bot, { room: room.topic, action: 'source', att: [two] })), 'ok')
+    room.keepFiles()
+    await settle()
+    assert.equal(store.sourceIndex()['x/thread.md'].hash, two.hash)
+    assert.deepEqual(room.files().map((f) => f.hash), [two.hash])
+
+    // the person works on the file here, and a third comes from the other device: their work is not written over,
+    // it is shared, and it is the newest
+    save(here, 'my own notes on the thread')
+    const three = { ...one, hash: '3'.repeat(64) }
+    listing[three.path][three.hash] = { peers: { feed: { timestamp: 3, signature: 's' } } }
+    assert.equal(room.receive(await makeControl(bot, { room: room.topic, action: 'source', att: [three] })), 'ok')
+    room.keepFiles()
+    await settle()
+    assert.equal(readFileSync(here, 'utf8'), 'my own notes on the thread')
+    await room.scanSources()
+    assert.equal(room.sourceAt(one.path).hash, hashOf('my own notes on the thread'))
+
+    // deleted from the folder by the person: the room does not put it back
+    rmSync(here)
+    room.keepFiles()
+    await settle()
+    assert.equal(existsSync(here), false)
+  } finally { done() }
+})
+
+test('a source record is taken only for one file inside the sources folder, and not for a file the room removed', async () => {
+  const { room, bot, guy, done } = await project()
+  try {
+    const f = (path, hash = '4'.repeat(64)) => [{ kind: 'file', hash, name: 'a.md', path, size: 1 }]
+    const from = async (signer, opts) => room.receive(await makeControl(signer, { room: room.topic, ...opts }))
+    assert.equal(await from(bot, { action: 'source', att: f('/chat/a.md') }), 'scope', 'not a path of the sources folder')
+    assert.equal(await from(bot, { action: 'source', att: f('/sources/../../a.md') }), 'scope', 'no way out of the folder')
+    assert.equal(await from(bot, { action: 'source' }), 'scope', 'no file')
+    assert.equal(await from(bot, { action: 'style', style: 'verbose' }), 'scope', 'a seat still changes nothing else about the room')
+    // removed from the room by an admin: it cannot come back as a source
+    const gone = '5'.repeat(64)
+    const msg = await room.post('guy', 'oops', { att: [{ kind: 'file', hash: gone, name: 'a.md', path: '/chat/a.md', size: 1 }] })
+    await room.redact('guy', msg.id, 'wrong file', { blockFiles: true })
+    assert.equal(await from(guy, { action: 'source', att: f('/sources/a.md', gone) }), 'scope')
+    assert.equal(await from(bot, { action: 'source', att: f('/sources/a.md') }), 'ok')
+  } finally { done() }
+})
+
+test('a chat with no folder has no sources folder to look at; a project whose folder holds none shares nothing', async () => {
+  const chat = await roomWith()
+  try { assert.deepEqual(await chat.room.scanSources(), { shared: 0, waiting: false }) } finally { chat.done() }
+  const p = await project()
+  try {
+    assert.deepEqual(await p.room.scanSources(), { shared: 0, waiting: false })
+    assert.equal(existsSync(p.sources), false, 'and none is made for it')
+  } finally { p.done() }
+})
+
+test('of the files of a sources folder, the room lists the newest for each path', () => {
+  const src = (id, path, hash) => ({ kind: 'control', action: 'source', id, att: [{ kind: 'file', hash, name: 'n', path }] })
+  const recs = [src('1', '/sources/a.md', 'h1'), { kind: 'msg', id: '2', att: [att('m'.repeat(64), 'pic.png')] }, src('3', '/sources/b.md', 'h2'), src('4', '/sources/a.md', 'h3')]
+  assert.deepEqual(fileAttachments(recs).map((a) => a.hash), ['m'.repeat(64), 'h2', 'h3'])
+})
+
+test('a seat in a project is told the sources folder is shared by the app, with nothing for it to do', async () => {
+  const { room, done } = await project()
+  try {
+    const turn = renderTurn(room, 'bot', { intro: true }).text
+    assert.match(turn, /the app shares every file saved there with everyone in the project by itself/)
+    assert.doesNotMatch(turn, /post with --file whatever/)
+  } finally { done() }
 })

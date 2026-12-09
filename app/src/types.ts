@@ -40,6 +40,8 @@ export type FileEntry = { hash: string; kind?: 'file'; name: string; path?: stri
   /** A picture's size in px, when the daemon read it. */
   w?: number;
   h?: number;
+  /** A file of the project's sources folder (no message brought it): its path inside that folder, `x/notes.md`. */
+  source?: string;
   /** The mock only. */
   url?: string;
 };
@@ -447,6 +449,8 @@ export type Events = {
   'file-progress': { topic: string; hash: string; percent: number; done?: boolean };
   /** A file was taken off this device (its bytes stay with whoever else has them). */
   'file-removed': { topic: string; hash: string };
+  /** The room's list of files changed with no message to say so (a file saved in the project's sources folder). */
+  files: { topic: string };
 };
 
 export type EventName = keyof Events;

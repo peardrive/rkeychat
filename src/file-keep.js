@@ -21,10 +21,30 @@ export function retryAfter (failures) {
 
 // The files of a room, one per content hash, in the order they were shared. `records` is the room's log as the
 // page gets it: a removed message carries no attachments any more.
+// A file of the project's sources folder comes with a 'source' record instead of a message; of those, the latest
+// for a path is the file at that path, and an earlier one is no longer among the room's files.
 export function fileAttachments (records) {
+  const latest = latestSources(records)
   const seen = new Map()
-  for (const r of records ?? []) for (const a of r?.att ?? []) if (a?.kind === 'file' && a.hash && !seen.has(a.hash)) seen.set(a.hash, a)
+  for (const r of records ?? []) {
+    const source = isSource(r)
+    for (const a of r?.att ?? []) {
+      if (a?.kind !== 'file' || !a.hash || seen.has(a.hash)) continue
+      if (source && latest.get(a.path) !== r.id) continue
+      seen.set(a.hash, a)
+    }
+  }
   return [...seen.values()]
+}
+
+// Is this record a file of the sources folder (a 'source' control)?
+export const isSource = (r) => r?.kind === 'control' && r.action === 'source'
+
+// path in the space -> the id of the latest 'source' record for it
+export function latestSources (records) {
+  const latest = new Map()
+  for (const r of records ?? []) if (isSource(r)) for (const a of r.att ?? []) if (a?.kind === 'file' && a.path) latest.set(a.path, r.id)
+  return latest
 }
 
 // What the room brings down on its own, in order.
@@ -72,4 +92,58 @@ export function * placedNames (name, most = 500) {
   yield n
   const ext = extname(n); const base = ext ? n.slice(0, -ext.length) : n
   for (let i = 2; i <= most; i++) yield `${base} (${i})${ext}`
+}
+
+// ---- the sources folder, watched ----
+// The owner, 2026-12-09: "It should never, ever need an AI agent to do a core function of the app itself ... the
+// chat should run itself." What anyone or anything saves in a project's sources folder is in the space, by the
+// app, with no message: on every device of the project it is under Files, and in that device's sources folder at
+// the same path. One folder (the owner: "the one sources folder"), and any device may add to it.
+
+export const SOURCES_MOST = 1000 // files in one sources folder; over that, nothing more is shared by itself
+export const SOURCES_DEEP = 8 // folders deep, the file's own name included
+export const SOURCE_SETTLE = 2000 // a file written less than this long ago is still being written: looked at again
+export const SOURCE_AGAIN = 30_000 // a file that keeps changing is shared again no sooner than this
+export const SOURCES_EVERY = 30_000 // the folder is looked at this often even when nothing said it changed
+
+// '/sources/x/tweets.md' -> 'x/tweets.md'; null for a path that is not in the sources folder. The path comes
+// from whoever added the file, another device included: every part of it is made a plain name.
+export function sourceRel (path) {
+  const parts = String(path ?? '').split(/[\/\\]/).filter(Boolean)
+  if (parts.shift() !== SOURCES || !parts.length || parts.length > SOURCES_DEEP) return null
+  if (parts.some((x) => /^\.*$/.test(x.trim()))) return null // no way up, and no name that is nothing
+  return parts.map(placedName).join('/')
+}
+
+// What is never shared from a sources folder by itself: hidden files, keys, logs, files still coming down, and
+// what an editor or the system leaves beside a file.
+const SKIP_NAMES = new Set(['node_modules', 'Thumbs.db', 'desktop.ini'])
+export function sourceSkips (name) {
+  const n = String(name ?? '')
+  return !n || n.startsWith('.') || n.startsWith('~$') || n.endsWith('~') || SKIP_NAMES.has(n) ||
+    /\.(key|pem|p8|p12|log|tmp|part|crdownload|download|swp)$/i.test(n)
+}
+
+// Every file of a sources folder that is shared by itself: [{ rel, abs, size, mtimeMs }], rel with forward slashes.
+// `over`: there are more than SOURCES_MOST, and the list stops there. Links are never followed.
+export function walkSources (fs, dir, { most = SOURCES_MOST, deep = SOURCES_DEEP } = {}) {
+  const files = []; let over = false
+  const walk = (at, rel, depth) => {
+    let names = []
+    try { names = fs.readdirSync(at, { withFileTypes: true }) } catch { return }
+    names.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    for (const e of names) {
+      if (over) return
+      if (sourceSkips(e.name) || e.isSymbolicLink()) continue
+      const abs = `${at}/${e.name}`; const r = rel ? `${rel}/${e.name}` : e.name
+      if (e.isDirectory()) { if (depth < deep) walk(abs, r, depth + 1); continue }
+      if (!e.isFile()) continue
+      let st; try { st = fs.statSync(abs) } catch { continue }
+      if (!st.size) continue // nothing in it yet
+      if (files.length >= most) { over = true; return }
+      files.push({ rel: r, abs, size: st.size, mtimeMs: st.mtimeMs })
+    }
+  }
+  walk(dir, '', 1)
+  return { files, over }
 }

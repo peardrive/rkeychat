@@ -28,6 +28,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { folderFor } from './grants.js'
+import { isSource, latestSources, sourceRel } from './file-keep.js'
 
 // A bundled app has no src/ui on disk: it writes the UI out at boot and points here.
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
@@ -184,6 +185,8 @@ export function serve ({ app }) {
     room.on('file-progress', (p) => push('file-progress', { topic: t, ...p }))
     room.on('file', (f) => push('file-progress', { topic: t, hash: f.hash, percent: 100, done: true }))
     room.on('file-removed', (f) => push('file-removed', { topic: t, hash: f.hash }))
+    // the list of files changed with no message to say so (a file of the sources folder)
+    room.on('files', () => pushSoon(`files:${t}`, 'files', () => ({ topic: t })))
   }
   // pearcore-level counters for the debug route (what arrives, what gets rejected)
   const pcEvents = { rejections: {} }
@@ -857,8 +860,17 @@ export function serve ({ app }) {
     'GET /api/files': (req, res, url) => {
       const as = url.searchParams.get('as')
       const { room } = as ? runners0(as, url.searchParams.get('room')) : pick(url.searchParams.get('room'))
+      // what came with a message, and what is in the sources folder: of those the newest for each path, with
+      // `source`, its path inside that folder
+      const log = room.log(); const latest = latestSources(log)
       const seen = new Map()
-      for (const r of room.log()) for (const a of r.att ?? []) if (a.kind === 'file' && !seen.has(a.hash)) seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash) })
+      for (const r of log) {
+        const source = isSource(r)
+        for (const a of r.att ?? []) {
+          if (a.kind !== 'file' || seen.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
+          seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash), ...(source ? { source: sourceRel(a.path) } : {}) })
+        }
+      }
       return [...seen.values()]
     },
 
