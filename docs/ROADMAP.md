@@ -89,12 +89,50 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      built. In short: the account, not the project, holds its devices, which answers pieces 1, 2, 3, 6 and 7; on
      screen little changes (recovery words at first run and the account switcher are new); underneath it is the
      largest change since projects (the identity half of the daemon, rKey's rules, the phone, one conversion of
-     every existing project). Waiting on Guy before any piece is built: (a) where agents sit, since the design does
-     not mention them; (b) a kind of device that can sign little and also read little; (c) the sign-in keeps its
-     direction (the new device may show the code) and gains typed digits in place of comparing keys by eye;
-     (d) whether a signer may remove another signer or only freeze it; (e) what a person let back in may read of
-     the time they were out; (f) 12 or 24 words, and a Nostr key already in use; (g) the account's devices tried
-     first inside rKeyChat or only once pearcore carries it; (h) whether the assessment goes into the design notes.
+     every existing project). The assessment is in the design notes beside the proposal (their commit 097c9a5).
+  9. **Guy's decisions on the assessment's questions** (2026-12-09, the same day, his words):
+     - **An agent is an account, like a person.** "agents should be treated just like users so that the owner can
+       simply give them permissions. And then when it comes to something that's actually routed through my key
+       explicitly, from my device, it should say ... operated by. So it's like we know whose agents are whose,
+       because we may actually have other people's agents. We have multiple agents from multiple people in the same
+       conversation potentially." Today an agent's key is enrolled under a person's name in one project's record.
+       Wanted: its own account, a role per project given by the owner, and a signed "operated by <person>" line
+       shown beside its name.
+     - **A host-only kind of device, with no account key.** "I agree that we should have a host-only style option,
+       and it gets no account key ... that's kind of critical to the idea of vaults and blind forwarding anyway."
+       Today `device:<name>` with the host right is the nearest thing, per project.
+     - **The new device shows the QR, by default; the other way round is an option.** "That's exactly what like
+       Netflix and stuff does now ... They show a QR code and then a pin or a code to punch in somewhere, and you
+       scan it with your phone to basically give it access ... the opposite direction is a little bit confusing,
+       and it should only exist as a, turn this around sort of thing, as a show QR, or show invite QR ... when it
+       comes to devices that don't have the right camera set up." Today (4804cce, 6263851) the new device shows the
+       code and each side says yes after comparing keys by eye. Wanted: (i) a QR on the new device's code and a
+       scan on the phone; (ii) the digits to punch in, in place of comparing keys; (iii) "Show a QR here instead" on
+       the signed-in device. Open detail, proposed: the screen that shows the QR shows the digits, the hand that
+       scans types them, in both directions.
+     - **Nothing acts sideways in the hierarchy.** "if the root says these 3 are my warm keys, none of those can
+       revoke one of the ones next to it ... warm key A can ban user 5 or device 5, and warm key C can ban or remove
+       user or device 1. But neither of the warm keys can ban or kick out each other." Only the root removes a warm
+       key; the root may be split ("a 2 of 3 root key ... multi-sig or frost"). Kept as a possibility for later,
+       not now: a quorum of warm keys and devices proposing a new root after a lost one, "like 30 days for either
+       the root key or other warm keys to contest it ... I almost wonder if that's just way too much complexity
+       anyway". The freeze proposed in the assessment is declined: the simple hierarchy stands.
+     - **12 words by default, 24 by choice, and recovery never asks which.** "the default is 12, and then ...
+       there's a question of whether or not you want to do 12 or 24 words", and "if the user is recovering
+       something and they punch in 12 words, it should just generate that as a key. And if they punch in 24 words,
+       it should generate a 24-word seed. So they don't have to know or think about" it. This settles piece 2's
+       "24 word seed phrase": either length.
+     - **The account's devices are built here first.** "do the account devices inside of [rKeyChat] first. That's
+       kind of the point of [rKeyChat], is to get that system working and test out the key system so that it can
+       apply to everything in the future ... I want to try to move forward with this sooner rather than later."
+       The pieces, in the order proposed (none built; a change to what is kept on disk, so the practice profile
+       first): (i) the account as its own record: the root signs warm keys, a warm key signs devices, beside the
+       per-project records, which keep working; (ii) any warm device answers a sign-in (the phone adds the Linux
+       machine); (iii) the signed summary of an account's devices, shown to a project's owner so a guest's new
+       device is let in without the owner acting (piece 6); (iv) recovery words for the root and the root off the
+       device; (v) agents as accounts with "operated by"; (vi) the host-only device.
+     - Still open with Guy: what a person let back in may read of the time they were out; a Nostr key already in
+       use as the root.
 - **The live dev page: play with the interface on the phone as it is edited** (2026-12-07; Guy: "a live HTML website
   of the interface so that we could very quickly iterate on ... serve to my phone ... I just kind of hit the refresh
   button and play with the new version as if it is a mobile app full screen on my phone"; then "add this to our rules
