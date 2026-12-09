@@ -61,6 +61,15 @@ export function fileStanding(f: Pick<FileEntry, 'local' | 'providers' | 'fetchin
   return f.providers > 0 ? 'away' : 'offline';
 }
 
+/**
+ * In a conversation, a file that waits for a touch (`Attachment.waits`: this device's rule keeps it, or it was
+ * taken off this device): `away` until it is touched, `fetching` while it comes, nothing once it is here.
+ */
+export function waitingState(a: { waits?: boolean; kind?: string }, { arrived, asked }: { arrived?: boolean; asked?: boolean } = {}): 'away' | 'fetching' | undefined {
+  if (!a.waits || a.kind !== 'file' || arrived) return undefined;
+  return asked ? 'fetching' : 'away';
+}
+
 /** The daemon's reasons, in the few words a status line holds. */
 export function failureNote(message: string | null | undefined): string {
   const m = String(message ?? '').toLowerCase();

@@ -12,7 +12,7 @@ import { RoomStore } from '../src/store.js'
 import { Room } from '../src/room.js'
 import { SCOPES, makeControl } from '../src/proto.js'
 import { addressedTo } from '../src/turns.js'
-import { SOURCES, fileAttachments, isInside, placedName, placedNames, retryAfter, sourceRel, sourceSkips, walkSources, wantedFiles } from '../src/file-keep.js'
+import { DOWNLOAD_MOST, SOURCES, downloadRule, fileAttachments, isInside, placedName, placedNames, retryAfter, sourceRel, sourceSkips, waitsForTouch, walkSources, wantedFiles } from '../src/file-keep.js'
 import { renderTurn } from '../src/agents.js'
 import { verdict } from '../src/acp.js'
 import { isForbidden } from '../src/grants.js'
@@ -69,7 +69,7 @@ test('inside the room\'s own folder, or not', () => {
 })
 
 // A room on a pearcore that holds nothing: its listing says who has which file, and a download writes the file.
-async function roomWith ({ providers = {}, folder } = {}) {
+async function roomWith ({ providers = {}, folder, rule } = {}) {
   const root = generate('bip340'); const r = root.ref
   const device = generate('ed25519'); const guy = generate('ed25519'); const bot = generate('ed25519')
   const chain = await Chain.create(root, { label: 'root' })
@@ -106,7 +106,7 @@ async function roomWith ({ providers = {}, folder } = {}) {
       spaceFiles: { localFileRegistry: null },
     },
   }
-  const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r, ...(folder ? { folder } : {}) }, device, root, participants: { guy: { signer: guy, role: 'human' } } })
+  const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r, ...(folder ? { folder } : {}) }, device, root, participants: { guy: { signer: guy, role: 'human' } }, downloads: rule })
   room.chain = new Chain(chain.toJSON())
   return { room, store, dir, downloads, withdrawn, added, listing, guy, bot, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
 }
@@ -587,5 +587,92 @@ test('a seat in a project is told the sources folder is shared by the app, with 
     const turn = renderTurn(room, 'bot', { intro: true }).text
     assert.match(turn, /the app shares every file saved there with everyone in the project by itself/)
     assert.doesNotMatch(turn, /post with --file whatever/)
+  } finally { done() }
+})
+
+// ---- what comes down by itself is a setting of the device ----
+// The owner, 2026-12-09: "touch above a size. downloads should be selective or auto when desired. it should be a
+// setting by default"
+
+const MB = 1024 * 1024
+const sized = (hash, name, size) => ({ ...att(hash, name), size })
+
+test('the rule a device starts with: a computer brings everything down, a phone up to 50 MB; a saved choice is kept', () => {
+  assert.deepEqual(downloadRule(undefined), { mode: 'all', most: DOWNLOAD_MOST })
+  assert.deepEqual(downloadRule(undefined, { phone: true }), { mode: 'size', most: 50 * MB })
+  assert.deepEqual(downloadRule({ mode: 'touch' }, { phone: true }), { mode: 'touch', most: 50 * MB })
+  assert.deepEqual(downloadRule({ mode: 'size', most: 200 * MB }), { mode: 'size', most: 200 * MB })
+  assert.deepEqual(downloadRule({ mode: 'all' }, { phone: true }), { mode: 'all', most: 50 * MB }, 'a phone told to take everything does')
+  // nonsense in the file is not a rule
+  assert.deepEqual(downloadRule({ mode: 'never', most: -3 }, { phone: true }), { mode: 'size', most: 50 * MB })
+  assert.deepEqual(downloadRule('all'), { mode: 'all', most: 50 * MB })
+})
+
+test('which file waits for a touch: none, the ones over the size, or every one; a file of unknown size is small', () => {
+  const big = sized('a'.repeat(64), 'film.mov', 51 * MB); const small = sized('b'.repeat(64), 'note.md', 2000)
+  const exact = sized('c'.repeat(64), 'edge.bin', 50 * MB); const unknown = { ...small, size: undefined }
+  assert.equal(waitsForTouch(big, { mode: 'all', most: 50 * MB }), false)
+  assert.equal(waitsForTouch(big, null), false, 'no rule: everything')
+  assert.equal(waitsForTouch(big, { mode: 'size', most: 50 * MB }), true)
+  assert.equal(waitsForTouch(exact, { mode: 'size', most: 50 * MB }), false, 'up to the size, the size included')
+  assert.equal(waitsForTouch(small, { mode: 'size', most: 50 * MB }), false)
+  assert.equal(waitsForTouch(unknown, { mode: 'size', most: 50 * MB }), false)
+  assert.equal(waitsForTouch(small, { mode: 'touch', most: 50 * MB }), true)
+  assert.deepEqual(wantedFiles([big, small], { ...nothing, waits: (a) => waitsForTouch(a, { mode: 'size', most: 50 * MB }) }).map((a) => a.name), ['note.md'])
+})
+
+test('up to a size: the small file comes by itself, the big one waits, is marked for the page, and a touch brings it', async () => {
+  const film = sized('a'.repeat(64), 'film.mov', 300 * MB); const note = sized('b'.repeat(64), 'note.md', 2000)
+  const rule = { mode: 'size', most: 50 * MB }
+  const { room, downloads, bot, done } = await roomWith({ providers: { 'film.mov': film.hash, 'note.md': note.hash }, rule: () => rule })
+  try {
+    room.local.bot = { signer: bot, role: 'agent' }
+    const rec = await room.post('bot', 'a film and a note', { att: [film, note] })
+    assert.deepEqual(room.keepFiles().map((f) => f.name), ['note.md'], 'only the small one is started')
+    await settle()
+    assert.ok(room.localFile(note.hash)); assert.equal(room.localFile(film.hash), null)
+    assert.deepEqual(room.keepFiles(), [], 'and the film is not asked for on a later pass')
+    assert.equal(room.waits(film), true); assert.equal(room.waits(note), false)
+    // the page's copy of the message says which file waits; the signed record is untouched
+    const shown = room.page({}).log.find((r) => r.id === rec.id)
+    assert.deepEqual(shown.att.map((a) => [a.name, !!a.waits]), [['film.mov', true], ['note.md', false]])
+    assert.equal(room.log().find((r) => r.id === rec.id).att.some((a) => 'waits' in a), false)
+
+    // a touch (POST /api/fetch is room.fetchFile): it comes down whatever the rule says
+    const n = downloads.length
+    await room.fetchFile(film)
+    assert.equal(downloads.length, n + 1)
+    assert.ok(room.localFile(film.hash)); assert.equal(room.waits(film), false)
+    assert.equal(room.page({}).log.find((r) => r.id === rec.id).att.some((a) => a.waits), false)
+  } finally { done() }
+})
+
+test('only what is touched: nothing comes by itself; switched to everything, the next pass brings it all', async () => {
+  const a = sized('a'.repeat(64), 'plan.md', 900); const b = sized('b'.repeat(64), 'photo.jpg', 4 * MB)
+  let rule = { mode: 'touch', most: 50 * MB }
+  const { room, bot, done } = await roomWith({ providers: { 'plan.md': a.hash, 'photo.jpg': b.hash }, rule: () => rule })
+  try {
+    room.local.bot = { signer: bot, role: 'agent' }
+    await room.post('bot', 'two files', { att: [a, b] })
+    assert.deepEqual(room.keepFiles(), [])
+    assert.equal(room.waits(a) && room.waits(b), true)
+    rule = { mode: 'all', most: 50 * MB }
+    assert.equal(room.waits(a) || room.waits(b), false)
+    assert.deepEqual(room.keepFiles().map((f) => f.name), ['plan.md', 'photo.jpg'])
+    await settle()
+    assert.ok(room.localFile(a.hash) && room.localFile(b.hash))
+  } finally { done() }
+})
+
+test('a file taken off this device waits for a touch too, whatever the rule; a room given no rule brings everything', async () => {
+  const a = sized('a'.repeat(64), 'plan.md', 900)
+  const { room, done } = await roomWith({ providers: { 'plan.md': a.hash } })
+  try {
+    const rec = await room.post('guy', 'a plan', { att: [a] })
+    assert.equal(room.waits(a), false, 'on its way by itself: the page draws it as it comes')
+    room.keepFiles(); await settle()
+    await room.removeLocalFile(a)
+    assert.equal(room.waits(a), true)
+    assert.equal(room.page({}).log.find((r) => r.id === rec.id).att[0].waits, true)
   } finally { done() }
 })

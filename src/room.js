@@ -15,7 +15,7 @@ import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
 import { RoomSearch } from './search.js'
 import { imageSize } from './image-size.js'
-import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_AGAIN, SOURCE_SETTLE, fileAttachments, isInside, isSource, placedNames, sourceRel, walkSources, wantedFiles } from './file-keep.js'
+import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_AGAIN, SOURCE_SETTLE, fileAttachments, isInside, isSource, placedNames, sourceRel, waitsForTouch, walkSources, wantedFiles } from './file-keep.js'
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 
@@ -56,8 +56,10 @@ const ACT_RECENT = 6 * 3600_000 // ...and steps within this one
 const ACT_BATCH = 400 // the newest steps a catch-up carries
 
 export class Room extends EventEmitter {
-  constructor ({ core, store, room, device, root = null, participants = {} }) {
+  constructor ({ core, store, room, device, root = null, participants = {}, downloads = null }) {
     super()
+    // this device's rule for what comes down by itself (file-keep.js downloadRule); none: everything
+    this.downloadRule = typeof downloads === 'function' ? downloads : () => null
     this.core = core
     this.store = store
     this.cfg = room // { name, topic, sharelink, root }
@@ -461,7 +463,21 @@ export class Room extends EventEmitter {
 
   // What a feed line needs from outside the window the page holds: the preview of the message a reply answers
   // (withQuote), and for a rename or a settings change, what it changed from (withBefore).
-  decorate (v, ids = this.blocked().ids) { return this.withBefore(this.withQuote(v, ids)) }
+  decorate (v, ids = this.blocked().ids) { return this.withWaits(this.withBefore(this.withQuote(v, ids))) }
+
+  // A file that is not on this device and does not come by itself is marked `waits` for the page: it says
+  // "Not downloaded" and a touch brings it, instead of the page pulling it down by drawing it.
+  withWaits (v) {
+    if (!v?.att?.some((a) => this.waits(a))) return v
+    return { ...v, att: v.att.map((a) => (this.waits(a) ? { ...a, waits: true } : a)) }
+  }
+
+  // Not here, and it stays that way until someone asks: this device's rule keeps it for a touch (file-keep.js),
+  // or the owner of this device took it off.
+  waits (att) {
+    if (att?.kind !== 'file' || !att.hash || this.localFile(att.hash) || this.fetching.has(att.hash)) return false
+    return this.store.removedFiles().has(att.hash) || waitsForTouch(att, this.downloadRule())
+  }
 
   // A rename carries the room's name before it (`was`), and a settings change the settings before it
   // (`before`: { text, order, agents }), so the line can say what moved even when the earlier one is far
@@ -1543,6 +1559,7 @@ export class Room extends EventEmitter {
     this.scanSourcesSoon()
     let wanted = []
     try {
+      const rule = this.downloadRule()
       wanted = wantedFiles(this.files(), {
         here: (h) => !!this.localFile(h),
         blocked: this.blocked().hashes,
@@ -1550,6 +1567,7 @@ export class Room extends EventEmitter {
         fetching: (h) => this.fetching.has(h),
         providers: (a) => this.providersOf(a).length,
         failed: this.fileFailures,
+        waits: (a) => waitsForTouch(a, rule),
       })
     } catch (err) { if (DEBUG) console.error('[files] keep:', err.message); return [] }
     const started = []

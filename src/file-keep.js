@@ -54,13 +54,41 @@ export function latestSources (records) {
 //   fetching(hash)  already on its way
 //   providers(att)  how many devices online hold it (a download with nobody to ask only waits and fails)
 //   failed          hash → { n, at }: how many tries failed in a row, and when the last one did
-export function wantedFiles (atts, { here, blocked, removed, fetching, providers, failed, now = Date.now() }) {
+//   waits(att)      this device's rule keeps it for a touch (downloadRule below)
+export function wantedFiles (atts, { here, blocked, removed, fetching, providers, failed, waits, now = Date.now() }) {
   return atts.filter((a) => {
-    if (here(a.hash) || blocked?.has(a.hash) || removed?.has(a.hash) || fetching?.(a.hash)) return false
+    if (here(a.hash) || blocked?.has(a.hash) || removed?.has(a.hash) || fetching?.(a.hash) || waits?.(a)) return false
     const f = failed?.get(a.hash)
     if (f && now - f.at < retryAfter(f.n)) return false
     return providers(a) > 0
   })
+}
+
+// ---- what comes down by itself ----
+
+// One rule per device, kept in its settings (the owner, 2026-12-09, asked whether big media comes to a phone by
+// itself or on a touch: "touch above a size. downloads should be selective or auto when desired. it should be a
+// setting by default"):
+//   all    everything shared comes down by itself
+//   size   by itself up to `most` bytes; a bigger file waits for a touch
+//   touch  nothing by itself: every file waits for a touch
+// A computer starts on `all` (a project's folder and its seats work from the files), a phone on `size`.
+export const DOWNLOAD_MODES = ['all', 'size', 'touch']
+const MB = 1024 * 1024
+export const DOWNLOAD_SIZES = [10 * MB, 50 * MB, 200 * MB, 1024 * MB]
+export const DOWNLOAD_MOST = 50 * MB
+
+export function downloadRule (saved, { phone = false } = {}) {
+  const mode = DOWNLOAD_MODES.includes(saved?.mode) ? saved.mode : (phone ? 'size' : 'all')
+  const most = Number.isFinite(saved?.most) && saved.most > 0 ? Math.floor(saved.most) : DOWNLOAD_MOST
+  return { mode, most }
+}
+
+// Does the rule keep this file for a touch? A file whose size nobody wrote counts as small.
+export function waitsForTouch (att, rule) {
+  if (!rule || rule.mode === 'all' || !DOWNLOAD_MODES.includes(rule.mode)) return false
+  if (rule.mode === 'touch') return true
+  return Number(att?.size) > rule.most
 }
 
 // Is `path` a file inside `dir` (and not `dir` itself, nor a path that climbs out of it)?

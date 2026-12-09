@@ -3,6 +3,7 @@
  * the agents on this device.
  */
 import React, { useEffect, useState } from 'react';
+import { DownloadsSetting } from './DownloadsSetting';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
@@ -178,6 +179,8 @@ export function SettingsPage({ phone, onBack, dock, bare }: { phone: boolean; on
         </View>
         <SettingsRow label="Can hold projects" hint={canHost ? 'Folders and seats live here.' : 'A phone: projects live on one of your computers.'} control={<Toggle value={canHost} onValueChange={() => {}} disabled />} divider={false} />
       </SettingsBlock>
+
+      <DownloadsSetting />
 
       <SettingsBlock icon="folder" title="Project folders" description="where each organization's projects live on this computer">
         <ProjectFolders orgs={orgNames(orderedRooms(state))} canHost={canHost} />

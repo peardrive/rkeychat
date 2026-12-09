@@ -141,7 +141,10 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   }, [topic, toast, dispatch, load]);
 
   // the same attachments the chat shows, so the viewer and its pages are the same here
-  const attachments = useMemo(() => list.map((f) => attachmentOf({ hash: f.hash, kind: 'file', name: f.name, mime: f.mime, size: f.size, w: f.w, h: f.h, url: f.url }, topic)), [list, topic]);
+  // (a file that waits for a touch has nothing to open until it is here: the viewer does not pull it down by
+  // paging onto it)
+  const waiting = list.map((f, i) => (f.waits && standings[i] !== 'here' ? '1' : '0')).join('');
+  const attachments = useMemo(() => list.map((f, i) => attachmentOf({ hash: f.hash, kind: 'file', name: f.name, mime: f.mime, size: f.size, w: f.w, h: f.h, url: f.url }, topic, waiting[i] === '1' ? 'away' : undefined)), [list, topic, waiting]);
   const viewable = useMemo(() => new Set(viewableAttachments(attachments).map((v) => v.index)), [attachments]);
   const latest = useRef({ list, standings, attachments, viewable });
   latest.current = { list, standings, attachments, viewable };

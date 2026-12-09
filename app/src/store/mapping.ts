@@ -14,8 +14,13 @@ export function attachmentUrl(a: Attachment, topic: string | null | undefined): 
   return `/api/blob/${a.hash}?${[room, a.mime ? `mime=${encodeURIComponent(a.mime)}` : ''].filter(Boolean).join('&')}`;
 }
 
-export function attachmentOf(a: Attachment, topic?: string | null): NonNullable<ChatMessage['attachments']>[number] {
+/**
+ * `state` is given for a file that is not on this device and does not come by itself (`away`), or that is coming
+ * after a touch (`fetching`): it then has nothing to draw or open, so drawing the message does not pull it down.
+ */
+export function attachmentOf(a: Attachment, topic?: string | null, state?: 'away' | 'fetching'): NonNullable<ChatMessage['attachments']>[number] {
   const audio = a.kind !== 'file';
+  if (state && !audio) return { id: a.hash, name: a.name ?? 'File', size: a.size, kind: a.mime?.startsWith('image/') ? 'image' : a.mime?.startsWith('video/') ? 'video' : undefined, mime: a.mime, width: a.w, height: a.h, state };
   const url = attachmentUrl(a, topic);
   const kind = audio ? 'audio' : a.mime?.startsWith('image/') ? 'image' : a.mime?.startsWith('video/') ? 'video' : undefined;
   return {
@@ -65,7 +70,7 @@ export function controlLine(rec: Rec): string {
 }
 
 /** A message, an activity record, an ask or a control as the chat list shows it. */
-export function toChatMessage(rec: Rec, opts: { me?: string | null; reactions?: Reactions; topic?: string | null } = {}): ChatMessage {
+export function toChatMessage(rec: Rec, opts: { me?: string | null; reactions?: Reactions; topic?: string | null; fileState?: (a: Attachment) => 'away' | 'fetching' | undefined } = {}): ChatMessage {
   const system = rec.kind === 'activity' || rec.kind === 'control' || rec.kind === 'fold';
   const ask = rec.kind === 'ask';
   return {
@@ -76,7 +81,7 @@ export function toChatMessage(rec: Rec, opts: { me?: string | null; reactions?: 
     text: rec.kind === 'activity' ? `${rec.name}: ${rec.text ?? ''}` : rec.kind === 'fold' ? `${rec.name} ${rec.text ?? ''}` : rec.kind === 'control' ? controlLine(rec) : ask ? `asks for ${rec.tool ?? 'a tool'}: ${rec.what ?? ''}` : rec.text ?? '',
     re: rec.re?.length ? rec.re : undefined,
     reactions: system ? undefined : reactionsOf(opts.reactions, rec.id, opts.me ?? null),
-    attachments: rec.att?.length ? rec.att.map((a) => attachmentOf(a, opts.topic)) : undefined,
+    attachments: rec.att?.length ? rec.att.map((a) => attachmentOf(a, opts.topic, opts.fileState?.(a))) : undefined,
     pending: rec.pending || undefined,
     redacted: rec.redacted ? true : undefined,
     system: system || undefined,

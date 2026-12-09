@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -120,6 +120,9 @@ export interface Api {
   debugFollow(body: { link: string }): Promise<{ host: string; following: string[] }>;
   debugUnfollow(body: { host: string }): Promise<{ host: string; following: string[] }>;
   devices(): Promise<Device[]>;
+  /** What comes down to this device by itself; a change is taken at once (what it lets through starts coming). */
+  downloads(): Promise<Downloads>;
+  setDownloads(body: Partial<Downloads>): Promise<Downloads>;
   workspace(): Promise<{ workspace: string }>;
   setWorkspace(body: { workspace: string }): Promise<{ workspace: string }>;
   /** This computer's project folders (src/places.js). */
@@ -237,6 +240,8 @@ export const httpApi: Api = {
   pendingProjects: () => get('projects/pending'),
   bindFolder: (b) => post('rooms/folder', b),
   devices: () => get('devices'),
+  downloads: async () => (await get<{ downloads: Downloads }>('settings')).downloads,
+  setDownloads: async (b) => (await post<{ downloads: Downloads }>('settings', { downloads: b })).downloads,
   workspace: () => get('workspace'),
   setWorkspace: (b) => post('workspace', b),
   places: () => get('places'),

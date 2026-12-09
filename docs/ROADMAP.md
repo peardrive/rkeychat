@@ -30,14 +30,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   4. A file deleted from `sources/` on one device: today it stays in the space and on the other devices (the
      folder only collects). Wanted: decide with Guy whether a deletion follows to every device, and if so how it is
      undone (nothing irrevocable, as with people).
-  5. The download setting (Guy's third answer, below): what comes down by itself and what waits for a touch, by
-     size, as a setting with a default. Today every shared file comes down by itself on every device.
+  5. The download setting (Guy's third answer, below): Done, below ("What comes down to a device by itself is a
+     setting"). Left of it: the default was chosen without him (a computer everything, a phone up to 50 MB), for
+     his word; and a rule per project or per kind of file ("selective"), if one rule per device is not enough.
   6. More than 1000 files in a sources folder: the rest are not shared and only the daemon's log says so. Wanted:
      the Files page says it.
   Asked of Guy on 2026-12-09 (one folder or the whole project folder; which devices may add; a large source on
   the phone), and his answers the same day: "1. the one sources folder, imo 2. yes they can all work from the same
   source and if there isn't one any can add it 3. touch above a size. downloads should be selective or auto when
-  desired. it should be a setting by default". Answers 1 and 2 are built (Done, below); answer 3 is piece 5.
+  desired. it should be a setting by default". All three are built (Done, below).
   Still open: how an app's own files are told from sources (a folder per app, or the app manifest of
   `docs/app-spaces.md`), piece 3; what a deletion does, piece 4.
   The same day, a second note (`2026-12-09T19-15-39`; Guy: "when I drop images into this chat this should literally
@@ -637,6 +638,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **What comes down to a device by itself is a setting: everything, up to a size, or only what is touched**
+  (2026-12-09; Guy, the third of his answers on "A project's sources" in Next: "touch above a size. downloads
+  should be selective or auto when desired. it should be a setting by default"). Settings › Downloads, on the
+  phone and the computer alike: Everything / Up to a size (10 MB, 50 MB, 200 MB, 1 GB) / On a touch. The rule is
+  the device's own (`settings.json`, `downloads: { mode, most }`), kept across restarts, taken at once: what a new
+  rule lets through starts coming without a touch. A computer starts on Everything (a project's folder and its
+  seats work from the files), a phone on Up to a size, 50 MB: that default is mine, for Guy's word. A file the
+  rule holds back says "Not downloaded" in the conversation (a chip with a download mark, whatever its kind, so
+  drawing a message never pulls a film down) and under Files; a touch brings it, "Downloading…", then it draws as
+  any file. A touch always downloads, whatever the rule. A file taken off this device says "Not downloaded" in
+  the conversation too (before, a blank tile). No message, no seat, no tokens anywhere in it.
+  In the code: `downloadRule`, `waitsForTouch` (src/file-keep.js); `room.waits`, the `waits` mark on the page's
+  copy of a record and on `/api/files` (the signed record is untouched); `GET /api/file` answers 404 for a file
+  that waits; `GET`/`POST /api/settings` carry `downloads`. The page: `DownloadsSetting`, `store/downloads.ts`,
+  `waitingState` (files.ts), and a staged copy of PearKit's `Attachments` for the two words (pending-pearkit;
+  PearKit's says "elsewhere" and "fetching…": to settle when rKeyChat moves to develop).
+  Proven: unit tests (the daemon's 222, the page's 230); the dev page looked at on phone and desktop widths; two
+  throwaway devices on a network of their own, no seat: the small file came by itself in 9 s, the 12 MB one
+  waited past every look, drawing it answered 404, a touch brought it whole, the rule held across a restart, a
+  change to Everything brought the next one in 1 s, and On a touch held even a one-line file.
+  Not proven: the real phone (its `src` copy and bundle come before a ship). Known gap: a message already on
+  screen when its file is taken off this device learns it only when the thread is loaded again. Commit PENDING.
 
 - **The sources folder of a project is watched by the app: what is saved there is in the space, with no message
   and no agent** (2026-12-09; Guy's words, his rule and his three answers are on "A project's sources" in Next).
