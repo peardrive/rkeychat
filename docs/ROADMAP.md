@@ -660,7 +660,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   waited past every look, drawing it answered 404, a touch brought it whole, the rule held across a restart, a
   change to Everything brought the next one in 1 s, and On a touch held even a one-line file.
   Not proven: the real phone (its `src` copy and bundle come before a ship). Known gap: a message already on
-  screen when its file is taken off this device learns it only when the thread is loaded again. Commit PENDING.
+  screen when its file is taken off this device learns it only when the thread is loaded again. Commit 0a69aa1.
 
 - **The sources folder of a project is watched by the app: what is saved there is in the space, with no message
   and no agent** (2026-12-09; Guy's words, his rule and his three answers are on "A project's sources" in Next).
