@@ -27,7 +27,10 @@ rooms
   rkeychat invitations [grant|deny|cancel TOPIC]   what is outstanding, and who is waiting on you
 
 sign a device in to your account       (the NEW device shows the code; a device that holds the account answers it)
-  rkeychat login                       on the new device: show its sign-in code (a QR and a link), wait for the yes
+  rkeychat login [--yes]               on the new device: show its sign-in code (a QR and a link); when a device answers,
+                                       it shows who (the account, its key, the device, its key) and asks y/N before
+                                       anything is signed; --yes answers yes by itself (a box nobody sits at)
+  rkeychat login confirm|refuse        that answer, from another terminal
   rkeychat login cancel                take the code away
   rkeychat device add LINK [--yes]     on the account's device: answer that code; shows who asks, --yes says yes at once
 
@@ -164,6 +167,12 @@ const fmt = (r) => r.kind === 'ask'
 
 // what a new device asked for, after this device answered its sign-in code
 function deviceAsk (r) {
+  const k = (ref) => String(ref ?? '').replace(/^[a-z0-9]+:/i, '').slice(0, 12) + '…'
+  if (r.waiting && r.seen) {
+    console.log('The new device heard this one. Its person is asked first: it shows who answered, to compare with this:')
+    console.log(`  account  @${r.self.account}  key ${k(r.self.accountKey)}\n  device   "${r.self.device}"  key ${k(r.self.deviceKey)}`)
+    return console.log('After the yes there, its request is listed here: rkeychat invitations')
+  }
   if (r.waiting) return console.log('The new device has not answered yet (is it still showing its code?). When it does, it is listed here: rkeychat invitations')
   if (r.added) return console.log(`${r.added} is signed in, in ${r.rooms} room(s).`)
   const a = r.ask
@@ -423,6 +432,9 @@ switch (cmd) {
     // it and says yes; nothing is pasted here. (docs/how-a-device-signs-in.md)
     if (!(await running())) die('start the daemon first (rkeychat start --background), then run this again')
     if (pos[0] === 'cancel') { await api('POST', '/api/login/show/cancel'); console.log('the code is taken away'); break }
+    if (pos[0] === 'confirm') { const c = await api('POST', '/api/login/show/confirm'); console.log(c.status === 'asked' ? `Yes: the request went to ${c.by} for @${c.account}. Now say yes there.` : `Not signed in: ${c.reason}`); break }
+    if (pos[0] === 'refuse') { await api('POST', '/api/login/show/refuse'); console.log('No: nothing was signed. For another try: rkeychat login'); break }
+    const k = (ref) => String(ref ?? '').replace(/^[a-z0-9]+:/i, '').slice(0, 12) + '…'
     let v = await api('POST', '/api/login/show')
     if (v.status === 'waiting') {
       const QRCode = (await import('qrcode')).default
@@ -438,7 +450,22 @@ switch (cmd) {
     for (;;) {
       if (v.status !== said) {
         said = v.status
-        if (v.status === 'asked') console.log(`\n${v.by} answered for @${v.account}. It now shows this device's name and key ("${v.device.name}", ${v.device.ref.slice(8, 20)}…): say yes there.`)
+        if (v.status === 'confirm') {
+          // this device's own person looks before anything is signed (Guy, 2026-12-09: "Don't trust, verify")
+          console.log(`\nA device answered this code. Compare with ITS screen before saying yes:`)
+          console.log(`  account  @${v.account}  key ${k(v.accountKey)}\n  device   "${v.by}"  key ${k(v.byKey)}`)
+          if (opt.yes) { console.log('--yes: confirmed without asking'); v = await api('POST', '/api/login/show/confirm'); continue }
+          if (process.stdin.isTTY) {
+            const rl = (await import('node:readline/promises')).createInterface({ input: process.stdin, output: process.stdout })
+            const a = (await rl.question('Is that your account, on your device? [y/N] ')).trim().toLowerCase()
+            rl.close()
+            if (a === 'y' || a === 'yes') { v = await api('POST', '/api/login/show/confirm'); continue }
+            await api('POST', '/api/login/show/refuse').catch(() => {})
+            die('No: nothing was signed. For another try: rkeychat login')
+          }
+          console.log('Say yes: rkeychat login confirm     No: rkeychat login refuse')
+        }
+        if (v.status === 'asked') console.log(`\nThe request went to ${v.by} for @${v.account}. It now shows this device's name and key ("${v.device.name}", ${v.device.ref.slice(8, 20)}…): say yes there.`)
         if (v.status === 'joined') { console.log(`\nSigned in to @${v.account}: ${v.joined.length} room(s)${v.joined.length ? ': ' + v.joined.join(', ') : ''}`); break }
         if (v.status === 'failed') die(`\nNot signed in: ${v.reason}`)
         if (v.status === 'none') die('\nThe code expired or was taken away. Run it again: rkeychat login')

@@ -82,18 +82,45 @@ export type Invitation = { code: string; topic: string; expires: number; room: s
 /**
  * This device's own sign-in code (`POST /api/login/show`, `GET /api/login/show`, `device-code` push), shown on a NEW
  * device: a pearcore:// link and its QR, which a device that holds the account scans or pastes (Account › Add a
- * device). 'waiting': nobody used it yet. 'asked': an account's device (`by`, for `account`) has this device's
- * request and its person has not answered. 'joined': signed in, with the projects that came. 'failed': `reason`.
+ * device). 'waiting': nobody used it yet. 'confirm': an account's device answered (`by`, for `account`): THIS
+ * device's person is shown who, and nothing is signed until they say yes (`confirmDeviceCode`) or no
+ * (`refuseDeviceCode`). 'asked': they said yes; that device has this device's request and its person has not answered. 'joined': signed in, with the projects that came. 'failed': `reason`.
  * The pushed event never carries the code (docs/how-a-device-signs-in.md).
  */
-export type DeviceCode = { status: 'none' | 'waiting' | 'asked' | 'joining' | 'joined' | 'failed'; code?: string; qr?: string; topic?: string; expires?: number; reason?: string | null; account?: string | null; by?: string | null; joined?: string[] | null; device?: { name: string; ref: string } };
+export type DeviceCode = {
+  status: 'none' | 'waiting' | 'confirm' | 'asked' | 'joining' | 'joined' | 'failed';
+  code?: string;
+  qr?: string;
+  topic?: string;
+  expires?: number;
+  reason?: string | null;
+  /** The account that answered, and the device it answered from. Their NAMES are what that device said. */
+  account?: string | null;
+  by?: string | null;
+  /** Public keys, to compare with the other screen: the account key signed the code's one-time number, the device key signed the answer. */
+  accountKey?: string | null;
+  byKey?: string | null;
+  joined?: string[] | null;
+  device?: { name: string; ref: string };
+};
 
 /**
  * The account's device answered a new device's code (`POST /api/login/add`). `ask`: the new device's request, to say
  * yes or no to (grant / deny with `topic`). `waiting`: the new device has not answered yet; the ask arrives as a
  * `login-ask`. `added`: it was already let in.
  */
-export type AddDeviceAnswer = { topic: string; action: 'device'; ask?: LoginAsk; waiting?: boolean; added?: string; rooms?: number };
+export type AddDeviceAnswer = {
+  topic: string;
+  action: 'device';
+  ask?: LoginAsk;
+  waiting?: boolean;
+  /** The new device heard the answer: its own person is shown who answered and says yes there first. */
+  seen?: boolean;
+  /** What the new device shows about THIS one (public keys), so the two screens can be compared. */
+  self?: { account: string; accountKey: string; device: string; deviceKey: string };
+  added?: string;
+  rooms?: number;
+};
 
 /** A saved debug note (`GET /api/debug/notes` → notes[]): note.json plus where it is. */
 export type DebugNoteInfo = { id: string; startedAt?: string; seconds?: number; steps?: number; app?: string; where?: Record<string, unknown>; noAudio?: string; audio?: string | null; dir?: string; from?: string };

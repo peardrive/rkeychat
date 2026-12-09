@@ -904,7 +904,15 @@ test('account on the phone: the picture and the devices; Add a device takes the 
     assert.match(await page.getByTestId('add-device-error').innerText(), /starts with pearcore:\/\//);
     await page.getByTestId('add-device-code').fill('pearcore://3mJr7AoUXx2WqdKKKK');
     await page.getByTestId('add-device-submit').tap();
-    // the new device's request comes back: who it is, to compare with its screen, before anything is given
+    // the new device heard it and asks ITS person first: this device shows what the new one is showing, to compare
+    const waiting = page.getByTestId('add-device-waiting');
+    await waiting.waitFor({ timeout: 4000 });
+    assert.equal(await waiting.getAttribute('data-seen'), 'yes');
+    await page.getByText('Say yes on the new device first').first().waitFor();
+    assert.match(await page.getByTestId('add-device-self-account').innerText(), /@guy[\s\S]*account key 9c41d07be25a…/);
+    assert.match(await page.getByTestId('add-device-self-device').innerText(), /studio[\s\S]*key 5be2c7a1904f…/);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-seen-phone.png') });
+    // after the yes there, the new device's request comes: who it is, to compare with its screen, before anything is given
     const ask = page.getByTestId('add-device-ask');
     await ask.waitFor({ timeout: 4000 });
     assert.match(await page.getByText('Sign "thinkpad" in to your account?').first().innerText(), /thinkpad/);
@@ -969,15 +977,57 @@ test('sign this device in, on the phone: it shows its own code and key, says who
     assert.equal(await page.getByTestId('device-code').locator('input:not([readonly]), textarea:not([readonly])').count(), 0, 'no field to type or paste into on the new device');
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-phone.png') });
-    // a device of the account scanned it (the mock answers after three seconds)
-    await page.getByText(/macbook answered for @guy/).waitFor({ timeout: 6000 });
+    // a device of the account scanned it (the mock answers after three seconds): THIS device's person is asked first
+    const who = page.getByTestId('device-code-who');
+    await who.waitFor({ timeout: 6000 });
+    await page.getByText('Is this your account?').first().waitFor();
     assert.equal(await qr.count(), 0, 'the code is used: it is no longer shown');
+    assert.match(await page.getByTestId('device-code-account').innerText(), /@guy[\s\S]*account key 9c41d07be25a…/);
+    assert.match(await page.getByTestId('device-code-by').innerText(), /macbook[\s\S]*key 71f3a8c02d6e…/);
+    assert.match(await page.getByTestId('device-code-line').innerText(), /macbook answered for @guy\. Nothing is signed yet/);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-confirm-phone.png') });
+    // and nothing goes on by itself: it waits for the yes here
+    await page.waitForTimeout(4500);
+    assert.equal(await page.getByTestId('device-code').getAttribute('data-status'), 'confirm');
+    await page.getByTestId('device-code-yes').tap();
+    await page.getByText(/You said yes here\. Now say yes on macbook/).waitFor({ timeout: 4000 });
+    assert.match(await page.getByTestId('device-code-self').innerText(), /studio/, 'now this device shows its own name and key, for the other screen');
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-asked-phone.png') });
-    // and its person said yes
+    // and the other device's person said yes
     await page.getByText(/Signed in to @guy: \d+ projects?/).waitFor({ timeout: 8000 });
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-joined-phone.png') });
     await page.getByTestId('device-code-done').tap();
     await page.getByTestId('device-code').waitFor({ state: 'detached', timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('the answer came while the code waited in the background: the question opens by itself, and a no signs nothing (2026-12-09)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('guy', { exact: true }).last().click();
+    await page.getByTestId('account-page').waitFor({ timeout: 4000 });
+    await page.getByTestId('account-sign-in').click();
+    await page.getByTestId('device-code-qr').waitFor({ timeout: 4000 });
+    await page.getByText('Keep waiting in the background').click();
+    await page.getByTestId('device-code').waitFor({ state: 'detached', timeout: 4000 });
+    // a device answers: nobody opened anything, and the person is asked
+    const who = page.getByTestId('device-code-who');
+    await who.waitFor({ timeout: 6000 });
+    assert.equal(await page.getByTestId('device-code-who').count(), 1, 'asked once, not by two dialogs');
+    assert.match(await who.innerText(), /@guy[\s\S]*account key 9c41d07be25a…[\s\S]*macbook[\s\S]*key 71f3a8c02d6e…/);
+    assert.match(await page.getByTestId('device-code-yes').innerText(), /Yes, sign in to @guy/);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-confirm-desktop.png') });
+    await page.getByTestId('device-code-no').click();
+    await page.getByText(/Not signed in: you said no to macbook\./).waitFor({ timeout: 4000 });
+    await page.getByTestId('device-code-again').waitFor();
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-refused-desktop.png') });
+    await page.waitForTimeout(4500);
+    assert.equal(await page.getByText(/Signed in to @guy/).count(), 0, 'a no is the end of that code');
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

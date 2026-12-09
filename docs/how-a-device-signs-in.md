@@ -5,6 +5,10 @@ which gives me their public key and connection space, which i sign and then retu
 temporary space"). It follows the code step by step and assumes nothing. Line numbers are those of that day; the
 function names are what to search for when they have moved.
 
+Changed the same day: **the new device now asks its own person before it signs anything** (Guy: "I think a simple
+'confirm' from the original device is safe and not too painful. Let's then check the details before signing the
+opposite side of the handshake. Don't trust, verify and all that."). That is step 5 below.
+
 Two devices are in the story:
 
 - **the new device** (say, the Linux machine): has rKeyChat, is not on your account yet;
@@ -15,13 +19,18 @@ Two devices are in the story:
 1. The new device shows a code (a link and its QR). Nothing is typed or pasted on it.
 2. The account's device scans or pastes that code. It learns the new device's key and where to meet it.
 3. The account's device goes there and says "I am @guy's account", signed with the account key.
-4. The new device answers with a request: its own key, and the key of each name on it, each saying in writing
+4. The new device checks that signature and shows you who answered: the account's name and key, the answering
+   device's name and key. The account's device shows the same two keys. **You say yes or no on the new device.**
+   Until that yes it has signed nothing and sent nothing but "I heard you".
+5. On a yes, the new device sends a request: its own key, and the key of each name on it, each saying in writing
    "I agree to be under that account".
-5. The account's device shows you the new device's name and key. You say yes or no.
-6. On a yes, the account key writes the new device into the member record of every project you own, and sends
+6. The account's device shows you the new device's name and key. **You say yes or no there.**
+7. On a yes, the account key writes the new device into the member record of every project you own, and sends
    back where those projects are.
-7. The new device joins them. The meeting place is thrown away.
-8. Every project you make later reaches the new device by itself.
+8. The new device joins them. The meeting place is thrown away.
+9. Every project you make later reaches the new device by itself.
+
+Two yeses, one on each device, each after looking at the other one's keys.
 
 ## The words
 
@@ -91,8 +100,8 @@ step; or `rkeychat login` in a terminal).
 - It gives the page the link and a QR picture of it (`withQr`).
 
 *What you see:* the QR, the link, "This device: zorin, key 4665a6ec194a…", and "Waiting for your other device".
-The code is good once and for an hour. "Take the code away" (`unshow()`, line 343) leaves the space, and the code
-is dead.
+The code is good once and for an hour. "Take the code away" (`unshow()`, line 347) leaves the space, and the code
+is dead; if a device had already answered, it is told so and stops waiting.
 
 Only this device's own page can ask for the code or see it: the routes refuse a caller from another machine, and
 the event that tells the pages the status changed carries no code (`src/server.js:209`, `1017`).
@@ -116,13 +125,15 @@ is something only a device that saw this very code can know.
 *What you do:* Account, "Add a device". On a phone the camera opens; on a computer there is a field to paste the
 link and a button for the computer's camera. Or `rkeychat device add 'LINK'`.
 
-*What happens:* `POST /api/login/add` (`src/server.js:1022`) calls `add(code)` (`src/login.js:363`).
+*What happens:* `POST /api/login/add` (`src/server.js:1026`) calls `add(code)` (`src/login.js:421`).
 
 It refuses, with the reason on screen, when:
 
 - the link is a project invitation (`"that is an invitation, not a new device's sign-in code"`);
-- this device has no person on it, or does not hold the account key (line 370);
-- the key in the code is this device's own (line 371: you scanned your own screen).
+- this device has no person on it, or does not hold the account key (line 428);
+- the key in the code is this device's own (line 429: you scanned your own screen);
+- the new device already said no to that code, or took it away ("that code is over … Show a new code on the new
+  device"): said at once, without calling into an empty space.
 
 Otherwise it joins the new device's space with the link (`core.space.join`), and writes down an entry for it
 (an "offer", kept in `invitations.json` so it survives a restart): the space, the number from the code, and
@@ -130,7 +141,7 @@ Otherwise it joins the new device's space with the link (`core.space.join`), and
 
 ### 4. The account's device says who it is
 
-`#hail()` (`src/login.js:401`) sends one message into the space, type `device-hi`:
+`#hail()` (`src/login.js:467`) sends one message into the space, type `device-hi`:
 
 ```
 root        the account's public key
@@ -145,22 +156,47 @@ topic ties the signature to this one space, so it cannot be reused anywhere else
 
 The two devices may take a few seconds to find each other on the network, and a message said into an empty space
 is lost. So it is said again: every 3 seconds for the first minute, then every 30 seconds, until the new device
-answers (`KNOCK_FAST`, `KNOCK_CALM`, `FAST_FOR`).
+answers "I heard you" (`KNOCK_FAST`, `KNOCK_CALM`, `FAST_FOR`).
 
-### 5. The new device checks it, and asks to be signed in
+### 5. The new device checks it, and asks ITS person
 
-`#onShown()` (`src/login.js:436`) receives `device-hi`.
+`#onShown()` (`src/login.js:502`) receives `device-hi`.
 
-1. **It checks the proof** (`checkProof`, line 446) against the account key the message names and its own number.
+1. **It checks the proof** (`checkProof`, line 512) against the account key the message names and its own number.
    A wrong or missing signature: ignored, without a word.
 2. **Once only.** The first account to answer has the code. A second one is told "that code has already been
    used"; after the hour, "that code has expired".
-3. **It takes the account's name** (`#becomeIfLogin`, line 660). If the device has no person yet, or one with no
-   projects, it gets a fresh key for the name `guy` (the old name's key is kept aside, never thrown away). If the
-   device is already somebody else **and is in projects**, it refuses and both screens say why:
-   "this device is already @bob and is in 1 room(s) …". (Until this change that refusal went to a log file and
-   both sides waited for ever. This is what "no activity or change" on the Linux machine was.)
-4. **It builds the request** (`joinRequest`, `src/room.js:1678`):
+3. **Could it take that account's name at all?** (`#loginRefusal`, line 732, which changes nothing.) If the device
+   is already somebody else **and is in projects**, it refuses and both screens say why: "this device is already
+   @bob and is in 1 room(s) …". (Until the turn-around that refusal went to a log file and both sides waited for
+   ever. This is what "no activity or change" on the Linux machine was.)
+4. **It stops there and asks you.** It writes down who answered (the account key, the account's name, the
+   answering device's key and name), sets its status to `confirm`, and sends one small message back, type
+   `device-seen`: "I heard you, my person is looking". At this point the new device has **taken no name, signed
+   no consent and sent no request**. The only things it has said are that it exists and that it heard.
+
+*What you see on the new device:* "Is this your account?", `@guy  account key 9c41d07be25a…`, "Answered from:
+macbook, key 71f3a8c02d6e…", with **No** and **Yes, sign in**. In a terminal, `rkeychat login` prints the same two
+lines and asks `[y/N]`.
+
+*What you see on the account's device:* "Say yes on the new device first", and its own two lines: `@guy  account
+key 9c41d07be25a…`, `macbook  key 71f3a8c02d6e…` (`add()` returns them as `self` once it has `device-seen`).
+**The two screens show the same two keys, or something is wrong.** The names are only what the other side says;
+the keys are what it proved: the account key by the proof in step 4, the device key because pearcore signs every
+message with it.
+
+A **no** (`refuse()`, line 398; `POST /api/login/show/refuse`) ends the code. The account's device is told ("the
+person at the new device said no") and stops waiting. Nothing was signed, so there is nothing to undo. The same
+happens if the code is taken away or its hour runs out while the question is open.
+
+### 5b. Your yes on the new device: it asks to be signed in
+
+`confirm()` (`src/login.js:363`; `POST /api/login/show/confirm`; `rkeychat login confirm`, or `rkeychat login --yes`
+for a script that has no person to ask).
+
+1. **It takes the account's name** (`#becomeIfLogin`, line 740). If the device has no person yet, or one with no
+   projects, it gets a fresh key for the name `guy` (the old name's key is kept aside, never thrown away).
+2. **It builds the request** (`joinRequest`, `src/room.js:1678`):
 
    ```
    device        the device key, the device's name, and the device key's consent to the account key
@@ -169,22 +205,26 @@ answers (`KNOCK_FAST`, `KNOCK_CALM`, `FAST_FOR`).
    ```
 
    Every consent is signed by the key it is about. Nothing here is signed by the account, and nothing gives the
-   device any right yet: it is an application.
-5. It sends the request in the space, type `device-req`, addressed to the device that answered (`to`), and says
-   it again on the same rhythm until it is answered. Its screen changes to "macbook answered for @guy. Say yes
-   there."
+   device any right yet: it is an application. This is "the opposite side of the handshake", and it is signed
+   only now.
+3. It sends the request in the space, type `device-req`, addressed to the device that answered (`to`), and says
+   it again on the same rhythm until it is answered. Its screen changes to "You said yes here. Now say yes on
+   macbook, after comparing this device's name and key with its screen."
+
+A "you are in" (`login-ok`) from the account's device counts only after this yes (line 551): an account that
+answers and at once says "you are in" signs nothing in.
 
 ### 6. The account's device checks the request and asks you
 
-`#onScanned()` (`src/login.js:507`) receives `device-req`. Three checks, all against the key from the code:
+`#onScanned()` (`src/login.js:568`) receives `device-req`. Three checks, all against the key from the code:
 
 1. **The sender is that key.** pearcore signs every message with the sending device's key; a message from any
-   other device in the space is ignored (line 510).
-2. **It is addressed to this device** (line 516). Everything said in the space reaches everyone holding the code,
+   other device in the space is ignored (line 571).
+2. **It is addressed to this device** (line 577). Everything said in the space reaches everyone holding the code,
    so an answer meant for someone else is not taken.
-3. **The key that asks to be enrolled is that key** (line 527). The device cannot ask on behalf of another key.
+3. **The key that asks to be enrolled is that key** (line 598). The device cannot ask on behalf of another key.
 
-Then it stops repeating its hello and raises the question: the event `login-ask`, with the new device's name, its
+Then it raises the question: the event `login-ask`, with the new device's name, its
 key and the names that would sign in.
 
 *What you see:* `Sign "zorin" in to your account?`, the key `4665a6ec194a…`, "Signs in with: guy (human)", and
@@ -207,8 +247,8 @@ For **every project this account owns**, it calls `room.approve(request, { asOwn
 | your name's key on that device | `guy@zorin` | `bind`, `chat`, `admin` | messages signed by this key are yours: it may post and steer |
 | each agent's key on that device | its name | `bind`, `chat`, `agent` | that agent may post |
 
-Each line holds the consent from step 5 inside it. The rule that makes the new device *you* and not a second
-person named guy is `ownDevice` (line 745): a human of the owner's own name, arriving through a device sign-in,
+Each line holds the consent from step 5b inside it. The rule that makes the new device *you* and not a second
+person named guy is `ownDevice` (`src/room.js:745`): a human of the owner's own name, arriving through a device sign-in,
 is enrolled as a key directly under the account key, labelled `guy@zorin`.
 
 The member record travels with the project, so every device in each project learns of the new lines by itself
@@ -220,8 +260,8 @@ Still in `#letIn()`: one message into the space, type `login-ok`, with the card 
 the device into. This is the only moment a project's link crosses the throwaway space, and it happens after the
 device is already a member.
 
-On the new device (`#onShown`, line 490): it keeps **only the cards whose account key is the one that answered
-in step 4**, joins each (`#joinRooms`, line 421, then `joinRoom`, `src/daemon.js:1020`: join the project's space,
+On the new device (`#onShown`, line 551): it keeps **only the cards whose account key is the one that answered
+in step 4**, joins each (`#joinRooms`, line 487, then `joinRoom`, `src/daemon.js:1020`: join the project's space,
 write it to `config.json`, open it), and its screen says "Signed in to @guy: 5 projects". Five seconds later it
 leaves the throwaway space; the account's device closes its side after thirty.
 
@@ -242,10 +282,13 @@ every project" runs the same thing by hand.
 | # | From | Type | Holds | Signed proof inside |
 |---|---|---|---|---|
 | 1 | account's device | `device-hi` | account key, account name, its device key and name | the account key over (topic, number) |
-| 2 | new device | `device-req` | the request: device key and each name's key | each key's consent to the account key |
-| 2' | new device | `device-refused` | the reason | |
-| 3 | account's device | `login-ok` | the projects' cards | (the enrollments themselves are in each project's record) |
-| 3' | account's device | `login-refused` | the reason | |
+| 2 | new device | `device-seen` | nothing: "I heard you, my person is looking" | |
+| | | *the yes on the new device* | | |
+| 3 | new device | `device-req` | the request: device key and each name's key | each key's consent to the account key |
+| 3' | new device | `device-refused` | the reason (already somebody else; its person said no; the code was taken away or ran out) | |
+| | | *the yes on the account's device* | | |
+| 4 | account's device | `login-ok` | the projects' cards | (the enrollments themselves are in each project's record) |
+| 4' | account's device | `login-refused` | the reason | |
 
 Every message is also signed by the sending device's key, by pearcore.
 
@@ -258,14 +301,16 @@ Every message is also signed by the sending device's key, by pearcore.
 | saw the code and answers in the space as if they were the new device | the sender must be the key in the code (step 6.1) |
 | is the new device, but asks for another key to be enrolled | the key asked for must be the key in the code (step 6.3) |
 | scans the same code second | used once (step 5.2) |
+| saw the code and holds an account key of their own (a real account, but not yours) | you, on the new device: the account's name and key and the answering device's key are shown, and nothing is signed before your yes (step 5.4) |
+| answers and says "you are in" without waiting for your yes | a `login-ok` counts only after the yes on the new device (step 5b) |
 | answers `login-ok` with cards of some other account | only cards of the account that answered are joined (step 8) |
 | shows you a code from a machine that is not the one in front of you | you: the name and the key on both screens (step 6) |
 
 ## What it does not do, and open questions (2026-12-09)
 
-1. **The new device does not ask its own person.** Whoever sees its code and holds *any* account key can sign it
-   in to *their* account; the new device says who answered but does not wait for a yes. The page says "Show it
-   only to your own device". Open: should the new device confirm the account's name before it sends its request?
+1. ~~The new device does not ask its own person.~~ **Closed the same day**: it asks, with both keys, and signs
+   nothing before the yes (step 5). What is left of it: the comparison is by eye, twelve characters of each key.
+   A person who says yes without looking is signed in to whoever answered.
 2. **Only the device with the account key can add one.** A phone that was itself signed in holds no account key,
    so it cannot scan a new device's code today. Passing the code on to the key's device is not simple: the code
    is a credential and a project is read by all its members. It needs a channel only your own devices read, or
@@ -282,7 +327,11 @@ Every message is also signed by the sending device's key, by pearcore.
 
 ```
 rkeychat login                      # on the new device: shows the QR and the link, waits
-rkeychat device add 'LINK'          # on the account's device: shows the new device's name and key
+rkeychat device add 'LINK'          # on the account's device: prints its own account key and device key
+                                    # the new device prints who answered and asks [y/N]
+rkeychat login confirm              # that yes, from another terminal   (rkeychat login refuse: the no;
+                                    #   rkeychat login --yes: no question, for a script)
+rkeychat invitations                # on the account's device: the request, with the new device's name and key
 rkeychat invitations grant TOPIC    # yes        (or: rkeychat device add 'LINK' --yes)
 rkeychat invitations deny TOPIC     # no
 rkeychat login cancel               # on the new device: take the code away
@@ -299,12 +348,15 @@ device. On the live dev page (`npm --prefix app run dev:phone`) both dialogs run
 ## Where it is tested
 
 - `test/device-sign-in.test.js`: the handshake, the proof, used once, the refusals, the address on each answer,
-  the wrong key.
+  the wrong key; that nothing but `device-seen` leaves the new device before its person's yes; the no on the new
+  device; a "you are in" nobody asked for; a second answer while the person looks; a refused code tried again.
 - `app/src/store/deviceCode.test.ts`: what each status says on screen.
-- `app/scripts/gui.test.mjs` ("add a device", "sign this device in", "devices on the desktop"): both dialogs on a
-  phone and a desktop, with screenshots.
-- Two practice daemons over a real pearcore network (the proof run of 2026-12-09): sign in, post from the new
-  device, a project made afterwards arriving by itself, the refusal of a device that is already somebody.
+- `app/scripts/gui.test.mjs` ("add a device", "sign this device in", "the answer came while the code waited in
+  the background", "devices on the desktop"): both dialogs on a phone and a desktop, with screenshots.
+- Two practice daemons over a real pearcore network (the proof runs of 2026-12-09): sign in with both yeses,
+  nothing at the account's device before the first one, post from the new device, a project made afterwards
+  arriving by itself, the refusal of a device that is already somebody, the no on the new device. The classic
+  page (`src/ui/index.html`) the same way, in a browser.
 
 Not proven until a ship: the Mac's own camera reading a code (the permission is asked under the app's name), and
 the phone app.

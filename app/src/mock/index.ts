@@ -385,6 +385,12 @@ let mockKnocks: Knock[] = [];
 let mockAsking: LoginAsk[] = [];
 // this device's own sign-in code (Account › Sign this device in)
 let mockCode: DeviceCode = { status: 'none' };
+/** This device's code moved on: keep it, and push it the way the daemon does (never with the code itself). */
+function tellCode(patch: Partial<DeviceCode>) {
+  mockCode = { ...mockCode, ...patch };
+  const { code: _code, ...pushed } = mockCode;
+  emit('device-code', pushed);
+}
 const mockCodeTimers: ReturnType<typeof setTimeout>[] = [];
 (globalThis as { __mockKnock?: (topic: string, conv?: string) => void }).__mockKnock = (topic: string, conv = 'main') => {
   const r = rooms.get(topic) ?? [...rooms.values()][0];
@@ -714,19 +720,31 @@ export const mockApi: Api = {
     return { hash: f.hash, removed: true, deleted: true, kept: null };
   },
   // Signing a device in (docs/how-a-device-signs-in.md). This device shows its code: a device of the account answers
-  // after three seconds and says yes four seconds later, so the whole of it can be watched on the dev page.
+  // after three seconds; this device's person is asked (yes or no); after a yes the other device says yes four
+  // seconds later. So the whole of it can be watched, and pressed, on the dev page.
   async showDeviceCode() {
     await sleep(LATENCY);
-    if (mockCode.status === 'waiting' || mockCode.status === 'asked') return { ...mockCode };
+    if (mockCode.status === 'waiting' || mockCode.status === 'confirm' || mockCode.status === 'asked') return { ...mockCode };
     for (const t of mockCodeTimers.splice(0)) clearTimeout(t);
     mockCode = { status: 'waiting', code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'K')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, reason: null, account: null, by: null, joined: null, device: { name: DEVICE, ref: 'ed25519:' + hex() + hex() } };
-    const tell = (patch: Partial<DeviceCode>) => {
-      mockCode = { ...mockCode, ...patch };
-      const { code: _code, ...pushed } = mockCode;
-      emit('device-code', pushed);
-    };
-    mockCodeTimers.push(setTimeout(() => tell({ status: 'asked', account: ME, by: 'macbook' }), 3000), setTimeout(() => tell({ status: 'joined', joined: [...rooms.values()].map((r) => r.name) }), 7000));
+    mockCodeTimers.push(setTimeout(() => tellCode({ status: 'confirm', account: ME, by: 'macbook', accountKey: 'bip340:9c41d07be25a' + hex(), byKey: 'ed25519:71f3a8c02d6e' + hex() }), 3000));
     return { ...mockCode };
+  },
+  async confirmDeviceCode() {
+    await sleep(LATENCY);
+    if (mockCode.status !== 'confirm') throw new ApiError(400, "no device has answered this device's code");
+    tellCode({ status: 'asked' });
+    mockCodeTimers.push(setTimeout(() => tellCode({ status: 'joined', joined: [...rooms.values()].map((r) => r.name) }), 4000));
+    const { code: _code, ...v } = mockCode;
+    return v;
+  },
+  async refuseDeviceCode() {
+    await sleep(LATENCY);
+    if (mockCode.status !== 'confirm') throw new ApiError(400, 'no device is waiting for an answer here');
+    for (const t of mockCodeTimers.splice(0)) clearTimeout(t);
+    tellCode({ status: 'failed', reason: `you said no to ${mockCode.by}` });
+    const { code: _code, ...v } = mockCode;
+    return v;
   },
   async deviceCode() {
     await sleep(LATENCY / 2);
@@ -739,8 +757,10 @@ export const mockApi: Api = {
     emit('device-code', mockCode);
     return { ...mockCode };
   },
-  // The account's device answers a new device's code: the new device's request comes back, to say yes or no to.
-  // A code with "bob" in it is a device that is already somebody else (it refuses); one with "slow" answers late.
+  // The account's device answers a new device's code. The new device asks its own person first (`seen`), so the
+  // request to say yes or no to comes a moment later, as an event. A code with "bob" in it is a device that is
+  // already somebody else (it refuses); one with "slow" has not heard the answer yet; one with "nope" is a new
+  // device whose person says no.
   async addDevice(code) {
     await sleep(LATENCY * 2);
     if (!/^pearcore:\/\//.test(code.trim())) throw new ApiError(400, "that isn't a pearcore link");
@@ -751,12 +771,10 @@ export const mockApi: Api = {
       mockAsking.push(ask);
       emit('login-ask', ask);
     };
-    if (/slow/i.test(code)) {
-      setTimeout(arrive, 3000);
-      return { topic, action: 'device', waiting: true };
-    }
-    arrive();
-    return { topic, action: 'device', ask };
+    const self = { account: ME, accountKey: 'bip340:9c41d07be25a' + hex(), device: DEVICE, deviceKey: 'ed25519:5be2c7a1904f' + hex() };
+    if (/nope/i.test(code)) return { topic, action: 'device', waiting: true, seen: true, self };
+    setTimeout(arrive, /slow/i.test(code) ? 3000 : 1800);
+    return { topic, action: 'device', waiting: true, seen: !/slow/i.test(code), self };
   },
   async invitePeer({ org }) {
     await sleep(LATENCY);

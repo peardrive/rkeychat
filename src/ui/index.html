@@ -2018,23 +2018,33 @@ function renderContactsPage () {
 let shownCode = null
 let addingDevice = false
 const codeLine = (c) => c.status === 'waiting' ? 'Waiting for a device of your account to scan it. Good once, for an hour.'
-  : c.status === 'asked' ? `${c.by || 'A device'} answered for @${c.account || '?'}. Say yes there, after comparing the name and key with this screen.`
+  : c.status === 'confirm' ? `${c.by || 'A device'} answered for @${c.account || '?'}. Nothing is signed yet: compare the two keys with that device's screen, then say yes or no here.`
+  : c.status === 'asked' ? `You said yes here. Now say yes on ${c.by || 'the other device'}, after comparing this device's name and key with its screen.`
   : c.status === 'joining' ? `@${c.account || '?'} said yes. Joining the rooms…`
   : c.status === 'joined' ? `Signed in to @${c.account || '?'}: ${(c.joined ?? []).length ? c.joined.join(', ') : 'no rooms yet'}.`
   : c.status === 'failed' ? `Not signed in: ${c.reason || 'it did not work'}.` : ''
 function deviceCodeHtml () {
   const c = shownCode
   if (!c || c.status === 'none') return ''
-  const who = c.device ? `<p class="note" style="margin-top:8px">This device: <b>${esc(c.device.name)}</b>, key <span class="ask-key">${esc(String(c.device.ref).replace(/^\w+:/, '').slice(0, 12))}</span></p>` : ''
+  const start = (ref) => esc(String(ref ?? '').replace(/^\w+:/, '').slice(0, 12))
+  // a device answered: this device's own person is asked first, and nothing is signed before the yes
+  const who = c.status === 'confirm'
+    ? `<p class="note" style="margin-top:8px">The account: <b>@${esc(c.account || '?')}</b>, account key <span class="ask-key">${start(c.accountKey)}</span></p>
+    <p class="note" style="margin-top:4px">Answered from: <b>${esc(c.by || 'a device')}</b>, key <span class="ask-key">${start(c.byKey)}</span></p>`
+    : c.device ? `<p class="note" style="margin-top:8px">This device: <b>${esc(c.device.name)}</b>, key <span class="ask-key">${start(c.device.ref)}</span></p>` : ''
   const code = c.status === 'waiting' && c.qr ? `<div style="display:inline-grid;place-items:center;padding:8px;background:#fff;border-radius:14px;width:min(100%, 320px)">${c.qr}</div>
     <p class="note" style="margin-top:8px">Show it only to your own device: whoever scans it can sign this device in to their account.</p>
     <details><summary class="note">or copy the link</summary><div class="code" style="user-select:all;margin-top:6px">${esc(c.code)}</div></details>` : ''
   return `<section class="section" style="text-align:center" id="deviceCode">${code}${who}<p class="note" style="margin-top:8px"><b>${esc(codeLine(c))}</b></p>
-    ${c.status === 'waiting' || c.status === 'asked' ? '<div class="inline" style="justify-content:center"><button class="btn btn-soft btn-sm" data-hide-device-code>Take the code away</button></div>' : ''}</section>`
+    ${c.status === 'confirm' ? `<div class="inline" style="justify-content:center"><button class="btn btn-danger btn-sm" data-refuse-device-code>No, not mine</button><button class="btn btn-primary btn-sm" data-confirm-device-code>Yes, sign in to @${esc(c.account || '?')}</button></div>`
+      : c.status === 'waiting' || c.status === 'asked' ? '<div class="inline" style="justify-content:center"><button class="btn btn-soft btn-sm" data-hide-device-code>Take the code away</button></div>' : ''}</section>`
 }
 function paintDeviceCode () { if (page === 'profile') renderPanel(); if (S && !S.rooms.length) renderNoRooms() }
 async function showDeviceCode () {
   try { shownCode = await api('POST', '/api/login/show', {}); paintDeviceCode() } catch (err) { toast(err.message, 'bad') }
+}
+async function answerDeviceCode (yes) {
+  try { const c = await api('POST', `/api/login/show/${yes ? 'confirm' : 'refuse'}`, {}); shownCode = { ...(shownCode ?? {}), ...c }; paintDeviceCode() } catch (err) { toast(err.message, 'bad') }
 }
 async function addDevice (code) {
   code = String(code ?? '').trim()
@@ -2045,6 +2055,7 @@ async function addDevice (code) {
     addingDevice = false
     if (r.added) toast(`${r.added} is already signed in`)
     else if (r.ask) { asking = r.ask; renderAsk(); toast(`${r.ask.deviceName} asks to be signed in: check its name and key`, 'hold') }
+    else if (r.seen && r.self) toast(`The new device heard this one and asks its own person first. It shows: @${r.self.account}, account key ${String(r.self.accountKey).replace(/^\w+:/, '').slice(0, 12)}; ${r.self.device}, key ${String(r.self.deviceKey).replace(/^\w+:/, '').slice(0, 12)}. Its request shows here after the yes there.`, 'hold')
     else toast('It has not answered yet. Keep its code open; its request shows here when it comes.', 'hold')
     if (page === 'profile') renderPanel()
   } catch (err) { toast(err.message, 'bad') }
@@ -2235,7 +2246,7 @@ function renderAsk () {
     <div class="ask-row"><button class="btn btn-primary btn-sm" data-ask-grant="${esc(asking.topic)}">Let them in</button>
       <button class="btn btn-soft btn-sm is-stop" data-ask-deny="${esc(asking.topic)}">No</button></div>`
 }
-es.addEventListener('device-code', (e) => { const c = JSON.parse(e.data); if (c.status === 'none') shownCode = null; else if (shownCode || c.status !== 'waiting') shownCode = { ...(shownCode ?? {}), ...c }; paintDeviceCode(); if (c.status === 'joined') { toast(codeLine(c)); load() } else if (c.status === 'failed') toast(codeLine(c), 'bad') })
+es.addEventListener('device-code', (e) => { const c = JSON.parse(e.data); if (c.status === 'none') shownCode = null; else if (shownCode || c.status !== 'waiting') shownCode = { ...(shownCode ?? {}), ...c }; paintDeviceCode(); if (c.status === 'confirm' && !document.getElementById('deviceCode')) toast(codeLine(c) + ' (Profile, Sign this device in)', 'hold'); if (c.status === 'joined') { toast(codeLine(c)); load() } else if (c.status === 'failed') toast(codeLine(c), 'bad') })
 es.addEventListener('login-ask', (e) => { asking = JSON.parse(e.data); renderAsk(); toast(`${asking.deviceName} is asking to join`, 'hold') })
 es.addEventListener('participants', (e) => { const { topic, participants } = JSON.parse(e.data); if (topic === cur()?.topic) { cur().participants = participants; paintSoon(renderSide, renderHead, renderChrome, renderStrip, paintPeoplePanel) } })
 es.addEventListener('reactions', (e) => { const { topic, reactions } = JSON.parse(e.data); if (topic === cur()?.topic) { cur().reactions = reactions; paintSoon(renderFeed) } })
@@ -3214,6 +3225,8 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'addDevice') { addingDevice = !addingDevice; renderPanel(); return }
   if (t.dataset.scanDevice !== undefined) { openScanner((text) => addDevice(text)); return }
   if (t.dataset.showDeviceCode !== undefined) { showDeviceCode(); return }
+  if (t.dataset.confirmDeviceCode !== undefined) { answerDeviceCode(true); return }
+  if (t.dataset.refuseDeviceCode !== undefined) { answerDeviceCode(false); return }
   if (t.dataset.hideDeviceCode !== undefined) { api('POST', '/api/login/show/cancel', {}).catch(() => {}); shownCode = null; paintDeviceCode(); return }
   if (d.expand !== undefined && !e.target.closest('button')) { expanded.has(d.expand) ? expanded.delete(d.expand) : expanded.add(d.expand); renderPanel(); return }
   if (d.startRoom) { api('POST', '/api/rooms', { name: `${me()} & ${d.startRoom}`, members: [d.startRoom] }).then((r) => { toast(`Room with ${d.startRoom} created`); load(r.topic) }).catch((err) => toast(err.message)); return }

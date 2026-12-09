@@ -1016,6 +1016,10 @@ export function serve ({ app }) {
     },
     'GET /api/login/show': async (req) => { const { code, ...v } = app.login.shownView(); return isRemote(req) ? v : withQr({ ...v, code }) },
     'POST /api/login/show/cancel': async (req) => { need(!isRemote(req), 'a device takes its own code away', 403); return app.login.unshow() },
+    // An account's device answered (status 'confirm'): this device's own person says yes, that is my account and my
+    // device (only then is anything signed and sent), or no.
+    'POST /api/login/show/confirm': async (req) => { need(!isRemote(req), 'a device confirms its own sign-in', 403); const { code, ...v } = await app.login.confirm(); return v },
+    'POST /api/login/show/refuse': async (req) => { need(!isRemote(req), 'a device refuses its own sign-in', 403); const { code, ...v } = await app.login.refuse(); return v },
     // On the device that holds the account: answer a new device's code (scanned or pasted). Comes back with the
     // request to say yes or no to (`ask`), or `waiting` when the new device has not answered yet (the ask then
     // arrives as a login-ask event), or the reason the new device refused.
