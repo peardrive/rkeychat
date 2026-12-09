@@ -10,7 +10,11 @@ import { Chain, generate, consent, enroll } from 'rkey'
 import { RoomStore } from '../src/store.js'
 import { Room } from '../src/room.js'
 import { SCOPES } from '../src/proto.js'
-import { fileAttachments, isInside, retryAfter, wantedFiles } from '../src/file-keep.js'
+import { SOURCES, fileAttachments, isInside, placedName, placedNames, retryAfter, wantedFiles } from '../src/file-keep.js'
+import { renderTurn } from '../src/agents.js'
+import { verdict } from '../src/acp.js'
+import { isForbidden } from '../src/grants.js'
+import { homedir } from 'node:os'
 
 const att = (hash, name = `${hash}.txt`) => ({ kind: 'file', hash, name, path: `/chat/${name}`, size: 10, mime: 'text/plain' })
 const nothing = { here: () => false, blocked: new Set(), removed: new Set(), fetching: () => false, providers: () => 1, failed: new Map() }
@@ -63,7 +67,7 @@ test('inside the room\'s own folder, or not', () => {
 })
 
 // A room on a pearcore that holds nothing: its listing says who has which file, and a download writes the file.
-async function roomWith ({ providers = {} } = {}) {
+async function roomWith ({ providers = {}, folder } = {}) {
   const root = generate('bip340'); const r = root.ref
   const device = generate('ed25519'); const guy = generate('ed25519')
   const chain = await Chain.create(root, { label: 'root' })
@@ -98,7 +102,7 @@ async function roomWith ({ providers = {} } = {}) {
       spaceFiles: { localFileRegistry: null },
     },
   }
-  const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r }, device, root, participants: { guy: { signer: guy, role: 'human' } } })
+  const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r, ...(folder ? { folder } : {}) }, device, root, participants: { guy: { signer: guy, role: 'human' } } })
   room.chain = new Chain(chain.toJSON())
   return { room, store, dir, downloads, withdrawn, added, listing, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
 }
@@ -247,4 +251,104 @@ test('an older share left in place whose original changed since: said plainly, a
     assert.deepEqual(Object.keys(project.store.fileIndex()), [], 'the changed file is not left in the project under another hash')
     assert.equal(existsSync(original), true)
   } finally { lab.done(); project.done(); rmSync(mine, { recursive: true, force: true }) }
+})
+
+// ---- a shared file, in the project's folder ----
+
+test('a shared file\'s name in the project\'s folder: no path in it, no hidden file, and a free name when taken', () => {
+  assert.equal(placedName('photo.png'), 'photo.png')
+  assert.equal(placedName('../../.ssh/id'), '__.._.ssh_id', 'no way out of the folder')
+  assert.equal(placedName('a/b\\c.txt'), 'a_b_c.txt')
+  assert.equal(placedName('.env'), '_env')
+  for (const bad of ['', '.', '..', '   ', null]) assert.equal(placedName(bad), 'file')
+  assert.deepEqual([...placedNames('shot.png', 3)], ['shot.png', 'shot (2).png', 'shot (3).png'])
+  assert.deepEqual([...placedNames('notes', 2)], ['notes', 'notes (2)'])
+})
+
+test('the room\'s own files are where no seat may read: that is why a project keeps a copy in its folder', () => {
+  assert.equal(isForbidden(join(homedir(), '.rkeychat', 'rooms', 'x', 'files', 'incoming', 'ab12', 'shot.png')), true)
+})
+
+test('a picture dropped into a project\'s conversation is in the project\'s folder, where its seat reads it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rkc-project-'))
+  const { room, store, done } = await roomWith({ folder })
+  try {
+    const dir = join(store.dir, 'files', 'incoming', 'abc123'); mkdirSync(dir, { recursive: true })
+    const upload = join(dir, 'Screenshot 2026-12-09 at 2.14.10 PM.png'); writeFileSync(upload, 'png bytes')
+    const a = await room.shareFile(upload)
+    const placed = room.placeInFolder(a)
+    assert.equal(placed, join(folder, SOURCES, 'Screenshot 2026-12-09 at 2.14.10 PM.png'))
+    assert.equal(readFileSync(placed, 'utf8'), 'png bytes')
+    assert.equal(room.localFile(a.hash), upload, 'the room still shares its own copy')
+    assert.equal(verdict({ allow: [], deny: [] }, 'Read', { file_path: placed }, folder), 'allow', 'the seat reads it without asking')
+    assert.equal(room.placeInFolder(a), placed, 'asked again: the same file, not a second')
+    assert.deepEqual(new RoomStore(store.dir).placedFiles(), { [a.hash]: placed }, 'remembered across a restart')
+
+    // the seat is told where it is
+    await room.post('guy', 'look at this', { att: [a] })
+    const t = renderTurn(room, 'bot')
+    assert.ok(t.text.includes(`on this device at ${placed}`), 'the turn names the path in the folder')
+    assert.ok(!t.text.includes('rkeychat get --room'), 'and sends the seat nowhere it cannot read')
+
+    // the person works on the copy in the folder: what was shared is untouched
+    writeFileSync(placed, 'drawn over')
+    assert.equal(readFileSync(room.localFile(a.hash), 'utf8'), 'png bytes')
+  } finally { done(); rmSync(folder, { recursive: true, force: true }) }
+})
+
+test('a file that comes from another device lands in the project\'s folder too', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rkc-project-'))
+  const a = att('a'.repeat(64), 'from-the-phone.jpg')
+  const { room, store, done } = await roomWith({ folder, providers: { 'from-the-phone.jpg': a.hash } })
+  try {
+    await room.post('guy', 'from the phone', { att: [a] })
+    await room.fetchFile(a)
+    const placed = join(folder, SOURCES, 'from-the-phone.jpg')
+    assert.equal(readFileSync(placed, 'utf8'), 'bytes')
+    assert.equal(store.placedFiles()[a.hash], placed)
+  } finally { done(); rmSync(folder, { recursive: true, force: true }) }
+})
+
+test('a name already taken in the folder: the same bytes are that file, other bytes get a name of their own', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rkc-project-'))
+  const { room, store, done } = await roomWith({ folder })
+  try {
+    mkdirSync(join(folder, SOURCES), { recursive: true })
+    writeFileSync(join(folder, SOURCES, 'chart.png'), 'the seat drew this')
+    const inc = (id, name, bytes) => { const d = join(store.dir, 'files', 'incoming', id); mkdirSync(d, { recursive: true }); writeFileSync(join(d, name), bytes); return join(d, name) }
+    const other = await room.shareFile(inc('one', 'chart.png', 'another chart'))
+    assert.equal(room.placeInFolder(other), join(folder, SOURCES, 'chart (2).png'))
+    assert.equal(readFileSync(join(folder, SOURCES, 'chart.png'), 'utf8'), 'the seat drew this', 'nothing of the project\'s is written over')
+    const same = await room.shareFile(inc('two', 'chart.png', 'the seat drew this'))
+    assert.equal(room.placeInFolder(same), join(folder, SOURCES, 'chart.png'), 'it is there already')
+  } finally { done(); rmSync(folder, { recursive: true, force: true }) }
+})
+
+test('a file shared from inside the project\'s folder is where it is: no copy beside it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rkc-project-'))
+  const { room, done } = await roomWith({ folder })
+  try {
+    mkdirSync(join(folder, SOURCES, 'x'), { recursive: true })
+    const original = join(folder, SOURCES, 'x', 'tweets.md'); writeFileSync(original, 'three tweets')
+    const a = await room.shareFile(original)
+    assert.equal(room.placeInFolder(a), original)
+    assert.equal(existsSync(join(folder, SOURCES, 'tweets.md')), false)
+  } finally { done(); rmSync(folder, { recursive: true, force: true }) }
+})
+
+test('a chat with no folder, or a project whose folder is not on this device: nothing is put anywhere', async () => {
+  const plain = await roomWith()
+  try {
+    const dir = join(plain.store.dir, 'files', 'incoming', 'abc123'); mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'photo.jpg'), 'jpeg')
+    assert.equal(plain.room.placeInFolder(await plain.room.shareFile(join(dir, 'photo.jpg'))), null)
+  } finally { plain.done() }
+  const gone = join(tmpdir(), 'rkc-no-such-project-folder')
+  const away = await roomWith({ folder: gone })
+  try {
+    const dir = join(away.store.dir, 'files', 'incoming', 'abc123'); mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'photo.jpg'), 'jpeg')
+    assert.equal(away.room.placeInFolder(await away.room.shareFile(join(dir, 'photo.jpg'))), null)
+    assert.equal(existsSync(gone), false, 'the folder is not made up')
+  } finally { away.done() }
 })

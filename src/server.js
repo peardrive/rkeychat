@@ -798,7 +798,9 @@ export function serve ({ app }) {
       const file = join(dir, name)
       const { createWriteStream } = await import('node:fs')
       await new Promise((resolve, reject) => { const w = createWriteStream(file); req.pipe(w); w.on('finish', resolve); w.on('error', reject); req.on('error', reject) })
-      return room.shareFile(file)
+      const att = await room.shareFile(file)
+      room.placeInFolder(att) // a project: it is in the project's folder too, where its seat can read it
+      return att
     },
     // A file from an address (the add-files window's "Download from link", as PearDrive's): fetched to disk here, then
     // shared into the space like an upload. A plain file address; a page (a post, a video page) comes back as that page.
@@ -819,7 +821,9 @@ export function serve ({ app }) {
       // read whole (no node:stream: the phone's daemon runs on Bare, which has none, and bare-pack follows every
       // import, a dynamic one too); a link is a file to share, not a stream to hold
       writeFileSync(file, Buffer.from(await res.arrayBuffer()))
-      return room.shareFile(file)
+      const att = await room.shareFile(file)
+      room.placeInFolder(att) // a project: it is in the project's folder too, where its seat can read it
+      return att
     },
     // Share a file already on this device (CLI, agents): no copy, the original is the source.
     // `as`: a seat that names no room shares where it is working, the room its message will land in (until
@@ -828,7 +832,9 @@ export function serve ({ app }) {
       const { room: key, path, name, as } = await body(req)
       const { room } = as ? runners0(as, key) : pick(key)
       need(path, 'path is required')
-      return room.shareFile(path, { name })
+      const att = await room.shareFile(path, { name })
+      room.placeInFolder(att)
+      return att
     },
     // Fetch a shared file from the room; answers when it's on this device.
     'POST /api/fetch': async (req) => {
@@ -836,7 +842,9 @@ export function serve ({ app }) {
       const { room } = as ? runners0(as, key) : pick(key)
       const att = fileAtt(room, String(root ?? hash ?? ''))
       need(att, 'no such file in this room', 404)
-      return { ...att, path: await room.fetchFile(att) }
+      const path = await room.fetchFile(att)
+      // a seat asking: the copy in its project's folder, which it may read (the room's own is in the data folder)
+      return { ...att, path: (as && room.placeInFolder(att)) || path }
     },
     // Take a file off this device (its bytes stay with whoever else has them); the room does not bring it back.
     'POST /api/files/remove': async (req) => {

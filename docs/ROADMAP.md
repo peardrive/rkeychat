@@ -35,7 +35,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   which device watches (the project's home, or every device that has the folder); what a deletion or a change made
   on another device does (one way from the folder, or both ways); how an app's own files are told from sources (a
   folder per app, or the app manifest of `docs/app-spaces.md`); whether a large source comes down on the phone by
-  itself as a shared file does. Nothing built.
+  itself as a shared file does.
+  The same day, a second note (`2026-12-09T19-15-39`; Guy: "when I drop images into this chat this should literally
+  go to the sources for this conversation, like I can look at it but the agent should be able to see it too ... this
+  is going to some rKeyChat room's incoming folder, this should go straight to the project's folder, so maybe it's
+  the sources folder or the media folder ... if I drop something in the agent should be able to access it, and if
+  the agent drops something in it should be seen in the files in the space and I should be able to pull it and view
+  it. That is the entire interaction here"). The first half is built: Done, below ("What is shared in a project's
+  conversation is in the project's folder"). The second half today needs the seat to post the file (`--file`); it is
+  told so in its first turn, and to save what it collects in `sources/`. Piece 1 above, the folder watched so no
+  message is needed, is still to build, and still waits for Guy's answers to the open questions.
 
 - **Emoji reactions: PearKit's one tool, behind a small emoji-plus** (2026-12-09, the same note; Guy: "the emoji
   reactions are not accurate or not correct. We just built a system for this inside of PearDrive ... I want to adopt
@@ -615,6 +624,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **What is shared in a project's conversation is in the project's folder, where its seat can read it**
+  (2026-12-09, debug note `2026-12-09T19-15-39`; Guy's words are on "A project's sources" in Next). The fault: a
+  picture dropped into a conversation was kept only among the room's own files, in the daemon's data folder
+  (`~/.rkeychat/rooms/<room>/files/incoming/`), and that folder holds this device's keys, so no seat may read
+  anything in it, whatever it is allowed: the seat answered that it could not open the picture, with no card to
+  allow it. The same was true of every file that came from another device. Now, in a project (a room with a
+  folder on this device): a file dropped in, shared by a command, or come down from another device is also put in
+  `<the project's folder>/sources/` (`room.placeInFolder`; a clone where the disk makes one, so no second set of
+  bytes; a name already taken by other bytes gets "name (2)", the same bytes are that file; nothing of the project's
+  is ever written over; a name from another device cannot leave the folder or make a hidden file). The seat's turn
+  names that path instead of a command that led to the forbidden folder, `rkeychat get` hands a seat the same path,
+  and an older file is put there the first time a seat is told of it. A file shared from inside the project's
+  folder is where it is, no copy. The room's own copy is still the one that is shared, so the copy in `sources/`
+  is the person's and the seat's to change. A chat with no folder, and the phone, are as before. Where each copy
+  is, is kept in the room's `files/placed.json`. Eight tests (`test/file-keep.test.js`); proven on a throwaway
+  device run from this source: a picture dropped into a new project landed in `sources/`, its seat woke, read it
+  from there and said what was in it, and a file the seat posted from `sources/x/` was listed with no second copy.
+  Commit PENDING. In the source only: the installed 0.3.21 and the phone get it with a test build or a ship, on
+  Guy's word; the phone's copy of `src/` is due before a phone bundle. Left: taking a file off this device leaves
+  its copy in `sources/` (it is in the person's folder); a second device that has the project's folder puts a
+  seat's `sources/x/a.jpg` at `sources/a.jpg` (the watched folder, with paths, is the answer); a project's folder
+  that is a git repository now has a `sources/` folder to commit or ignore.
 
 - **Emoji reactions behind one emoji-plus, closed by a press anywhere else** (2026-12-09, debug note
   `2026-12-09T18-56-11`; Guy's words are on the entry in Next). A press on a message now opens three icons under
