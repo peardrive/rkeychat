@@ -642,7 +642,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   is, is kept in the room's `files/placed.json`. Eight tests (`test/file-keep.test.js`); proven on a throwaway
   device run from this source: a picture dropped into a new project landed in `sources/`, its seat woke, read it
   from there and said what was in it, and a file the seat posted from `sources/x/` was listed with no second copy.
-  Commit PENDING. In the source only: the installed 0.3.21 and the phone get it with a test build or a ship, on
+  Commit 47ab2d7. In the source only: the installed 0.3.21 and the phone get it with a test build or a ship, on
   Guy's word; the phone's copy of `src/` is due before a phone bundle. Left: taking a file off this device leaves
   its copy in `sources/` (it is in the person's folder); a second device that has the project's folder puts a
   seat's `sources/x/a.jpg` at `sources/a.jpg` (the watched folder, with paths, is the answer); a project's folder
