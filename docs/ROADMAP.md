@@ -51,7 +51,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   agent isn't responding or there's nobody else in that chat, the files should still go in there ... There should
   be no tokens related to this. The agent should simply get the link or the connection to the file so that it has
   access to it from the sources folder." Held for the drop: the daemon puts the file in the space and in
-  `sources/` at the drop, before any message and with no seat (and, since PENDING2, for every older file by
+  `sources/` at the drop, before any message and with no seat (and, since 5b80d1e, for every older file by
   itself). Not yet held for what a seat saves: that still needs the seat to post it, which is exactly what this
   rule forbids, so piece 1 (the folder watched by the app) is what closes it.
 
@@ -652,7 +652,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   device run from this source: a picture dropped into a new project landed in `sources/`, its seat woke, read it
   from there and said what was in it, and a file the seat posted from `sources/x/` was listed with no second copy.
   Commit 47ab2d7. In the source only: the installed 0.3.21 and the phone get it with a test build or a ship, on
-  Guy's word; the phone's copy of `src/` is due before a phone bundle. Added the same day (PENDING2), on Guy's
+  Guy's word; the phone's copy of `src/` is due before a phone bundle. Added the same day (5b80d1e), on Guy's
   rule that no core function waits for an agent: the room's own pass (`placeShared`, with the keep pass: at the
   start, after a new file, when a device connects) puts every file already shared in the project in `sources/`,
   so nothing waits for a seat to be told of it; a copy the person deleted from the folder is not put back by it. Left: taking a file off this device leaves
