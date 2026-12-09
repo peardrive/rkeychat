@@ -1535,8 +1535,9 @@ function renderNoRooms () {
     <div class="or">or join one</div>
     <form class="inline" id="heroJoin"><input class="text-input mono" name="invite" placeholder="Paste an invitation (a pearcore:// link)" autocomplete="off"><button class="btn btn-soft">Join</button></form>
     <div class="or">already have an account on another device?</div>
-    <div class="inline"><button class="btn btn-primary" data-scan-login>${icon('qr')}Scan its login code</button></div>
-    <form class="inline" id="heroLogin" style="margin-top:8px"><input class="text-input mono" name="code" placeholder="or paste its login link (pearcore://…)" autocomplete="off"><button class="btn btn-soft">Log in</button></form>
+    <div class="inline"><button class="btn btn-primary" data-show-device-code>${icon('qr')}Sign this device in</button></div>
+    <p class="note" style="margin-top:6px">This device shows a code; a device of your account scans it. Nothing is pasted here.</p>
+    ${deviceCodeHtml()}
   </div>`
   bindRoomForms($('feed'))
 }
@@ -1551,12 +1552,14 @@ async function claimLogin (code) {
   toast('Asking to join — the other device has to say yes…', 'hold')
   try {
     const r = await api('POST', '/api/login/claim', { code: code.trim() })
+    // a new device's sign-in code, pasted where an invitation goes: this device answered it, and its person is asked
+    if (r.action === 'device') { if (r.ask) { asking = r.ask; renderAsk() } toast(r.ask ? `${r.ask.deviceName} asks to be signed in to your account: check its name and key` : 'That is a new device\'s code. It has not answered yet; its request shows here when it comes.', 'hold'); return }
     const where = r.joined.length ? r.joined.join(', ') : 'no rooms yet'
     toast(r.action === 'room' ? `You're in: ${where}` : `Logged in as ${r.name}: ${where}`)
     await load()
   } catch (err) { toast(`Didn't get in: ${err.message}`, 'bad') }
 }
-document.addEventListener('submit', (e) => { if (e.target.id === 'heroLogin') { e.preventDefault(); claimLogin(new FormData(e.target).get('code')) } })
+document.addEventListener('submit', (e) => { if (e.target.id === 'addDeviceForm') { e.preventDefault(); addDevice(new FormData(e.target).get('code')) } })
 function renderWaiting () {
   const c = cur()
   delete $('feed').dataset.sig // the feed no longer shows a conversation; the next room must repaint even if its log is unchanged
@@ -2010,7 +2013,42 @@ function renderContactsPage () {
 }
 
 // ---------- profile: you, your devices, the agents you host, approvals
-let loginOffer = null
+// A device is signed in by showing ITS code (docs/how-a-device-signs-in.md): `shownCode` is this device's own code
+// while it waits to be scanned; `addingDevice` opens the field where the account's device takes a new device's code.
+let shownCode = null
+let addingDevice = false
+const codeLine = (c) => c.status === 'waiting' ? 'Waiting for a device of your account to scan it. Good once, for an hour.'
+  : c.status === 'asked' ? `${c.by || 'A device'} answered for @${c.account || '?'}. Say yes there, after comparing the name and key with this screen.`
+  : c.status === 'joining' ? `@${c.account || '?'} said yes. Joining the rooms…`
+  : c.status === 'joined' ? `Signed in to @${c.account || '?'}: ${(c.joined ?? []).length ? c.joined.join(', ') : 'no rooms yet'}.`
+  : c.status === 'failed' ? `Not signed in: ${c.reason || 'it did not work'}.` : ''
+function deviceCodeHtml () {
+  const c = shownCode
+  if (!c || c.status === 'none') return ''
+  const who = c.device ? `<p class="note" style="margin-top:8px">This device: <b>${esc(c.device.name)}</b>, key <span class="ask-key">${esc(String(c.device.ref).replace(/^\w+:/, '').slice(0, 12))}</span></p>` : ''
+  const code = c.status === 'waiting' && c.qr ? `<div style="display:inline-grid;place-items:center;padding:8px;background:#fff;border-radius:14px;width:min(100%, 320px)">${c.qr}</div>
+    <p class="note" style="margin-top:8px">Show it only to your own device: whoever scans it can sign this device in to their account.</p>
+    <details><summary class="note">or copy the link</summary><div class="code" style="user-select:all;margin-top:6px">${esc(c.code)}</div></details>` : ''
+  return `<section class="section" style="text-align:center" id="deviceCode">${code}${who}<p class="note" style="margin-top:8px"><b>${esc(codeLine(c))}</b></p>
+    ${c.status === 'waiting' || c.status === 'asked' ? '<div class="inline" style="justify-content:center"><button class="btn btn-soft btn-sm" data-hide-device-code>Take the code away</button></div>' : ''}</section>`
+}
+function paintDeviceCode () { if (page === 'profile') renderPanel(); if (S && !S.rooms.length) renderNoRooms() }
+async function showDeviceCode () {
+  try { shownCode = await api('POST', '/api/login/show', {}); paintDeviceCode() } catch (err) { toast(err.message, 'bad') }
+}
+async function addDevice (code) {
+  code = String(code ?? '').trim()
+  if (!isInvitationLink(code)) { toast('Paste the whole code from the new device: it starts with pearcore://', 'bad'); return }
+  toast('Looking for the new device…', 'hold')
+  try {
+    const r = await api('POST', '/api/login/add', { code })
+    addingDevice = false
+    if (r.added) toast(`${r.added} is already signed in`)
+    else if (r.ask) { asking = r.ask; renderAsk(); toast(`${r.ask.deviceName} asks to be signed in: check its name and key`, 'hold') }
+    else toast('It has not answered yet. Keep its code open; its request shows here when it comes.', 'hold')
+    if (page === 'profile') renderPanel()
+  } catch (err) { toast(err.message, 'bad') }
+}
 let roomOffer = null // a scannable invitation to the room being viewed
 function renderProfilePage () {
   const c = cur()
@@ -2028,8 +2066,10 @@ function renderProfilePage () {
   const gone = mine.filter((m) => m.status !== 'active')
   const tree = live.map(treeRow).join('')
   return `<div class="room-profile"><div class="big" style="border-radius:50%">${esc(meName.slice(0, 1).toUpperCase())}</div><h2>${esc(meName)}</h2><div class="meta">on ${esc(d.name ?? 'this device')}</div>
-      <div class="inline"><button class="btn btn-primary btn-sm" id="loginOffer">${icon('qr')}Log in a new device</button></div></div>
-    ${loginOffer ? `<section class="section" style="text-align:center"><div style="display:inline-grid;place-items:center;padding:8px;background:#fff;border-radius:14px;width:min(100%, 320px)">${loginOffer.qr}</div><p class="note" style="margin-top:8px">Scan this on the new device. Good once, for 10 minutes.</p><details><summary class="note">or copy the code</summary><div class="code" style="user-select:all;margin-top:6px">${esc(loginOffer.code)}</div></details></section>` : ''}
+      <div class="inline"><button class="btn btn-primary btn-sm" id="addDevice">${icon('qr')}Add a device</button><button class="btn btn-soft btn-sm" data-show-device-code>Sign this device in</button></div></div>
+    ${addingDevice ? `<section class="section"><p class="note">On the new device: Sign this device in (in a terminal: <b>rkeychat login</b>). Scan the code it shows, or paste its link here. Its name and key come back for you to check before anything is given.</p>
+      <form class="inline" id="addDeviceForm" style="margin-top:8px"><input class="text-input mono" name="code" placeholder="The new device's code (pearcore://…)" autocomplete="off"><button class="btn btn-primary btn-sm">Next</button><button type="button" class="btn btn-soft btn-sm" data-scan-device>${icon('qr')}Scan</button></form></section>` : ''}
+    ${deviceCodeHtml()}
     <section class="section"><h3 class="section-title">Your account</h3>
       <dl class="kv"><dt>Root</dt><dd class="mono">${esc(rootRef ?? 'none yet')}</dd><dt>This device</dt><dd class="mono">${esc(d.ref ?? '')}</dd></dl>
       <p class="note">One account, a key per device, all shown as you. The root lives on this Mac for now; it moves to an NFC card later.</p></section>
@@ -2189,12 +2229,13 @@ function renderAsk () {
   el.hidden = !asking
   if (!asking) return
   el.innerHTML = `<h4>Let ${esc(asking.deviceName)} in?</h4>
-    <div class="ask-body">${asking.room ? `They would join <b>${esc(asking.room)}</b>, and nothing else.` : 'They would log in as you on a new device.'}<br>
+    <div class="ask-body">${asking.room ? `They would join <b>${esc(asking.room)}</b>, and nothing else.` : asking.scanned ? 'It showed its code and asks to be signed in to your account. A yes gives it every room you own.' : 'They would log in as you on a new device.'}<br>
       ${(asking.names ?? []).length ? `As: <b>${asking.names.map((n) => `${esc(n.name)} (${n.role})`).join(', ')}</b>.<br>` : ''}
       Their key starts <span class="ask-key">${esc(asking.device.replace(/^\w+:/, '').slice(0, 12))}</span> — check it matches their screen.</div>
     <div class="ask-row"><button class="btn btn-primary btn-sm" data-ask-grant="${esc(asking.topic)}">Let them in</button>
       <button class="btn btn-soft btn-sm is-stop" data-ask-deny="${esc(asking.topic)}">No</button></div>`
 }
+es.addEventListener('device-code', (e) => { const c = JSON.parse(e.data); if (c.status === 'none') shownCode = null; else if (shownCode || c.status !== 'waiting') shownCode = { ...(shownCode ?? {}), ...c }; paintDeviceCode(); if (c.status === 'joined') { toast(codeLine(c)); load() } else if (c.status === 'failed') toast(codeLine(c), 'bad') })
 es.addEventListener('login-ask', (e) => { asking = JSON.parse(e.data); renderAsk(); toast(`${asking.deviceName} is asking to join`, 'hold') })
 es.addEventListener('participants', (e) => { const { topic, participants } = JSON.parse(e.data); if (topic === cur()?.topic) { cur().participants = participants; paintSoon(renderSide, renderHead, renderChrome, renderStrip, paintPeoplePanel) } })
 es.addEventListener('reactions', (e) => { const { topic, reactions } = JSON.parse(e.data); if (topic === cur()?.topic) { cur().reactions = reactions; paintSoon(renderFeed) } })
@@ -2218,7 +2259,7 @@ es.addEventListener('agent-error', (e) => { const x = JSON.parse(e.data); toast(
 // the new device's login, step by step, while it waits for the other side
 es.addEventListener('login-progress', (e) => { const p = JSON.parse(e.data); if (!/^failed/.test(p.text)) toast(`Logging in: ${p.text}`, 'hold') })
 // this device just let another one in
-es.addEventListener('login', (e) => { const p = JSON.parse(e.data); toast(`${p.device || 'A new device'} logged in to ${p.rooms} room${p.rooms === 1 ? '' : 's'}`); loginOffer = null; if (page === 'profile') renderPanel() })
+es.addEventListener('login', (e) => { const p = JSON.parse(e.data); toast(`${p.device || 'A new device'} logged in to ${p.rooms} room${p.rooms === 1 ? '' : 's'}`); if (page === 'profile') renderPanel() })
 es.addEventListener('fork', () => toast('The key chain forked: a writer key signed two different histories. Check your keys.', 'bad'))
 // a file arriving (ours or another window's request): fill the ring, then offer Open
 es.addEventListener('file-progress', (e) => { const { topic, hash, percent, done } = JSON.parse(e.data); if (topic !== cur()?.topic) return; if (done) { haveFile.add(hash); fileProgress.delete(hash) } else if (fileProgress.has(hash) || !haveFile.has(hash)) fileProgress.set(hash, percent); paintRing(hash) })
@@ -3170,8 +3211,10 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message, 'bad') }
     return
   }
-  if (t.id === 'loginOffer') { api('POST', '/api/login/offer').then((o) => { loginOffer = o; renderPanel(); setTimeout(() => { loginOffer = null; if (page === 'profile') renderPanel() }, 10 * 60_000) }).catch((err) => toast(err.message)); return }
-  if (t.dataset.scanLogin !== undefined) { openScanner((text) => { if (isInvitationLink(text)) claimLogin(text); else toast(NOT_AN_INVITATION, 'bad') }); return }
+  if (t.id === 'addDevice') { addingDevice = !addingDevice; renderPanel(); return }
+  if (t.dataset.scanDevice !== undefined) { openScanner((text) => addDevice(text)); return }
+  if (t.dataset.showDeviceCode !== undefined) { showDeviceCode(); return }
+  if (t.dataset.hideDeviceCode !== undefined) { api('POST', '/api/login/show/cancel', {}).catch(() => {}); shownCode = null; paintDeviceCode(); return }
   if (d.expand !== undefined && !e.target.closest('button')) { expanded.has(d.expand) ? expanded.delete(d.expand) : expanded.add(d.expand); renderPanel(); return }
   if (d.startRoom) { api('POST', '/api/rooms', { name: `${me()} & ${d.startRoom}`, members: [d.startRoom] }).then((r) => { toast(`Room with ${d.startRoom} created`); load(r.topic) }).catch((err) => toast(err.message)); return }
   if (t.id === 'leaveBtn') { if (!confirm(t.dataset.confirm)) return }

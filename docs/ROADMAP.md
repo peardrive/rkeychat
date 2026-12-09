@@ -7,6 +7,38 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Signing a device in, turned around: the new device shows the code, the account's device answers it**
+  (2026-12-09; Guy: "The interaction for signing in a device is backward ... the linux should give a key that i can
+  scan, which gives me their public key and connection space, which i sign and then return in a handshake inside
+  that temporary space ... also in plain terms walk me through the step by step process of adding the key and
+  connecting it to the account"). What existed: the account's device made a login link and the new device pasted
+  it (Account › Add a device as a QR, Join with key on the new one). Done the same day, commit PENDING:
+  1. The daemon (`src/login.js`): `show()` on the new device (a throwaway space `rkeychat-device:`, its link is the
+     code: the device's key, the space's name, a one-time number), `add(code)` on the device that holds the account
+     key (joins, says who the account is with the account key's signature over that number), the new device's
+     request (its key and each name's key, each with its consent), the yes (`grant`), the enrollment in every owned
+     project and the projects' cards sent back in that space. Used once, an hour, every answer addressed, only the
+     key in the code is heard. Routes `login/show`, `login/show/cancel`, `login/add`; CLI `rkeychat login`,
+     `rkeychat device add LINK`.
+  2. The shell, phone and desktop alike (`app/src/components/DeviceSignIn.tsx`): Account › Sign this device in
+     (the QR, this device's name and key, what it is waiting for) and Account › Add a device (scan or paste, then
+     the new device's name and key with Yes / No; the same ask under Home, Needs you). The first run's Ready step
+     offers "Sign this device in". The classic page has both too.
+  3. A device that is already somebody, with projects, refuses, and both screens now say why. Before, that refusal
+     went to a log and both sides waited for ever: Guy's "no activity or change" on the Linux machine.
+  4. The walk-through Guy asked for: `docs/how-a-device-signs-in.md`.
+  The old link (`rkeychat-login:`) is still read, never made.
+  Left, each a question for Guy:
+  (a) **The phone cannot add a device**: only the device holding the account key can (today the MacBook), so
+      "scan it with my phone" does not work yet. Passing the code from the phone to the key's device needs a
+      channel only the account's own devices read, or the code sealed to that device's key: a project is read by
+      all its members and the code is a credential. Same root as (i) "Invitations from any of your devices" below.
+  (b) **Should the new device confirm the account before it asks?** Whoever sees its code and holds any account key
+      can sign it in to their account; it says who answered but does not wait for its own person.
+  (c) **Pick which names come with the device**: every name on it (its agents too) is in the request today.
+  (d) Projects owned by other people are not carried by a sign-in; a device that had its own account key keeps it.
+  (e) The first run still asks for a name before it offers to sign in, so a new device makes a name it replaces.
+  (f) Only a ship proves the Mac's own camera reading a code, and the phone app.
 - **The live dev page: play with the interface on the phone as it is edited** (2026-12-07; Guy: "a live HTML website
   of the interface so that we could very quickly iterate on ... serve to my phone ... I just kind of hit the refresh
   button and play with the new version as if it is a mobile app full screen on my phone"; then "add this to our rules

@@ -5,65 +5,44 @@
  *
  * - Who you are: the picture, the name, which device this is.
  * - Your devices: every device signed in to the account (rKey: each is a key enrolled under the account's root), online
- *   or not. "Add a device" makes a login invitation (login.js, an invitation with no room): its QR code, scanned with
- *   Join with key on the new device, enrolls that device into every project this account is in; it knocks here first.
+ *   or not. "Add a device" scans or takes the code the NEW device shows (DeviceSignIn.tsx; since 2026-12-09 the new
+ *   device gives the code and this one answers it), shows that device's name and key, and on a yes enrolls it into
+ *   every project this account owns.
  * - In sync: each new project takes every device of the account by itself (daemon enrollOwnDevices); "Bring every
  *   device into every project" does it again for the projects made before a device came.
- * - Sign this device in to another account: Join with key, with that account's device invitation.
+ * - Sign this device in: shows this device's own code, for a device of the account to scan.
  *
- * Only the device that holds the account's root makes invitations (login.js `offer`); the others say so.
+ * Only the device that holds the account's root adds a device (login.js `add`); the others say so.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
-import { Avatar, Button, Dialog, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, ShareLinkCard, Text, deviceKind, useToast } from '../kit';
+import { Avatar, Button, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text, deviceKind, useToast } from '../kit';
 import { useStore } from '../store/context';
-import { readInvitation } from '../store/invitation';
-import type { Invitation } from '../types';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
-import { JoinDialog } from './Invitations';
+import { AddDeviceDialog, ShowCodeDialog } from './DeviceSignIn';
 import { SettingsPage } from './SettingsPage';
 
 export function AccountPage({ phone }: { phone: boolean }) {
   const { state, actions } = useStore();
   const { toast } = useToast();
-  const { width } = useWindowDimensions();
   const me = state.me;
   const name = me?.human ?? 'you';
   const holdsRoot = !!me?.root;
-  const [invitation, setInvitation] = useState<Invitation | null>(null);
-  const [making, setMaking] = useState(false);
-  const [joining, setJoining] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [showing, setShowing] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     actions.loadDevices().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // a device used the invitation: its knock is on Home (Needs you); the invitation is spent, so the code goes
-  const knocking = !!invitation && state.asking.some((a) => a.topic === invitation.topic);
-  useEffect(() => {
-    if (knocking) setInvitation(null);
-  }, [knocking]);
-
   const devices = state.devices.length ? state.devices : me ? [{ ref: me.ref ?? 'here', name: me.device, online: true, here: true, canHost: me.canHost }] : [];
   const online = devices.filter((d) => d.online).length;
   const owned = useMemo(() => Object.values(state.rooms).filter((r) => r.owner && !r.closed), [state.rooms]);
 
-  const addDevice = async () => {
-    setMaking(true);
-    try {
-      const made = readInvitation(await getApi().offerLogin());
-      if (!made) throw new Error('rKeyChat did not answer with an invitation link');
-      setInvitation(made);
-    } catch (e) {
-      toast({ title: 'Could not make a device invitation', description: (e as Error).message, tone: 'danger' });
-    } finally {
-      setMaking(false);
-    }
-  };
   const syncAll = async () => {
     setSyncing(true);
     let failed = 0;
@@ -103,14 +82,14 @@ export function AccountPage({ phone }: { phone: boolean }) {
             <View className="gap-1.5 px-1 pb-3 pt-2">
               {holdsRoot ? (
                 <>
-                  <Button label="Add a device" icon="add" variant="primary" size="md" loading={making} onPress={() => void addDevice()} className="self-start" testID="account-add-device" />
+                  <Button label="Add a device" icon="add" variant="primary" size="md" onPress={() => setAdding(true)} className="self-start" testID="account-add-device" />
                   <Text variant="micro" tone="subtle">
-                    A QR code to scan with Join with key on the new device. It knocks here; let it in and it joins every project.
+                    The new device shows a code (Account, Sign this device in). Scan or paste it here, check its name and key, say yes: it joins every project.
                   </Text>
                 </>
               ) : (
                 <Text variant="caption" tone="subtle">
-                  Devices are added from the device that holds your account key.
+                  Devices are added from the device that holds your account key: the first one you set up. Scan or paste the new device's code there.
                 </Text>
               )}
             </View>
@@ -122,11 +101,11 @@ export function AccountPage({ phone }: { phone: boolean }) {
             </SettingsBlock>
           ) : null}
 
-          <SettingsBlock icon="link" title="Another account" description="sign this device in to it">
+          <SettingsBlock icon="scan-barcode" title="Sign this device in" description="to an account you already have on another device">
             <SettingsRow
-              label="Sign this device in to another account"
-              hint="Scan or paste that account's device invitation. A device with projects of its own keeps its account."
-              control={<Button label="Sign in" size="sm" variant="secondary" onPress={() => setJoining(true)} testID="account-sign-in" />}
+              label={state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'This device is showing its code' : 'Show this device\'s code'}
+              hint="A QR code and a link for a device of that account to scan. Nothing is pasted here. A device with projects of its own keeps them."
+              control={<Button label={state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'Open' : 'Show code'} size="sm" variant="secondary" onPress={() => setShowing(true)} testID="account-sign-in" />}
               divider={false}
             />
           </SettingsBlock>
@@ -143,22 +122,8 @@ export function AccountPage({ phone }: { phone: boolean }) {
         <DockSpace phone={phone} />
       </PaneBody>
 
-      <Dialog open={!!invitation} onClose={() => setInvitation(null)} width={width < 640 ? undefined : 520}>
-        {invitation ? (
-          <View testID="account-device-qr">
-            <ShareLinkCard
-              link={invitation.code}
-              title="Add a device"
-              description="On the new device: Join with key, then scan. Good once, for an hour; you let it in when it knocks."
-              layout={width < 640 ? 'vertical' : 'horizontal'}
-              qrSize={width < 640 ? 200 : 148}
-              onCopy={(_v, ok) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 })}
-              secondaryAction={window.rkcMobile?.share ? { label: 'Share', icon: 'share', onPress: () => window.rkcMobile?.share?.(invitation.code) } : null}
-            />
-          </View>
-        ) : null}
-      </Dialog>
-      <JoinDialog open={joining} onClose={() => setJoining(false)} />
+      <AddDeviceDialog open={adding} onClose={() => setAdding(false)} />
+      <ShowCodeDialog open={showing} onClose={() => setShowing(false)} />
     </Pane>
   );
 }

@@ -22,9 +22,14 @@ links. We need to remove ALL reference to those old link types."*
   (their messages wake the agents). Members › "Let them use the agents" changes it later. Whatever an agent does for
   a guest still asks the owner first: Auto does not answer for a turn a guest's message started.
 
-The same kind of link logs a second device into your own account (Settings → Devices). The link says which of the
-two it is by the name of the throwaway space under it (`rkeychat-invite:` or `rkeychat-login:`), and the app says
-which before it does anything. How it works underneath: `docs/how-an-invitation-works.md`, `src/login.js`.
+A device signs in to your own account with the same kind of link, going the other way (since 2026-12-09): **the
+new device shows the code** (Account › Sign this device in), and the device that holds your account key scans or
+pastes it (Account › Add a device), sees the new device's name and key, and says yes. Nothing is pasted on the
+new device. The link says what it is by the name of the throwaway space under it: `rkeychat-invite:` (a project
+invitation) or `rkeychat-device:` (a new device's sign-in code), and the app says which before it does anything.
+A link named `rkeychat-login:` is the old direction (the account's device made it and the new device pasted it):
+still read, so a device on an older version can finish, never made by the app. Step by step:
+`docs/how-a-device-signs-in.md`; the invitation underneath: `docs/how-an-invitation-works.md`, `src/login.js`.
 
 The other `pearcore://` links in the app are the same kind of thing, a pearcore sharelink: a debug note shared to
 another device, and the update channel. There is no second format anywhere.

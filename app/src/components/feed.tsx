@@ -65,7 +65,7 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
       onClose={onClose}
       icon="alert-circle"
       title={item ? `${item.who ?? ''} ${item.title}`.trim() : ''}
-      description={ask ? `${ask.deviceName} is knocking${ask.room ? ` at ${ask.room}` : ''}. Compare the device name with the other screen before letting it in.` : undefined}
+      description={ask ? (ask.scanned ? `${ask.deviceName} showed its code and asks to be signed in to your account. Compare its name and key with its screen; a yes gives it every project you own.` : `${ask.deviceName} is knocking${ask.room ? ` at ${ask.room}` : ''}. Compare the device name with the other screen before letting it in.`) : undefined}
       actions={
         ask ? (
           <>

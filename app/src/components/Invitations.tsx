@@ -46,8 +46,10 @@ export function JoinDialog({ open, onClose }: { open: boolean; onClose: () => vo
     setBusy(true);
     setError(null);
     try {
-      await actions.claimInvitation(c);
-      toast({ title: 'Knocking', description: 'It waits under Home until the owner lets you in, even if you close the app.', tone: 'success' });
+      const { device } = await actions.claimInvitation(c);
+      // a new device's sign-in code, pasted or scanned here: this device answered it (docs/how-a-device-signs-in.md)
+      if (device) toast({ title: "That is a new device's code", description: 'It asks to be signed in to your account: look at it under Home (Needs you) and say yes or no.', tone: 'success' });
+      else toast({ title: 'Knocking', description: 'It waits under Home until the owner lets you in, even if you close the app.', tone: 'success' });
       onClose();
     } catch (e) {
       setError((e as Error).message);

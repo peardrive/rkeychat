@@ -63,9 +63,9 @@ export interface Actions {
   /** Change one agent's rule in a room's charter (role, wake, backupFor, tokensPerDay), keeping the rest. */
   saveAgentRule(topic: string, name: string, rule: AgentRule): Promise<void>;
   /** Let a knocking device in; `wake`: its people may also wake the project's agents. */
-  loginGrant(topic: string, wake?: boolean): Promise<void>;
+  loginGrant(topic: string, wake?: boolean): Promise<{ granted?: string; rooms?: number | null } | null>;
   /** Join with key: knock with an invitation (the knock then waits in `state.knocks`). */
-  claimInvitation(code: string): Promise<void>;
+  claimInvitation(code: string): Promise<{ device: boolean }>;
   /** "Stop asking", or take an answered knock off the list. */
   stopKnock(topic: string): Promise<void>;
   /** Let a guest wake the project's agents, or stop letting them. */
@@ -306,13 +306,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await openThread(topic, sel.topic === topic && sel.conv ? sel.conv : 'main');
       },
       async loginGrant(topic, wake) {
-        await api().loginGrant(topic, wake);
+        const r = (await api().loginGrant(topic, wake)) as { granted?: string; rooms?: number | null } | null;
         dispatch({ type: 'feedRemove', id: `ask:${topic}` });
+        return r;
       },
       async claimInvitation(code) {
-        await api().claimInvitation(code.trim());
+        // a new device's sign-in code pasted where invitations go: this device answers it, and its person is asked
+        const answer = await api().claimInvitation(code.trim());
+        if (answer.action === 'device') {
+          const asks = await api().loginAsks();
+          dispatch({ type: 'loginAsks', asks: asks.asking ?? [] });
+          return { device: true };
+        }
         const r = await api().knocks();
         dispatch({ type: 'knocks', knocks: r.knocks ?? [] });
+        return { device: false };
       },
       async stopKnock(topic) {
         await api().stopKnock(topic);
@@ -454,6 +462,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         actions.loadDevices().catch(() => {});
       },
       'login-ask': (ask) => dispatch({ type: 'loginAsk', ask }),
+      'device-code': (code) => {
+        dispatch({ type: 'deviceCode', code });
+        // signed in: this device has a new name and the account's projects
+        if (code.status === 'joined') void actions.reload().then(() => actions.loadDevices().catch(() => {}));
+      },
       knocks: ({ knocks, asking }) => {
         dispatch({ type: 'knocks', knocks: knocks ?? [] });
         dispatch({ type: 'loginAsks', asks: asking ?? [] });

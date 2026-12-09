@@ -26,6 +26,11 @@ rooms
   rkeychat room join LINK              use an invitation; waits until the owner approves
   rkeychat invitations [grant|deny|cancel TOPIC]   what is outstanding, and who is waiting on you
 
+sign a device in to your account       (the NEW device shows the code; a device that holds the account answers it)
+  rkeychat login                       on the new device: show its sign-in code (a QR and a link), wait for the yes
+  rkeychat login cancel                take the code away
+  rkeychat device add LINK [--yes]     on the account's device: answer that code; shows who asks, --yes says yes at once
+
 talk                                   (--room R picks the room; default: the first)
   rkeychat send [--as NAME] TEXT...    post (agents: answers the turn they were given)
   rkeychat send --as NAME --pass       stay silent on the current turn
@@ -113,6 +118,7 @@ const { values: opt, positionals: pos } = parseArgs({
     always: { type: 'boolean' },
     once: { type: 'boolean' },
     qr: { type: 'boolean' },
+    yes: { type: 'boolean' },
     everywhere: { type: 'boolean' },
     everyone: { type: 'boolean' },
     hide: { type: 'string' },
@@ -155,6 +161,15 @@ const fmt = (r) => r.kind === 'ask'
           ? `  · ${r.name}${r.device ? ` (${r.device})` : ''} ${CHOICE_WORDS[r.choice] ?? r.choice} ${r.ask?.slice(0, 8)}`
           : `  · ${r.name} ${r.action}${r.agent ? ' @' + r.agent : ''}${r.n ? ' ' + r.n : ''}${r.until ? ' until ' + new Date(r.until).toLocaleTimeString() : ''}`)
     : `[${hhmm(r.ts)}] ${r.name}${r.human ? '' : ` (r${r.depth})`}: ${r.text}`
+
+// what a new device asked for, after this device answered its sign-in code
+function deviceAsk (r) {
+  if (r.waiting) return console.log('The new device has not answered yet (is it still showing its code?). When it does, it is listed here: rkeychat invitations')
+  if (r.added) return console.log(`${r.added} is signed in, in ${r.rooms} room(s).`)
+  const a = r.ask
+  console.log(`"${a.deviceName}" (key ${a.device.slice(8, 20)}…) asks to be signed in to your account${a.names?.length ? `, with ${a.names.map((n) => `${n.name} (${n.role})`).join(', ')}` : ''}.`)
+  console.log("Check the name and the key against the new device's screen before you say yes.")
+}
 
 async function nextStep () {
   const cfg = loadConfig() && cfgOrDie()
@@ -362,6 +377,7 @@ switch (cmd) {
       if (!(await running())) die('start the daemon first (rkeychat start --background), then run this again')
       console.log('Asking to join. The owner has to approve on their side; this waits for them…')
       const r = await api('POST', '/api/login/claim', { code: link })
+      if (r.action === 'device') { deviceAsk(r); break }
       console.log(r.joined?.length ? `You're in: ${r.joined.join(', ')}` : 'Approved; this device already held the room, and its keys are let in now.')
     } else die('usage: rkeychat room create NAME | rkeychat room join LINK')
     break
@@ -390,14 +406,57 @@ switch (cmd) {
     const sub = pos[0]
     if (sub === 'grant' || sub === 'deny' || sub === 'cancel') {
       const r = await api('POST', `/api/login/${sub}`, { topic: pos[1] ?? die(`usage: rkeychat invitations ${sub} TOPIC`) })
-      console.log(JSON.stringify(r)); break
+      if (sub === 'grant' && r.granted && r.rooms != null && !r.room) console.log(`"${r.granted}" is signed in to your account: ${r.rooms} room(s) handed over.`)
+      else console.log(JSON.stringify(r))
+      break
     }
     if (!invitations.length) { console.log('no invitations outstanding'); break }
     for (const i of invitations) {
       const mins = Math.max(0, Math.round((i.expires - Date.now()) / 60000))
-      console.log(`${i.topic.slice(0, 12)}  ${i.room ?? 'account login'}  ${i.used ? 'used' : `${mins} min left`}`)
+      console.log(`${i.topic.slice(0, 12)}  ${i.room ?? (i.action === 'device' ? 'a new device signing in' : 'account login')}  ${i.used ? 'used' : `${mins} min left`}`)
     }
     for (const a of asking) console.log(`  ^ ${a.deviceName} (${a.device.slice(8, 20)}…) is asking — rkeychat invitations grant ${a.topic.slice(0, 12)}`)
+    break
+  }
+  case 'login': {
+    // On a NEW device: show this device's own sign-in code. A device that already holds the account scans or pastes
+    // it and says yes; nothing is pasted here. (docs/how-a-device-signs-in.md)
+    if (!(await running())) die('start the daemon first (rkeychat start --background), then run this again')
+    if (pos[0] === 'cancel') { await api('POST', '/api/login/show/cancel'); console.log('the code is taken away'); break }
+    let v = await api('POST', '/api/login/show')
+    if (v.status === 'waiting') {
+      const QRCode = (await import('qrcode')).default
+      const mins = Math.max(1, Math.round((v.expires - Date.now()) / 60000))
+      console.log(`This device is "${v.device.name}", key ${v.device.ref.slice(8, 20)}…\n`)
+      console.log(await QRCode.toString(v.code, { type: 'terminal', small: true, errorCorrectionLevel: 'L' }))
+      console.log(v.code)
+      console.log('\nOn a device that holds your account: Account › Add a device, then scan the code or paste the line above.')
+      console.log("From a terminal there: rkeychat device add 'LINK'")
+      console.log(`Good once, for ${mins} minutes. Waiting for that device…`)
+    }
+    let said = v.status === 'waiting' ? 'waiting' : null
+    for (;;) {
+      if (v.status !== said) {
+        said = v.status
+        if (v.status === 'asked') console.log(`\n${v.by} answered for @${v.account}. It now shows this device's name and key ("${v.device.name}", ${v.device.ref.slice(8, 20)}…): say yes there.`)
+        if (v.status === 'joined') { console.log(`\nSigned in to @${v.account}: ${v.joined.length} room(s)${v.joined.length ? ': ' + v.joined.join(', ') : ''}`); break }
+        if (v.status === 'failed') die(`\nNot signed in: ${v.reason}`)
+        if (v.status === 'none') die('\nThe code expired or was taken away. Run it again: rkeychat login')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      v = await api('GET', '/api/login/show')
+    }
+    break
+  }
+  case 'device': {
+    // On the device that holds the account: answer a new device's sign-in code.
+    if (pos[0] !== 'add' || !pos[1]) die("usage: rkeychat device add LINK [--yes]   (LINK is what the new device shows: rkeychat login, there)")
+    const r = await api('POST', '/api/login/add', { code: pos[1] })
+    deviceAsk(r)
+    if (r.ask && opt.yes) {
+      const g = await api('POST', '/api/login/grant', { topic: r.topic })
+      console.log(`Yes: ${g.granted} is signed in, in ${g.rooms ?? 0} room(s).`)
+    } else if (r.ask) console.log(`Yes: rkeychat invitations grant ${r.topic.slice(0, 12)}     No: rkeychat invitations deny ${r.topic.slice(0, 12)}`)
     break
   }
   case 'devices': { const r = await api('POST', '/api/rooms/devices', { room: opt.room }); console.log(r.added.length ? `added ${r.added.join(', ')}` : 'all your devices are already in'); break }

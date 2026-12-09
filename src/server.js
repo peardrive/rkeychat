@@ -204,6 +204,13 @@ export function serve ({ app }) {
   app.on('login-ask', (ask) => push('login-ask', ask))
   app.on('login-progress', (p) => push('login-progress', p))
   app.on('login', (p) => push('login', p))
+  // this device's own sign-in code changed (shown, answered, signed in, refused, taken away)
+  // (the code itself is not pushed: the page asks for it, and only the device's own page is given it)
+  app.on('device-code', ({ code, ...v }) => push('device-code', v))
+  async function withQr (v) {
+    if (!v?.code) return v
+    return { ...v, qr: await QRCode.toString(v.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
+  }
   app.on('knocks', () => push('knocks', { knocks: app.login?.knocks() ?? [], asking: app.login?.asking() ?? [] }))
 
   const need = (cond, msg, status = 400) => { if (!cond) { const e = new Error(msg); e.status = status; throw e } }
@@ -972,8 +979,10 @@ export function serve ({ app }) {
     // only link or code a person is ever given (docs/links.md): there is no route that hands out anything else.
     'POST /api/login/offer': async (req) => {
       need(!isRemote(req), 'start this from the device that holds the account', 403)
-      // with `room`, the link invites to that room alone; without, it logs a device in
+      // an invitation to one room. A device is no longer signed in with a link made here: the new device shows its
+      // own code and this one answers it (login/show there, login/add here; docs/how-a-device-signs-in.md)
       const { room, conv } = await body(req).catch(() => ({}))
+      need(room, 'a device signs in by showing its own code: on the new device choose "Sign this device in", then scan or paste that code here')
       const o = await app.login.offer({ room, conv })
       return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
     },
@@ -998,6 +1007,23 @@ export function serve ({ app }) {
         try { await app.addMember(r.topic, name, { skip: justAdded }); added.push(r.cfg.name); justAdded.push(r.topic) } catch (err) { failed.push({ project: r.cfg.name, why: err.message }) }
       }
       return { name, org, added, failed }
+    },
+    // ---- signing a device in to an account (2026-12-09): the NEW device shows the code, the account's device answers ----
+    // On the new device: make (or show again) this device's own sign-in code, see what it is doing, take it away.
+    'POST /api/login/show': async (req) => {
+      need(!isRemote(req), 'a device shows its own sign-in code', 403)
+      return withQr(await app.login.show())
+    },
+    'GET /api/login/show': async (req) => { const { code, ...v } = app.login.shownView(); return isRemote(req) ? v : withQr({ ...v, code }) },
+    'POST /api/login/show/cancel': async (req) => { need(!isRemote(req), 'a device takes its own code away', 403); return app.login.unshow() },
+    // On the device that holds the account: answer a new device's code (scanned or pasted). Comes back with the
+    // request to say yes or no to (`ask`), or `waiting` when the new device has not answered yet (the ask then
+    // arrives as a login-ask event), or the reason the new device refused.
+    'POST /api/login/add': async (req) => {
+      need(!isRemote(req), 'add a device from the device that holds the account', 403)
+      const { code, wait } = await body(req)
+      need(code, "scan or paste the new device's sign-in code")
+      return app.login.add(code, Number.isFinite(wait) ? { wait: Math.max(0, Math.min(60_000, wait)) } : {})
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
     'POST /api/login/grant': async (req) => { const { topic, wake } = await body(req); return app.login.grant(topic, { wake: !!wake }) },

@@ -1,5 +1,10 @@
 # How an invitation works, step by step — and why you're right about the link
 
+> **2026-12-09: signing a device in to your account now goes the other way.** The new device shows the code
+> (a space named `rkeychat-device:`), the account's device scans it and answers with the account key's signature.
+> What this page says about `rkeychat-login:` is the old direction: still read, never made by the app. The new
+> one, step by step: `docs/how-a-device-signs-in.md`. Project invitations (`rkeychat-invite:`) are unchanged.
+
 *2026-10-09. Claude, answering Guy: is the nonce not the one-time token, and why do we need more than a pearcore
 link?*
 

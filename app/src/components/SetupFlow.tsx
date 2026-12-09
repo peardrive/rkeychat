@@ -11,6 +11,7 @@ import { Button, ChoiceCard, IconButton, SetupStep, StatusDot, Text, TextField, 
 import { useStore } from '../store/context';
 import { agentChoices, setupSteps, setupSummary, type AgentChoice, type SetupStepKey } from '../store/setup';
 import type { SetupInfo } from '../types';
+import { ShowCodeDialog } from './DeviceSignIn';
 
 const openUrl = (url: string) => {
   if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
@@ -193,6 +194,7 @@ export function SetupFlow({ onDone, onClose, startAt }: SetupFlowProps) {
   const [choice, setChoice] = useState<string | null>(null);
   const [folder, setFolder] = useState('');
   const [busy, setBusy] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   useEffect(() => {
     if (setup && !folder) setFolder(setup.workspace);
   }, [setup, folder]);
@@ -298,7 +300,7 @@ export function SetupFlow({ onDone, onClose, startAt }: SetupFlowProps) {
   return (
     <View className="relative flex-1">
       {closeButton}
-      <SetupStep step={index} steps={total} icon="tick" title="Ready" lead={setup.canHost ? 'Start a project from a folder, or make a new one. Your agent listens in each.' : 'Your projects appear here once this phone is logged in from your computer.'} primary={{ label: 'Open rKeyChat', onPress: () => void finish(), loading: busy }} onBack={back ? () => setStep(back) : undefined}>
+      <SetupStep step={index} steps={total} icon="tick" title="Ready" lead={setup.canHost ? 'Start a project from a folder, or make a new one. Your agent listens in each.' : 'Your projects appear here once this phone is signed in: show its code below and scan it from your computer.'} primary={{ label: 'Open rKeyChat', onPress: () => void finish(), loading: busy }} onBack={back ? () => setStep(back) : undefined}>
         <View className="gap-1 rounded-card border border-overlay/[0.07] bg-overlay/[0.04] p-3.5" accessibilityLabel="Setup summary">
           {setupSummary(setup).map((line, i) => (
             <Text key={line} variant={i === 0 ? 'body' : 'caption'} tone={i === 0 ? undefined : 'muted'}>
@@ -306,6 +308,14 @@ export function SetupFlow({ onDone, onClose, startAt }: SetupFlowProps) {
             </Text>
           ))}
         </View>
+        {/* a device that joins an account you already have: it shows its code, the account's device scans it */}
+        <View className="flex-row items-center gap-2 pt-3">
+          <Text variant="caption" tone="muted" className="min-w-0 flex-1">
+            Already use rKeyChat on another device?
+          </Text>
+          <Button size="sm" variant="secondary" icon="scan-barcode" label="Sign this device in" onPress={() => setSigningIn(true)} testID="setup-sign-in" />
+        </View>
+        <ShowCodeDialog open={signingIn} onClose={() => setSigningIn(false)} />
       </SetupStep>
     </View>
   );
