@@ -624,7 +624,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   connected" counts them. `src/room.js` (`shareFile`, `takeFileFrom`), `src/store.js` (`sharedDir`),
   `src/server.js`, `bin/rkeychat.js`; four tests in `test/file-keep.test.js`; proved on a real daemon with two
   rooms on a network of its own (the original changed, the page still got the file as shared; a file shared into
-  the wrong room moved, one record withdrawn there). Commit PENDING. Test level: not in the installed app until a
+  the wrong room moved, one record withdrawn there). Commit af30fe8. Test level: not in the installed app until a
   ship, and the phone's copy of `src/` follows then.
   Left: the tweets.md already posted cannot be brought back (ask the seat to post it again once this runs); its
   listing in the first room's space (no message shows it) is still there on the installed app; old files of the Lab
