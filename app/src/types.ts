@@ -42,6 +42,8 @@ export type FileEntry = { hash: string; kind?: 'file'; name: string; path?: stri
   h?: number;
   /** A file of the project's sources folder (no message brought it): its path inside that folder, `x/notes.md`. */
   source?: string;
+  /** Not here and it does not come by itself: a touch brings it (see `Attachment.waits`). */
+  waits?: boolean;
   /** The mock only. */
   url?: string;
 };
@@ -261,9 +263,20 @@ export type Attachment = {
   /** A picture's size in px (the daemon reads it when the file is shared). */
   w?: number;
   h?: number;
+  /**
+   * Not on this device, and it does not come by itself (this device's rule keeps it for a touch, or it was taken
+   * off this device): the page says "Not downloaded", and a touch brings it.
+   */
+  waits?: boolean;
   /** The mock only: where the bytes are, when not on the daemon. */
   url?: string;
 };
+
+/**
+ * What comes down to this device by itself (`GET /api/settings`, `downloads`): everything, files up to `most`
+ * bytes (a bigger one waits for a touch), or only what is touched.
+ */
+export type Downloads = { mode: 'all' | 'size' | 'touch'; most: number };
 
 /** A record as the daemon's view() hands it to the page (msg, activity, control…). */
 export type Rec = {

@@ -4,7 +4,7 @@
  */
 import { ApiError, type Api } from '../api';
 import type { EventHandlers, EventSink } from '../events';
-import type { Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -334,6 +334,25 @@ peardrive.log.splice(peardrive.log.indexOf(shared) + 1, 0, msg('rkeychat', 'Thre
   { hash: 'f6b4d5e708192a3b4c5d6e7f8a9b0c23', kind: 'file', name: 'measurements.pdf', mime: 'application/pdf', size: 48_000, url: 'data:application/pdf;base64,JVBERi0=' },
 ] }));
 
+// a film from another device, in the conversation: bigger than this device takes by itself, so its chip says
+// "Not downloaded" and a touch brings it (Settings › Downloads changes the rule)
+peardrive.log.splice(peardrive.log.indexOf(shared) + 2, 0, msg('amir', 'The walkthrough of the new share row, start to end.', shared.ts + 60_000, shared.conv ?? 'main', { att: [
+  { hash: '1b2c3d4e5f60718293a4b5c6d7e8f9a0', kind: 'file', name: 'walkthrough.mp4', mime: 'video/mp4', size: 212_000_000 },
+] }));
+
+/** What comes down to this device by itself. The fake device starts as a phone does: up to 50 MB. */
+let downloads: Downloads = { mode: 'size', most: 50 * 1024 * 1024 };
+/** Like the daemon's `room.waits`: not here, not on its way, and the rule keeps it for a touch. */
+const waits = (f: { local?: boolean; fetching?: boolean; size?: number }) => !f.local && !f.fetching && (downloads.mode === 'touch' || (downloads.mode === 'size' && (f.size ?? 0) > downloads.most));
+/** A record as the page gets it: its files that wait are marked. */
+function decorate(r: MockRoom, rec: Rec): Rec {
+  if (!rec.att?.some((a) => a.kind === 'file')) return rec;
+  return { ...rec, att: rec.att.map((a) => {
+    const f = r.files.find((x) => x.hash === a.hash);
+    return f && waits(f) ? { ...a, waits: true } : a;
+  }) };
+}
+
 const PAGE = 40;
 function page(r: MockRoom, conv: string, opts: { limit?: number; before?: string } = {}) {
   const all = r.log.filter((x) => (x.conv ?? 'main') === conv);
@@ -344,7 +363,7 @@ function page(r: MockRoom, conv: string, opts: { limit?: number; before?: string
   }
   const limit = opts.limit ?? PAGE;
   const start = Math.max(0, end - limit);
-  return { log: all.slice(start, end), hasOlder: start > 0, hasNewer: end < all.length };
+  return { log: all.slice(start, end).map((x) => decorate(r, x)), hasOlder: start > 0, hasNewer: end < all.length };
 }
 
 /** The people removed from every project (the daemon keeps their keys; a page is given names and dates). */
@@ -684,7 +703,7 @@ export const mockApi: Api = {
   },
   async files(key) {
     await sleep(LATENCY);
-    return [...find(key).files].sort((a, b) => b.ts - a.ts);
+    return [...find(key).files].sort((a, b) => b.ts - a.ts).map((f) => (waits(f) ? { ...f, waits: true } : f));
   },
   // like the daemon: says how far it is while it downloads, answers when the file is here, and gives the reason
   // when nobody online has it
@@ -998,6 +1017,17 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     mockAsking = mockAsking.filter((a) => a.topic !== topic);
     return { denied: 'guy-phone' };
+  },
+  async downloads() {
+    await sleep(LATENCY);
+    return { ...downloads };
+  },
+  // like the daemon: the rule is taken at once, and what it now lets through starts coming down
+  async setDownloads(patch) {
+    await sleep(LATENCY);
+    downloads = { ...downloads, ...patch };
+    for (const r of rooms.values()) for (const f of r.files) if (!f.local && !f.fetching && f.providers > 0 && !waits(f)) void mockApi.fetchFile({ room: r.topic, hash: f.hash }).catch(() => {});
+    return { ...downloads };
   },
   async workspace() {
     await sleep(LATENCY);

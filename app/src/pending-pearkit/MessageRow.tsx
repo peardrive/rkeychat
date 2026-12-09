@@ -20,7 +20,8 @@ import { Avatar } from '../../../../pearkit--projects-shell/src/components/Avata
 import { IconButton } from '../../../../pearkit--projects-shell/src/components/IconButton/IconButton';
 import { Text } from '../../../../pearkit--projects-shell/src/components/Text/Text';
 import { SelectionReply } from '../../../../pearkit--projects-shell/src/components/Chat/SelectionReply';
-import { Attachments } from '../../../../pearkit--projects-shell/src/components/Chat/Attachments';
+// the staged one: a file that is not on this device says "Not downloaded" (./Attachments.tsx)
+import { Attachments } from './Attachments';
 import { MarkdownText } from '../../../../pearkit--projects-shell/src/components/MarkdownText/MarkdownText';
 import { messageTime } from '../../../../pearkit--projects-shell/src/components/Chat/chatLogic';
 import { QUICK_REACTIONS, type ChatAttachment, type ChatAuthor, type ChatMessage } from '../../../../pearkit--projects-shell/src/components/Chat/types';

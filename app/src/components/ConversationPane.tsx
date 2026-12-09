@@ -13,6 +13,8 @@ import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type Tex
 import { KnocksAt } from './Invitations';
 import { ActivityFold, AddFilesSheet, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
+import { getApi } from '../api';
+import { failureNote, waitingState } from '../files';
 import { canSaveCopy, saveCopy } from './FilesView';
 import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
 import type { Rec } from '../types';
@@ -81,6 +83,29 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   };
 
   const activity = key ? state.activity[key] : undefined;
+  // Files that wait for a touch (this device's rule keeps the big ones, Settings › Downloads): which were asked for
+  // here, and which have arrived since the thread was loaded. The set changes only when a download ends, so a
+  // progress number does not draw the whole thread again.
+  const [asked, setAsked] = useState<Record<string, true>>({});
+  const [got, setGot] = useState<Record<string, true>>({});
+  const doneKey = useMemo(() => (topic ? Object.keys(state.transfers).filter((k) => k.startsWith(`${topic}/`) && state.transfers[k]?.done).join(' ') : ''), [state.transfers, topic]);
+  const arrived = useMemo(() => new Set([...Object.keys(got), ...doneKey.split(' ').filter(Boolean).map((k) => k.slice(k.indexOf('/') + 1))]), [got, doneKey]);
+  const download = useCallback(
+    async (a: ChatAttachment) => {
+      const hash = a.id;
+      if (!topic || !hash) return;
+      setAsked((x) => ({ ...x, [hash]: true }));
+      try {
+        await getApi().fetchFile({ room: topic, hash });
+        setGot((x) => ({ ...x, [hash]: true }));
+      } catch (e) {
+        toast({ title: `Could not download ${a.name}`, description: failureNote((e as Error).message), tone: 'danger' });
+      } finally {
+        setAsked(({ [hash]: _done, ...rest }) => rest);
+      }
+    },
+    [topic, toast],
+  );
   // the agents' asks in this thread, each with its answer when one came (the first admitted 'answer' control)
   const asks = useMemo(() => pairAsks(thread?.items ?? []), [thread]);
   const { messages, folds } = useMemo(() => {
@@ -89,8 +114,10 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
     // a seat's settings and the answers to asks are not lines of their own (the profile and the ask's card carry them)
     const merged = mergeThread(thread.items.filter(inThread), activity ?? []);
     const shown = allSteps ? merged : collapseActivity(merged, asks);
-    return { messages: shown.map((r) => toChatMessage(r, { me: state.me?.human ?? null, reactions, topic })), folds: new Map(shown.filter((r) => r.kind === 'fold').map((r) => [r.id, r])) };
-  }, [thread, key, topic, activity, state.details, state.me, allSteps, asks]);
+    // a file that waits for a touch says so, and stops saying so once it is here
+    const fileState = (a: { hash: string; waits?: boolean; kind?: string }) => waitingState(a, { arrived: arrived.has(a.hash), asked: !!asked[a.hash] });
+    return { messages: shown.map((r) => toChatMessage(r, { me: state.me?.human ?? null, reactions, topic, fileState })), folds: new Map(shown.filter((r) => r.kind === 'fold').map((r) => [r.id, r])) };
+  }, [thread, key, topic, activity, state.details, state.me, allSteps, asks, arrived, asked]);
   // every attachment of the thread, for the viewer to page through; the pressed one opens it
   const attachments = useMemo(() => threadAttachments(messages), [messages]);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -317,6 +344,9 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
               toast({ title: 'Copied', duration: 1200 });
             }}
             onOpenAttachment={(a) => {
+              // not on this device: the touch brings it; the next one opens it
+              if (a.state === 'fetching') return;
+              if (a.state === 'away') return void download(a);
               const i = attachmentIndex(attachments, a);
               // a touch opens the file: media in the media viewer, everything else in the document viewer
               if (i >= 0 && viewableAttachments(attachments).some((v) => v.index === i)) setViewing(i);

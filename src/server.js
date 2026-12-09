@@ -28,7 +28,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { folderFor } from './grants.js'
-import { isSource, latestSources, sourceRel } from './file-keep.js'
+import { DOWNLOAD_MODES, isSource, latestSources, sourceRel } from './file-keep.js'
 
 // A bundled app has no src/ui on disk: it writes the UI out at boot and points here.
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
@@ -868,7 +868,7 @@ export function serve ({ app }) {
         const source = isSource(r)
         for (const a of r.att ?? []) {
           if (a.kind !== 'file' || seen.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
-          seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash), ...(source ? { source: sourceRel(a.path) } : {}) })
+          seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash), ...(room.waits(a) ? { waits: true } : {}), ...(source ? { source: sourceRel(a.path) } : {}) })
         }
       }
       return [...seen.values()]
@@ -957,10 +957,17 @@ export function serve ({ app }) {
       return room.react(as, id, String(emoji).trim(), on)
     },
     'POST /api/glossary/learn': async (req) => ({ learned: learn((await body(req)).pairs) }),
-    'GET /api/settings': () => ({ ...loadSettings(), fixes: Object.keys(loadGlossary()).length, speech: sttAvailable() ? MODELS[0].credit : (canTranscribe(cfg) ? 'Whisper (Python service)' : null) }),
+    'GET /api/settings': () => ({ ...loadSettings(), downloads: app.downloads(), fixes: Object.keys(loadGlossary()).length, speech: sttAvailable() ? MODELS[0].credit : (canTranscribe(cfg) ? 'Whisper (Python service)' : null) }),
     'POST /api/settings': async (req) => {
-      const { autofix } = await body(req)
-      return saveSettings(autofix === undefined ? {} : { autofix: !!autofix })
+      const { autofix, downloads } = await body(req)
+      // what comes down to this device by itself: { mode: 'all' | 'size' | 'touch', most: bytes }
+      if (downloads !== undefined) {
+        need(downloads && typeof downloads === 'object', 'downloads: { mode, most }')
+        need(downloads.mode === undefined || DOWNLOAD_MODES.includes(downloads.mode), `downloads.mode: ${DOWNLOAD_MODES.join(', ')}`)
+        need(downloads.most === undefined || (Number.isFinite(downloads.most) && downloads.most > 0), 'downloads.most: a size in bytes')
+        app.setDownloads({ mode: downloads.mode, most: downloads.most })
+      }
+      return { ...saveSettings(autofix === undefined ? {} : { autofix: !!autofix }), downloads: app.downloads() }
     },
     'GET /api/glossary': () => loadGlossary(),
     'POST /api/glossary': async (req) => {
@@ -1115,6 +1122,8 @@ export function serve ({ app }) {
     if (r.room.blocked().hashes.has(att.hash)) { res.writeHead(410); return res.end('removed from this room') }
     // a file its owner took off this device is not brought back by a page that merely draws it
     if (!r.room.localFile(att.hash) && r.room.store.removedFiles().has(att.hash)) { res.writeHead(404); return res.end('removed from this device') }
+    // nor is one this device's rule keeps for a touch (POST /api/fetch is the touch)
+    if (r.room.waits(att)) { res.writeHead(404); return res.end('not downloaded') }
     let path
     try { path = await r.room.fetchFile(att) } catch (err) { console.error(`[files] ${att.name} for the page: ${err.message}`); res.writeHead(404); return res.end(err.message) }
     const { statSync, createReadStream } = await import('node:fs')

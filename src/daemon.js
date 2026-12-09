@@ -11,7 +11,8 @@ const canHost = () => typeof Bare === 'undefined'
 import { slug, requestsFor, requestOf, pendingProjectsOf } from './project-requests.js'
 import { existsSync, readFileSync, appendFileSync, mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { loadSettings } from './glossary.js'
+import { loadSettings, saveSettings } from './glossary.js'
+import { DOWNLOAD_MODES, downloadRule } from './file-keep.js'
 import { writeManifest } from './app-space.js'
 import { EventEmitter } from 'node:events'
 import { createCore } from 'pearcore/src/core.js'
@@ -121,7 +122,8 @@ export class App extends EventEmitter {
       room: rcfg,
       device: this.device,
       root: root && root.ref === rcfg.root ? root : null,
-      participants
+      participants,
+      downloads: () => this.downloads()
     })
     room.on('error', (err) => console.error(`[room ${rcfg.name}]`, err?.stack ?? err))
     room.on('agent-error', (e) => console.error(`[${rcfg.name} · ${e.name}]`, e.error))
@@ -558,6 +560,21 @@ export class App extends EventEmitter {
     if (!space) return
     const home = kind === 'project' ? { device: this.device.ref, name: this.cfg.deviceName } : null
     await writeManifest(this.core, space, { kind, name: room.cfg.name, home })
+  }
+
+  // What comes down to this device by itself (file-keep.js downloadRule): { mode, most }. A setting of the device;
+  // a phone starts on "up to a size", a computer on "everything".
+  downloads () { return (this._downloads ??= downloadRule(loadSettings().downloads, { phone: !canHost() })) }
+  // Change it. Every room looks again at once: what the new rule lets through starts coming down.
+  setDownloads ({ mode, most } = {}) {
+    if (mode !== undefined && !DOWNLOAD_MODES.includes(mode)) throw new Error(`downloads: ${DOWNLOAD_MODES.join(', ')}`)
+    if (most !== undefined && !(Number.isFinite(most) && most > 0)) throw new Error('downloads: a size in bytes')
+    const now = this.downloads()
+    const next = { mode: mode ?? now.mode, most: most === undefined ? now.most : Math.floor(most) }
+    saveSettings({ downloads: next })
+    this._downloads = null
+    for (const { room } of this.rooms.values()) room.keepFilesSoon(200)
+    return this.downloads()
   }
 
   // Where new projects go on this device when nobody names a folder: the workspace root (a setting).
