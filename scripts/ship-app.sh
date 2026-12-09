@@ -104,6 +104,14 @@ if installed_rkeychat_running; then
   for _ in $(seq 1 20); do installed_rkeychat_running || break; sleep 0.5; done
 fi
 for LEFT in $(installed_rkeychat_pids); do kill "$LEFT" 2>/dev/null || true; done
+# An app that was already quitting can be stuck in its own exit (2026-12-09: the main process sat for an hour in Node's
+# handle cleanup, its daemon long stopped). It answers neither the quit nor the kill, the bundle was replaced under it,
+# and `open` then only woke the stuck process: the ship said "shipped" with no rKeyChat running. So what is still there
+# after five more seconds is ended for good, and nothing is installed under a process that would not go.
+for _ in $(seq 1 10); do installed_rkeychat_running || break; sleep 0.5; done
+for LEFT in $(installed_rkeychat_pids); do echo "the old rKeyChat ($LEFT) was stuck in its quit; ended"; kill -9 "$LEFT" 2>/dev/null || true; done
+for _ in $(seq 1 10); do installed_rkeychat_running || break; sleep 0.5; done
+if installed_rkeychat_running; then echo "ABORT: the installed rKeyChat is still running ($(installed_rkeychat_pids | tr '\n' ' ')) and would not quit; nothing was installed" >&2; exit 1; fi
 node bin/rkeychat.js stop >/dev/null 2>&1 || true
 for _ in $(seq 1 20); do curl -s -m 1 "http://127.0.0.1:$(node -p "try{require(require('os').homedir()+'/.rkeychat/config.json').port||4455}catch{4455}")/api/rooms" >/dev/null 2>&1 || break; sleep 0.5; done
 
@@ -134,5 +142,17 @@ fs.writeFileSync(f,JSON.stringify(l,null,2)+'\n')"
 
 # 7. relaunch through LaunchServices: its own process, its own daemon, its own permissions
 open "$DEST"
-echo "shipped: rKeyChat $VERSION (build $BUILD) → $DEST"
+# shipped means running: the installed app answers on the device's port, and says it is this version from this place
+PORT="$(node -p "try{require(require('os').homedir()+'/.rkeychat/config.json').port||4455}catch{4455}")"
+RUNS=""
+for _ in $(seq 1 60); do
+  RUNS="$(curl -s -m 2 "http://127.0.0.1:$PORT/api/state" 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const v=JSON.parse(s).device.version;console.log(v.version+' '+v.from)}catch{}})" 2>/dev/null || true)"
+  [[ "$RUNS" == "$VERSION $DEST" ]] && break
+  sleep 1
+done
+if [[ "$RUNS" != "$VERSION $DEST" ]]; then
+  echo "ABORT: rKeyChat $VERSION is installed in $DEST but is not what answers on port $PORT (it says: '${RUNS:-nothing}'). Open it and look before releasing." >&2
+  exit 1
+fi
+echo "shipped: rKeyChat $VERSION (build $BUILD) → $DEST, running"
 echo "to the update channel (every device on it sees it): npm run release -- --notes 'what changed'"
