@@ -137,6 +137,19 @@ export class RoomStore {
     writeFileSync(join(this.dir, 'files', 'index.json'), JSON.stringify(idx, null, 2))
     return had
   }
+  // root -> where the file is inside the project's folder (files/placed.json): the copy a seat and the person work
+  // with (room.placeInFolder), or the original when it was shared from inside the folder
+  placedFiles () {
+    if (!this._placed) { const map = this.readJSON(join('files', 'placed.json'), {}); this._placed = map && typeof map === 'object' && !Array.isArray(map) ? map : {} }
+    return this._placed
+  }
+  rememberPlaced (root, path) {
+    const map = this.placedFiles()
+    if (map[root] === path) return
+    map[root] = path
+    mkdirSync(join(this.dir, 'files'), { recursive: true })
+    writeFileSync(join(this.dir, 'files', 'placed.json'), JSON.stringify(map, null, 2))
+  }
   // files the owner of this device took off it (files/removed.json): the room does not bring them back on its own
   removedFiles () {
     if (!this._removed) { const list = this.readJSON(join('files', 'removed.json'), []); this._removed = new Set(Array.isArray(list) ? list : []) }

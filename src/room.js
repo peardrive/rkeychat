@@ -7,7 +7,7 @@
 
 import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
-import { dirname, extname } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, RULES } from 'rkey'
 import { queryFileRegistryRecords } from 'pearcore/src/utils/files.utils.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
@@ -15,7 +15,7 @@ import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
 import { RoomSearch } from './search.js'
 import { imageSize } from './image-size.js'
-import { KEEP_AT_ONCE, KEEP_SOON, fileAttachments, isInside, wantedFiles } from './file-keep.js'
+import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, fileAttachments, isInside, placedNames, wantedFiles } from './file-keep.js'
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 
@@ -40,6 +40,7 @@ export const TURN_WINDOW = 45_000 // how long the next agent in line waits befor
 export const MAX_BLOB = 8 * 1024 * 1024 // one pearcore message; ~40 min of voice
 const FILE_LIMIT = 60 * 60_000 // the most a fetch may take
 const FILE_STALL = 90_000 // a fetch with nothing arriving for this long is given up and said so
+const SAME_BYTES_MOST = 32 * 1024 ** 2 // two files of one name and size are compared byte for byte up to this size
 const OWN_COPY_MOST = 1024 ** 3 // a shared file bigger than this is copied only where the disk can clone it
 const FILE_LIST_WAIT = 20_000 // how long a fetch waits for the space's listing to show the file
 const RECENT = 48 * 3600_000 // history sync compares ids within this window
@@ -1130,6 +1131,8 @@ export class Room extends EventEmitter {
     if (!root) throw new Error('indexing produced no root')
     this.store.rememberFile(root, source)
     this.store.markFileRemoved(root, false) // shared again after being taken off this device: it is here
+    // shared from inside the project's folder: that is where a seat reads it, no second copy is made of it
+    if (isInside(this.cfg.folder, localPath)) this.store.rememberPlaced(root, resolve(localPath))
     const mime = mimeOf(name)
     // a picture says its shape, so a chat lays its gallery out before the bytes arrive (src/image-size.js)
     const dims = mime.startsWith('image/') ? imageSize(source) : null
@@ -1156,6 +1159,50 @@ export class Room extends EventEmitter {
       try { fsSync.rmSync(dest, { force: true }); fsSync.rmdirSync(dir) } catch {}
       console.error(`[files] ${name}: shared in place, the room could not make its own copy (${err.message})`)
       return localPath
+    }
+  }
+
+  // A shared file, in the project's folder (2026-12-09: a picture dropped into a project's conversation went to
+  // the room's own files in the daemon's data folder, which no seat may read, and the seat answered that it could
+  // not open it). A project puts every file shared in its conversations in `sources/` in its folder: dropped in
+  // here, or come from another device. A clone where the disk makes one, so no second set of bytes; the room's own
+  // copy is still the one that is shared, and this one is the person's and the seat's to work with. A file shared
+  // from inside the folder is where it is. Answers its path, or null: a chat with no folder, a file not on this
+  // device, a folder that is not here, a file too big to copy on a disk that cannot clone.
+  placeInFolder (att) {
+    const folder = this.cfg.folder
+    if (!folder || !att?.hash) return null
+    const had = this.store.placedFiles()[att.hash]
+    if (had && fsSync.existsSync(had)) return had
+    const from = this.localFile(att.hash)
+    if (!from) return null
+    if (isInside(folder, from)) { this.store.rememberPlaced(att.hash, from); return from }
+    try {
+      if (!fsSync.existsSync(folder)) return null
+      const dir = join(folder, SOURCES)
+      const size = fsSync.statSync(from).size
+      const same = (p) => {
+        const st = fsSync.statSync(p)
+        return st.isFile() && st.size === size && (size > SAME_BYTES_MOST || fsSync.readFileSync(p).equals(fsSync.readFileSync(from)))
+      }
+      let dest = null
+      for (const name of placedNames(att.name)) {
+        const p = join(dir, name)
+        if (!fsSync.existsSync(p)) { dest = p; break }
+        if (same(p)) { this.store.rememberPlaced(att.hash, p); return p } // it is there already
+      }
+      if (!dest || !isInside(dir, dest)) return null
+      const C = fsSync.constants ?? {}
+      const big = size > OWN_COPY_MOST
+      if (big && C.COPYFILE_FICLONE_FORCE == null) return null
+      fsSync.mkdirSync(dir, { recursive: true })
+      fsSync.copyFileSync(from, dest, big ? C.COPYFILE_FICLONE_FORCE : C.COPYFILE_FICLONE)
+      this.store.rememberPlaced(att.hash, dest)
+      console.log(`[files] ${att.name} is in the project's folder: ${dest}`)
+      return dest
+    } catch (err) {
+      console.error(`[files] ${att.name}: not put in the project's folder (${err.message})`)
+      return null
     }
   }
 
@@ -1246,6 +1293,7 @@ export class Room extends EventEmitter {
       this.store.rememberFile(att.hash, dest)
       // become a provider too (fire and forget)
       browser.addFile(att.name, dest).catch(() => {})
+      this.placeInFolder(att)
       this.emit('file', { hash: att.hash, path: dest })
       return dest
     })()

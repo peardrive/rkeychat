@@ -7,7 +7,7 @@
 //  - a download that failed waits before the next try, longer each time
 //  - taking a file off this device deletes its bytes only when they are the room's own copy (inside the room's
 //    files folder), never the original a person shared from a folder of theirs
-import { resolve, sep } from 'node:path'
+import { extname, resolve, sep } from 'node:path'
 
 export const KEEP_AT_ONCE = 2 // downloads the room runs at once on its own
 export const KEEP_SOON = 3000 // how long after a sign (a new file, a peer) the room looks at what is missing
@@ -48,4 +48,28 @@ export function isInside (dir, path) {
   if (!dir || !path) return false
   const d = resolve(dir); const p = resolve(path)
   return p.startsWith(d + sep) && p.length > d.length + 1
+}
+
+// ---- a shared file's place in the project's folder ----
+
+// The folder inside a project's folder where what is shared in its conversations is put (the owner, 2026-12-09:
+// "if I drop something in the agent should be able to access it ... this should go straight to the project's
+// folder, so maybe it's the sources folder"). The room's own copy stays where it is, in the daemon's data folder,
+// which no seat may read.
+export const SOURCES = 'sources'
+
+// A shared file's name as a file in that folder: no path in it, no hidden file, never empty. The name comes from
+// whoever shared it, another device included.
+export function placedName (name) {
+  let n = String(name ?? '').replace(/[\/\\\0]/g, '_').trim()
+  if (/^\.*$/.test(n)) n = 'file'
+  return n.replace(/^\.+/, '_').slice(0, 200)
+}
+
+// The names to try for it, in order: the name itself, then "name (2).ext", "name (3).ext" …
+export function * placedNames (name, most = 500) {
+  const n = placedName(name)
+  yield n
+  const ext = extname(n); const base = ext ? n.slice(0, -ext.length) : n
+  for (let i = 2; i <= most; i++) yield `${base} (${i})${ext}`
 }
