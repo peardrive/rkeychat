@@ -2,7 +2,8 @@
 // everything should just be default downloaded. And then … I can individually delete them").
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Chain, generate, consent, enroll } from 'rkey'
@@ -74,7 +75,7 @@ async function roomWith ({ providers = {} } = {}) {
   store.writeJSON('chain.json', chain.toJSON())
   const listing = {}
   for (const [name, hash] of Object.entries(providers)) listing[`/chat/${name}`] = { [hash]: { peers: { feed: { timestamp: 1, signature: 's' } } } }
-  const downloads = []; const withdrawn = []
+  const downloads = []; const withdrawn = []; const added = []
   const entry = (path) => ({
     exists: !!listing[path],
     download: async (hash, dest) => {
@@ -85,7 +86,12 @@ async function roomWith ({ providers = {} } = {}) {
   const core = {
     space: { list: async () => [{ topicHash: 'feedcafe', id: 7 }] },
     messages: { send: async () => {} },
-    drives: { get: () => ({ getFile: async (path) => entry(path), addFile: async () => ({}) }) },
+    // indexing a file gives the root of its bytes as they are at that moment, and this device then holds it
+    drives: { get: () => ({ getFile: async (path) => entry(path), addFile: async (path, local) => {
+      const rootHash = createHash('sha256').update(readFileSync(local)).digest('hex')
+      added.push({ path, local, rootHash })
+      return { rootHash, onError () {}, onComplete: (fn) => setTimeout(fn, 1) }
+    } }) },
     managers: {
       spaceFileList: { get: () => listing },
       connection: { swarmInstance: null },
@@ -94,7 +100,7 @@ async function roomWith ({ providers = {} } = {}) {
   }
   const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r }, device, root, participants: { guy: { signer: guy, role: 'human' } } })
   room.chain = new Chain(chain.toJSON())
-  return { room, store, dir, downloads, withdrawn, listing, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
+  return { room, store, dir, downloads, withdrawn, added, listing, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
 }
 const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms))
 
@@ -155,4 +161,90 @@ test('a file an admin removed from the room, or one nobody online holds, is not 
     assert.deepEqual(downloads, [a.hash])
     void m
   } finally { done() }
+})
+
+// Guy's note of 2026-12-09: a seat posted tweets.md in a project, the page said "Downloading 0%" and then
+// "Nobody online has it", on the very Mac the seat and the file were on.
+test('a file shared from a folder on this device: the room keeps its own copy, so the original may change', async () => {
+  const { room, store, added, done } = await roomWith()
+  const mine = mkdtempSync(join(tmpdir(), 'rkc-mine-'))
+  try {
+    const original = join(mine, 'tweets.md'); writeFileSync(original, 'three tweets')
+    const a = await room.shareFile(original)
+    await room.post('guy', 'here', { att: [a] })
+    const copy = room.localFile(a.hash)
+    assert.ok(copy && copy !== original && isInside(join(store.dir, 'files'), copy), 'the room holds a copy of its own')
+    assert.equal(added.at(-1).local, copy, 'and that copy is what the space offers')
+
+    // the seat writes to its file again: what was shared is still what was shared
+    writeFileSync(original, 'three tweets, and four more')
+    assert.equal(readFileSync(room.localFile(a.hash), 'utf8'), 'three tweets')
+    assert.equal(await room.fetchFile(a), copy, 'opened from this device, nobody is asked')
+
+    // shared again as it is now: a second file, the first untouched
+    const b = await room.shareFile(original)
+    assert.notEqual(b.hash, a.hash)
+    assert.equal(readFileSync(room.localFile(b.hash), 'utf8'), 'three tweets, and four more')
+    assert.equal(readFileSync(room.localFile(a.hash), 'utf8'), 'three tweets')
+
+    // shared once more unchanged: the same copy, not a third
+    const n = added.length
+    const c = await room.shareFile(original)
+    assert.equal(c.hash, b.hash)
+    assert.equal(added.at(-1).local, added[n - 1].local)
+
+    // taken off the room on this device: the room's copy goes, the original stays
+    const out = await room.removeLocalFile(a)
+    assert.equal(out.deleted, true)
+    assert.equal(existsSync(copy), false)
+    assert.equal(existsSync(original), true)
+  } finally { done(); rmSync(mine, { recursive: true, force: true }) }
+})
+
+test('an upload is already the room\'s own: no second copy', async () => {
+  const { room, store, done } = await roomWith()
+  try {
+    const dir = join(store.dir, 'files', 'incoming', 'abc123'); mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'photo.jpg'); writeFileSync(file, 'jpeg')
+    const a = await room.shareFile(file)
+    assert.equal(room.localFile(a.hash), file)
+  } finally { done() }
+})
+
+test('a file shared into another room of this device is moved to the room its message is in', async () => {
+  const lab = await roomWith(); const project = await roomWith()
+  const mine = mkdtempSync(join(tmpdir(), 'rkc-mine-'))
+  try {
+    const original = join(mine, 'tweets.md'); writeFileSync(original, 'three tweets')
+    const a = await lab.room.shareFile(original) // the wrong room: no message of its own carries it
+    assert.equal(project.room.localFile(a.hash), null)
+    assert.equal(await project.room.takeFileFrom(lab.room, a), true)
+    assert.equal(readFileSync(project.room.localFile(a.hash), 'utf8'), 'three tweets')
+    assert.equal(lab.room.localFile(a.hash), null, 'the other room no longer holds or offers it')
+    assert.equal(lab.store.removedFiles().has(a.hash), false)
+
+    // a file the other room does show in a message of its own stays there too
+    writeFileSync(original, 'another file')
+    const b = await lab.room.shareFile(original)
+    await lab.room.post('guy', 'for the lab', { att: [b] })
+    await project.room.takeFileFrom(lab.room, b)
+    assert.ok(lab.room.localFile(b.hash) && project.room.localFile(b.hash))
+
+    // nothing to take: said so
+    assert.equal(await project.room.takeFileFrom(lab.room, att('f'.repeat(64))), false)
+  } finally { lab.done(); project.done(); rmSync(mine, { recursive: true, force: true }) }
+})
+
+test('an older share left in place whose original changed since: said plainly, and nothing wrong is offered', async () => {
+  const lab = await roomWith(); const project = await roomWith()
+  const mine = mkdtempSync(join(tmpdir(), 'rkc-mine-'))
+  try {
+    const original = join(mine, 'tweets.md'); writeFileSync(original, 'three tweets, and four more')
+    const a = att('9'.repeat(64), 'tweets.md') // the root of what it was when shared
+    lab.store.rememberFile(a.hash, original)
+    await assert.rejects(project.room.takeFileFrom(lab.room, a), /changed on this device after it was shared/)
+    assert.equal(project.room.localFile(a.hash), null)
+    assert.deepEqual(Object.keys(project.store.fileIndex()), [], 'the changed file is not left in the project under another hash')
+    assert.equal(existsSync(original), true)
+  } finally { lab.done(); project.done(); rmSync(mine, { recursive: true, force: true }) }
 })
