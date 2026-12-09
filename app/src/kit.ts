@@ -132,6 +132,11 @@ export { Dock, DockButton } from './pending-pearkit/Dock';
 export { Glyph } from './pending-pearkit/DockGlyphs';
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';
 export { ActivityFold } from './pending-pearkit/ActivityFold';
+// 2026-12-09: PearKit's emoji-reaction tool (its branch feat/emoji-reactions): the emoji-plus button and the pill it
+// opens. The message row that uses them is ./pending-pearkit/MessageRow.tsx, put in place of PearKit's by
+// vite.config.ts, so `MessageRow` and `MessageList` above already draw it.
+export { ReactionAddButton, ReactionBox } from './pending-pearkit/EmojiReactions';
+export type { ReactionAddButtonProps, ReactionBoxProps } from './pending-pearkit/EmojiReactions';
 export type { ActivityFoldItem, ActivityFoldProps } from './pending-pearkit/ActivityFold';
 export type { AddFilesSheetProps, AddItem } from './pending-pearkit/AddFilesSheet';
 export type { GlyphName } from './pending-pearkit/DockGlyphs';

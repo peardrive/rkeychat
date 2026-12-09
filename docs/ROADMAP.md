@@ -48,10 +48,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   copy; only a second touch on the message closes it. PearKit's piece exists since today on its branch
   `feat/emoji-reactions` (EmojiReactions, ReactionBox, ReactionRow and their logic; not in develop yet, no pull
   request yet).
-  Wanted: (1) on the dev page first, a message shows one bold filled emoji-plus; pressing it opens the recent or
-  most used ones (below or beside the message where above would leave the screen); its + opens the whole library;
-  a touch anywhere else closes it; (2) the same on the desktop the same day; (3) rKeyChat takes the piece from
-  PearKit itself when it moves to develop, and the staged copy goes.
+  Pieces 1 and 2 (the emoji-plus, the pill, a press anywhere else closes; phone and desktop) are on the dev page
+  since 2026-12-09: Done, below. Left:
+  3. rKeyChat takes the piece from PearKit itself when it moves to develop, and the staged copies go
+     (`app/src/pending-pearkit/MessageRow.tsx`, `EmojiReactions.tsx`, `reactionsLogic.ts`). To settle at that move:
+     PearKit sends the heart as '+' (the old "like"), which a copy of rKeyChat already on a phone would show as a
+     plus sign, so here the heart is still sent as the heart; PearKit's pill opens above its button and ends in
+     three dots, here it opens below (Guy: "maybe in this case it makes sense for it to pop out below it") and
+     ends in a plus ("that plus button to see more"); PearKit's row of given emoji lights mine in gold, a colour
+     the PearKit this app is built on does not have yet.
+  4. Guy's look at it on the phone (the dev page), then a test build, a ship or a release as he says.
 
 - **Signing a device in, turned around: the new device shows the code, the account's device answers it**
   (2026-12-09; Guy: "The interaction for signing in a device is backward ... the linux should give a key that i can
@@ -609,6 +615,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **Emoji reactions behind one emoji-plus, closed by a press anywhere else** (2026-12-09, debug note
+  `2026-12-09T18-56-11`; Guy's words are on the entry in Next). A press on a message now opens three icons under
+  it, the bold filled emoji-plus, Reply and Copy, and no emoji. The emoji-plus opens a pill below it: the six most
+  used, the standard set filling it to eight, and a plus at its end for the whole list. A pick gives the emoji and
+  closes everything; so does a press anywhere outside the message, and Escape. It is PearKit's tool from its
+  branch `feat/emoji-reactions` (the button, the box, the rules for the pill and its place), staged in
+  `app/src/pending-pearkit/` with the message row that uses it; `vite.config.ts` puts that row in place of
+  PearKit's, so phone and desktop draw the same one. Ten tests of the pill's rules (`reactionsLogic.test.ts`);
+  walked through on the dev page at a phone's size and a desktop's (open, the pill inside the window, closed from
+  the pill and from the icons alone, one message taking over from another, a pick shown as given, the plus opening
+  the list, Escape), pictures looked at. Commit PENDING. On the dev page and in `app/dist`; not in the installed
+  app or on the phone until Guy asks for a test build or a ship.
 
 - **A file a seat posted could not be opened, on the very Mac it was posted from** (2026-12-09, debug note
   `2026-12-09T18-56-11`; Guy: "it timed out and said nobody has it, while obviously somebody should have it because
