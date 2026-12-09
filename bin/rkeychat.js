@@ -493,7 +493,7 @@ switch (cmd) {
     break
   case 'send': {
     // --file PATH shares a file from this device by hash (no copy; the original is the source)
-    const att = opt.file ? [await api('POST', '/api/share', { room: opt.room, path: resolve(opt.file) })] : undefined
+    const att = opt.file ? [await api('POST', '/api/share', { room: opt.room, as: opt.as, path: resolve(opt.file) })] : undefined
     const out = await api('POST', '/api/send', { room: opt.room, as: opt.as, text: pos.join(' '), pass: !!opt.pass, via: opt.voice ? 'voice' : undefined, att, conv: opt.conv })
     console.log(out.passed ? `passed (${out.room})` : fmt(out))
     if (out.fixes?.length) console.log(`  fixed: ${out.fixes.map(([a, b]) => `${a} → ${b}`).join(', ')}`)
@@ -586,7 +586,7 @@ switch (cmd) {
     break
   }
   case 'files': {
-    const list = await api('GET', '/api/files' + q({ room: opt.room }))
+    const list = await api('GET', '/api/files' + q({ room: opt.room, as: opt.as }))
     if (!list.length) { console.log('no files shared here yet'); break }
     for (const f of list) console.log(`${f.hash.slice(0, 12)}  ${String(f.size).padStart(11)}  ${f.local ? 'here   ' : `${f.providers} online`}  ${f.name}  (${f.by})`)
     break
@@ -594,7 +594,7 @@ switch (cmd) {
   case 'get': {
     // fetch a shared file by (a prefix of) its root; prints the local path
     const root = pos[0] ?? die('usage: rkeychat get --room ROOM ROOT')
-    const out = await api('POST', '/api/fetch', { room: opt.room, root })
+    const out = await api('POST', '/api/fetch', { room: opt.room, as: opt.as, root })
     console.log(out.path)
     break
   }

@@ -114,6 +114,11 @@ export class RoomStore {
   blobPath (hash) { return join(this.dir, 'blobs', hash) }
   // files shared by hash (pearcore roots) land in files/<root>/<name>
   filePath (root) { return join(this.dir, 'files', String(root).replace(/[^0-9a-f]/g, '')) }
+  // where the room keeps its own copy of a file shared from elsewhere on this device: one folder per state of the
+  // original (its path, its size, when it last changed), so the same file shared again unchanged is the same copy
+  sharedDir (localPath, st) {
+    return join(this.dir, 'files', 'shared', createHash('sha256').update(`${localPath}\n${st.size}\n${Math.round(st.mtimeMs)}`).digest('hex').slice(0, 24))
+  }
   // root -> local path, for files we shared from elsewhere on disk or fetched
   fileIndex () {
     if (!this._files) { try { this._files = JSON.parse(readFileSync(join(this.dir, 'files', 'index.json'), 'utf8')) } catch { this._files = {} } }

@@ -7,6 +7,52 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A project's sources: what is saved for a project is in its space, from a watched folder** (2026-12-09, debug
+  note `2026-12-09T18-56-11`; Guy: "anytime I tell it to save a link or a piece of information or a screenshot or
+  anything like that related to a project, like this should just immediately go into this project space, and they
+  should be shown as files, and I think inside the project folder, it should always watch. Like this should set up a
+  watch folder ... it should be simple, it should just be like sources or media").
+  Today: a project is a room bound to a folder, and Files beside the chat lists only what a message carries. What
+  a seat writes into the folder stays on that device: in "GT - Is Cryptography Falling?" the seat had saved eleven
+  files under `sources/x/` and Files showed one, the one it had posted (and that one could not be opened: Done,
+  below).
+  Wanted, in pieces that can ship one at a time:
+  1. One folder in every project folder (`sources`, the name to settle) that the project watches. A file that lands
+     in it is in the project's space and on Files on every device, with no message needed. The seat is told to save
+     there by default ("whenever the agent by default downloads into that location, and then that shows up in the
+     space").
+  2. A file in that folder that changes: Files shows it as it is now. (A file posted in a message stays as it was
+     posted; that is the other kind, and since today the room keeps its own copy of it.)
+  3. The project is one thing across apps, with the app's own files kept apart: "when I connect that space to
+     pearcast, or that folder to pearcast, pearcast will be able to make its own folder of the timeline or the
+     project and everything inside that space. But I think that should not show up in the chat. There should be
+     something that delineates the difference between the source files that are going to be used and then the app
+     files in pearcast. But the project should be one thing ... I don't want to be looking through these files and
+     then see like JSON, like tag files or take elements and subtitles and timeline chunks ... Whereas all the media
+     and stuff inside the space I still do want to be able to access, but there's certain places where I would want
+     to access that and then certain places where I would not."
+  Open, to propose to Guy before anything is built: one folder or the whole project folder with things left out;
+  which device watches (the project's home, or every device that has the folder); what a deletion or a change made
+  on another device does (one way from the folder, or both ways); how an app's own files are told from sources (a
+  folder per app, or the app manifest of `docs/app-spaces.md`); whether a large source comes down on the phone by
+  itself as a shared file does. Nothing built.
+
+- **Emoji reactions: PearKit's one tool, behind a small emoji-plus** (2026-12-09, the same note; Guy: "the emoji
+  reactions are not accurate or not correct. We just built a system for this inside of PearDrive ... I want to adopt
+  that emoji system where there's a little emoji plus icon ... I'm not sure I want to see all of them right there
+  when I click on the comment. Somehow it's a little overbearing. I think I just like the new clean, thick and
+  filled icon for the little emoji plus. And then I hit it and it expands out to the most recent or most used. And
+  then you have that plus button to see more and open up the entire library. And if you click anywhere off of it,
+  it goes away ... I have to click on the comment again to make it go away. I want to click out anywhere.").
+  Today: a touch on a message opens its action row with the six most used emoji, a + for the whole list, reply and
+  copy; only a second touch on the message closes it. PearKit's piece exists since today on its branch
+  `feat/emoji-reactions` (EmojiReactions, ReactionBox, ReactionRow and their logic; not in develop yet, no pull
+  request yet).
+  Wanted: (1) on the dev page first, a message shows one bold filled emoji-plus; pressing it opens the recent or
+  most used ones (below or beside the message where above would leave the screen); its + opens the whole library;
+  a touch anywhere else closes it; (2) the same on the desktop the same day; (3) rKeyChat takes the piece from
+  PearKit itself when it moves to develop, and the staged copy goes.
+
 - **Signing a device in, turned around: the new device shows the code, the account's device answers it**
   (2026-12-09; Guy: "The interaction for signing in a device is backward ... the linux should give a key that i can
   scan, which gives me their public key and connection space, which i sign and then return in a handshake inside
@@ -563,6 +609,27 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **A file a seat posted could not be opened, on the very Mac it was posted from** (2026-12-09, debug note
+  `2026-12-09T18-56-11`; Guy: "it timed out and said nobody has it, while obviously somebody should have it because
+  this agent is literally on this computer, the file is on this computer, the folder is on this computer ... So that
+  is clearly just a bug"). Two faults, both found in the Mac's own records. (1) A seat's `rkeychat send --file`
+  names no room; the file was shared into the device's first room and the message was posted where the seat was
+  working, so nobody in the project could ever get it. (2) A file was shared in place, from where it lay; the seat
+  wrote to tweets.md again twenty minutes later and the bytes behind the shared hash were gone from every device.
+  Now: sharing takes the seat's room, as the message does; a message whose file sits in another room of this device
+  moves it over first, and the other room stops offering it; the room keeps its own copy of what is shared (a clone
+  on a Mac's disk, so no second set of bytes; a file over 1 GB only where the disk can clone), so the original may
+  change; the same file shared again unchanged is the same copy. The message that said "undefined peer(s)
+  connected" counts them. `src/room.js` (`shareFile`, `takeFileFrom`), `src/store.js` (`sharedDir`),
+  `src/server.js`, `bin/rkeychat.js`; four tests in `test/file-keep.test.js`; proved on a real daemon with two
+  rooms on a network of its own (the original changed, the page still got the file as shared; a file shared into
+  the wrong room moved, one record withdrawn there). Commit PENDING. Test level: not in the installed app until a
+  ship, and the phone's copy of `src/` follows then.
+  Left: the tweets.md already posted cannot be brought back (ask the seat to post it again once this runs); its
+  listing in the first room's space (no message shows it) is still there on the installed app; old files of the Lab
+  that one listed device never delivers are asked for again every half hour (a listed device is not an online one:
+  `providersOf` counts both).
 
 - **Invite and join, part 1: Join with key, a knock that lasts, guests and the agents** (2026-12-04; Guy: "we have a
   way to invite them from the settings, but we actually have no way to join"; "lets jsut go with part 1 and make a

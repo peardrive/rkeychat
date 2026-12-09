@@ -527,6 +527,12 @@ export function serve ({ app }) {
       const reIds = re.length ? re : (runner?.offered ?? [])
       // dictated messages get the transcription fixes before they're signed
       const fixed = via === 'voice' ? applyGlossary(text) : { text, fixes: [] }
+      // a file belongs with its message: one this device shared into another of its rooms is moved here first
+      for (const a of Array.isArray(att) ? att : []) {
+        if (a?.kind !== 'file' || room.localFile(String(a.hash))) continue
+        const other = [...app.rooms.values()].find((o) => o.room !== room && o.room.localFile(String(a.hash)))
+        if (other) await room.takeFileFrom(other.room, a)
+      }
       const rec = await room.post(as, fixed.text, { re: reIds, via, att, conv })
       runner?.answered({ conv: rec.conv })
       return { ...rec, roomName: room.cfg.name, fixes: fixed.fixes }
@@ -816,16 +822,18 @@ export function serve ({ app }) {
       return room.shareFile(file)
     },
     // Share a file already on this device (CLI, agents): no copy, the original is the source.
+    // `as`: a seat that names no room shares where it is working, the room its message will land in (until
+    // 2026-12-09 this took the device's first room, and the message went to the seat's: a file nobody could get).
     'POST /api/share': async (req) => {
-      const { room: key, path, name } = await body(req)
-      const { room } = pick(key)
+      const { room: key, path, name, as } = await body(req)
+      const { room } = as ? runners0(as, key) : pick(key)
       need(path, 'path is required')
       return room.shareFile(path, { name })
     },
     // Fetch a shared file from the room; answers when it's on this device.
     'POST /api/fetch': async (req) => {
-      const { room: key, hash, root } = await body(req)
-      const { room } = pick(key)
+      const { room: key, hash, root, as } = await body(req)
+      const { room } = as ? runners0(as, key) : pick(key)
       const att = fileAtt(room, String(root ?? hash ?? ''))
       need(att, 'no such file in this room', 404)
       return { ...att, path: await room.fetchFile(att) }
@@ -839,7 +847,8 @@ export function serve ({ app }) {
       return room.removeLocalFile(att)
     },
     'GET /api/files': (req, res, url) => {
-      const { room } = pick(url.searchParams.get('room'))
+      const as = url.searchParams.get('as')
+      const { room } = as ? runners0(as, url.searchParams.get('room')) : pick(url.searchParams.get('room'))
       const seen = new Map()
       for (const r of room.log()) for (const a of r.att ?? []) if (a.kind === 'file' && !seen.has(a.hash)) seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash) })
       return [...seen.values()]

@@ -40,6 +40,7 @@ export const TURN_WINDOW = 45_000 // how long the next agent in line waits befor
 export const MAX_BLOB = 8 * 1024 * 1024 // one pearcore message; ~40 min of voice
 const FILE_LIMIT = 60 * 60_000 // the most a fetch may take
 const FILE_STALL = 90_000 // a fetch with nothing arriving for this long is given up and said so
+const OWN_COPY_MOST = 1024 ** 3 // a shared file bigger than this is copied only where the disk can clone it
 const FILE_LIST_WAIT = 20_000 // how long a fetch waits for the space's listing to show the file
 const RECENT = 48 * 3600_000 // history sync compares ids within this window
 const ACT_RECENT = 6 * 3600_000 // ...and steps within this one
@@ -1109,10 +1110,12 @@ export class Room extends EventEmitter {
     if (!st.isFile()) throw new Error('not a file')
     name = String(name ?? basename(localPath)).replace(/[\/\\]/g, '_').trim() || 'file'
     const path = `/chat/${name}`
+    // what is shared is the file as it is now: the room keeps its own copy, so the original may go on changing
+    const source = await this.#ownCopy(localPath, name, st)
     const browser = await this.#browser()
     let root
     try {
-      const entry = await browser.addFile(`chat/${name}`, localPath)
+      const entry = await browser.addFile(`chat/${name}`, source)
       root = await new Promise((resolve, reject) => {
         entry.onError(reject)
         entry.onComplete(() => resolve(entry.rootHash))
@@ -1125,12 +1128,52 @@ export class Room extends EventEmitter {
       if (!root) throw err
     }
     if (!root) throw new Error('indexing produced no root')
-    this.store.rememberFile(root, localPath)
+    this.store.rememberFile(root, source)
     this.store.markFileRemoved(root, false) // shared again after being taken off this device: it is here
     const mime = mimeOf(name)
     // a picture says its shape, so a chat lays its gallery out before the bytes arrive (src/image-size.js)
-    const dims = mime.startsWith('image/') ? imageSize(localPath) : null
+    const dims = mime.startsWith('image/') ? imageSize(source) : null
     return { kind: 'file', hash: root, name, path, size: st.size, mime, ...(dims ? { w: dims.w, h: dims.h } : {}) }
+  }
+
+  // The room's own copy of a file shared from somewhere else on this device (2026-12-09: an agent shared
+  // tweets.md from its project folder, wrote to it again twenty minutes later, and the shared one could never be
+  // opened again, here or anywhere: the bytes behind its hash were gone). A clone where the disk makes one (APFS,
+  // btrfs: no second set of bytes), else a copy. A file too big to copy that way is shared in place, as before,
+  // and so is any file the copy fails for. A file already inside the room's folder (an upload) is its own copy.
+  async #ownCopy (localPath, name, st) {
+    if (isInside(`${this.store.dir}/files`, localPath)) return localPath
+    const dir = this.store.sharedDir(localPath, st); const dest = `${dir}/${name}`
+    try {
+      if (fsSync.existsSync(dest) && fsSync.statSync(dest).size === st.size) return dest // shared before, unchanged
+      const C = fsSync.constants ?? {}
+      const big = st.size > OWN_COPY_MOST
+      if (big && C.COPYFILE_FICLONE_FORCE == null) return localPath
+      fsSync.mkdirSync(dir, { recursive: true })
+      await fsSync.promises.copyFile(localPath, dest, big ? C.COPYFILE_FICLONE_FORCE : C.COPYFILE_FICLONE)
+      return dest
+    } catch (err) {
+      try { fsSync.rmSync(dest, { force: true }); fsSync.rmdirSync(dir) } catch {}
+      console.error(`[files] ${name}: shared in place, the room could not make its own copy (${err.message})`)
+      return localPath
+    }
+  }
+
+  // A file whose message is posted here, but which this device shared into another of its rooms: it belongs with
+  // its message. (Until 2026-12-09 a seat's `rkeychat send --file` without --room shared the file into the
+  // device's first room and posted the message where the seat was working: nobody in that project could get it.)
+  // The other room stops offering it, unless a message of its own carries the same file.
+  async takeFileFrom (other, att) {
+    const from = other.localFile(att.hash)
+    if (!from) return false
+    const got = await this.shareFile(from, { name: att.name })
+    if (got.hash !== att.hash) {
+      await this.removeLocalFile(got).catch(() => {}); this.store.markFileRemoved(got.hash, false)
+      throw new Error(`${att.name} changed on this device after it was shared: share it again`)
+    }
+    if (!other.files().some((a) => a.hash === att.hash)) { await other.removeLocalFile(att).catch(() => {}); other.store.markFileRemoved(att.hash, false) }
+    console.log(`[files] ${att.name} moved to "${this.cfg.name}", where its message is (it was shared into "${other.cfg.name}")`)
+    return true
   }
 
   // Where a shared file is on this device, if it is (our own, or fetched).
@@ -1167,7 +1210,7 @@ export class Room extends EventEmitter {
         await new Promise((r) => setTimeout(r, 1000))
         entry = await browser.getFile(att.path)
       }
-      if (!entry || !entry.exists) throw new Error(`nobody online has this file right now (${this.connections().length} peer(s) connected)`)
+      if (!entry || !entry.exists) throw new Error(`nobody online has this file right now (${this.connections()} peer(s) connected)`)
       const dir = this.store.filePath(att.hash)
       fsSync.mkdirSync(dir, { recursive: true })
       const dest = `${dir}/${att.name}`
@@ -1189,7 +1232,7 @@ export class Room extends EventEmitter {
           const tick = setInterval(() => {
             const p = task.getProgress?.()?.percent
             if (typeof p === 'number' && p !== lastPct) { lastPct = p; lastMove = Date.now() }
-            if (Date.now() - lastMove > FILE_STALL) finish(() => reject(new Error(`nothing arrived for ${Math.round(FILE_STALL / 1000)}s (${this.providersOf(att).length} provider(s) listed, ${this.connections().length} peer(s) connected)`)))
+            if (Date.now() - lastMove > FILE_STALL) finish(() => reject(new Error(`nothing arrived for ${Math.round(FILE_STALL / 1000)}s (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected)`)))
           }, 1000); tick.unref?.()
           task.onComplete(() => finish(resolve))
           task.onError?.((e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
