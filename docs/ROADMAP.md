@@ -33,7 +33,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
       "scan it with my phone" does not work yet. Passing the code from the phone to the key's device needs a
       channel only the account's own devices read, or the code sealed to that device's key: a project is read by
       all its members and the code is a credential. Same root as (i) "Invitations from any of your devices" below.
-  (b) ~~Should the new device confirm the account before it asks?~~ **Done 2026-12-09, commit PENDING** (Guy: "I
+  (b) ~~Should the new device confirm the account before it asks?~~ **Done 2026-12-09, commit 6263851** (Guy: "I
       think a simple 'confirm' from the original device is safe and not too painful. Let's then check the details
       before signing the opposite side of the handshake. Don't trust, verify and all that."). When a device
       answers, the new device shows its person the account's name and key and the answering device's name and key,
