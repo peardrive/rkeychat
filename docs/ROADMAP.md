@@ -626,7 +626,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   PearKit's, so phone and desktop draw the same one. Ten tests of the pill's rules (`reactionsLogic.test.ts`);
   walked through on the dev page at a phone's size and a desktop's (open, the pill inside the window, closed from
   the pill and from the icons alone, one message taking over from another, a pick shown as given, the plus opening
-  the list, Escape), pictures looked at. Commit PENDING. On the dev page and in `app/dist`; not in the installed
+  the list, Escape), pictures looked at. Commit d806081. On the dev page and in `app/dist`; not in the installed
   app or on the phone until Guy asks for a test build or a ship.
 
 - **A file a seat posted could not be opened, on the very Mac it was posted from** (2026-12-09, debug note
