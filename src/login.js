@@ -1,16 +1,23 @@
-// Logging a new device into an account, with nothing copied by hand.
+// Inviting someone into a room, and signing a new device in to an account, with nothing copied by hand.
 //
-// The device that already holds the account (A) makes a throwaway pearcore
-// space just for this login and shows a QR: the account root, the display
-// name, that space's link, and a one-time token. The new device (B) scans it,
-// mints its keys, joins the login space and posts its join request there with
-// the token. A checks the token, enrolls B under the root into every room A is
-// in, answers with the rooms' cards, and tears the login space down. B joins
-// the rooms and is admitted at once: it's already in every chain.
+// Signing a device in (Guy, 2026-12-09: "the interaction for signing in a device is backward ... the linux should
+// give a key that i can scan, which gives me their public key and connection space, which i sign and then return in
+// a handshake inside that temporary space"). Step by step: docs/how-a-device-signs-in.md.
 //
-// What crosses the login space is public keys, consents and signed ops; the
-// token is single-use and expires. The space itself is readable by anyone who
-// holds its link for the few minutes it exists, which is why nothing secret
+//   The NEW device (B) makes a throwaway pearcore space and shows its link as a QR code and a line of text
+//   (`show`). The link holds B's public key, the space's name and a one-time number.
+//   The device that holds the account (A) scans or pastes it (`add`), joins that space, and says who it is: the
+//   account's root key and name, with the one-time number signed by the root.
+//   B checks the signature, takes the account's name, and answers with its request: its device key and its
+//   person's key, each with a signed consent to that root.
+//   A shows its person the device's name and key, and on their yes enrolls B's keys under the root in every room
+//   the account owns, then sends the rooms' cards. B joins the rooms and is admitted at once: it is in every chain.
+//
+// An invitation to a room runs the other way round (the owner makes the space, the guest uses the link): the guest
+// is somebody else, and it is the owner's door.
+//
+// What crosses the throwaway space is public keys, consents and signed statements; the link is used once and
+// expires. The space is readable by anyone who holds its link for the minutes it exists, which is why nothing secret
 // travels through it.
 
 import { randomBytes } from 'node:crypto'
@@ -53,7 +60,8 @@ const unb64 = (s) => JSON.parse(Buffer.from(s, 'base64url').toString())
 // proves it holds the nonce by signing it. That is not an extra secret — it is the
 // one already in the link, used rather than taken on trust.
 export const INVITE = 'rkeychat-invite'
-export const LOGIN = 'rkeychat-login'
+export const LOGIN = 'rkeychat-login' // the old direction (the account's device made the link): still read, never made by the app
+export const DEVICE = 'rkeychat-device' // a new device's own sign-in code
 export const PROOF = 'rkeychat-handover'
 
 export function readLink (code) {
@@ -61,9 +69,11 @@ export function readLink (code) {
   const d = s.startsWith('pearcore://') || s.includes('://') ? decodeShareLink(s) : null
   if (!d) throw new Error("that isn't a pearcore link")
   const [kind] = String(d.spaceName ?? '').split(':')
-  if (kind !== INVITE && kind !== LOGIN) throw new Error(`that link is for "${d.spaceName}", not an rKeyChat invitation`)
-  return { action: kind === INVITE ? 'room' : 'login', sharelink: s, nonce: d.nonce, spaceName: d.spaceName }
+  if (kind !== INVITE && kind !== LOGIN && kind !== DEVICE) throw new Error(`that link is for "${d.spaceName}", not an rKeyChat invitation`)
+  return { action: kind === INVITE ? 'room' : kind === DEVICE ? 'device' : 'login', sharelink: s, nonce: d.nonce, spaceName: d.spaceName, publicKey: String(d.publicKey ?? '').toLowerCase() }
 }
+// the bare key inside a key reference ("ed25519:ab12…" -> "ab12…"): a device's rKey key is its pearcore key
+const keyHex = (ref) => { const r = String(ref ?? ''); return r.slice(r.indexOf(':') + 1).toLowerCase() }
 export const isInvitation = (code) => { try { readLink(code); return true } catch { return false } }
 
 // Proof that the holder of a key also holds the nonce from the link. Domain-separated
@@ -86,6 +96,7 @@ export class Login {
     // reason, at, roomName, org, convTitle, from }]. status: 'waiting' | 'refused' | 'joined'.
     this.knocksList = readJSON(join(dataDir(), 'knocks.json'), [])
     this.progress = null // what the running claim is doing, for the UI
+    this.shown = null // this device's own sign-in code, while it shows one (show)
     app.core.emitter.on('SpaceMessage', (e) => this.#onMessage(e).catch((err) => console.error('[login]', err.message)))
     if (process.env.RKEYCHAT_LOGIN_TRACE) app.core.emitter.on('SpaceMessage', (e) => { if (this.claims.size || this.offers.size) console.log(`[login] trace ${e.message.topic.slice(0, 8)} ${typeof e.content} ${e.content?.type ?? e.content?.app ?? String(e.content).slice(0, 30)} from ${Buffer.from(e.info?.publicKey ?? '').toString('hex').slice(0, 8)}`) })
   }
@@ -97,7 +108,7 @@ export class Login {
   async #sweep (keep) {
     const rooms = new Set(this.app.cfg.rooms.map((r) => r.topic))
     for (const s of await this.app.core.space.list()) {
-      if (rooms.has(s.topicHash) || s.topicHash === keep || this.offers.has(s.topicHash) || this.claims.has(s.topicHash)) continue
+      if (rooms.has(s.topicHash) || s.topicHash === keep || s.topicHash === this.shown?.topic || this.offers.has(s.topicHash) || this.claims.has(s.topicHash)) continue
       try { await this.app.core.space.leave(s) } catch {}
     }
   }
@@ -166,7 +177,7 @@ export class Login {
 
   // The owner's open invitations, kept on disk so a knock outlives a restart of the owner's app.
   #saveOffers () {
-    const out = [...this.offers.entries()].map(([topic, o]) => ({ topic, expires: o.expires, name: o.name, nonce: o.nonce, room: o.room, roomName: o.roomName, org: o.org, conv: o.conv, convTitle: o.convTitle, used: o.used, asked: o.asked ?? null, request: o.request ?? null, granted: !!o.granted }))
+    const out = [...this.offers.entries()].map(([topic, o]) => ({ topic, expires: o.expires, name: o.name, nonce: o.nonce, room: o.room, roomName: o.roomName, org: o.org, conv: o.conv, convTitle: o.convTitle, used: o.used, asked: o.asked ?? null, request: o.request ?? null, granted: !!o.granted, ...(o.scanned ? { scanned: true, host: o.host } : {}) }))
     writeJSON(join(dataDir(), 'invitations.json'), out)
   }
 
@@ -184,6 +195,7 @@ export class Login {
       this.offers.set(topic, { ...rest, space, done: !!o.used })
       this.#armExpiry(topic)
       if (o.asked) this.app.emit('login-ask', { ...o.asked, topic })
+      else if (o.scanned) this.#hail(topic)
     }
     this.#saveOffers()
     for (const k of this.knocksList.filter((x) => x.status === 'waiting')) this.#knock(k.sharelink).catch(() => {})
@@ -194,7 +206,7 @@ export class Login {
     const now = Date.now()
     return [...this.offers.entries()]
       .filter(([, o]) => o.expires > now || o.asked)
-      .map(([topic, o]) => ({ topic, expires: o.expires, room: o.roomName, action: o.room ? 'room' : 'login', used: !!o.used }))
+      .map(([topic, o]) => ({ topic, expires: o.expires, room: o.roomName, action: o.room ? 'room' : o.scanned ? 'device' : 'login', used: !!o.used }))
   }
 
   // Who is at the door. The host sees the device's name and the start of its key,
@@ -233,7 +245,7 @@ export class Login {
       }
       this.app.emit('knocks', {})
     }
-    return { granted: o.asked.deviceName, room: o.roomName, wake: !!wake }
+    return { granted: o.asked.deviceName, room: o.roomName, wake: !!wake, ...(o.scanned ? { rooms: o.letInRooms ?? 0 } : {}) }
   }
 
   // Sign the device into what the invitation is for, and tell it where the rooms are. Answers with the reason
@@ -255,6 +267,7 @@ export class Login {
       return { rooms, why }
     })()
     const { rooms, why } = await o.letIn
+    o.letInRooms = rooms.length
     // A short grace for the same device to ask again and be answered again, then the space is gone for good.
     clearTimeout(o.linger)
     o.linger = setTimeout(() => this.#close(topic), 30_000)
@@ -299,11 +312,317 @@ export class Login {
     return { cancelled: key }
   }
 
+  // ---- signing a device in to an account: the new device shows a code, the account's device answers it ----
+
+  // B, the new device: make this device's sign-in code. A throwaway space of this device's own; its link holds this
+  // device's public key, the space's name and a one-time number. Nothing happens until an account's device uses it.
+  async show ({ ttl = TTL } = {}) {
+    const app = this.app
+    const live = this.shown && !['joined', 'failed'].includes(this.shown.status) && this.shown.expires > Date.now()
+    if (live) return this.shownView()
+    await this.unshow()
+    const space = await app.core.space.create({ spaceName: `${DEVICE}:${randomBytes(3).toString('hex')}`, permissionRead: true, permissionBroadcast: true })
+    const sh = this.shown = { topic: space.topicHash, space, sharelink: space.sharelink, nonce: decodeShareLink(space.sharelink).nonce, expires: Date.now() + ttl, at: Date.now(), status: 'waiting', reason: null, account: null, root: null, by: null, byDevice: null, joined: [] }
+    this.#sweep(space.topicHash).catch(() => {})
+    sh.expiry = setTimeout(() => { if (this.shown === sh && (sh.status === 'waiting' || sh.status === 'confirm')) this.unshow({ reason: 'that code has expired' }).catch(() => {}) }, ttl)
+    sh.expiry.unref?.()
+    console.log('[login] this device shows its sign-in code')
+    app.emit('device-code', this.shownView())
+    return this.shownView()
+  }
+
+  // What this device's sign-in code is doing: 'none' | 'waiting' (nobody used it yet) | 'confirm' (an account's
+  // device answered: THIS device's person is shown who, and nothing is signed until they say yes) | 'asked' (they
+  // said yes; the account's device has the request and its person has not answered) | 'joined' | 'failed' (with the
+  // reason). `accountKey` and `byKey` are public keys, to compare with the other device's screen: the account key
+  // signed the code's one-time number, and the device key signed the message it came in.
+  shownView () {
+    const sh = this.shown
+    if (!sh) return { status: 'none' }
+    return { status: sh.status, code: sh.sharelink, topic: sh.topic, expires: sh.expires, reason: sh.reason, account: sh.account, accountKey: sh.root, by: sh.byDevice, byKey: sh.by ? `ed25519:${sh.by}` : null, joined: sh.joined, device: { name: this.app.cfg.deviceName, ref: this.app.device.ref } }
+  }
+
+  // Take the code away (Cancel, a new one asked for, or its hour is over). A device already signed in stays signed in.
+  // An account's device that had answered is told, so it stops waiting (and does not hand rooms to a device that left).
+  async unshow ({ reason = 'the new device took its code away' } = {}) {
+    const sh = this.shown
+    if (!sh) return { status: 'none' }
+    this.shown = null
+    clearTimeout(sh.expiry); clearTimeout(sh.again)
+    if (sh.by && (sh.status === 'confirm' || sh.status === 'asked')) {
+      try { await this.app.core.messages.send(sh.space, envelope('device-refused', { to: sh.by, reason })) } catch {}
+    }
+    try { await this.app.core.space.leave(sh.space) } catch {}
+    this.app.emit('device-code', { status: 'none' })
+    return { status: 'none' }
+  }
+
+  // B: this device's own person looked at who answered (the account's name and key, the device and its key) and says
+  // yes. Only now does this device take the account's name, sign its consents and send its request
+  // (Guy, 2026-12-09: "check the details before signing the opposite side of the handshake. Don't trust, verify").
+  async confirm () {
+    const sh = this.shown
+    if (!sh || sh.status !== 'confirm') throw new Error(sh?.status === 'asked' ? 'already confirmed: the other device has the request' : 'no device has answered this device\'s code')
+    if (sh.confirming) return this.shownView()
+    sh.confirming = true
+    const app = this.app
+    const say = (type, body) => app.core.messages.send(sh.space, envelope(type, body)).catch(() => {})
+    try {
+      await this.#becomeIfLogin('login', sh.account)
+      // The request: this device's key and the key of every name that lives on it (its person, its agents), each
+      // with a consent to that root, signed by the key itself. The account's person sees those names before a yes.
+      sh.request = await joinRequest({ root: sh.root, deviceName: app.cfg.deviceName, device: app.device, participants: app.participants, state: null })
+    } catch (err) {
+      sh.confirming = false
+      this.#setShown({ status: 'failed', reason: err.message })
+      await say('device-refused', { to: sh.by, reason: err.message })
+      return this.shownView()
+    }
+    if (this.shown !== sh) return this.shownView()
+    console.log(`[login] confirmed here: the request goes to ${sh.byDevice} for @${sh.account}, waiting for their yes`)
+    this.#setShown({ status: 'asked' })
+    // the request is said again until it is answered: quickly at first, then calmly
+    const started = Date.now()
+    const again = () => {
+      if (this.shown !== sh || sh.status !== 'asked') return
+      say('device-req', { to: sh.by, request: sh.request })
+      sh.again = setTimeout(again, Date.now() - started < FAST_FOR ? KNOCK_FAST : KNOCK_CALM)
+      sh.again.unref?.()
+    }
+    again()
+    return this.shownView()
+  }
+
+  // B: this device's own person says that is not their account (or not their device). Nothing was signed; the
+  // answering device is told, and the code is finished (a new one is shown for another try).
+  async refuse () {
+    const sh = this.shown
+    if (!sh || sh.status !== 'confirm') throw new Error('no device is waiting for an answer here')
+    const reason = 'the person at the new device said no'
+    console.log(`[login] this device's person said no to ${sh.byDevice} (@${sh.account}): nothing was signed`)
+    clearTimeout(sh.expiry)
+    this.#setShown({ status: 'failed', reason: `you said no to ${sh.byDevice}` })
+    try { await this.app.core.messages.send(sh.space, envelope('device-refused', { to: sh.by, reason })) } catch {}
+    const t = setTimeout(() => this.app.core.space.leave(sh.space).catch(() => {}), 2000)
+    t.unref?.()
+    return this.shownView()
+  }
+
+  #setShown (patch) {
+    if (!this.shown) return
+    Object.assign(this.shown, patch)
+    this.app.emit('device-code', this.shownView())
+  }
+
+  // A, the device that holds the account: answer a new device's code (scanned or pasted). Joins the new device's
+  // space and says who the account is; the new device's request then comes back and this device's person is asked
+  // (`login-ask`, `asking`), exactly as for a knock. Waits up to `wait` ms for that request, so the caller can show
+  // it at once; after that it goes on by itself and the ask arrives as an event.
+  async add (code, { wait = 20_000 } = {}) {
+    const { action, sharelink, nonce, publicKey } = readLink(code)
+    if (action !== 'device') throw new Error("that is an invitation, not a new device's sign-in code")
+    const app = this.app
+    const cfg = app.cfg
+    const [name] = Object.entries(cfg.participants).find(([, p]) => p.role === 'human') ?? []
+    if (!name) throw new Error('this device has no account to add a device to')
+    if (!cfg.root) throw new Error('a device is added from the device that holds the account key; this one does not')
+    if (publicKey && publicKey === keyHex(app.device.ref)) throw new Error("that is this device's own code: scan it from the device that holds the account")
+    // a code the new device already said no to (or took away) is over: say so at once instead of calling into an
+    // empty space for twenty seconds. Kept in memory, by the code's one-time number, for as long as a code lives.
+    const over = this.overCodes?.get(nonce)
+    if (over && over.until > Date.now()) throw new Error(`that code is over (${over.why}). Show a new code on the new device.`)
+    let space = (await app.core.space.list()).find((s) => s.sharelink === sharelink)
+    if (!space) {
+      try { space = await app.core.space.join(sharelink) } catch (err) { throw new Error(`couldn't reach the new device's space: ${err.message}`) }
+    }
+    const topic = space.topicHash
+    let o = this.offers.get(topic)
+    if (!o) {
+      o = { space, expires: Date.now() + TTL, name, done: false, used: null, nonce, room: null, roomName: null, org: null, conv: null, convTitle: null, scanned: true, host: publicKey }
+      this.offers.set(topic, o)
+      this.#sweep(topic).catch(() => {})
+      this.#armExpiry(topic)
+      this.#saveOffers()
+      console.log(`[login] answering a new device's code (${topic.slice(0, 8)})`)
+      this.#hail(topic)
+    }
+    // what the new device shows its person about this one, so the two screens can be compared (public keys)
+    const self = { account: name, accountKey: app.root().ref, device: cfg.deviceName, deviceKey: app.device.ref }
+    const end = Date.now() + wait
+    while (Date.now() < end && this.offers.get(topic) === o) {
+      if (o.refusedWhy) break
+      if (o.asked) return { topic, action: 'device', ask: { ...o.asked, topic } }
+      // the new device heard the answer: its own person is looking at who answered, which takes as long as it takes
+      if (o.seen) return { topic, action: 'device', waiting: true, seen: true, self }
+      if (o.done) return { topic, action: 'device', added: o.addedName ?? 'the device', rooms: o.letInRooms ?? 0 }
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    if (o.refusedWhy) throw new Error(o.refusedWhy)
+    return { topic, action: 'device', waiting: true, seen: !!o.seen, self }
+  }
+
+  // Say who the account is, in the new device's space, until that device answers: the root key, the account's name,
+  // and the code's one-time number signed BY THE ROOT (so the new device knows whoever speaks holds that root and
+  // saw its code). Quickly while the code is fresh, then calmly.
+  #hail (topic) {
+    const o = this.offers.get(topic)
+    if (!o?.scanned) return
+    const app = this.app
+    const started = Date.now()
+    const hi = async () => {
+      const root = app.root()
+      o.proof ??= await signProof(root, topic, o.nonce)
+      await app.core.messages.send(o.space, envelope('device-hi', { proof: o.proof, root: root.ref, name: o.name, device: app.device.ref, deviceName: app.cfg.deviceName }))
+    }
+    const again = () => {
+      if (this.offers.get(topic) !== o || o.seen || o.asked || o.done || o.refusedWhy) return
+      hi().catch((err) => console.error('[login] answering the code:', err.message))
+      o.hail = setTimeout(again, Date.now() - started < FAST_FOR ? KNOCK_FAST : KNOCK_CALM)
+      o.hail.unref?.()
+    }
+    o.looks = LOOK_AGAIN.map((sec) => { const t = setTimeout(() => { if (this.offers.get(topic) === o && !o.asked && !o.done && !this.#peers(topic)) this.#lookAgain(topic) }, sec * 1000); t.unref?.(); return t })
+    again()
+  }
+
+  async #joinRooms (rooms) {
+    const app = this.app
+    const joined = []
+    for (const r of rooms) {
+      try {
+        const inv = cardFrom(r)
+        if (app.rooms.has(inv.topic)) { joined.push(inv.name); continue }
+        await app.joinRoom(inv)
+        joined.push(inv.name)
+      } catch (err) { console.error('[login] join', err.message) }
+    }
+    return joined
+  }
+
+  // B: an account's device spoke in this device's sign-in space.
+  async #onShown (sh, { message, content }) {
+    const app = this.app
+    const topic = sh.topic
+    const from = String(message.publicKey ?? '').toLowerCase()
+    const say = (type, body) => app.core.messages.send(sh.space, envelope(type, body)).catch(() => {})
+    if (content.type === 'device-hi') {
+      if (sh.status === 'joined' || sh.status === 'failed') return
+      const root = String(content.root ?? '')
+      // The code's one-time number, signed by the root the speaker says it is. Someone who found the space some other
+      // way never saw the number; someone who saw the code but does not hold that root cannot sign as it.
+      if (!root || !checkProof(root, String(content.proof ?? ''), topic, sh.nonce)) {
+        console.log(`[login] ${topic.slice(0, 8)}: an answer to this device's code without the root's signature: ignored`)
+        return
+      }
+      // Used once: the first account to answer has it. That account's device may say it again (a lost request).
+      // (everything said in the space reaches everyone in it, so each answer names the device it is for)
+      if (sh.root && (sh.root !== root || sh.by !== from)) return say('device-refused', { to: from, reason: 'that code has already been used' })
+      if (!sh.root && Date.now() > sh.expires) return say('device-refused', { to: from, reason: 'that code has expired' })
+      if (!sh.root) {
+        const name = String(content.name ?? '').trim()
+        // a device that is already somebody, with rooms, does not become someone else: both sides are told why
+        // (looked at now, changed by nothing: this device takes the name only after its own person's yes)
+        const why = this.#loginRefusal(name)
+        if (why) {
+          this.#setShown({ status: 'failed', reason: why })
+          return say('device-refused', { to: from, reason: why })
+        }
+        Object.assign(sh, { root, by: from, account: name, byDevice: String(content.deviceName ?? 'another device').slice(0, 80) })
+        // Nothing is signed and nothing is sent back yet. This device's own person is shown who answered (the
+        // account's name and key, the device and its key) and says yes or no: confirm(), refuse().
+        console.log(`[login] ${sh.byDevice} answered this device's code for @${name}: waiting for the yes HERE before anything is signed`)
+        this.#setShown({ status: 'confirm' })
+        return say('device-seen', { to: from })
+      }
+      // the same device says it again (it has not heard back): tell it where this stands
+      if (sh.status === 'confirm') say('device-seen', { to: from })
+      if (sh.status === 'asked') say('device-req', { to: from, request: sh.request })
+      return
+    }
+    // from here on only the account's device that was answered is heard
+    if (!sh.by || from !== sh.by || (sh.status !== 'asked' && sh.status !== 'confirm')) return
+    if (content.type === 'login-refused') {
+      clearTimeout(sh.again)
+      console.log(`[login] not signed in: ${String(content.reason ?? 'the other device refused')}`)
+      this.#setShown({ status: 'failed', reason: String(content.reason ?? 'the other device refused') })
+      app.core.space.leave(sh.space).catch(() => {})
+      return
+    }
+    // a yes counts only for a request this device's person let go out
+    if (content.type === 'login-ok' && sh.status === 'asked') {
+      clearTimeout(sh.again)
+      sh.status = 'joining'
+      // only rooms of the account this device signed in to
+      const rooms = cardsAnswered(content).filter((r) => { try { return cardFrom(r).root === sh.root } catch { return false } })
+      const joined = await this.#joinRooms(rooms)
+      console.log(`[login] this device is signed in to @${sh.account}: ${joined.length} room(s)`)
+      this.#setShown({ status: 'joined', joined })
+      clearTimeout(sh.expiry)
+      app.emit('rooms-changed')
+      // the space has done its job
+      const t = setTimeout(() => app.core.space.leave(sh.space).catch(() => {}), 5000)
+      t.unref?.()
+    }
+  }
+
+  // A: the new device answered in its own space (the one this device joined from its code).
+  async #onScanned (topic, o, { message, content }) {
+    if (content.type !== 'device-req' && content.type !== 'device-refused' && content.type !== 'device-seen') return
+    // The code names the key that made the space: only the device that showed the code is heard in it.
+    if (String(message.publicKey ?? '').toLowerCase() !== o.host) {
+      console.log(`[login] ${topic.slice(0, 8)}: a request from ${String(message.publicKey).slice(0, 8)} but the code says ${String(o.host).slice(0, 8)}: ignored`)
+      return
+    }
+    // The space is open to whoever holds the code, and what is said in it reaches all of them: an answer meant for
+    // another device (a second account that scanned the same code) is not this one's.
+    if (String(content.to ?? '').toLowerCase() !== keyHex(this.app.device.ref)) return
+    // it heard this device and is asking its own person: nothing more to say until its request comes
+    if (content.type === 'device-seen') {
+      if (!o.seen) { o.seen = true; clearTimeout(o.hail); console.log(`[login] ${topic.slice(0, 8)}: the new device shows who answered and waits for its person's yes`) }
+      return
+    }
+    if (content.type === 'device-refused') {
+      o.refusedWhy = String(content.reason ?? 'the new device refused')
+      console.log(`[login] the new device refused: ${o.refusedWhy}`)
+      if (o.nonce) {
+        this.overCodes ??= new Map()
+        for (const [n, v] of this.overCodes) if (v.until <= Date.now()) this.overCodes.delete(n)
+        this.overCodes.set(o.nonce, { why: o.refusedWhy, until: Date.now() + TTL })
+      }
+      const t = setTimeout(() => this.#close(topic), 2000); t.unref?.()
+      return
+    }
+    const request = content.request
+    const device = String(request?.device?.ref ?? '')
+    if (!device) return
+    // The key that asks to be signed in is the key in the code: a device's rKey key is its pearcore key.
+    if (keyHex(device) !== o.host) {
+      console.log(`[login] ${topic.slice(0, 8)}: the request is for another key than the code's: refused`)
+      return this.#refuse(o, 'the request is not for the device that showed the code')
+    }
+    clearTimeout(o.hail)
+    if (this.approve !== 'auto' && !o.granted) {
+      if (!o.asked) {
+        const names = (request?.participants ?? []).map((p) => ({ name: String(p.name ?? '?').slice(0, 80), role: p.role === 'human' ? 'human' : 'agent' }))
+        o.asked = { device, deviceName: String(request?.device?.name ?? 'a device').slice(0, 80), names, room: null, action: 'login', scanned: true, at: Date.now() }
+        o.request = request
+        this.#saveOffers()
+        this.app.emit('login-ask', { ...o.asked, topic, roomTopic: null, org: null, conv: null, convTitle: null })
+        console.log(`[login] ${o.asked.deviceName} (${device.slice(8, 20)}…) showed its code and asks to sign in as ${names.map((n) => `${n.name} (${n.role})`).join(', ') || 'nobody'}: waiting for you`)
+      }
+      return
+    }
+    if (o.asked && device !== o.asked.device) return this.#refuse(o, 'that code has already been used')
+    o.addedName = String(request?.device?.name ?? 'the device')
+    return this.#letIn(topic, o, device, o.asked ? o.request : request)
+  }
+
   // B: use an invitation. With `wait` (the CLI, a login on a new device) it resolves once the owner said yes and the
   // rooms are joined; without it (the app's "Join with key") it answers at once with the knock, which then waits
   // on disk until the owner answers or this device stops asking (knocks(), stopAsking()).
   async claim (code, { wait = true } = {}) {
     const { action, sharelink } = readLink(code)
+    // a new device's sign-in code, pasted or scanned where invitations go: this device is the one that answers it
+    if (action === 'device') return this.add(code)
     const done = this.#knock(sharelink)
     if (wait) return done
     done.catch(() => {})
@@ -379,15 +698,7 @@ export class Login {
       try {
         const { rooms, name } = await answer
         step(`approved; joining ${rooms.length} room${rooms.length === 1 ? '' : 's'}`)
-        const joined = []
-        for (const r of rooms) {
-          try {
-            const inv = cardFrom(r)
-            if (app.rooms.has(inv.topic)) { joined.push(inv.name); continue }
-            await app.joinRoom(inv)
-            joined.push(inv.name)
-          } catch (err) { console.error('[login] join', err.message) }
-        }
+        const joined = await this.#joinRooms(rooms)
         this.#setKnock(sharelink, { status: 'joined', joined, reason: null })
         return { name, joined, action }
       } catch (err) {
@@ -417,15 +728,23 @@ export class Login {
   // material any more: an existing person is kept as `previous` (which the signer
   // code already understands and keeps honouring), and a device that is already
   // somebody with rooms refuses rather than overwriting them.
+  // Why this device cannot take the name `name` (it is already somebody else, with rooms), or null. Changes nothing.
+  #loginRefusal (name) {
+    const app = this.app
+    if (!name || app.cfg.participants[name]) return null
+    const humans = Object.entries(app.cfg.participants).filter(([, p]) => p.role === 'human')
+    if (humans.length && app.cfg.rooms.length) return `this device is already @${humans[0][0]} and is in ${app.cfg.rooms.length} room(s). Logging in as "${name}" would replace that identity — start from a fresh data directory, or remove the rooms first if that is really what you want.`
+    return null
+  }
+
   async #becomeIfLogin (action, name) {
     if (action !== 'login' || !name) return
     const app = this.app
     if (app.cfg.participants[name]) return
     const { addParticipant, saveConfig } = await import('./config.js')
     const humans = Object.entries(app.cfg.participants).filter(([, p]) => p.role === 'human')
-    if (humans.length && app.cfg.rooms.length) {
-      throw new Error(`this device is already @${humans[0][0]} and is in ${app.cfg.rooms.length} room(s). Logging in as "${name}" would replace that identity — start from a fresh data directory, or remove the rooms first if that is really what you want.`)
-    }
+    const why = this.#loginRefusal(name)
+    if (why) throw new Error(why)
     for (const [n, p] of humans) {
       console.log(`[login] this device was @${n}; keeping that key as previous so its old signatures stay readable`)
       delete app.cfg.participants[n]
@@ -457,6 +776,10 @@ export class Login {
     if (!isOurs(content)) return
     const o = this.offers.get(topic)
     const c = this.claims.get(topic)
+
+    // ---- signing a device in: this device shows a code (B), or answered another device's code (A)
+    if (this.shown?.topic === topic) return this.#onShown(this.shown, { message, content })
+    if (o?.scanned) return this.#onScanned(topic, o, { message, content })
 
     // ---- host side
     if (o && (content.type === 'handover-hi' || content.type === 'login-req')) {
@@ -531,7 +854,9 @@ export class Login {
       c.sent = true
       // what the knock is for, as the owner's device describes it: shown while it waits
       this.#setKnock(c.sharelink, { roomName: content.roomName ?? null, org: content.org ?? null, convTitle: content.convTitle ?? null, from: content.name ?? null })
-      await this.#becomeIfLogin(c.action, content.name)
+      // a device that is already somebody, with rooms, does not become someone else: say so (until 2026-12-09 this
+      // threw into the log and the join waited for ever)
+      try { await this.#becomeIfLogin(c.action, content.name) } catch (err) { this.claims.delete(topic); c.reject(err); return }
       // A device that already holds this room is coming back to it: a seat added since, keys made again, or a key
       // the owner removed. A removed key's consent has to say "after" what removed it, and only the room's own
       // record knows that, so the request is built on it. (This is what the pasted join request used to do.)
@@ -594,7 +919,8 @@ export class Login {
     const o = this.offers.get(topic)
     if (!o) return
     this.offers.delete(topic)
-    clearTimeout(o.linger); clearTimeout(o.expiry)
+    clearTimeout(o.linger); clearTimeout(o.expiry); clearTimeout(o.hail)
+    for (const t of o.looks ?? []) clearTimeout(t)
     this.#saveOffers()
     try { await this.app.core.space.leave(o.space) } catch {}
   }

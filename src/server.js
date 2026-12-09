@@ -28,6 +28,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { folderFor } from './grants.js'
+import { DOWNLOAD_MODES, isSource, latestSources, sourceRel } from './file-keep.js'
 
 // A bundled app has no src/ui on disk: it writes the UI out at boot and points here.
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
@@ -184,6 +185,8 @@ export function serve ({ app }) {
     room.on('file-progress', (p) => push('file-progress', { topic: t, ...p }))
     room.on('file', (f) => push('file-progress', { topic: t, hash: f.hash, percent: 100, done: true }))
     room.on('file-removed', (f) => push('file-removed', { topic: t, hash: f.hash }))
+    // the list of files changed with no message to say so (a file of the sources folder)
+    room.on('files', () => pushSoon(`files:${t}`, 'files', () => ({ topic: t })))
   }
   // pearcore-level counters for the debug route (what arrives, what gets rejected)
   const pcEvents = { rejections: {} }
@@ -204,6 +207,13 @@ export function serve ({ app }) {
   app.on('login-ask', (ask) => push('login-ask', ask))
   app.on('login-progress', (p) => push('login-progress', p))
   app.on('login', (p) => push('login', p))
+  // this device's own sign-in code changed (shown, answered, signed in, refused, taken away)
+  // (the code itself is not pushed: the page asks for it, and only the device's own page is given it)
+  app.on('device-code', ({ code, ...v }) => push('device-code', v))
+  async function withQr (v) {
+    if (!v?.code) return v
+    return { ...v, qr: await QRCode.toString(v.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
+  }
   app.on('knocks', () => push('knocks', { knocks: app.login?.knocks() ?? [], asking: app.login?.asking() ?? [] }))
 
   const need = (cond, msg, status = 400) => { if (!cond) { const e = new Error(msg); e.status = status; throw e } }
@@ -520,6 +530,12 @@ export function serve ({ app }) {
       const reIds = re.length ? re : (runner?.offered ?? [])
       // dictated messages get the transcription fixes before they're signed
       const fixed = via === 'voice' ? applyGlossary(text) : { text, fixes: [] }
+      // a file belongs with its message: one this device shared into another of its rooms is moved here first
+      for (const a of Array.isArray(att) ? att : []) {
+        if (a?.kind !== 'file' || room.localFile(String(a.hash))) continue
+        const other = [...app.rooms.values()].find((o) => o.room !== room && o.room.localFile(String(a.hash)))
+        if (other) await room.takeFileFrom(other.room, a)
+      }
       const rec = await room.post(as, fixed.text, { re: reIds, via, att, conv })
       runner?.answered({ conv: rec.conv })
       return { ...rec, roomName: room.cfg.name, fixes: fixed.fixes }
@@ -785,7 +801,9 @@ export function serve ({ app }) {
       const file = join(dir, name)
       const { createWriteStream } = await import('node:fs')
       await new Promise((resolve, reject) => { const w = createWriteStream(file); req.pipe(w); w.on('finish', resolve); w.on('error', reject); req.on('error', reject) })
-      return room.shareFile(file)
+      const att = await room.shareFile(file)
+      room.placeInFolder(att) // a project: it is in the project's folder too, where its seat can read it
+      return att
     },
     // A file from an address (the add-files window's "Download from link", as PearDrive's): fetched to disk here, then
     // shared into the space like an upload. A plain file address; a page (a post, a video page) comes back as that page.
@@ -806,22 +824,30 @@ export function serve ({ app }) {
       // read whole (no node:stream: the phone's daemon runs on Bare, which has none, and bare-pack follows every
       // import, a dynamic one too); a link is a file to share, not a stream to hold
       writeFileSync(file, Buffer.from(await res.arrayBuffer()))
-      return room.shareFile(file)
+      const att = await room.shareFile(file)
+      room.placeInFolder(att) // a project: it is in the project's folder too, where its seat can read it
+      return att
     },
     // Share a file already on this device (CLI, agents): no copy, the original is the source.
+    // `as`: a seat that names no room shares where it is working, the room its message will land in (until
+    // 2026-12-09 this took the device's first room, and the message went to the seat's: a file nobody could get).
     'POST /api/share': async (req) => {
-      const { room: key, path, name } = await body(req)
-      const { room } = pick(key)
+      const { room: key, path, name, as } = await body(req)
+      const { room } = as ? runners0(as, key) : pick(key)
       need(path, 'path is required')
-      return room.shareFile(path, { name })
+      const att = await room.shareFile(path, { name })
+      room.placeInFolder(att)
+      return att
     },
     // Fetch a shared file from the room; answers when it's on this device.
     'POST /api/fetch': async (req) => {
-      const { room: key, hash, root } = await body(req)
-      const { room } = pick(key)
+      const { room: key, hash, root, as } = await body(req)
+      const { room } = as ? runners0(as, key) : pick(key)
       const att = fileAtt(room, String(root ?? hash ?? ''))
       need(att, 'no such file in this room', 404)
-      return { ...att, path: await room.fetchFile(att) }
+      const path = await room.fetchFile(att)
+      // a seat asking: the copy in its project's folder, which it may read (the room's own is in the data folder)
+      return { ...att, path: (as && room.placeInFolder(att)) || path }
     },
     // Take a file off this device (its bytes stay with whoever else has them); the room does not bring it back.
     'POST /api/files/remove': async (req) => {
@@ -832,9 +858,19 @@ export function serve ({ app }) {
       return room.removeLocalFile(att)
     },
     'GET /api/files': (req, res, url) => {
-      const { room } = pick(url.searchParams.get('room'))
+      const as = url.searchParams.get('as')
+      const { room } = as ? runners0(as, url.searchParams.get('room')) : pick(url.searchParams.get('room'))
+      // what came with a message, and what is in the sources folder: of those the newest for each path, with
+      // `source`, its path inside that folder
+      const log = room.log(); const latest = latestSources(log)
       const seen = new Map()
-      for (const r of room.log()) for (const a of r.att ?? []) if (a.kind === 'file' && !seen.has(a.hash)) seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash) })
+      for (const r of log) {
+        const source = isSource(r)
+        for (const a of r.att ?? []) {
+          if (a.kind !== 'file' || seen.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
+          seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash), ...(room.waits(a) ? { waits: true } : {}), ...(source ? { source: sourceRel(a.path) } : {}) })
+        }
+      }
       return [...seen.values()]
     },
 
@@ -921,10 +957,17 @@ export function serve ({ app }) {
       return room.react(as, id, String(emoji).trim(), on)
     },
     'POST /api/glossary/learn': async (req) => ({ learned: learn((await body(req)).pairs) }),
-    'GET /api/settings': () => ({ ...loadSettings(), fixes: Object.keys(loadGlossary()).length, speech: sttAvailable() ? MODELS[0].credit : (canTranscribe(cfg) ? 'Whisper (Python service)' : null) }),
+    'GET /api/settings': () => ({ ...loadSettings(), downloads: app.downloads(), fixes: Object.keys(loadGlossary()).length, speech: sttAvailable() ? MODELS[0].credit : (canTranscribe(cfg) ? 'Whisper (Python service)' : null) }),
     'POST /api/settings': async (req) => {
-      const { autofix } = await body(req)
-      return saveSettings(autofix === undefined ? {} : { autofix: !!autofix })
+      const { autofix, downloads } = await body(req)
+      // what comes down to this device by itself: { mode: 'all' | 'size' | 'touch', most: bytes }
+      if (downloads !== undefined) {
+        need(downloads && typeof downloads === 'object', 'downloads: { mode, most }')
+        need(downloads.mode === undefined || DOWNLOAD_MODES.includes(downloads.mode), `downloads.mode: ${DOWNLOAD_MODES.join(', ')}`)
+        need(downloads.most === undefined || (Number.isFinite(downloads.most) && downloads.most > 0), 'downloads.most: a size in bytes')
+        app.setDownloads({ mode: downloads.mode, most: downloads.most })
+      }
+      return { ...saveSettings(autofix === undefined ? {} : { autofix: !!autofix }), downloads: app.downloads() }
     },
     'GET /api/glossary': () => loadGlossary(),
     'POST /api/glossary': async (req) => {
@@ -972,8 +1015,10 @@ export function serve ({ app }) {
     // only link or code a person is ever given (docs/links.md): there is no route that hands out anything else.
     'POST /api/login/offer': async (req) => {
       need(!isRemote(req), 'start this from the device that holds the account', 403)
-      // with `room`, the link invites to that room alone; without, it logs a device in
+      // an invitation to one room. A device is no longer signed in with a link made here: the new device shows its
+      // own code and this one answers it (login/show there, login/add here; docs/how-a-device-signs-in.md)
       const { room, conv } = await body(req).catch(() => ({}))
+      need(room, 'a device signs in by showing its own code: on the new device choose "Sign this device in", then scan or paste that code here')
       const o = await app.login.offer({ room, conv })
       return { ...o, qr: await QRCode.toString(o.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
     },
@@ -998,6 +1043,27 @@ export function serve ({ app }) {
         try { await app.addMember(r.topic, name, { skip: justAdded }); added.push(r.cfg.name); justAdded.push(r.topic) } catch (err) { failed.push({ project: r.cfg.name, why: err.message }) }
       }
       return { name, org, added, failed }
+    },
+    // ---- signing a device in to an account (2026-12-09): the NEW device shows the code, the account's device answers ----
+    // On the new device: make (or show again) this device's own sign-in code, see what it is doing, take it away.
+    'POST /api/login/show': async (req) => {
+      need(!isRemote(req), 'a device shows its own sign-in code', 403)
+      return withQr(await app.login.show())
+    },
+    'GET /api/login/show': async (req) => { const { code, ...v } = app.login.shownView(); return isRemote(req) ? v : withQr({ ...v, code }) },
+    'POST /api/login/show/cancel': async (req) => { need(!isRemote(req), 'a device takes its own code away', 403); return app.login.unshow() },
+    // An account's device answered (status 'confirm'): this device's own person says yes, that is my account and my
+    // device (only then is anything signed and sent), or no.
+    'POST /api/login/show/confirm': async (req) => { need(!isRemote(req), 'a device confirms its own sign-in', 403); const { code, ...v } = await app.login.confirm(); return v },
+    'POST /api/login/show/refuse': async (req) => { need(!isRemote(req), 'a device refuses its own sign-in', 403); const { code, ...v } = await app.login.refuse(); return v },
+    // On the device that holds the account: answer a new device's code (scanned or pasted). Comes back with the
+    // request to say yes or no to (`ask`), or `waiting` when the new device has not answered yet (the ask then
+    // arrives as a login-ask event), or the reason the new device refused.
+    'POST /api/login/add': async (req) => {
+      need(!isRemote(req), 'add a device from the device that holds the account', 403)
+      const { code, wait } = await body(req)
+      need(code, "scan or paste the new device's sign-in code")
+      return app.login.add(code, Number.isFinite(wait) ? { wait: Math.max(0, Math.min(60_000, wait)) } : {})
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
     'POST /api/login/grant': async (req) => { const { topic, wake } = await body(req); return app.login.grant(topic, { wake: !!wake }) },
@@ -1056,6 +1122,8 @@ export function serve ({ app }) {
     if (r.room.blocked().hashes.has(att.hash)) { res.writeHead(410); return res.end('removed from this room') }
     // a file its owner took off this device is not brought back by a page that merely draws it
     if (!r.room.localFile(att.hash) && r.room.store.removedFiles().has(att.hash)) { res.writeHead(404); return res.end('removed from this device') }
+    // nor is one this device's rule keeps for a touch (POST /api/fetch is the touch)
+    if (r.room.waits(att)) { res.writeHead(404); return res.end('not downloaded') }
     let path
     try { path = await r.room.fetchFile(att) } catch (err) { console.error(`[files] ${att.name} for the page: ${err.message}`); res.writeHead(404); return res.end(err.message) }
     const { statSync, createReadStream } = await import('node:fs')

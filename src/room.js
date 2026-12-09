@@ -7,7 +7,7 @@
 
 import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
-import { dirname, extname } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, RULES } from 'rkey'
 import { queryFileRegistryRecords } from 'pearcore/src/utils/files.utils.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
@@ -15,7 +15,7 @@ import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
 import { RoomSearch } from './search.js'
 import { imageSize } from './image-size.js'
-import { KEEP_AT_ONCE, KEEP_SOON, fileAttachments, isInside, wantedFiles } from './file-keep.js'
+import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_AGAIN, SOURCE_SETTLE, fileAttachments, isInside, isSource, placedNames, sourceRel, waitsForTouch, walkSources, wantedFiles } from './file-keep.js'
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 
@@ -40,14 +40,26 @@ export const TURN_WINDOW = 45_000 // how long the next agent in line waits befor
 export const MAX_BLOB = 8 * 1024 * 1024 // one pearcore message; ~40 min of voice
 const FILE_LIMIT = 60 * 60_000 // the most a fetch may take
 const FILE_STALL = 90_000 // a fetch with nothing arriving for this long is given up and said so
+const SAME_BYTES_MOST = 32 * 1024 ** 2 // two files of one name and size are compared byte for byte up to this size
+const OWN_COPY_MOST = 1024 ** 3 // a shared file bigger than this is copied only where the disk can clone it
+// Are these two files the same bytes? Past SAME_BYTES_MOST the same size is taken for it.
+const sameFile = (a, b, size) => {
+  try {
+    const st = fsSync.statSync(a)
+    if (!st.isFile() || st.size !== (size ?? fsSync.statSync(b).size)) return false
+    return st.size > SAME_BYTES_MOST || fsSync.readFileSync(a).equals(fsSync.readFileSync(b))
+  } catch { return false }
+}
 const FILE_LIST_WAIT = 20_000 // how long a fetch waits for the space's listing to show the file
 const RECENT = 48 * 3600_000 // history sync compares ids within this window
 const ACT_RECENT = 6 * 3600_000 // ...and steps within this one
 const ACT_BATCH = 400 // the newest steps a catch-up carries
 
 export class Room extends EventEmitter {
-  constructor ({ core, store, room, device, root = null, participants = {} }) {
+  constructor ({ core, store, room, device, root = null, participants = {}, downloads = null }) {
     super()
+    // this device's rule for what comes down by itself (file-keep.js downloadRule); none: everything
+    this.downloadRule = typeof downloads === 'function' ? downloads : () => null
     this.core = core
     this.store = store
     this.cfg = room // { name, topic, sharelink, root }
@@ -119,9 +131,13 @@ export class Room extends EventEmitter {
     this.startedAt = Date.now()
     this.#hello()
     this.keepFilesSoon(KEEP_SOON * 3)
+    // a project: its sources folder is looked at now and then, whatever the folder's own watch says (scanSources).
+    // The timer runs for every room, because a room is given its folder after it has started; with no folder
+    // there is nothing to look at and it does nothing
+    this.sourcesEvery = setInterval(() => this.scanSourcesSoon(), SOURCES_EVERY); this.sourcesEvery.unref?.()
   }
 
-  stop () { clearInterval(this.timer); clearInterval(this.syncTimer); clearTimeout(this.keepTimer); this.stopped = true; this._search?.close() }
+  stop () { clearInterval(this.timer); clearInterval(this.syncTimer); clearTimeout(this.keepTimer); clearInterval(this.sourcesEvery); clearTimeout(this.sourcesTimer); try { this.sourcesWatch?.close() } catch {} this.sourcesWatch = null; this.stopped = true; this._search?.close() }
 
   // this room's message search (search.js); its index opens on the first search, not at startup
   get search () { return (this._search ??= new RoomSearch(this)) }
@@ -365,7 +381,7 @@ export class Room extends EventEmitter {
   // feed; the notes that describe conversations and the app ('conv'/'app' controls) are never feed lines.
   page ({ before, after, around, limit, conv } = {}, skip = FEED_SKIP) {
     const all = conv ? this.store.inConv(conv) : this.store.ordered
-    const list = all.filter((r) => !skip.includes(r.kind) && !(r.kind === 'control' && (r.action === 'conv' || r.action === 'app')))
+    const list = all.filter((r) => !skip.includes(r.kind) && !(r.kind === 'control' && (r.action === 'conv' || r.action === 'app' || r.action === 'source')))
     const w = windowOf(list, { before, after, around, limit })
     if (!w) return null
     const { ids } = this.blocked()
@@ -447,7 +463,21 @@ export class Room extends EventEmitter {
 
   // What a feed line needs from outside the window the page holds: the preview of the message a reply answers
   // (withQuote), and for a rename or a settings change, what it changed from (withBefore).
-  decorate (v, ids = this.blocked().ids) { return this.withBefore(this.withQuote(v, ids)) }
+  decorate (v, ids = this.blocked().ids) { return this.withWaits(this.withBefore(this.withQuote(v, ids))) }
+
+  // A file that is not on this device and does not come by itself is marked `waits` for the page: it says
+  // "Not downloaded" and a touch brings it, instead of the page pulling it down by drawing it.
+  withWaits (v) {
+    if (!v?.att?.some((a) => this.waits(a))) return v
+    return { ...v, att: v.att.map((a) => (this.waits(a) ? { ...a, waits: true } : a)) }
+  }
+
+  // Not here, and it stays that way until someone asks: this device's rule keeps it for a touch (file-keep.js),
+  // or the owner of this device took it off.
+  waits (att) {
+    if (att?.kind !== 'file' || !att.hash || this.localFile(att.hash) || this.fetching.has(att.hash)) return false
+    return this.store.removedFiles().has(att.hash) || waitsForTouch(att, this.downloadRule())
+  }
 
   // A rename carries the room's name before it (`was`), and a settings change the settings before it
   // (`before`: { text, order, agents }), so the line can say what moved even when the earlier one is far
@@ -518,8 +548,13 @@ export class Room extends EventEmitter {
     const s = this.state
     if (!s || !verifyRecord(rec) || rec.room !== this.topic) return false
     if (!s.trustedAt(rec.author, rec.ts)) return false
-    const need = rec.kind === 'control' || rec.kind === 'redact' || rec.kind === 'invite' ? SCOPES.admin : SCOPES.chat
+    // a file of the sources folder is anyone's to add who may write here, like a file in a message (the owner,
+    // 2026-12-09: "they can all work from the same source and if there isn't one any can add it")
+    const source = isSource(rec)
+    const need = (rec.kind === 'control' && !source) || rec.kind === 'redact' || rec.kind === 'invite' ? SCOPES.admin : SCOPES.chat
     if (!s.scopeOf(rec.author).includes(need)) return false
+    // ...one file, at a path inside the sources folder, and not one the room removed
+    if (source && !(rec.att?.length === 1 && rec.att[0]?.kind === 'file' && rec.att[0].hash && sourceRel(rec.att[0].path) && !this.blocked().hashes.has(rec.att[0].hash))) return false
     // Account-gated controls (docs/projects-home-and-sync.md §4): making a project on a device, moving its home,
     // starting or configuring a seat, connecting a folder. Only the room owner's own keys may say so: the root,
     // or a key enrolled directly under it (the owner's devices). An admin member is not enough.
@@ -623,7 +658,9 @@ export class Room extends EventEmitter {
     if (rec.kind === 'control' && rec.action === 'seat' && rec.agent) this.emit('seat', this.view(rec))
     // a file was shared: it comes down to this device on its own (keepFiles), like every file of the room. A debug
     // note from a phone is among them: its files are fetched while the phone is awake, for a helper to read later.
-    if (rec.kind === 'msg' && rec.att?.some((a) => a.kind === 'file')) this.keepFilesSoon(quiet ? KEEP_SOON : 1500)
+    if ((rec.kind === 'msg' || isSource(rec)) && rec.att?.some((a) => a.kind === 'file')) this.keepFilesSoon(quiet ? KEEP_SOON : 1500)
+    // a file of the sources folder: no message says so, the list of files does
+    if (isSource(rec) && !quiet) this.emit('files', { path: rec.att[0].path })
     return true
   }
 
@@ -1102,17 +1139,20 @@ export class Room extends EventEmitter {
   }
 
   // Share a file that already exists on this device. Returns the attachment.
-  async shareFile (localPath, { name } = {}) {
+  // `at`: its path in the space (a file of the sources folder: 'sources/x/notes.md'); a file of a message is at chat/<name>.
+  async shareFile (localPath, { name, at } = {}) {
     const { statSync } = await import('node:fs')
-    const { basename } = await import('node:path')
     const st = statSync(localPath)
     if (!st.isFile()) throw new Error('not a file')
     name = String(name ?? basename(localPath)).replace(/[\/\\]/g, '_').trim() || 'file'
-    const path = `/chat/${name}`
+    const inSpace = at ? String(at).replace(/^\/+/, '') : `chat/${name}`
+    const path = `/${inSpace}`
+    // what is shared is the file as it is now: the room keeps its own copy, so the original may go on changing
+    const source = await this.#ownCopy(localPath, name, st)
     const browser = await this.#browser()
     let root
     try {
-      const entry = await browser.addFile(`chat/${name}`, localPath)
+      const entry = await browser.addFile(inSpace, source)
       root = await new Promise((resolve, reject) => {
         entry.onError(reject)
         entry.onComplete(() => resolve(entry.rootHash))
@@ -1121,16 +1161,275 @@ export class Room extends EventEmitter {
       // the same file on disk was shared before: reuse our existing record
       const me = this.device.ref.slice(8)
       const variants = this.core.managers.spaceFileList.get(this.topic)[path] ?? {}
-      root = Object.entries(variants).find(([, v]) => v.peers?.[me])?.[0]
+      const mine = Object.entries(variants).filter(([, v]) => v.peers?.[me])
+      // a path of the sources folder holds one version after another: which of them these bytes are is not known
+      if (at && mine.length !== 1) throw err
+      root = mine[0]?.[0]
       if (!root) throw err
     }
     if (!root) throw new Error('indexing produced no root')
-    this.store.rememberFile(root, localPath)
+    this.store.rememberFile(root, source)
     this.store.markFileRemoved(root, false) // shared again after being taken off this device: it is here
+    // shared from inside the project's folder: that is where a seat reads it, no second copy is made of it
+    if (isInside(this.cfg.folder, localPath)) this.store.rememberPlaced(root, resolve(localPath))
     const mime = mimeOf(name)
     // a picture says its shape, so a chat lays its gallery out before the bytes arrive (src/image-size.js)
-    const dims = mime.startsWith('image/') ? imageSize(localPath) : null
+    const dims = mime.startsWith('image/') ? imageSize(source) : null
     return { kind: 'file', hash: root, name, path, size: st.size, mime, ...(dims ? { w: dims.w, h: dims.h } : {}) }
+  }
+
+  // The room's own copy of a file shared from somewhere else on this device (2026-12-09: an agent shared
+  // tweets.md from its project folder, wrote to it again twenty minutes later, and the shared one could never be
+  // opened again, here or anywhere: the bytes behind its hash were gone). A clone where the disk makes one (APFS,
+  // btrfs: no second set of bytes), else a copy. A file too big to copy that way is shared in place, as before,
+  // and so is any file the copy fails for. A file already inside the room's folder (an upload) is its own copy.
+  async #ownCopy (localPath, name, st) {
+    if (isInside(`${this.store.dir}/files`, localPath)) return localPath
+    const dir = this.store.sharedDir(localPath, st); const dest = `${dir}/${name}`
+    try {
+      if (fsSync.existsSync(dest) && fsSync.statSync(dest).size === st.size) return dest // shared before, unchanged
+      const C = fsSync.constants ?? {}
+      const big = st.size > OWN_COPY_MOST
+      if (big && C.COPYFILE_FICLONE_FORCE == null) return localPath
+      fsSync.mkdirSync(dir, { recursive: true })
+      await fsSync.promises.copyFile(localPath, dest, big ? C.COPYFILE_FICLONE_FORCE : C.COPYFILE_FICLONE)
+      return dest
+    } catch (err) {
+      try { fsSync.rmSync(dest, { force: true }); fsSync.rmdirSync(dir) } catch {}
+      console.error(`[files] ${name}: shared in place, the room could not make its own copy (${err.message})`)
+      return localPath
+    }
+  }
+
+  // A shared file, in the project's folder (2026-12-09: a picture dropped into a project's conversation went to
+  // the room's own files in the daemon's data folder, which no seat may read, and the seat answered that it could
+  // not open it). A project puts every file shared in its conversations in `sources/` in its folder: dropped in
+  // here, or come from another device. A clone where the disk makes one, so no second set of bytes; the room's own
+  // copy is still the one that is shared, and this one is the person's and the seat's to work with. A file shared
+  // from inside the folder is where it is. Answers its path, or null: a chat with no folder, a file not on this
+  // device, a folder that is not here, a file too big to copy on a disk that cannot clone.
+  placeInFolder (att, { own = false } = {}) {
+    const folder = this.cfg.folder
+    if (!folder || !att?.hash) return null
+    const had = this.store.placedFiles()[att.hash]
+    if (had && fsSync.existsSync(had)) return had
+    // `own`: the room's own pass (placeShared). A copy the person deleted from the folder is not put back by it.
+    if (had && own) return null
+    const from = this.localFile(att.hash)
+    if (!from) return null
+    if (isInside(folder, from)) { this.store.rememberPlaced(att.hash, from); return from }
+    // a file of the sources folder has its own place there: the path it was saved at on the device that added it
+    const rel = sourceRel(att.path)
+    if (rel) return this.#placeSource(att, rel, from, { own })
+    try {
+      if (!fsSync.existsSync(folder)) return null
+      const dir = join(folder, SOURCES)
+      const size = fsSync.statSync(from).size
+      const same = (p) => sameFile(p, from, size)
+      let dest = null
+      for (const name of placedNames(att.name)) {
+        const p = join(dir, name)
+        if (!fsSync.existsSync(p)) { dest = p; break }
+        if (same(p)) { this.store.rememberPlaced(att.hash, p); return p } // it is there already
+      }
+      if (!dest || !isInside(dir, dest)) return null
+      const C = fsSync.constants ?? {}
+      const big = size > OWN_COPY_MOST
+      if (big && C.COPYFILE_FICLONE_FORCE == null) return null
+      fsSync.mkdirSync(dir, { recursive: true })
+      fsSync.copyFileSync(from, dest, big ? C.COPYFILE_FICLONE_FORCE : C.COPYFILE_FICLONE)
+      this.store.rememberPlaced(att.hash, dest)
+      this.#knownSource(dir, dest, att.hash) // the folder's watch knows it for a file of a conversation, not a new one
+      console.log(`[files] ${att.name} is in the project's folder: ${dest}`)
+      return dest
+    } catch (err) {
+      console.error(`[files] ${att.name}: not put in the project's folder (${err.message})`)
+      return null
+    }
+  }
+
+  // What the sources folder's watch remembers of a file this device put there itself.
+  #knownSource (dir, dest, hash) {
+    try {
+      const st = fsSync.statSync(dest)
+      this.store.rememberSource(dest.slice(dir.length + 1).split(/[\\/]/).join('/'), { hash, size: st.size, mtimeMs: st.mtimeMs })
+    } catch {}
+  }
+
+  // A file another device added to the sources folder, put at the same path here. Only the newest for its path.
+  // A file already there is replaced only when it is the earlier version this device shared or put there, untouched
+  // since. Anything else at that path is the person's or the seat's own work: it is left, and the watch shares it,
+  // which makes it the newest everywhere.
+  #placeSource (att, rel, from, { own = false } = {}) {
+    try {
+      const folder = this.cfg.folder
+      if (!fsSync.existsSync(folder)) return null
+      if (this.sourceAt(att.path)?.hash !== att.hash) return null
+      const dir = join(folder, SOURCES); const dest = join(dir, ...rel.split('/'))
+      if (!isInside(dir, dest)) return null
+      const size = fsSync.statSync(from).size
+      const known = this.store.sourceIndex()[rel]
+      let st = null
+      try { st = fsSync.lstatSync(dest) } catch {}
+      if (st) {
+        if (!st.isFile()) return null
+        const untouched = known && known.size === st.size && known.mtimeMs === st.mtimeMs
+        if (!(untouched && known.hash !== att.hash)) {
+          if ((untouched && known.hash === att.hash) || sameFile(dest, from, size)) {
+            this.store.rememberSource(rel, { hash: att.hash, size: st.size, mtimeMs: st.mtimeMs })
+            this.store.rememberPlaced(att.hash, dest)
+            return dest
+          }
+          this.scanSourcesSoon()
+          return null
+        }
+      } else if (own && known?.hash === att.hash) return null // the person deleted it from the folder: not put back
+      const C = fsSync.constants ?? {}
+      const big = size > OWN_COPY_MOST
+      if (big && C.COPYFILE_FICLONE_FORCE == null) return null
+      fsSync.mkdirSync(dirname(dest), { recursive: true })
+      // written beside it under a hidden name (which the watch passes over), then moved over it in one step
+      const part = join(dirname(dest), `.${basename(dest)}.part`)
+      fsSync.rmSync(part, { force: true })
+      fsSync.copyFileSync(from, part, big ? C.COPYFILE_FICLONE_FORCE : C.COPYFILE_FICLONE)
+      fsSync.renameSync(part, dest)
+      this.store.rememberPlaced(att.hash, dest)
+      this.#knownSource(dir, dest, att.hash)
+      console.log(`[files] sources/${rel} is in the project's folder${known && known.hash !== att.hash ? ' (a newer one, in place of the one before)' : ''}`)
+      if (known && known.hash !== att.hash) this.#dropEarlier(known.hash, att.name)
+      return dest
+    } catch (err) {
+      console.error(`[files] sources/${rel}: not put in the project's folder (${err.message})`)
+      return null
+    }
+  }
+
+  // An earlier version of a file of the sources folder, once a newer one is at its path: this device stops keeping
+  // and offering it, unless a message carries the same file.
+  #dropEarlier (hash, name) {
+    this.store.forgetPlaced(hash)
+    if (this.files().some((a) => a.hash === hash) || this.fetching.has(hash)) return
+    this.removeLocalFile({ hash, name }).then(() => this.store.markFileRemoved(hash, false)).catch(() => {})
+  }
+
+  // ---------- the sources folder, watched ----------
+  // The owner, 2026-12-09: "It should never, ever need an AI agent to do a core function of the app itself." A file
+  // saved in <project folder>/sources/ by anyone or anything (the person in Finder, a seat, a script) is in the
+  // space: this device shares it at the same path and says so with a signed 'source' record, which is not a
+  // message, wakes nobody and costs nothing. Every device of the project then lists it under Files, brings it down
+  // (keepFiles) and puts it at the same path in its own sources folder (placeInFolder). A file changed is shared
+  // again and the newest is the file at that path. A file deleted from the folder stays in the space: this first
+  // piece only collects.
+
+  scanSourcesSoon (ms = 700) {
+    if (this.stopped || !this.cfg.folder || this.sourcesTimer) return
+    this.sourcesTimer = setTimeout(() => { this.sourcesTimer = null; this.scanSources().catch((err) => console.error(`[files] sources: ${err.message}`)) }, ms)
+    this.sourcesTimer.unref?.()
+  }
+
+  // The folder tells the room when something in it changes; the look every SOURCES_EVERY covers a disk that does not.
+  #watchSources (dir) {
+    if (this.sourcesWatch && this.sourcesWatched !== dir) this.#unwatchSources() // the room was given another folder
+    if (this.sourcesWatch || typeof fsSync.watch !== 'function') return
+    try {
+      const w = fsSync.watch(dir, { recursive: true, persistent: false }, () => this.scanSourcesSoon())
+      w.on('error', () => { if (this.sourcesWatch === w) this.#unwatchSources(); else { try { w.close() } catch {} } })
+      this.sourcesWatch = w; this.sourcesWatched = dir
+    } catch (err) { if (DEBUG) console.error('[files] sources watch:', err.message) }
+  }
+
+  #unwatchSources () { try { this.sourcesWatch?.close() } catch {} this.sourcesWatch = null; this.sourcesWatched = null }
+
+  // Who signs for a file found in the folder: the person of this device, else a seat that may write here.
+  #sourceSigner () {
+    const ok = (p) => p?.signer && this.state?.can(p.signer.ref, SCOPES.chat)
+    const all = Object.values(this.local ?? {})
+    return (all.find((p) => p.role === 'human' && ok(p)) ?? all.find(ok))?.signer ?? null
+  }
+
+  // One look at the folder. Resolves to { shared, waiting }: how many files went into the space, and whether some
+  // are still being written (they are looked at again). Never throws for one file.
+  async scanSources () {
+    const folder = this.cfg.folder
+    if (this.stopped || !folder) return { shared: 0, waiting: false }
+    if (this.scanning) { this.scanAgain = true; return { shared: 0, waiting: true } }
+    this.scanning = true
+    let shared = 0; let waiting = false
+    try {
+      const dir = join(folder, SOURCES)
+      // no sources folder (yet, or no longer): a watch on one that is gone would never speak again
+      if (!fsSync.existsSync(dir)) { this.#unwatchSources(); return { shared, waiting } }
+      this.#watchSources(dir)
+      const signer = this.#sourceSigner()
+      if (!signer) return { shared, waiting }
+      const { files, over } = walkSources(fsSync, dir)
+      if (over) {
+        // more than a sources folder holds: nothing more is shared by itself, and it is said once
+        if (!this.sourcesOver) console.error(`[files] ${dir} holds more than ${SOURCES_MOST} files: only the first ${SOURCES_MOST} are shared by themselves`)
+        this.sourcesOver = true
+      } else this.sourcesOver = false
+      const index = this.store.sourceIndex()
+      const placedAt = new Map(Object.entries(this.store.placedFiles()).map(([hash, at]) => [at, hash]))
+      this.sourceShared ??= new Map(); this.sourceFailed ??= new Map()
+      for (const f of files) {
+        if (this.stopped) break
+        const known = index[f.rel]
+        if (known && known.size === f.size && known.mtimeMs === f.mtimeMs) continue
+        if (this.sourceFailed.get(f.rel) === f.mtimeMs) continue
+        if (!known && placedAt.has(f.abs)) {
+          // a file of a conversation: the app put it here, or it was posted from here. Unless it changed since.
+          const hash = placedAt.get(f.abs); const mine = this.localFile(hash)
+          if (!mine || sameFile(f.abs, mine, f.size)) { this.store.rememberSource(f.rel, { hash, size: f.size, mtimeMs: f.mtimeMs }); continue }
+        }
+        const now = Date.now()
+        if (now - f.mtimeMs < SOURCE_SETTLE || now - (this.sourceShared.get(f.rel) ?? 0) < SOURCE_AGAIN) { waiting = true; continue }
+        try {
+          const path = `/${SOURCES}/${f.rel}`
+          if (!sourceRel(path)) continue // deeper than a path may be
+          const att = await this.shareFile(f.abs, { at: `${SOURCES}/${f.rel}` })
+          if (this.blocked().hashes.has(att.hash)) {
+            // removed from the room by an admin: it stays the person's file, and is not offered again
+            await this.removeLocalFile(att).catch(() => {})
+          } else {
+            const before = this.sourceAt(path)
+            if (before?.hash !== att.hash) {
+              const rec = await makeControl(signer, { room: this.topic, action: 'source', att: [att] })
+              if (!this.#ingest(rec)) throw new Error('the room did not take it')
+              await this.#send('rec', { rec })
+              shared++
+              this.sourceShared.set(f.rel, Date.now())
+              console.log(`[files] sources/${f.rel} is in the space (${att.size} B${before ? ', a newer one' : ''})`)
+              if (before) this.#dropEarlier(before.hash, before.name)
+            }
+          }
+          this.store.rememberSource(f.rel, { hash: att.hash, size: f.size, mtimeMs: f.mtimeMs })
+        } catch (err) {
+          this.sourceFailed.set(f.rel, f.mtimeMs)
+          console.error(`[files] sources/${f.rel}: not shared (${err.message})`)
+        }
+      }
+    } finally {
+      this.scanning = false
+      if (this.scanAgain || waiting) { this.scanAgain = false; this.scanSourcesSoon(waiting ? SOURCE_SETTLE : 700) }
+    }
+    return { shared, waiting }
+  }
+
+  // A file whose message is posted here, but which this device shared into another of its rooms: it belongs with
+  // its message. (Until 2026-12-09 a seat's `rkeychat send --file` without --room shared the file into the
+  // device's first room and posted the message where the seat was working: nobody in that project could get it.)
+  // The other room stops offering it, unless a message of its own carries the same file.
+  async takeFileFrom (other, att) {
+    const from = other.localFile(att.hash)
+    if (!from) return false
+    const got = await this.shareFile(from, { name: att.name })
+    if (got.hash !== att.hash) {
+      await this.removeLocalFile(got).catch(() => {}); this.store.markFileRemoved(got.hash, false)
+      throw new Error(`${att.name} changed on this device after it was shared: share it again`)
+    }
+    if (!other.files().some((a) => a.hash === att.hash)) { await other.removeLocalFile(att).catch(() => {}); other.store.markFileRemoved(att.hash, false) }
+    console.log(`[files] ${att.name} moved to "${this.cfg.name}", where its message is (it was shared into "${other.cfg.name}")`)
+    return true
   }
 
   // Where a shared file is on this device, if it is (our own, or fetched).
@@ -1167,7 +1466,7 @@ export class Room extends EventEmitter {
         await new Promise((r) => setTimeout(r, 1000))
         entry = await browser.getFile(att.path)
       }
-      if (!entry || !entry.exists) throw new Error(`nobody online has this file right now (${this.connections().length} peer(s) connected)`)
+      if (!entry || !entry.exists) throw new Error(`nobody online has this file right now (${this.connections()} peer(s) connected)`)
       const dir = this.store.filePath(att.hash)
       fsSync.mkdirSync(dir, { recursive: true })
       const dest = `${dir}/${att.name}`
@@ -1189,7 +1488,7 @@ export class Room extends EventEmitter {
           const tick = setInterval(() => {
             const p = task.getProgress?.()?.percent
             if (typeof p === 'number' && p !== lastPct) { lastPct = p; lastMove = Date.now() }
-            if (Date.now() - lastMove > FILE_STALL) finish(() => reject(new Error(`nothing arrived for ${Math.round(FILE_STALL / 1000)}s (${this.providersOf(att).length} provider(s) listed, ${this.connections().length} peer(s) connected)`)))
+            if (Date.now() - lastMove > FILE_STALL) finish(() => reject(new Error(`nothing arrived for ${Math.round(FILE_STALL / 1000)}s (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected)`)))
           }, 1000); tick.unref?.()
           task.onComplete(() => finish(resolve))
           task.onError?.((e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
@@ -1203,6 +1502,7 @@ export class Room extends EventEmitter {
       this.store.rememberFile(att.hash, dest)
       // become a provider too (fire and forget)
       browser.addFile(att.name, dest).catch(() => {})
+      this.placeInFolder(att)
       this.emit('file', { hash: att.hash, path: dest })
       return dest
     })()
@@ -1212,10 +1512,37 @@ export class Room extends EventEmitter {
 
   // ---------- every file of the room, on this device ----------
 
-  // The room's files, one per hash (a removed message's files are not among them).
+  // The room's files, one per hash (a removed message's files are not among them): what came with a message, and
+  // what is in the sources folder (of those, the newest for each path).
   files () {
     const { ids } = this.blocked()
-    return fileAttachments(this.store.ordered.filter((r) => r.kind === 'msg' && r.att?.length && !ids.has(r.id)))
+    return fileAttachments(this.store.ordered.filter((r) => (r.kind === 'msg' || isSource(r)) && r.att?.length && !ids.has(r.id)))
+  }
+
+  // The file at a path of the sources folder: the newest one said to be there, or null.
+  sourceAt (path) {
+    const { ids } = this.blocked()
+    let att = null
+    for (const r of this.store.ordered) if (isSource(r) && !ids.has(r.id) && r.att?.[0]?.path === path) att = r.att[0]
+    return att
+  }
+
+  // The app's own work, never a seat's: every file of a project's conversations that is on this device is in the
+  // project's folder. It runs with the keep pass (at the start, after a new file, when a device connects), so a
+  // file shared before this existed, or while nobody and no seat was there, is put there all the same. Never throws.
+  placeShared () {
+    if (this.stopped || !this.cfg.folder) return 0
+    let n = 0
+    try {
+      if (!fsSync.existsSync(this.cfg.folder)) return 0
+      const placed = this.store.placedFiles()
+      const blocked = this.blocked().hashes
+      for (const att of this.files()) {
+        if (placed[att.hash] || blocked?.has?.(att.hash)) continue
+        if (this.placeInFolder(att, { own: true })) n++
+      }
+    } catch (err) { if (DEBUG) console.error('[files] place:', err.message) }
+    return n
   }
 
   // Look soon at what is missing: after a new file, when a device connects or says what it holds, at the start.
@@ -1228,8 +1555,11 @@ export class Room extends EventEmitter {
   // Bring down what is not here, a few at a time (file-keep.js says which). Never throws.
   keepFiles () {
     if (this.stopped) return []
+    this.placeShared()
+    this.scanSourcesSoon()
     let wanted = []
     try {
+      const rule = this.downloadRule()
       wanted = wantedFiles(this.files(), {
         here: (h) => !!this.localFile(h),
         blocked: this.blocked().hashes,
@@ -1237,6 +1567,7 @@ export class Room extends EventEmitter {
         fetching: (h) => this.fetching.has(h),
         providers: (a) => this.providersOf(a).length,
         failed: this.fileFailures,
+        waits: (a) => waitsForTouch(a, rule),
       })
     } catch (err) { if (DEBUG) console.error('[files] keep:', err.message); return [] }
     const started = []
