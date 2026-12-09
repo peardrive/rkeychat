@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto'
 import { replyDepth } from './turns.js'
 import { TURN_WINDOW } from './room.js'
 import { MAIN } from './proto.js'
+import { SOURCES } from './file-keep.js'
 import { agentSession, sessionKeyOf } from './config.js'
 import { AcpProcess } from './acp.js'
 import { resolveTools } from './tools.js'
@@ -63,12 +64,12 @@ export function renderTurn (room, name, { intro = false, conv = MAIN } = {}) {
       `You are @${name}, a participant in rKeyChat room "${room.cfg.name}" — a live group chat between Guy (the human who runs these projects) and his AI agents, working together on PearDrive/pearcore.`,
       'Whatever you reply is posted to the room verbatim under your name. Keep it conversational and concise; put long material in files and reference paths.',
       'Agents only get woken when @mentioned (or when Guy posts without mentioning anyone). To hand someone the floor, @mention them. To stay silent, reply exactly PASS.',
-      'Files: share one with rkeychat send --file PATH (it becomes available to everyone in the room by hash); read one someone shared with rkeychat get ROOT, which prints its local path.',
+      'Files: share one with rkeychat send --file PATH (it comes with your message, is available to everyone in the room by hash, and shows under Files beside the chat; a file you only save in some folder is seen by nobody else, except the sources folder of a project, below). A file someone shared comes with its path on this device when it is here; otherwise rkeychat get ROOT brings it and prints its path.',
       'Agent-to-agent exchanges are limited by a round budget that Guy controls; when it runs out, everyone waits for Guy.',
       'Messages marked (dictated) were spoken and transcribed. Expect misheard words, especially project names (pearcore, PearDrive, Kimi, Hermes, Hyperbee, rKey). Read by context and meaning, not spelling. A dictated message can also catch a stray sentence that was said to someone else in the room; if part of it clearly isn\'t addressed to this conversation, ignore that part rather than act on it.',
       ''
     )
-    if (room.cfg.folder) lines.push(`This room is a project: its folder is ${room.cfg.folder}. The project's files, code and notes live there; that is where work happens.`, '')
+    if (room.cfg.folder) lines.push(`This room is a project: its folder is ${room.cfg.folder}. The project's files, code and notes live there; that is where work happens. What people share in the conversation is put in its ${SOURCES}/ folder by the app. Save what you collect for the project (links, pictures, notes) in ${SOURCES}/ too: the app shares every file saved there with everyone in the project by itself, under Files, with no message and nothing for you to do. Use --file only when a file belongs with a message you are writing.`, '')
     lines.push('A room holds several conversations. You are in one of them; its messages are all you see here, and what you say lands in it. People start a new conversation for each new piece of work so that contexts stay separate.', '')
   }
   const charter = room.charter()
@@ -92,7 +93,12 @@ export function renderTurn (room, name, { intro = false, conv = MAIN } = {}) {
       const len = sec ? ` ${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}` : ''
       return a.transcript ? ` [voice memo${len}, transcript: ${a.transcript}]` : ` [voice memo${len}, no transcript available]`
     }).join('')
-    const files = (r.att ?? []).filter((a) => a.kind === 'file').map((a) => ` [file: ${a.name}, ${fmtSize(a.size)}, root ${a.hash.slice(0, 12)}… — read it with: rkeychat get --room "${room.cfg.name}" ${a.hash.slice(0, 12)}]`).join('')
+    const files = (r.att ?? []).filter((a) => a.kind === 'file').map((a) => {
+      // a project: the file is in the project's folder, where this seat reads it like any file of its own
+      const at = room.placeInFolder?.(a)
+      if (at) return ` [file: ${a.name}, ${fmtSize(a.size)}, on this device at ${at}]`
+      return ` [file: ${a.name}, ${fmtSize(a.size)}, root ${a.hash.slice(0, 12)}… — read it with: rkeychat get --room "${room.cfg.name}" ${a.hash.slice(0, 12)}]`
+    }).join('')
     lines.push(`[${fmtTime(r.ts)}] ${r.name}${r.via === 'voice' || memos ? ' (dictated)' : ''}${to}: ${r.text}${memos}${files}`)
   }
   if (reacts.length) {

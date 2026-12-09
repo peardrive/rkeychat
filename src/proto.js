@@ -61,6 +61,9 @@ export async function makeMessage (signer, { room, text, mentions = [], re = [],
 // A control: budget and pause changes. Only admins' controls count.
 //   action: 'extend' (n) | 'unlimited' | 'until' (until: ms epoch) | 'pause' | 'resume' | 'reset'
 //   with agent set: 'pause' | 'resume' | 'limit' (n) for that one agent
+// 'source' (att = one file) says a file is in the project's sources folder on the device that signs it: it is in
+// the space at that path, every device brings it down and puts it at the same path, and no message is posted
+// (src/room.js scanSources). The latest record for a path is the file at that path. Anyone who may chat may add one.
 // Besides the round controls: 'charter' (text = the room's purpose, order = which
 // agent answers an open-floor message first, agents = per-agent rules for THIS room:
 // { [name]: { role, wake, backupFor } } where wake is 'order' (in the turn order),
@@ -125,9 +128,19 @@ function cleanAuto (auto, { grant = false } = {}) {
   return out
 }
 
-export async function makeControl (signer, { room, action, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, ts = Date.now() }) {
+// The file of a 'source' control: what a message's file attachment carries, and nothing else. One per record.
+const cleanSourceAtt = (att) => {
+  const a = Array.isArray(att) ? att[0] : null
+  if (!a?.hash || !a.path) return undefined
+  const px = (v) => Number(v) > 0 ? Math.round(Number(v)) : undefined
+  return [{ hash: String(a.hash).slice(0, 128), kind: 'file', name: String(a.name ?? 'file').slice(0, 255), path: String(a.path).slice(0, 1024), mime: String(a.mime ?? 'application/octet-stream').slice(0, 120), size: Math.round(Number(a.size) || 0), w: px(a.w), h: px(a.h) }]
+}
+
+export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
     kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
+    // a 'source': the one file a device found in the project's sources folder (its place in the space is its path)
+    att: cleanSourceAtt(att),
     text: text === undefined ? undefined : String(text).slice(0, 8000),
     order: Array.isArray(order) ? order.map(String).slice(0, 32) : undefined,
     agents: cleanAgentRules(agents),

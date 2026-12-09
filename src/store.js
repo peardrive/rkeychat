@@ -114,6 +114,11 @@ export class RoomStore {
   blobPath (hash) { return join(this.dir, 'blobs', hash) }
   // files shared by hash (pearcore roots) land in files/<root>/<name>
   filePath (root) { return join(this.dir, 'files', String(root).replace(/[^0-9a-f]/g, '')) }
+  // where the room keeps its own copy of a file shared from elsewhere on this device: one folder per state of the
+  // original (its path, its size, when it last changed), so the same file shared again unchanged is the same copy
+  sharedDir (localPath, st) {
+    return join(this.dir, 'files', 'shared', createHash('sha256').update(`${localPath}\n${st.size}\n${Math.round(st.mtimeMs)}`).digest('hex').slice(0, 24))
+  }
   // root -> local path, for files we shared from elsewhere on disk or fetched
   fileIndex () {
     if (!this._files) { try { this._files = JSON.parse(readFileSync(join(this.dir, 'files', 'index.json'), 'utf8')) } catch { this._files = {} } }
@@ -131,6 +136,42 @@ export class RoomStore {
     delete idx[root]
     writeFileSync(join(this.dir, 'files', 'index.json'), JSON.stringify(idx, null, 2))
     return had
+  }
+  // root -> where the file is inside the project's folder (files/placed.json): the copy a seat and the person work
+  // with (room.placeInFolder), or the original when it was shared from inside the folder
+  placedFiles () {
+    if (!this._placed) { const map = this.readJSON(join('files', 'placed.json'), {}); this._placed = map && typeof map === 'object' && !Array.isArray(map) ? map : {} }
+    return this._placed
+  }
+  forgetPlaced (root) {
+    const map = this.placedFiles()
+    if (!(root in map)) return
+    delete map[root]
+    writeFileSync(join(this.dir, 'files', 'placed.json'), JSON.stringify(map, null, 2))
+  }
+
+  // path inside the sources folder -> { hash, size, mtimeMs }: the file as it was when this device shared it or
+  // put it there (files/sources.json). A file that still looks like that is not looked at again.
+  sourceIndex () {
+    if (!this._sources) { const map = this.readJSON(join('files', 'sources.json'), {}); this._sources = map && typeof map === 'object' && !Array.isArray(map) ? map : {} }
+    return this._sources
+  }
+
+  rememberSource (rel, entry) {
+    const map = this.sourceIndex()
+    const had = map[rel]
+    if (had && had.hash === entry.hash && had.size === entry.size && had.mtimeMs === entry.mtimeMs) return
+    map[rel] = { hash: entry.hash, size: entry.size, mtimeMs: entry.mtimeMs }
+    mkdirSync(join(this.dir, 'files'), { recursive: true })
+    writeFileSync(join(this.dir, 'files', 'sources.json'), JSON.stringify(map, null, 2))
+  }
+
+  rememberPlaced (root, path) {
+    const map = this.placedFiles()
+    if (map[root] === path) return
+    map[root] = path
+    mkdirSync(join(this.dir, 'files'), { recursive: true })
+    writeFileSync(join(this.dir, 'files', 'placed.json'), JSON.stringify(map, null, 2))
   }
   // files the owner of this device took off it (files/removed.json): the room does not bring them back on its own
   removedFiles () {
