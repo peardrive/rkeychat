@@ -33,12 +33,55 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
       "scan it with my phone" does not work yet. Passing the code from the phone to the key's device needs a
       channel only the account's own devices read, or the code sealed to that device's key: a project is read by
       all its members and the code is a credential. Same root as (i) "Invitations from any of your devices" below.
-  (b) **Should the new device confirm the account before it asks?** Whoever sees its code and holds any account key
-      can sign it in to their account; it says who answered but does not wait for its own person.
+  (b) ~~Should the new device confirm the account before it asks?~~ **Done 2026-12-09, commit PENDING** (Guy: "I
+      think a simple 'confirm' from the original device is safe and not too painful. Let's then check the details
+      before signing the opposite side of the handshake. Don't trust, verify and all that."). When a device
+      answers, the new device shows its person the account's name and key and the answering device's name and key,
+      with Yes and No; until the yes it has taken no name, signed no consent and sent only `device-seen` ("I heard
+      you"). The account's device shows the same two keys while it waits. A no, a code taken away or run out tells
+      the account's device, which stops waiting; a refused code tried again is refused at once. Status `confirm`,
+      routes `login/show/confirm|refuse`, CLI `rkeychat login` asks `[y/N]` (`login confirm`, `login refuse`,
+      `--yes`). Phone, desktop and the classic page; the question opens by itself when the code was left waiting in
+      the background. Left: the comparison is by eye over twelve characters of each key.
   (c) **Pick which names come with the device**: every name on it (its agents too) is in the request today.
   (d) Projects owned by other people are not carried by a sign-in; a device that had its own account key keeps it.
   (e) The first run still asks for a name before it offers to sign in, so a new device makes a name it replaces.
   (f) Only a ship proves the Mac's own camera reading a code, and the phone app.
+- **The account, after the sign-in walk-through: Guy's answers to its soft spots** (2026-12-09, his words to each
+  point of `docs/how-a-device-signs-in.md`, "What it does not do"). His report on the reworked rKey system
+  ("slightly altered and improved ... aligns with vaults and blind hosting") is still to come: every piece below is
+  read against it before anything is built. What exists today: one account key (the root) kept on one device, one
+  person per device, membership written project by project.
+  1. **Signed-in keys sign in others: warm signers, the hierarchy.** "Actually we will be heading toward signed in
+     keys being able to sign in others, the main root key can assign certain devices as warm signers, which can
+     then sign in other devices underneath them… hence 'hierarchy -> rarchy-> rKey.' The root has the ability to
+     sign in or kick out anyone. Each of the sub keys can only sign in things below them, or approve those signed
+     by a lateral key in their layer if one key is lost or compromised and we want to keep the sub key account.
+     This is detailed in the report I'll send." Today only the root's device can add one (`add()` refuses without
+     `cfg.root`); this is what lets the phone scan a new device's code. Replaces Left (a) above.
+  2. **The root is not on one device: a seed phrase and a carried backup.** "24 word seed phrase with a plan for an
+     encrypted blob carried by all devices as an account backup." Today the root is `generate('bip340')`, kept in
+     one device's config and nowhere else. Open: what the blob holds and what opens it.
+  3. **Membership per project, against the new design.** "hmmm, I'll see how our latest design compares". Today
+     every sign-in writes the device into each owned project's record, one by one.
+  4. **Every name on the device comes along**: agreed as it is ("👏🏻").
+  5. **The throwaway space is open to whoever holds the code.** "that's fine. But we also have a plan for encrypted
+     spaces. Worth looking at in the plan to see if it's related. The other may be fine, but I'm curious."
+  6. **Projects you are a guest in: the account carries its device list.** "hmmm that I hadn't considered. It can
+     work fine with previously signed-in devices. An account can carry their device list to owners and peers to be
+     signed in as a group." Today a sign-in hands over only projects the account owns; a guest's new device is in
+     none of the projects of other people. Wanted: an owner lets in "this account's devices", as a list the account
+     signs, and a device added later arrives with it.
+  7. **Several accounts on one device.** The Linux machine's "no activity" was a device that was already somebody,
+     with projects, refusing. "OH!!! That's why! Ok so in this case I think we should be creating a new account. One
+     that just like on a website you can dropdown to add a new [one]. I think if you already have spaces and you hit
+     the 'sign in to a different account' there should be a little prompt that warns/asks, 'you have spaces under
+     this key, these will stay under a new account in your accounts page. Continue?' So the user has the option of
+     ignoring if that wasn't the outcome they wanted". Today a device holds one person and one account: it refuses
+     (`#loginRefusal`). Not built; the pieces as proposed to Guy the same day: (i) the prompt in place of the
+     refusal; (ii) the device keeps more than one person, each with its own names, keys and projects; (iii) an
+     account switcher on the Account page; (iv) what runs when an account is not the one in front (its agents,
+     its notifications). Design question: one daemon holding all accounts, or one data folder per account.
 - **The live dev page: play with the interface on the phone as it is edited** (2026-12-07; Guy: "a live HTML website
   of the interface so that we could very quickly iterate on ... serve to my phone ... I just kind of hit the refresh
   button and play with the new version as if it is a mobile app full screen on my phone"; then "add this to our rules

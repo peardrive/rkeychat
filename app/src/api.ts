@@ -58,6 +58,10 @@ export interface Api {
   deviceCode(): Promise<DeviceCode>;
   /** Take this device's code away. */
   cancelDeviceCode(): Promise<DeviceCode>;
+  /** A device answered (status 'confirm'): yes, that is my account and my device. Only now is anything signed and sent. */
+  confirmDeviceCode(): Promise<DeviceCode>;
+  /** A device answered: no, that is not mine. Nothing was signed; the code is finished. */
+  refuseDeviceCode(): Promise<DeviceCode>;
   /** On the device that holds the account: answer a new device's code. `wait`: how long to wait for its request, ms. */
   addDevice(code: string, wait?: number): Promise<AddDeviceAnswer>;
   /** Bring every device of the account (known from its other rooms) into this room; the owner's device only. */
@@ -253,6 +257,8 @@ export const httpApi: Api = {
   showDeviceCode: () => post('login/show', {}),
   deviceCode: () => get('login/show'),
   cancelDeviceCode: () => post('login/show/cancel', {}),
+  confirmDeviceCode: () => post('login/show/confirm', {}),
+  refuseDeviceCode: () => post('login/show/refuse', {}),
   addDevice: (code, wait) => post('login/add', { code, wait }),
   bringDevices: (room) => post('rooms/devices', { room }),
   invitePeer: (b) => post('peers/invite', b),

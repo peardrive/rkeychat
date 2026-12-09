@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDeviceLine, askTitle, deviceCodeLine, deviceCodeOver, keyStart, looksLikeCode } from './deviceCode';
+import { addDeviceLine, askTitle, deviceCodeAsksHere, deviceCodeLine, deviceCodeOver, keyStart, looksLikeCode } from './deviceCode';
 
 describe("a device's sign-in code, in words", () => {
   const now = 1_000_000;
@@ -16,8 +16,18 @@ describe("a device's sign-in code, in words", () => {
     expect(deviceCodeLine({ status: 'waiting', expires: now + 60 * 60_000 }, now)).toBe('Waiting for a device of your account to scan it. Good once, for an hour.');
     expect(deviceCodeLine({ status: 'waiting', expires: now + 12 * 60_000 }, now)).toContain('for 12 minutes');
   });
-  it('says who answered and where the yes is given', () => {
-    expect(deviceCodeLine({ status: 'asked', account: 'alice', by: 'macbook' })).toBe('macbook answered for @alice. Say yes there, after comparing the name and key below with its screen.');
+  it('asks this device\'s own person first, and says nothing is signed yet', () => {
+    expect(deviceCodeLine({ status: 'confirm', account: 'alice', by: 'macbook' })).toBe("macbook answered for @alice. Nothing is signed yet: compare the two keys with that device's screen, then say yes or no here.");
+    expect(deviceCodeAsksHere({ status: 'confirm' })).toBe(true);
+    expect(deviceCodeAsksHere({ status: 'asked' })).toBe(false);
+    expect(deviceCodeAsksHere(null)).toBe(false);
+    expect(deviceCodeOver({ status: 'confirm' })).toBe(false);
+  });
+  it('after the yes here, says where the other yes is given', () => {
+    expect(deviceCodeLine({ status: 'asked', account: 'alice', by: 'macbook' })).toBe("You said yes here. Now say yes on macbook, after comparing this device's name and key with its screen.");
+  });
+  it('shows an account key the way it shows a device key', () => {
+    expect(keyStart('bip340:9c41d07be25a77aa00')).toBe('9c41d07be25a…');
   });
   it('says what came with the sign-in', () => {
     expect(deviceCodeLine({ status: 'joined', account: 'alice', joined: ['lab', 'notes'] })).toBe('Signed in to @alice: 2 projects.');

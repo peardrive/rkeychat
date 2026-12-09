@@ -103,9 +103,9 @@ export function AccountPage({ phone }: { phone: boolean }) {
 
           <SettingsBlock icon="scan-barcode" title="Sign this device in" description="to an account you already have on another device">
             <SettingsRow
-              label={state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'This device is showing its code' : 'Show this device\'s code'}
-              hint="A QR code and a link for a device of that account to scan. Nothing is pasted here. A device with projects of its own keeps them."
-              control={<Button label={state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'Open' : 'Show code'} size="sm" variant="secondary" onPress={() => setShowing(true)} testID="account-sign-in" />}
+              label={state.deviceCode?.status === 'confirm' ? `${state.deviceCode.by ?? 'A device'} answered: it waits for your yes or no` : state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'This device is showing its code' : 'Show this device\'s code'}
+              hint="A QR code and a link for a device of that account to scan. Nothing is pasted here. When one answers, you are shown who and say yes before anything is signed. A device with projects of its own keeps them."
+              control={<Button label={state.deviceCode?.status === 'confirm' ? 'Answer' : state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'Open' : 'Show code'} size="sm" variant={state.deviceCode?.status === 'confirm' ? 'primary' : 'secondary'} onPress={() => setShowing(true)} testID="account-sign-in" />}
               divider={false}
             />
           </SettingsBlock>

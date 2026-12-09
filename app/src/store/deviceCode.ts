@@ -4,6 +4,10 @@
  * The NEW device shows its own code. A device that holds the account scans or pastes it, is shown the new device's
  * name and the start of its key, and says yes. Nothing is pasted on the new device (Guy, 2026-12-09: "the linux
  * should give a key that i can scan").
+ *
+ * In between, the new device's own person is asked first (Guy, the same day: "a simple confirm ... check the details
+ * before signing the opposite side of the handshake. Don't trust, verify"): the new device shows who answered, and
+ * signs and sends nothing until they say yes.
  */
 import type { DeviceCode, LoginAsk } from '../types';
 
@@ -23,7 +27,8 @@ export function deviceCodeLine(c: Pick<DeviceCode, 'status' | 'account' | 'by' |
     const m = c.expires ? Math.max(1, Math.ceil((c.expires - now) / 60_000)) : 60;
     return `Waiting for a device of your account to scan it. Good once, for ${m >= 60 ? 'an hour' : m === 1 ? 'a minute' : `${m} minutes`}.`;
   }
-  if (c.status === 'asked') return `${c.by ?? 'A device'} answered for @${c.account ?? 'the account'}. Say yes there, after comparing the name and key below with its screen.`;
+  if (c.status === 'confirm') return `${c.by ?? 'A device'} answered for @${c.account ?? 'an account'}. Nothing is signed yet: compare the two keys with that device's screen, then say yes or no here.`;
+  if (c.status === 'asked') return `You said yes here. Now say yes on ${c.by ?? 'the other device'}, after comparing this device's name and key with its screen.`;
   if (c.status === 'joining') return `Yes from ${c.by ?? 'the other device'}: the projects are coming.`;
   if (c.status === 'joined') {
     const n = c.joined?.length ?? 0;
@@ -31,6 +36,9 @@ export function deviceCodeLine(c: Pick<DeviceCode, 'status' | 'account' | 'by' |
   }
   return `Not signed in: ${String(c.reason ?? 'the other device refused').replace(/\.$/, '')}.`;
 }
+
+/** Is this device's person being asked about the device that answered? */
+export const deviceCodeAsksHere = (c: Pick<DeviceCode, 'status'> | null | undefined) => c?.status === 'confirm';
 
 /** Is the code finished, one way or the other? */
 export const deviceCodeOver = (c: Pick<DeviceCode, 'status'> | null) => !c || c.status === 'none' || c.status === 'joined' || c.status === 'failed';

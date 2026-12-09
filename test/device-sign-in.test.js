@@ -5,6 +5,10 @@
 // temporary space." Until then the account's device made the link and the new device had to be given it (pasted, on
 // a machine with no camera). Step by step: docs/how-a-device-signs-in.md.
 //
+// And the new device asks its OWN person before it signs anything (Guy, the same day: "a simple confirm ... check the
+// details before signing the opposite side of the handshake. Don't trust, verify"): it shows who answered (the
+// account's name and key, the device and its key), and only a yes there sends its request.
+//
 // Two (or three) devices here talk over a wire made of event emitters: no network, no pearcore. The keys and the
 // signatures are real.
 import { test } from 'node:test'
@@ -82,6 +86,17 @@ function device (net, name, { human = null, account = false, rooms = 0, inRooms 
   return { app, login: new Login(app), approved, joined, events, key, publicKey, rootKey, left }
 }
 
+/** The account's device answers the code, the new device's own person says yes, and the account's device is asked. */
+async function answered (mac, fresh, code) {
+  const first = await mac.login.add(code)
+  assert.equal(first.waiting, true); assert.equal(first.seen, true, 'the new device heard the answer and asks its own person first')
+  assert.equal(fresh.login.shownView().status, 'confirm')
+  await fresh.login.confirm()
+  const ask = await until(() => mac.login.asking().find((a) => a.topic === first.topic))
+  assert.ok(ask, 'after the yes on the new device, its request reaches the account\'s device')
+  return { topic: first.topic, action: first.action, ask }
+}
+
 test('the new device shows the code; the account\'s device answers it, its person says yes, and the device is in every room', async () => {
   const net = wire()
   const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 2 })
@@ -96,8 +111,21 @@ test('the new device shows the code; the account\'s device answers it, its perso
   assert.equal(read.publicKey, linux.publicKey, 'the code names the new device\'s own key')
   assert.equal(net.sent.length, 0, 'showing a code says nothing to anyone')
 
-  const answer = await mac.login.add(shown.code)
-  assert.equal(answer.action, 'device')
+  // the account's device answers. The new device signs nothing yet: it shows its own person who answered
+  const first = await mac.login.add(shown.code)
+  assert.equal(first.action, 'device'); assert.equal(first.waiting, true); assert.equal(first.seen, true)
+  assert.deepEqual(first.self, { account: 'alice', accountKey: mac.rootKey.ref, device: 'macbook', deviceKey: mac.key.ref }, 'the account\'s device shows its own two keys, to compare')
+  const who = linux.login.shownView()
+  assert.equal(who.status, 'confirm')
+  assert.equal(who.account, 'alice'); assert.equal(who.accountKey, mac.rootKey.ref, 'the account key that signed the code\'s number')
+  assert.equal(who.by, 'macbook'); assert.equal(who.byKey, mac.key.ref, 'the key of the device that said it')
+  assert.deepEqual(net.sent.filter((m) => m.from === 'linux').map((m) => m.type), ['device-seen'], 'nothing signed has left the new device')
+  assert.equal(mac.events.filter((e) => e.type === 'login-ask').length, 0, 'and the account\'s person is not asked yet')
+  assert.equal(mac.login.asking().length, 0)
+
+  // the new device's person says yes: now its request goes out
+  assert.equal((await linux.login.confirm()).status, 'asked')
+  const answer = { topic: first.topic, ask: await until(() => mac.login.asking()[0]) }
   assert.equal(answer.ask.deviceName, 'linux')
   assert.equal(answer.ask.device, linux.key.ref, 'the person is shown the key that is in the code')
   assert.deepEqual(answer.ask.names, [{ name: 'alice', role: 'human' }])
@@ -118,7 +146,7 @@ test('the new device shows the code; the account\'s device answers it, its perso
 
   // what crossed the space: who the account is, the request, the answer. No secret key is among it.
   const said = net.sent.map((m) => `${m.from}:${m.type}`)
-  assert.deepEqual([...new Set(said)], ['macbook:device-hi', 'linux:device-req', 'macbook:login-ok'])
+  assert.deepEqual([...new Set(said)], ['macbook:device-hi', 'linux:device-seen', 'linux:device-req', 'macbook:login-ok'])
   assert.ok(!JSON.stringify(net.sent).includes(mac.rootKey.secretKey), 'the account\'s secret key never crosses')
 })
 
@@ -127,7 +155,11 @@ test('a fresh device with no person on it takes the account\'s name, and asks wi
   const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
   const fresh = device(net, 'zorin')
   const { code } = await fresh.login.show()
-  const answer = await mac.login.add(code)
+  const first = await mac.login.add(code)
+  assert.equal(first.seen, true)
+  assert.deepEqual(fresh.app.cfg.participants, {}, 'before its own person\'s yes the new device is still nobody')
+  await fresh.login.confirm()
+  const answer = { topic: first.topic, ask: await until(() => mac.login.asking()[0]) }
   assert.deepEqual(answer.ask.names, [{ name: 'alice', role: 'human' }])
   assert.equal(fresh.app.cfg.participants.alice.role, 'human', 'the new device is now that person')
   await mac.login.grant(answer.topic)
@@ -171,8 +203,13 @@ test('a code is used once: the first account to answer has it, a second is told 
   const second = device(net, 'second', { human: 'alice', account: true, rooms: 1 })
   const linux = device(net, 'linux', { human: 'alice' })
   const { code } = await linux.login.show()
-  const answer = await mac.login.add(code)
+  const first = await mac.login.add(code)
+  // a second account answers while the new device's person is still looking: the code is the first one's already
   await assert.rejects(second.login.add(code), /already been used/)
+  assert.equal(linux.login.shownView().accountKey, mac.rootKey.ref, 'the person is still shown the first account')
+  await linux.login.confirm()
+  const answer = { topic: first.topic }
+  await until(() => mac.login.asking().length === 1)
   // what the new device says in the space reaches both: the refusal is the second one's alone, and so is the request
   await soon(2200)
   assert.equal(mac.login.asking().length, 1, 'the first account is still asked: the refusal was not its own')
@@ -190,10 +227,13 @@ test('only the device that showed the code is heard in its space, and only for i
   const third = device(net, 'third', { human: 'alice' })
   const { code } = await linux.login.show()
   // a third device in the space asks to be signed in before the real one has answered
-  const waiting = mac.login.add(code, { wait: 300 })
+  const first = await mac.login.add(code, { wait: 300 })
   const theirs = await joinRequest({ root: mac.rootKey.ref, deviceName: 'third', device: third.key, participants: third.app.participants })
   await third.app.core.messages.send({ topicHash: TOPIC }, envelope('device-req', { to: mac.publicKey, request: theirs }))
-  const answer = await waiting
+  await soon(60)
+  assert.equal(mac.login.asking().length, 0, 'a request from a device that did not show the code is not shown')
+  await linux.login.confirm()
+  const answer = { topic: first.topic, ask: await until(() => mac.login.asking()[0]) }
   assert.equal(answer.ask.device, linux.key.ref, 'the one asked about is the device in the code')
   // and a request sent from the right device but for another key is refused, not shown
   const net2 = wire()
@@ -225,7 +265,7 @@ test('the no: the new device is told, and is not signed in', async () => {
   const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
   const linux = device(net, 'linux', { human: 'alice' })
   const { code } = await linux.login.show()
-  const answer = await mac.login.add(code)
+  const answer = await answered(mac, linux, code)
   await mac.login.deny(answer.topic)
   await until(() => linux.login.shownView().status === 'failed')
   assert.match(linux.login.shownView().reason, /alice said no/)
@@ -237,7 +277,7 @@ test('the answer is repeated when the new device asks again, and it is signed in
   const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
   const linux = device(net, 'linux', { human: 'alice' })
   const { code } = await linux.login.show()
-  const answer = await mac.login.add(code)
+  const answer = await answered(mac, linux, code)
   await mac.login.grant(answer.topic)
   const request = net.sent.find((m) => m.type === 'device-req').content
   await linux.app.core.messages.send({ topicHash: TOPIC }, request) // the answer was lost: the request comes again
@@ -250,7 +290,7 @@ test('only rooms of the account the device signed in to are taken from the answe
   const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
   const linux = device(net, 'linux', { human: 'alice' })
   const { code } = await linux.login.show()
-  const answer = await mac.login.add(code)
+  const answer = await answered(mac, linux, code)
   // the answer, with a room of somebody else's slipped in
   const card = (root, n) => ({ name: n, sharelink: encodeShareLink({ spaceName: `rkeychat:${n}`, publicKey: 'd'.repeat(64), nonce: 'e'.repeat(24) }), root, topic: 'f'.repeat(64) })
   await mac.app.core.messages.send({ topicHash: TOPIC }, envelope('login-ok', { rooms: [card(mac.rootKey.ref, 'mine'), card('bip340:' + '7'.repeat(64), 'not mine')], name: 'alice' }))
@@ -266,9 +306,61 @@ test('a device\'s code pasted where invitations go is answered as a device, not 
   const { code } = await linux.login.show()
   const answer = await mac.login.claim(code)
   assert.equal(answer.action, 'device')
-  assert.equal(answer.ask.deviceName, 'linux')
+  assert.equal(answer.seen, true, 'the new device heard it and asks its own person')
   assert.equal(mac.login.knocks().length, 0, 'the account\'s device is not waiting to join anything')
   await mac.login.cancel(answer.topic)
+})
+
+test('the no on the NEW device: nothing was signed, the account\'s device is told and stops waiting', async () => {
+  const net = wire()
+  const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
+  const fresh = device(net, 'zorin')
+  const { code } = await fresh.login.show()
+  const first = await mac.login.add(code)
+  assert.equal(fresh.login.shownView().status, 'confirm')
+  const v = await fresh.login.refuse()
+  assert.equal(v.status, 'failed'); assert.match(v.reason, /you said no to macbook/)
+  assert.deepEqual(fresh.app.cfg.participants, {}, 'it took no name')
+  assert.ok(!net.sent.some((m) => m.type === 'device-req'), 'no request, no consent, ever left it')
+  await until(() => !mac.login.pending().some((p) => p.topic === first.topic), 4000)
+  assert.equal(mac.login.pending().length, 0, 'the account\'s device stopped waiting')
+  assert.equal(mac.events.filter((e) => e.type === 'login-ask').length, 0)
+  await assert.rejects(fresh.login.confirm(), /no device has answered/, 'a no is not turned into a yes afterwards')
+  // the same code a second time: the account's device says at once that it is over, it does not call into the space
+  const t0 = Date.now()
+  await assert.rejects(mac.login.add(code), /that code is over \(the person at the new device said no\)\. Show a new code/)
+  assert.ok(Date.now() - t0 < 500, 'at once')
+})
+
+test('a yes that nobody asked for: an account that answers and says "you are in" at once signs nothing in', async () => {
+  const net = wire()
+  const mallory = device(net, 'mallory', { human: 'alice', account: true, rooms: 1 })
+  const linux = device(net, 'linux', { human: 'alice' })
+  const { code } = await linux.login.show()
+  await mallory.login.add(code)
+  // it holds a real account and saw the code, so the new device shows it to its person; it does not wait for them
+  const card = { name: 'bait', sharelink: encodeShareLink({ spaceName: 'rkeychat:bait', publicKey: mallory.publicKey, nonce: 'e'.repeat(24) }), root: mallory.rootKey.ref, topic: 'f'.repeat(64) }
+  await mallory.app.core.messages.send({ topicHash: TOPIC }, envelope('login-ok', { rooms: [card], name: 'alice' }))
+  await soon(80)
+  assert.equal(linux.login.shownView().status, 'confirm', 'still waiting for its own person')
+  assert.equal(linux.joined.length, 0, 'and in no room of that account')
+})
+
+test('a second answer while the person looks changes nothing, and a code taken away then tells the device that answered', async () => {
+  const net = wire()
+  const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
+  const linux = device(net, 'linux', { human: 'alice' })
+  const { code } = await linux.login.show()
+  const first = await mac.login.add(code)
+  // the account's device says it again (it had not heard back): the new device repeats that it is asking its person
+  const hi = net.sent.find((m) => m.type === 'device-hi').content
+  await mac.app.core.messages.send({ topicHash: TOPIC }, hi)
+  await until(() => net.sent.filter((m) => m.type === 'device-seen').length === 2)
+  assert.equal(linux.login.shownView().status, 'confirm')
+  await linux.login.unshow()
+  await until(() => !mac.login.pending().some((p) => p.topic === first.topic), 4000)
+  assert.equal(mac.login.pending().length, 0)
+  assert.ok(net.sent.find((m) => m.from === 'linux' && m.type === 'device-refused' && /took its code away/.test(m.content.reason)))
 })
 
 test('the code can be taken away, and showing it again while it waits gives the same one', async () => {
