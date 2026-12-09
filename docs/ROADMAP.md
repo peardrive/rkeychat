@@ -658,7 +658,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   network of their own, with no seat on either: a file saved in `sources/threads/` was under Files on both after
   9 s and in the other device's folder after 11 s, a change to it reached the other folder in 4 s with one file
   listed, a file saved on the second device reached the first, a `.env` was not shared, and a picture dropped in
-  the conversation was listed once. The page: looked at on the live dev page, phone and desktop. Commit PENDING.
+  the conversation was listed once. The page: looked at on the live dev page, phone and desktop. Commit 232c04c.
   In the source only: the installed 0.3.21 gets it with a test build or a ship, on Guy's word; the phone has no
   project folder, so there it lists and opens these files and adds none (its copy of `src/` is due before a phone
   bundle). Left (pieces 4 to 6 in Next): a deletion in the folder stays local; two devices changing the same file at
