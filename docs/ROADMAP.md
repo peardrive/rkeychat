@@ -7,6 +7,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A quit that cannot get stuck** (2026-12-09, found while shipping 0.3.22). Today: on quit the desktop app gives
+  its daemon three seconds to stop and then quits; after that Node waits, with no limit, for every open handle to
+  close. On Guy's Mac the 0.3.21 app sat in that wait for an hour (no window, no daemon, the process alive): the
+  ship could not end it, installed under it, and `open` only woke the stuck process (lesson
+  `an-app-stuck-in-its-own-quit-was-shipped-over`). The in-app update has the same hole: its helper waits two
+  minutes for the old app, swaps the bundle, and `open` wakes the stuck one, so the person sees the app close and
+  nothing come back until a Force Quit. Wanted:
+  1. The ship ends a stuck process and says "shipped" only when the new version answers: Done, below.
+  2. The quit ends the process for good once the daemon's stop is over or cut off (what holds the handle found
+     first, with a practice-profile proof: quit twenty times, the process gone within five seconds each time).
+  3. PearKit's update helper ends the old process when it is still there after its wait, before the swap (a
+     branch from develop).
+
 - **A project's sources: what is saved for a project is in its space, from a watched folder** (2026-12-09, debug
   note `2026-12-09T18-56-11`; Guy: "anytime I tell it to save a link or a piece of information or a screenshot or
   anything like that related to a project, like this should just immediately go into this project space, and they
@@ -638,6 +651,43 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **0.3.22 on every platform: the Mac shipped and released, Linux built, the iPhone installed, the Android APK
+  delivered** (2026-12-09; Guy: "let's go ahead and do a release here, because the one on my MacBook, Linux, and
+  phone aren't in line anymore ... the new user interface that we've had available in the web UI ... let's get that
+  as the latest or the main version"; "My brother just needs a copy of this so that we can both start working on
+  it"). What it holds since 0.3.21: the device sign-in turned around (the new device shows the code), emoji
+  reactions, a project's `sources` folder, Settings › Downloads.
+  - Mac: `npm run ship` then `npm run release`, dd45b34. Signed by Peardrive LLC, notarized, installed over 0.3.21
+    on Guy's MacBook, on the update channel (dmg and zip, records signed).
+  - Linux: built on GitHub from the tag `v0.3.22-projects.2`, 2efe39c (one fix after the Mac's, the next entry).
+    The AppImage and the deb are in `_deliveries/rkeychat-desktop` with signed records. GitHub names them
+    `-amd64.deb` and `-x86_64.AppImage`; the channel takes `-x64` only, so they were renamed by hand after the
+    download. Open: the workflow hands them over already named (`scripts/build-app.sh` does the renaming when it
+    copies into the deliveries folder, which on GitHub is thrown away).
+  - iPhone: phone 0.3.17 (build 13), daemon copy from 2efe39c (`mobile` ffcb194), installed on Guy's iPhone; the
+    start seen from the Mac (the app opened, the phone connected with its rooms, no crash line in its log).
+  - Android: `rkeychat-mobile-0.3.17-android-arm64.apk` in `_deliveries/rkeychat-mobile`, debug-signed until Guy's
+    keystore exists; not tried on a device.
+  - Not done, and Guy's to do: the walk-through on real devices (the in-app update on another Mac, the first run
+    of a downloaded copy, the Linux install, the APK). Until then nobody says the build works.
+  - The deliveries check ends with five complaints about other apps' folders (peardrop-mobile's mapping files,
+    pearkit-studio-desktop's 0.1.13 names and record); none is rKeyChat's and none was touched.
+
+- **A rule for a folder that is not on this device is kept** (2026-12-09, found by the Linux build's tests,
+  2efe39c; lesson `a-test-passed-only-where-a-folder-of-this-mac-exists`). Before: the check of a permission rule
+  asked the disk whether the rule's folder was a folder, and took a folder that is not there for a file, so on a
+  device without it (a phone, another computer) the rule came out one level too wide and was thrown away. Now a
+  rule's folder is checked as a folder wherever it is (`widest`, src/grants.js), and no rule is offered from inside
+  a forbidden place whether or not the path exists. The daemon's tests pass with an empty home folder. In the Linux
+  and phone builds of 0.3.22; the Mac has it from the next ship.
+
+- **The ship ends an old app stuck in its own quit, and says "shipped" only when the new version answers**
+  (2026-12-09, 8ab3745; piece 1 of "A quit that cannot get stuck" in Next; lesson
+  `an-app-stuck-in-its-own-quit-was-shipped-over`). `scripts/ship-app.sh`: after the quit and the kill it waits
+  five seconds, ends what is left with `kill -9` and says so, installs nothing under a process that is still
+  there, and after `open` waits for `GET /api/state` to name this version from /Applications. Not yet run by a
+  real ship: the next one is its proof.
 
 - **What comes down to a device by itself is a setting: everything, up to a size, or only what is touched**
   (2026-12-09; Guy, the third of his answers on "A project's sources" in Next: "touch above a size. downloads
