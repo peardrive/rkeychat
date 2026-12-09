@@ -6,6 +6,21 @@
  */
 export type SolidPath = { d: string; fill?: boolean; stroke?: boolean; evenodd?: boolean; strokeWidth?: number };
 export const SOLID: Record<string, { box: number; paths: SolidPath[] }> = {
+ // PearKit's own drawing (its branch feat/emoji-reactions, 2026-12-09): the smiley with a small plus, on the 24 grid
+ "emoji-add-solid": {
+  "box": 24,
+  "paths": [
+   {
+    "d": "M10 6a8 8 0 1 1 0 16 8 8 0 1 1 0-16ZM7.5 11a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 1 0 0-2.3Zm5 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 1 0 0-2.3Zm-6.2 4a.6.6 0 0 0-.6.7 4.35 4.35 0 0 0 8.6 0 .6.6 0 0 0-.6-.7H6.3Z",
+    "fill": true,
+    "evenodd": true
+   },
+   {
+    "d": "M19 1.6c.66 0 1.2.54 1.2 1.2v1h1c.66 0 1.2.54 1.2 1.2s-.54 1.2-1.2 1.2h-1v1c0 .66-.54 1.2-1.2 1.2s-1.2-.54-1.2-1.2v-1h-1c-.66 0-1.2-.54-1.2-1.2s.54-1.2 1.2-1.2h1v-1c0-.66.54-1.2 1.2-1.2Z",
+    "fill": true
+   }
+  ]
+ },
  "arrow-down-solid": {
   "box": 256,
   "paths": [
@@ -698,6 +713,7 @@ export const BOLD: Record<string, string> = {
  "arrow-up": "arrow-up-solid",
  "clock": "clock-solid",
  "copy": "copy-solid",
+ "emoji-add": "emoji-add-solid",
  "export": "export-solid",
  "filter": "funnel-solid",
  "folder-open": "folder-open-solid",
