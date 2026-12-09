@@ -64,7 +64,7 @@ export type AgentInfo = {
 };
 
 /** A device asking to log in or join (`login-ask` push); answered with /api/login/grant|deny. */
-export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; room?: string | null; action: 'room' | 'login'; at: number; expires?: number; /** The project's topic, its organization and the conversation the invitation was made from. */ roomTopic?: string | null; org?: string | null; conv?: string | null; convTitle?: string | null };
+export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; room?: string | null; action: 'room' | 'login'; /** The new device showed its own code and this device scanned or pasted it (docs/how-a-device-signs-in.md). */ scanned?: boolean; at: number; expires?: number; /** The project's topic, its organization and the conversation the invitation was made from. */ roomTopic?: string | null; org?: string | null; conv?: string | null; convTitle?: string | null };
 
 /**
  * An invitation this device used and is waiting on (`GET /api/login/knocks`, `knocks` push). It waits, across
@@ -78,6 +78,22 @@ export type Knock = { topic: string; action: 'room' | 'login'; status: 'waiting'
  * is given (docs/links.md).
  */
 export type Invitation = { code: string; topic: string; expires: number; room: string | null; action: 'room' | 'login' };
+
+/**
+ * This device's own sign-in code (`POST /api/login/show`, `GET /api/login/show`, `device-code` push), shown on a NEW
+ * device: a pearcore:// link and its QR, which a device that holds the account scans or pastes (Account › Add a
+ * device). 'waiting': nobody used it yet. 'asked': an account's device (`by`, for `account`) has this device's
+ * request and its person has not answered. 'joined': signed in, with the projects that came. 'failed': `reason`.
+ * The pushed event never carries the code (docs/how-a-device-signs-in.md).
+ */
+export type DeviceCode = { status: 'none' | 'waiting' | 'asked' | 'joining' | 'joined' | 'failed'; code?: string; qr?: string; topic?: string; expires?: number; reason?: string | null; account?: string | null; by?: string | null; joined?: string[] | null; device?: { name: string; ref: string } };
+
+/**
+ * The account's device answered a new device's code (`POST /api/login/add`). `ask`: the new device's request, to say
+ * yes or no to (grant / deny with `topic`). `waiting`: the new device has not answered yet; the ask arrives as a
+ * `login-ask`. `added`: it was already let in.
+ */
+export type AddDeviceAnswer = { topic: string; action: 'device'; ask?: LoginAsk; waiting?: boolean; added?: string; rooms?: number };
 
 /** A saved debug note (`GET /api/debug/notes` → notes[]): note.json plus where it is. */
 export type DebugNoteInfo = { id: string; startedAt?: string; seconds?: number; steps?: number; app?: string; where?: Record<string, unknown>; noAudio?: string; audio?: string | null; dir?: string; from?: string };
@@ -385,6 +401,8 @@ export type Events = {
   /** The whole room's reactions map after a react record (the daemon does not re-push `room` for it). */
   reactions: { topic: string; reactions: Reactions };
   'login-ask': LoginAsk;
+  /** This device's own sign-in code changed state (never the code itself). */
+  'device-code': DeviceCode;
   knocks: { knocks: Knock[]; asking: LoginAsk[] };
   'agent-state': { topic: string; name: string; conv: string; state: AgentState };
   'agent-error': { topic: string; name: string; conv?: string; error: string };

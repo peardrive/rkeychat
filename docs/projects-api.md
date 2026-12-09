@@ -84,6 +84,25 @@ CLI: `rkeychat project init [DIR] [--name N] [--agent SEAT]`, `rkeychat convs [n
 
 Control actions added to the server whitelist: `conv`, `app`.
 
+## Signing a device in (2026-12-09)
+
+The new device shows a code; the device that holds the account key answers it. How it works, step by step:
+`docs/how-a-device-signs-in.md`.
+
+| Route | Body | Returns | Notes |
+|---|---|---|---|
+| `POST /api/login/show` | | `DeviceCode` with `code` and `qr` | on the NEW device, from its own page only: makes the code (a link, good once, for an hour), or gives the live one again |
+| `GET /api/login/show` | | `DeviceCode` | `{ status: 'none' \| 'waiting' \| 'asked' \| 'joining' \| 'joined' \| 'failed', topic, expires, reason, account, by, joined: [names], device: { name, ref } }`; `code` and `qr` only to the device's own page |
+| `POST /api/login/show/cancel` | | `{ status: 'none' }` | takes the code away; a device already signed in stays signed in |
+| `POST /api/login/add` | `{ code, wait? }` | `{ topic, action: 'device', ask }` or `{ …, waiting: true }` or `{ …, added, rooms }` | on the device that holds the account key, from its own page only. `ask` is `{ device, deviceName, names: [{ name, role }], scanned: true }`: the new device's key and the names that would sign in. `waiting`: the new device has not answered within `wait` ms (20 s by default); the ask then arrives as `login-ask`. An error carries the new device's reason when it refused |
+| `POST /api/login/grant` | `{ topic }` | `{ granted, rooms }` | the yes: the device is enrolled in every project the account owns and sent their cards |
+| `POST /api/login/deny` | `{ topic }` | | the no |
+| `GET /api/login/pending` | | `{ invitations, asking }` | a scanned device waiting for a yes is in `asking` with `scanned: true` |
+| `POST /api/login/offer` | `{ room, … }` | an invitation | project invitations only: without a room it answers that a device signs in by showing its own code |
+| `POST /api/login/claim` | `{ code }` | `{ action: 'device', … }` for a device's code | a device's code given to Join with key is handed to `login/add` |
+
+Push event `device-code`: the `DeviceCode` without its `code` (the code never leaves the device's own page).
+
 ## Permissions asked of a person (2026-11-22)
 
 | Route | Body / query | Returns | Notes |

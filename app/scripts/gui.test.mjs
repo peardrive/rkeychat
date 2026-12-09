@@ -882,7 +882,7 @@ test('dock on the phone: Home, Projects, Settings and the account; Home holds th
   }
 });
 
-test('account on the phone: the picture, the devices with this one marked, Add a device as a QR code, and signing in to another account (2026-12-07)', async () => {
+test('account on the phone: the picture and the devices; Add a device takes the NEW device\'s code, shows its name and key, and signs it in on a yes (2026-12-09)', async () => {
   const { page, ctx, errors } = await open();
   try {
     await page.getByRole('tab', { name: 'Account' }).tap();
@@ -894,17 +894,128 @@ test('account on the phone: the picture, the devices with this one marked, Add a
     assert.match(devices, /zorin[\s\S]*Offline/);
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-account-phone.png') });
+    // no link is made here any more: this device asks for the new device's code (a camera first, on a phone)
     await page.getByTestId('account-add-device').tap();
-    const qr = page.getByTestId('account-device-qr');
-    await qr.waitFor({ timeout: 4000 });
-    await qr.getByLabel('QR code for Add a device').waitFor();
-    assert.match(await qr.innerText(), /pearcore:\/\//);
+    await page.getByTestId('add-device-scanner').waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('account-device-qr').count(), 0, 'the account\'s device shows no code of its own');
+    await page.getByText('Paste the code instead').tap();
+    await page.getByTestId('add-device-code').fill('not a code');
+    await page.getByTestId('add-device-submit').tap();
+    assert.match(await page.getByTestId('add-device-error').innerText(), /starts with pearcore:\/\//);
+    await page.getByTestId('add-device-code').fill('pearcore://3mJr7AoUXx2WqdKKKK');
+    await page.getByTestId('add-device-submit').tap();
+    // the new device's request comes back: who it is, to compare with its screen, before anything is given
+    const ask = page.getByTestId('add-device-ask');
+    await ask.waitFor({ timeout: 4000 });
+    assert.match(await page.getByText('Sign "thinkpad" in to your account?').first().innerText(), /thinkpad/);
+    assert.match(await page.getByTestId('add-device-who').innerText(), /thinkpad[\s\S]*key 4665a6ec194a…/);
+    assert.match(await ask.innerText(), /Signs in with: guy \(human\)/);
+    assert.ok(!/thinkpad/.test(await page.getByTestId('account-devices').innerText()), 'nothing is given before the yes');
     await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-account-qr-phone.png') });
-    await page.keyboard.press('Escape');
-    await qr.waitFor({ state: 'detached', timeout: 4000 });
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-ask-phone.png') });
+    await page.getByTestId('add-device-yes').tap();
+    await page.getByText('"thinkpad" is signed in').waitFor({ timeout: 4000 });
+    await page.getByText(/thinkpad/).first().waitFor({ timeout: 4000 });
+    assert.match(await page.getByTestId('account-devices').innerText(), /thinkpad[\s\S]*Online/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('add a device on the phone: the camera reads the code the new device shows, and its request comes back with nothing typed (2026-12-09)', async () => {
+  const video = qrVideo('pearcore://3mJr7AoUXx2WqdKKKK');
+  const cam = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`] });
+  const ctx = await cam.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, colorScheme: 'dark', permissions: ['camera'] });
+  try {
+    await ctx.addInitScript(() => { window.rkcMobile = { copy: () => true, share: () => true }; });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`http://127.0.0.1:${PORT}/app/`, { waitUntil: 'networkidle' });
+    await page.getByRole('tab', { name: 'Account' }).tap();
+    await page.getByTestId('account-add-device').tap();
+    await page.getByTestId('add-device-scanner').waitFor({ timeout: 4000 });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-scan-phone.png') });
+    await page.getByTestId('add-device-ask').waitFor({ timeout: 8000 });
+    assert.match(await page.getByTestId('add-device-who').innerText(), /thinkpad/);
+    // a no gives nothing
+    await page.getByTestId('add-device-no').tap();
+    await page.getByText('"thinkpad" was not signed in').waitFor({ timeout: 4000 });
+    assert.ok(!/thinkpad/.test(await page.getByTestId('account-devices').innerText()));
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+    await cam.close();
+    fs.rmSync(video, { force: true });
+  }
+});
+
+test('sign this device in, on the phone: it shows its own code and key, says who answered, and ends signed in; nothing is pasted (2026-12-09)', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    await page.evaluate(() => { window.rkcMobile = { copy: () => true, share: () => true }; });
+    await page.getByRole('tab', { name: 'Account' }).tap();
     await page.getByTestId('account-sign-in').tap();
-    await page.getByText('Join with key').last().waitFor({ timeout: 4000 });
+    const qr = page.getByTestId('device-code-qr');
+    await qr.waitFor({ timeout: 4000 });
+    await qr.getByLabel("QR code for This device's code").waitFor();
+    assert.match(await qr.innerText(), /pearcore:\/\//);
+    const code = await box(qr.getByLabel("QR code for This device's code"));
+    assert.ok(code.width >= 180, 'the code is at least 180 px across');
+    assert.match(await page.getByTestId('device-code-self').innerText(), /studio[\s\S]*key [0-9a-f]{12}…/);
+    assert.match(await page.getByTestId('device-code-line').innerText(), /Waiting for a device of your account to scan it/);
+    assert.equal(await page.getByTestId('device-code').locator('input:not([readonly]), textarea:not([readonly])').count(), 0, 'no field to type or paste into on the new device');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-phone.png') });
+    // a device of the account scanned it (the mock answers after three seconds)
+    await page.getByText(/macbook answered for @guy/).waitFor({ timeout: 6000 });
+    assert.equal(await qr.count(), 0, 'the code is used: it is no longer shown');
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-asked-phone.png') });
+    // and its person said yes
+    await page.getByText(/Signed in to @guy: \d+ projects?/).waitFor({ timeout: 8000 });
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-joined-phone.png') });
+    await page.getByTestId('device-code-done').tap();
+    await page.getByTestId('device-code').waitFor({ state: 'detached', timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('devices on the desktop: Add a device by pasting the new device\'s code; a device that is already somebody else says why; this device can show its own code and take it away (2026-12-09)', async () => {
+  const { page, ctx, errors } = await open({ phone: false });
+  try {
+    await page.getByText('guy', { exact: true }).last().click();
+    await page.getByTestId('account-page').waitFor({ timeout: 4000 });
+    await page.getByTestId('account-add-device').click();
+    // on a computer the field comes first
+    await page.getByTestId('add-device-code').waitFor({ timeout: 4000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-desktop.png') });
+    await page.getByTestId('add-device-code').fill('pearcore://bob3mJr7AoUXx2WqdKKKK');
+    await page.getByTestId('add-device-submit').click();
+    assert.match(await page.getByTestId('add-device-error').innerText(), /already @bob/);
+    // a new device that takes its time: this one waits, and the request shows when it comes
+    await page.getByTestId('add-device-code').fill('pearcore://slow3mJr7AoUXx2WqdKKKK');
+    await page.getByTestId('add-device-submit').click();
+    await page.getByTestId('add-device-waiting').waitFor({ timeout: 4000 });
+    await page.getByTestId('add-device-ask').waitFor({ timeout: 6000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-ask-desktop.png') });
+    await page.getByTestId('add-device-yes').click();
+    await page.getByText('"thinkpad" is signed in').waitFor({ timeout: 4000 });
+    assert.match(await page.getByTestId('account-devices').innerText(), /thinkpad/);
+    // this device's own code, and taking it away
+    await page.getByTestId('account-sign-in').click();
+    await page.getByTestId('device-code-qr').waitFor({ timeout: 4000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-device-code-desktop.png') });
+    await page.getByTestId('device-code-cancel').click();
+    await page.getByTestId('device-code').waitFor({ state: 'detached', timeout: 4000 });
+    await page.waitForTimeout(3500);
+    assert.equal(await page.getByText(/macbook answered/).count(), 0, 'a code taken away is answered by nobody');
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

@@ -1,8 +1,9 @@
 /**
  * Pure app state. Everything the shell shows derives from here; pushes and API results arrive as actions.
  */
-import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, Knock, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
+import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, DeviceCode, Knock, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
 import { mentions, pushFeed, withProposals, type FeedItem } from './feed';
+import { askTitle } from './deviceCode';
 import { nextTransfer, transferKey, withoutTransfer, type Transfer } from '../files';
 
 export const convKey = (topic: string, conv: string) => `${topic}/${conv}`;
@@ -50,6 +51,8 @@ export type State = {
   knocks: Knock[];
   /** Devices knocking at the owner's projects (the same asks the feed shows), for the cards in a project. */
   asking: LoginAsk[];
+  /** This device's own sign-in code, as the daemon pushes it (never the code itself); null when none was shown. */
+  deviceCode: DeviceCode | null;
 };
 
 export const initialState: State = {
@@ -61,6 +64,7 @@ export const initialState: State = {
   feed: [],
   knocks: [],
   asking: [],
+  deviceCode: null,
   pendingProjects: [],
   proposals: [],
   roomOrder: [],
@@ -121,6 +125,7 @@ export type Action =
   | { type: 'connected'; value: boolean }
   | { type: 'setup'; setup: SetupInfo }
   | { type: 'claudeLogin'; login: ClaudeLoginState }
+  | { type: 'deviceCode'; code: DeviceCode }
   | { type: 'updates'; updates: UpdatesState }
   | { type: 'error'; error: string | null };
 
@@ -405,13 +410,15 @@ export function reducer(state: State, action: Action): State {
       return { ...state, setup: action.setup };
     case 'claudeLogin':
       return { ...state, claudeLogin: action.login };
+    case 'deviceCode':
+      return { ...state, deviceCode: action.code.status === 'none' ? null : action.code };
     case 'updates':
       return { ...state, updates: action.updates };
     case 'loginAsk': {
       const a = action.ask;
       state = { ...state, asking: [...state.asking.filter((x) => x.topic !== a.topic), a] };
       const who = a.names?.map((n) => n.name).join(', ') || 'somebody';
-      return { ...state, feed: pushFeed(state.feed, { id: `ask:${a.topic}`, kind: 'approval', ts: a.at || Date.now(), title: a.room ? `wants into ${a.room}` : 'wants to log in', text: `as ${who}`, who: a.deviceName, unread: true, ask: a }) };
+      return { ...state, feed: pushFeed(state.feed, { id: `ask:${a.topic}`, kind: 'approval', ts: a.at || Date.now(), title: askTitle(a), text: `as ${who}`, who: a.deviceName, unread: true, ask: a }) };
     }
     case 'knocks':
       return { ...state, knocks: action.knocks };
@@ -422,7 +429,7 @@ export function reducer(state: State, action: Action): State {
       for (const a of action.asks) {
         if (feed.some((x) => x.id === `ask:${a.topic}`)) continue;
         const who = a.names?.map((n) => n.name).join(', ') || 'somebody';
-        feed = pushFeed(feed, { id: `ask:${a.topic}`, kind: 'approval', ts: a.at || Date.now(), title: a.room ? `wants into ${a.room}` : 'wants to log in', text: `as ${who}`, who: a.deviceName, unread: true, ask: a });
+        feed = pushFeed(feed, { id: `ask:${a.topic}`, kind: 'approval', ts: a.at || Date.now(), title: askTitle(a), text: `as ${who}`, who: a.deviceName, unread: true, ask: a });
       }
       return { ...state, feed };
     }

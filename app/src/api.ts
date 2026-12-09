@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Knock, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -48,8 +48,18 @@ export interface Api {
   removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
   /** Make an invitation to this room: a pearcore:// link, good once, for an hour. Only on the owner's device. */
   offerInvitation(room: string, conv?: string | null): Promise<Invitation>;
-  /** An invitation for a DEVICE: used on a new device, it logs that device in to this account (login.js). */
-  offerLogin(): Promise<Invitation>;
+  /**
+   * Signing a device in (docs/how-a-device-signs-in.md). The NEW device shows its own code (`showDeviceCode`); a device
+   * that holds the account scans or pastes it (`addDevice`), is shown the new device's name and key, and says yes
+   * (`loginGrant`) or no (`loginDeny`). Nothing is pasted on the new device.
+   */
+  showDeviceCode(): Promise<DeviceCode>;
+  /** Where this device's code stands. */
+  deviceCode(): Promise<DeviceCode>;
+  /** Take this device's code away. */
+  cancelDeviceCode(): Promise<DeviceCode>;
+  /** On the device that holds the account: answer a new device's code. `wait`: how long to wait for its request, ms. */
+  addDevice(code: string, wait?: number): Promise<AddDeviceAnswer>;
   /** Bring every device of the account (known from its other rooms) into this room; the owner's device only. */
   bringDevices(room: string): Promise<{ added: unknown }>;
   /**
@@ -62,7 +72,7 @@ export interface Api {
   /** Peers' + for agents: a new agent on this device, in the projects named. */
   addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string }>;
   /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
-  claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null }>;
+  claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null } | AddDeviceAnswer>;
   /** What this device is waiting to join, was refused from, or has just joined. */
   knocks(): Promise<{ knocks: Knock[] }>;
   /** "Stop asking", or take an answered knock off the list. */
@@ -240,7 +250,10 @@ export const httpApi: Api = {
   fetchFile: (b) => post('fetch', b),
   removeFile: (b) => post('files/remove', b),
   offerInvitation: (room, conv) => post('login/offer', { room, conv: conv ?? undefined }),
-  offerLogin: () => post('login/offer', {}),
+  showDeviceCode: () => post('login/show', {}),
+  deviceCode: () => get('login/show'),
+  cancelDeviceCode: () => post('login/show/cancel', {}),
+  addDevice: (code, wait) => post('login/add', { code, wait }),
   bringDevices: (room) => post('rooms/devices', { room }),
   invitePeer: (b) => post('peers/invite', b),
   addToOrg: (b) => post('peers/add-to-org', b),
