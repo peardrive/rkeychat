@@ -12,7 +12,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   scan, which gives me their public key and connection space, which i sign and then return in a handshake inside
   that temporary space ... also in plain terms walk me through the step by step process of adding the key and
   connecting it to the account"). What existed: the account's device made a login link and the new device pasted
-  it (Account › Add a device as a QR, Join with key on the new one). Done the same day, commit PENDING:
+  it (Account › Add a device as a QR, Join with key on the new one). Done the same day, commit 4804cce:
   1. The daemon (`src/login.js`): `show()` on the new device (a throwaway space `rkeychat-device:`, its link is the
      code: the device's key, the space's name, a one-time number), `add(code)` on the device that holds the account
      key (joins, says who the account is with the account key's signature over that number), the new device's
