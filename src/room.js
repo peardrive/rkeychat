@@ -1169,11 +1169,13 @@ export class Room extends EventEmitter {
   // copy is still the one that is shared, and this one is the person's and the seat's to work with. A file shared
   // from inside the folder is where it is. Answers its path, or null: a chat with no folder, a file not on this
   // device, a folder that is not here, a file too big to copy on a disk that cannot clone.
-  placeInFolder (att) {
+  placeInFolder (att, { own = false } = {}) {
     const folder = this.cfg.folder
     if (!folder || !att?.hash) return null
     const had = this.store.placedFiles()[att.hash]
     if (had && fsSync.existsSync(had)) return had
+    // `own`: the room's own pass (placeShared). A copy the person deleted from the folder is not put back by it.
+    if (had && own) return null
     const from = this.localFile(att.hash)
     if (!from) return null
     if (isInside(folder, from)) { this.store.rememberPlaced(att.hash, from); return from }
@@ -1309,6 +1311,24 @@ export class Room extends EventEmitter {
     return fileAttachments(this.store.ordered.filter((r) => r.kind === 'msg' && r.att?.length && !ids.has(r.id)))
   }
 
+  // The app's own work, never a seat's: every file of a project's conversations that is on this device is in the
+  // project's folder. It runs with the keep pass (at the start, after a new file, when a device connects), so a
+  // file shared before this existed, or while nobody and no seat was there, is put there all the same. Never throws.
+  placeShared () {
+    if (this.stopped || !this.cfg.folder) return 0
+    let n = 0
+    try {
+      if (!fsSync.existsSync(this.cfg.folder)) return 0
+      const placed = this.store.placedFiles()
+      const blocked = this.blocked().hashes
+      for (const att of this.files()) {
+        if (placed[att.hash] || blocked?.has?.(att.hash)) continue
+        if (this.placeInFolder(att, { own: true })) n++
+      }
+    } catch (err) { if (DEBUG) console.error('[files] place:', err.message) }
+    return n
+  }
+
   // Look soon at what is missing: after a new file, when a device connects or says what it holds, at the start.
   keepFilesSoon (ms = KEEP_SOON) {
     if (this.stopped || this.keepTimer) return
@@ -1319,6 +1339,7 @@ export class Room extends EventEmitter {
   // Bring down what is not here, a few at a time (file-keep.js says which). Never throws.
   keepFiles () {
     if (this.stopped) return []
+    this.placeShared()
     let wanted = []
     try {
       wanted = wantedFiles(this.files(), {
