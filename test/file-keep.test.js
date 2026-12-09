@@ -352,3 +352,26 @@ test('a chat with no folder, or a project whose folder is not on this device: no
     assert.equal(existsSync(gone), false, 'the folder is not made up')
   } finally { away.done() }
 })
+
+test('the app puts a project\'s shared files in its folder by itself: no seat, no message to anyone, nobody else there', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rkc-project-'))
+  const { room, store, done } = await roomWith({ folder })
+  try {
+    // shared before the folder copy existed: only the room's own copy, and a message nobody answers
+    const dir = join(store.dir, 'files', 'incoming', 'abc123'); mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'old.png'), 'an older picture')
+    const a = await room.shareFile(join(dir, 'old.png'))
+    await room.post('guy', '', { att: [a] })
+    const placed = join(folder, SOURCES, 'old.png')
+    assert.equal(existsSync(placed), false)
+    room.keepFiles() // the room's own pass: at the start, after a new file, when a device connects
+    assert.equal(readFileSync(placed, 'utf8'), 'an older picture')
+    assert.equal(room.placeShared(), 0, 'once')
+
+    // the person deletes the copy from the folder: the pass does not put it back; a seat that needs it gets it again
+    rmSync(placed)
+    room.keepFiles()
+    assert.equal(existsSync(placed), false)
+    assert.equal(room.placeInFolder(a), placed)
+  } finally { done(); rmSync(folder, { recursive: true, force: true }) }
+})
