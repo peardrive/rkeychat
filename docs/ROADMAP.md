@@ -82,6 +82,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      refusal; (ii) the device keeps more than one person, each with its own names, keys and projects; (iii) an
      account switcher on the Account page; (iv) what runs when an account is not the one in front (its agents,
      its notifications). Design question: one daemon holding all accounts, or one data folder per account.
+  8. **The report arrived and was read against all of the above** (2026-12-09; Guy: "compare this to and make a
+     full assessment of the considerations and improvements to the key and identity system ... If we migrated to
+     this new design, how much would it change our current UX and tools?"). The design is the identity proposal in
+     the private design notes; its text is not copied here. The assessment went to Guy the same day; nothing was
+     built. In short: the account, not the project, holds its devices, which answers pieces 1, 2, 3, 6 and 7; on
+     screen little changes (recovery words at first run and the account switcher are new); underneath it is the
+     largest change since projects (the identity half of the daemon, rKey's rules, the phone, one conversion of
+     every existing project). Waiting on Guy before any piece is built: (a) where agents sit, since the design does
+     not mention them; (b) a kind of device that can sign little and also read little; (c) the sign-in keeps its
+     direction (the new device may show the code) and gains typed digits in place of comparing keys by eye;
+     (d) whether a signer may remove another signer or only freeze it; (e) what a person let back in may read of
+     the time they were out; (f) 12 or 24 words, and a Nostr key already in use; (g) the account's devices tried
+     first inside rKeyChat or only once pearcore carries it; (h) whether the assessment goes into the design notes.
 - **The live dev page: play with the interface on the phone as it is edited** (2026-12-07; Guy: "a live HTML website
   of the interface so that we could very quickly iterate on ... serve to my phone ... I just kind of hit the refresh
   button and play with the new version as if it is a mobile app full screen on my phone"; then "add this to our rules
