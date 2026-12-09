@@ -79,7 +79,15 @@ const NEVER_ALWAYS = new Set(['rm', 'rmdir', 'sudo', 'su', 'sh', 'bash', 'zsh', 
 // disk, or a place no grant opens.
 export function folderFor (p, dir = null) {
   let f = resolve(p)
+  if (isForbidden(f, dir)) return null // whether it is there or not: no rule is offered from inside a forbidden place
   try { if (!fs.statSync(f).isDirectory()) f = dirname(f) } catch { f = dirname(f) }
+  return widest(f, dir)
+}
+
+// The same for a path known to be a folder, whether or not it is on this device: a rule is a signed record of the
+// room and reaches devices that do not have the folder (the Linux build's tests, 2026-12-09: a rule for a folder
+// that was not there was read as a file's, widened one level too far, and thrown away).
+function widest (f, dir = null) {
   const home = HOME()
   if (within(f, home)) {
     const segs = relative(home, f).split(sep).filter(Boolean)
@@ -115,7 +123,7 @@ export function cleanGrantRule (rule, dir = null) {
   if (tool === 'Read' || tool === 'Edit') {
     if (!arg?.startsWith('//') || !arg.endsWith('/**')) return null
     const f = arg.slice(1, -3)
-    if (!isAbsolute(f) || f.includes('*') || folderFor(f, dir) !== f) return null
+    if (!isAbsolute(f) || f.includes('*') || widest(resolve(f), dir) !== f) return null
     return s
   }
   if (tool === 'Bash') {
