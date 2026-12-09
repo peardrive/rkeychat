@@ -20,7 +20,7 @@ export interface EventSink {
   readonly connected: boolean;
 }
 
-export const EVENT_NAMES: EventName[] = ['record', 'convs', 'room', 'rooms', 'participants', 'activity', 'reactions', 'login-ask', 'device-code', 'knocks', 'agent-state', 'agent-error', 'claude', 'setup', 'updates', 'resync', 'proposals', 'file-progress', 'file-removed'];
+export const EVENT_NAMES: EventName[] = ['record', 'convs', 'room', 'rooms', 'participants', 'activity', 'reactions', 'login-ask', 'device-code', 'knocks', 'agent-state', 'agent-error', 'claude', 'setup', 'updates', 'resync', 'proposals', 'file-progress', 'file-removed', 'files'];
 
 /** Pluggable source: the real EventSource, or the mock bus. */
 export type EventSourceFactory = (handlers: EventHandlers) => EventSink;

@@ -316,6 +316,8 @@ peardrive.files = [
   { hash: '0a1b2c3d4e5f60718293a4b5c6d7e8f9', kind: 'file', name: 'standup-2026-11-30.m4a', mime: 'audio/mp4', size: 18_400_000, by: 'jeffrey', ts: min(64), local: false, providers: 1, fetching: true },
   { hash: '1b2c3d4e5f60718293a4b5c6d7e8f9a0', kind: 'file', name: 'walkthrough.mp4', mime: 'video/mp4', size: 212_000_000, by: 'amir', ts: min(52), local: false, providers: 2 },
   { hash: '2c3d4e5f60718293a4b5c6d7e8f9a0b1', kind: 'file', name: 'transfer-speeds.csv', mime: 'text/csv', size: SPEEDS_CSV.length, by: 'amir', ts: min(47), local: false, providers: 2, url: WORDS('text/csv', SPEEDS_CSV) },
+  // saved in the project's sources folder (by a person or a seat): in the space with no message, and its row says where
+  { hash: '4e5f60718293a4b5c6d7e8f9a0b1c2d3', kind: 'file', name: 'tweets.md', path: '/sources/threads/tweets.md', source: 'threads/tweets.md', mime: 'text/markdown', size: STANDARD_MD.length, by: 'rkeychat', ts: min(12), local: true, providers: 2, url: WORDS('text/markdown', STANDARD_MD) },
   { hash: '3d4e5f60718293a4b5c6d7e8f9a0b1c2', kind: 'file', name: 'old-build.zip', mime: 'application/zip', size: 96_300_000, by: 'jeffrey', ts: min(2900), local: false, providers: 0 },
 ];
 /** The recording that is on its way when the app opens: the daemon says how far it is. */

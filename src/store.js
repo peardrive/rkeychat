@@ -143,6 +143,29 @@ export class RoomStore {
     if (!this._placed) { const map = this.readJSON(join('files', 'placed.json'), {}); this._placed = map && typeof map === 'object' && !Array.isArray(map) ? map : {} }
     return this._placed
   }
+  forgetPlaced (root) {
+    const map = this.placedFiles()
+    if (!(root in map)) return
+    delete map[root]
+    writeFileSync(join(this.dir, 'files', 'placed.json'), JSON.stringify(map, null, 2))
+  }
+
+  // path inside the sources folder -> { hash, size, mtimeMs }: the file as it was when this device shared it or
+  // put it there (files/sources.json). A file that still looks like that is not looked at again.
+  sourceIndex () {
+    if (!this._sources) { const map = this.readJSON(join('files', 'sources.json'), {}); this._sources = map && typeof map === 'object' && !Array.isArray(map) ? map : {} }
+    return this._sources
+  }
+
+  rememberSource (rel, entry) {
+    const map = this.sourceIndex()
+    const had = map[rel]
+    if (had && had.hash === entry.hash && had.size === entry.size && had.mtimeMs === entry.mtimeMs) return
+    map[rel] = { hash: entry.hash, size: entry.size, mtimeMs: entry.mtimeMs }
+    mkdirSync(join(this.dir, 'files'), { recursive: true })
+    writeFileSync(join(this.dir, 'files', 'sources.json'), JSON.stringify(map, null, 2))
+  }
+
   rememberPlaced (root, path) {
     const map = this.placedFiles()
     if (map[root] === path) return

@@ -13,7 +13,7 @@ import { getApi } from '../api';
 import { Button, Dialog, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
 import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
 import { isTouch, rkc, viewerInsets } from '../hooks';
-import { bytesHere, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, transferKey, writeFilesView, type FileStanding } from '../files';
+import { bytesHere, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
 import { shortTime } from '../time';
@@ -75,14 +75,14 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     void load();
   }, [load]);
 
-  // A new file in a message: refresh.
+  // A new file in a message, or one saved in the project's sources folder (the daemon says so): refresh.
   const thread = state.threads[`${topic}/${state.selected.conv ?? 'main'}`];
   const fileCount = thread?.items.reduce((n, r) => n + (r.att?.filter((a) => a.kind === 'file').length ?? 0), 0) ?? 0;
   const loaded = files !== null;
   useEffect(() => {
     if (loaded) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileCount]);
+  }, [fileCount, state.filesChanged[topic]]);
 
   const colors = useMemo<FileViewColors>(() => {
     const c = theme.colors;
@@ -168,7 +168,7 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const items: FileViewItem<FileEntry>[] = list.map((f, i) =>
     fileViewItemOf(f, {
       ...situationOf(f),
-      detail: [f.size != null ? formatBytes(f.size) : null, f.by, shortTime(f.ts)].filter(Boolean).join(' · '),
+      detail: [f.size != null ? formatBytes(f.size) : null, sourcePlace(f), f.by, shortTime(f.ts)].filter(Boolean).join(' · '),
       // a picture that is here; one that is not would be downloaded by asking for it
       thumbnail: standings[i] === 'here' && f.mime?.startsWith('image/') ? f.url ?? fileUrl(f, topic) : null,
     }),

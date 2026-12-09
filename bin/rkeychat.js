@@ -162,7 +162,9 @@ const fmt = (r) => r.kind === 'ask'
         ? `  · ${r.name} named this room "${r.roomName ?? '?'}"`
         : r.action === 'answer'
           ? `  · ${r.name}${r.device ? ` (${r.device})` : ''} ${CHOICE_WORDS[r.choice] ?? r.choice} ${r.ask?.slice(0, 8)}`
-          : `  · ${r.name} ${r.action}${r.agent ? ' @' + r.agent : ''}${r.n ? ' ' + r.n : ''}${r.until ? ' until ' + new Date(r.until).toLocaleTimeString() : ''}`)
+          : r.action === 'source'
+            ? `  · ${r.att?.[0]?.path?.replace(/^\/+/, '') ?? 'a file'} is in the project's sources (${r.name}'s device)`
+            : `  · ${r.name} ${r.action}${r.agent ? ' @' + r.agent : ''}${r.n ? ' ' + r.n : ''}${r.until ? ' until ' + new Date(r.until).toLocaleTimeString() : ''}`)
     : `[${hhmm(r.ts)}] ${r.name}${r.human ? '' : ` (r${r.depth})`}: ${r.text}`
 
 // what a new device asked for, after this device answered its sign-in code

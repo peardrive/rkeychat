@@ -3,7 +3,7 @@
  * how a download's progress reaches the page (the daemon's `file-progress`).
  */
 import { describe, expect, it } from 'vitest';
-import { bytesHere, failureNote, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, nextTransfer, readFilesView, removeCopy, transferKey } from './files';
+import { bytesHere, failureNote, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, nextTransfer, readFilesView, removeCopy, sourcePlace, transferKey } from './files';
 import { initialState, reducer } from './store/reducer';
 import type { FileEntry } from './types';
 
@@ -156,5 +156,20 @@ describe('the line over the files, the view and the grid', () => {
     expect(gridColumnsFor(390)).toBe(3);
     expect(gridColumnsFor(900)).toBe(6);
     expect(gridColumnsFor(4000)).toBe(8);
+  });
+});
+
+describe("a file of the project's sources folder", () => {
+  it('says where it sits, and a file a message brought says nothing', () => {
+    expect(sourcePlace({ source: 'tweets.md' })).toBe('in sources');
+    expect(sourcePlace({ source: 'threads/2026/tweets.md' })).toBe('in sources/threads/2026');
+    expect(sourcePlace({})).toBeNull();
+  });
+  it('has the files page load its list again when the daemon says the list changed', () => {
+    const one = reducer(initialState, { type: 'filesChanged', topic: 't' });
+    const two = reducer(one, { type: 'filesChanged', topic: 't' });
+    expect(one.filesChanged.t).toBe(1);
+    expect(two.filesChanged.t).toBe(2);
+    expect(two.filesChanged.other).toBeUndefined();
   });
 });

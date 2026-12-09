@@ -47,6 +47,8 @@ export type State = {
   updates: UpdatesState | null;
   /** Shared files coming down to this device, by `${topic}/${hash}` (files.ts): the files page draws its bars from it. */
   transfers: Record<string, Transfer>;
+  /** How many times each room's list of files changed with no message to say so (a file of the sources folder): the files page loads again. */
+  filesChanged: Record<string, number>;
   /** Invitations this device used and waits on (or was answered on), until dismissed. */
   knocks: Knock[];
   /** Devices knocking at the owner's projects (the same asks the feed shows), for the cards in a project. */
@@ -80,6 +82,7 @@ export const initialState: State = {
   claudeLogin: null,
   updates: null,
   transfers: {},
+  filesChanged: {},
 };
 
 export type Action =
@@ -103,6 +106,7 @@ export type Action =
   /** The daemon's word on one download: how far it is, or that the file is here. */
   | { type: 'fileProgress'; topic: string; hash: string; percent: number; done?: boolean; at?: number }
   | { type: 'fileRemoved'; topic: string; hash: string }
+  | { type: 'filesChanged'; topic: string }
   /** A conversation was deleted (here or elsewhere): it leaves the list. */
   | { type: 'convGone'; topic: string; conv: string }
   | { type: 'rooms'; rooms: RoomSummary[] }
@@ -302,6 +306,8 @@ export function reducer(state: State, action: Action): State {
       for (const a of action.asks) feed = pushFeed(feed, askFeedItem(state, a.topic, { ...a, conv: a.conv ?? 'main' }));
       return { ...state, feed };
     }
+    case 'filesChanged':
+      return { ...state, filesChanged: { ...state.filesChanged, [action.topic]: (state.filesChanged[action.topic] ?? 0) + 1 } };
     case 'fileRemoved':
       return { ...state, transfers: withoutTransfer(state.transfers, action.topic, action.hash) };
     case 'fileProgress':

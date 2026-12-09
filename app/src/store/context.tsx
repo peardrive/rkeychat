@@ -474,6 +474,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       proposals: (proposals) => dispatch({ type: 'proposals', proposals }),
       'file-progress': ({ topic, hash, percent, done }) => dispatch({ type: 'fileProgress', topic, hash, percent, done, at: Date.now() }),
       'file-removed': ({ topic, hash }) => dispatch({ type: 'fileRemoved', topic, hash }),
+      files: ({ topic }) => dispatch({ type: 'filesChanged', topic }),
       setup: (setup) => dispatch({ type: 'setup', setup }),
       updates: (updates) => dispatch({ type: 'updates', updates }),
       claude: (login) => {
