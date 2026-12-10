@@ -15,15 +15,39 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   release made a new one under a new link, kept in the MacBook's settings, while every installed copy reads the
   link baked into the app (lesson `the-update-channel-was-swept-away-by-the-sign-in-cleanup`). The debug notes'
   Space goes the same way ("announce: Space not found" in the log). Wanted:
-  1. The sweep leaves only the login spaces this device made, never the channel or the notes.
-  2. The channel is back under the link the copies already out read (pearcore's `create` takes a nonce: to prove on
-     the practice profile), or, if that cannot be done, the new link is baked in and each copy out there is
-     updated by hand one last time.
-  3. The page tells "nothing posted" from "the channel has not been reached", and the release says plainly when no
-     other device has taken the records.
-  4. A release is not called done until a computer that is not the publisher shows "Update to X".
-  Open question for Guy: the channel is served by the MacBook alone, so a copy only learns of a release while the
-  MacBook is on and rKeyChat is running. Should an always-on device (the Mac Mini, the Linux machine) hold it too?
+  1. The sweep leaves only the login spaces this device made, never the channel or the notes. Built, 7f5062f
+     (`isSignInSpace`); on the practice profile the channel's link is the same after two sign-in codes (with the
+     old clean-up it changed after one). Not in a shipped version yet.
+  2. The channel is back under the link the copies already out read. Built, 7f5062f (`channelSpace`: the publisher
+     makes the Space again with the link's nonce). Proven on three pearcores on a private network: same link, and a
+     reader that never rejoined lists and fetches the new record. It happens on Guy's MacBook at the first release
+     of the next version; not done there yet.
+  3. The page tells "nothing posted" from "the channel has not been reached": open (PearKit's `UpdatesPanel` and
+     `channel.ts`). The release says plainly when no other device is on the channel, and refuses a channel Space
+     that is not the one in CHANNEL.json: built, 7f5062f.
+  4. A release is not called done until a computer that is not the publisher shows "Update to X": open, at the
+     next release.
+  5. **The deliveries and the channel are held by PearDrive on three machines** (Guy, 2026-12-09, answering the
+     question that stood here: "The deliveries and update channel should be on my MacBook, Linux, and Mac mini's
+     PearDrive instances! I didn't realize it wasn't even live unless rKeyChat was open on my MacBook!"). Today:
+     `_deliveries/rkeychat-desktop` is rKeyChat's own Space, offered only while rKeyChat runs on the MacBook; no
+     PearDrive carries it (the top-level `_deliveries` stopped being a PearDrive Space on 2026-11-25, one Space per
+     folder since). What the three-pearcore proof found (2026-12-09, pearcore 156a268, the one rKeyChat carries):
+     - Only a key on the Space's list of those who may announce files can offer them. Today that list is the
+       publisher alone, so each PearDrive's key has to be put on it (the owner can change the list at any time).
+     - A second holder on the list, with the same files in its own folder, does serve a newcomer with the
+       publisher gone: the list and the file, in a second. But only after that holder was restarted. As it runs,
+       the newcomer gets the Space's rules from it and never the list of files. The cause is in pearcore: the
+       message that asks for the list is named after the Space's record itself, a peer answers a message it has
+       seen once per run, and the holder has seen it when it joined. PearDrive's pearcore names it the same way.
+     - A holder that only downloaded a file (did not have it in its own folder) answered a newcomer's fetch with
+       "tree is required": a second fault, or the proof's own way; not followed.
+     Pieces: (a) the pearcore fault fixed where pearcore lives, and in both apps' copies; (b) rKeyChat's publisher
+     puts the three PearDrive keys on the channel's list (a setting, no agent); (c) PearDrive on each machine joins
+     the channel by its link and keeps the folder; (d) the proof: MacBook's rKeyChat closed, a computer that is not
+     Guy's shows "Update to X". Open for Guy: whether the installers reach the Linux machine and the Mini through
+     the channel Space itself (public: anyone with the link reads it, which is the case today) or through a private
+     Space of his three machines; and (b) to (d) need the PearDrive session and his other two machines.
 
 - **A quit that cannot get stuck** (2026-12-09, found while shipping 0.3.22). Today: on quit the desktop app gives
   its daemon three seconds to stop and then quits; after that Node waits, with no limit, for every open handle to
