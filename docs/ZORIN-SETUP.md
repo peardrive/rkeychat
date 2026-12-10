@@ -72,6 +72,44 @@ cd ~ && unzip -o rkeychat-kit.zip            # sources only; node_modules and ~/
 rkeychat start --background
 ```
 
+## 5b. When this machine runs a git checkout instead of the kit (the Zorin box, since 2026-12)
+
+Two folders, side by side, each on its own branch:
+
+| Folder | Repository | Branch |
+|---|---|---|
+| `~/Anjou/rKeyChat` | `github.com/peardrive/rkeychat` | `projects` |
+| `~/Anjou/pearkit--projects-shell` | `github.com/peardrive/pearkit` | `feat/chat-shell` |
+
+The page the daemon serves (`app/`) is built on PearKit's source in the second folder, and on PearKit's built `lib/`
+(made by `npm ci` inside PearKit; npm does not build a linked package by itself any more). A PearKit on another
+branch, or not built, stops the build with one message that names the commands (`scripts/pearkit-beside.mjs`).
+
+To update, in this order (the same steps the Linux build on GitHub runs, `.github/workflows/linux.yml`):
+
+```
+cd ~/Anjou/pearkit--projects-shell && git fetch origin && git checkout feat/chat-shell && git pull && npm ci
+cd ~/Anjou/rKeyChat && git status --short        # anything listed is work made here: commit it or set it aside first
+git checkout projects && git pull
+npm ci && npm --prefix app ci
+npm run app:build                                 # the page the daemon serves (app/dist)
+systemctl --user restart rkeychat.service         # no service: rkeychat stop && rkeychat start --background
+node -p "require('./package.json').version"       # the version this checkout is
+```
+
+A branch made here for one piece of work (`feat/...`) stops moving once it is merged into `projects`: `git pull`
+then says "Already up to date" while `projects` has gone on. `git branch --show-current` says where the checkout is.
+
+The window (`npm start`, the test build) needs a global Electron (`npm install -g electron`) and runs its own daemon
+on this device's data, so the service is stopped first and started again after the window is closed:
+
+```
+systemctl --user stop rkeychat.service && npm start
+systemctl --user start rkeychat.service
+```
+
+Without the window, the same page is at `http://127.0.0.1:<port>/app/` in a browser while the service runs.
+
 ## 6. If something's off
 
 - `rkeychat status` says **DEAF**: no live connections. Check UDP out; `rkeychat stop && rkeychat start --background`.

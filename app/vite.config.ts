@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 // @ts-expect-error pearkit/vite is plain CommonJS without a declaration file
 import { pearkit } from 'pearkit/vite';
+// @ts-expect-error a plain .mjs of this repo's scripts, without a declaration file
+import { pearkitProblem } from '../scripts/pearkit-beside.mjs';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 // @ts-expect-error a plain .mjs plugin beside the scripts
 import { devNotes } from './scripts/dev-notes-plugin.mjs';
@@ -41,6 +43,11 @@ function stagedAgentMark() {
   };
 }
 const PEARKIT_SRC = path.resolve(here, '../../pearkit--projects-shell/src/index.ts');
+
+// The PearKit beside this repo has to be the one the shell is built on: said here in one sentence, with the commands
+// that mend it, before the bundler fails on five files it cannot load (scripts/pearkit-beside.mjs).
+const PEARKIT_WRONG: string | null = pearkitProblem(path.resolve(here, '../../pearkit--projects-shell'));
+if (PEARKIT_WRONG) throw new Error(`\n\n${PEARKIT_WRONG}\n`);
 
 export default defineConfig({
   base: '/app/',
