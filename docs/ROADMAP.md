@@ -45,6 +45,32 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Open questions for Guy: is piece 3's change wanted before the Linux machine signs in (it is small, and without it
   that sign-in puts the Hermes agents in every project he owns)? Does the "operated by" line name the device as well
   as the person? May a device's key vouch alone, or does the account key countersign each agent?
+  **2026-12-10, later the same day, built with "Leaving an account" (Done, below):** piece 3's change is in, as the
+  owner's choice at the yes. A sign-in carries the device and its person; its agents go into every project only when
+  the switch "Also put its agents into every project" is on (`--with-agents`). The default is off. Guy's word on
+  that day was "we can leave the agents as their own keys for now"; the question to him was asked and not answered,
+  so the default can be turned round in one line (`#letIn`, src/login.js) if he wants the old way. Still open: what
+  a Remove of the device does to the seats (the agents of one conversation) that run on it; today they stay with
+  their project like any agent of the device.
+
+- **Leaving an account: what is left after the first build** (2026-12-10, from building "Leaving an account", Done
+  below). Today: sign out, remove and sign in again work on two practice devices. Wanted, one piece at a time:
+  1. A sign-out that no device of the account heard is said again later by itself (today the account lists the
+     device until its note is heard or it is removed there; the device says so when it signs out).
+  2. The devices that left, and why, carried to the account's other devices (the list is kept on the device that
+     holds the account key).
+  3. "Sign in again" on a device that left opens Add a device; it could wait for that very device's code and say so.
+  4. A device that dropped a project goes on naming it to every device it connects to until it is started again
+     (pearcore keeps the name in its list). Harmless, costs one telling; to put right in pearcore.
+  5. The Linux machine, the MacBook and the phone have none of it until a pull, a ship and an install.
+  Open for Guy: should a Remove also stop the seats that run on the device (see the agents entry above)?
+
+- **Files that never arrive: "nothing arrived for 90s" and "refused a request: internal error"** (2026-12-10, in
+  the Linux machine's log beside the sign-in fault; first seen 2026-12-09). Today: a file asked of another device
+  can be refused there with pearcore's "tree is required" and the asking device waits 90 seconds and gives up. It is
+  not the sign-in and not the project rules. Not looked into yet. Wanted: the cause, from two practice devices with
+  one file, then a fix in rKeyChat's own vendored pearcore or a note for the pearcore session. Open: whether Guy
+  wants it written up for the pearcore/PearDrive session (asked 2026-12-10, not answered).
 
 - **Pictures for videos and PDFs on the Files page** (2026-12-10; Guy, in the Lab: "it looks like thumbnails aren't
   showing or being generated in the rKeyChat files tab even after they appear to be added to the space"). Today: a
@@ -751,6 +777,34 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **Leaving an account, from both sides, and signing in again** (2026-12-10; Guy: "lets go ahead and build the way
+  to EXIT an account and then sign back in. So we are actualyl using the real tool and the actual app process to fix
+  the probem", and: "by exit i mean the device itself can "sign out" or the main/warm key can also kick it out.
+  leaving should work from both sides"). What started it: the Linux machine said "Signed in on 3 devices" and got no
+  organization and no project. Found: it was never signed in. It held 2 of the account's 24 projects as a guest with
+  its agents; its request still waited for a yes on the MacBook; the page told the account's devices by the NAME
+  "guy". Built (commit a5f878b; the phone's copy c324d17 on `mobile`):
+  1. The account's devices are read from the account key's own lines, by key; `rkeychat account` and the Account
+     page say where a device stands (holds the key, signed in, asked and waiting, signed out, removed).
+  2. **Remove**, on the device that holds the account key (Account › Your devices, `rkeychat device remove NAME`):
+     the account key cuts the device and the owner's person on it in every owned project; said to the device before
+     it is taken off the read list. Never itself, never sideways, never a guest's computer.
+  3. **Sign out**, on the device that leaves (Account › Leave this account, `rkeychat logout`): a signed note in
+     every project, the projects go from the device at once, the account's device makes the cut when it reads it.
+  4. **Sign in again** is the ordinary sign-in, with no wait; an old sign-out cannot put the device out again; the
+     devices that left stay listed with "Sign in again"; the device's own page says what happened and has the
+     button.
+  5. A device removed **while it was off** is told when it comes back, by any device still in the project
+     (src/space-tell.js): the record up to its removal, nothing after.
+  6. Agents: at a sign-in they are not put into every project unless the yes says so; at a Remove or Sign out an
+     agent that is in a project stays, and the device with it there, unless they are removed too.
+  Proven on two practice devices (third run, 34 checks, all pass), the daemon's tests (262: 261 pass, one skipped as before), the shell's GUI tests on a
+  phone and a desktop. docs/how-a-device-signs-in.md, "Leaving an account"; docs/removing-and-deleting.md. Lessons:
+  `a-device-looked-signed-in-because-devices-were-told-by-name`, `a-device-removed-while-off-never-heard-it`.
+  **Not shipped, not installed: the MacBook needs a ship, the phone an install, the Linux machine a pull.** Nothing
+  was done to Guy's real devices: the waiting request on the MacBook and the Linux machine's three old asks are
+  his to answer with the tool.
 
 - **A project that was joined fills in by itself: it asks for its rules again until they arrive** (2026-12-10; Guy:
   "i added a project in the Bitcoin Audible organization i created on my macbook didn't sync or get added to my
