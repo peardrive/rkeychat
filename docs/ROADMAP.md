@@ -7,6 +7,60 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Agents as a special kind of device of the account** (2026-12-10; Guy: "we still have no agent system, and im
+  thinking that since they run on a particular device, that they ought to be treated like sub-devices themselves.
+  Basically a warm key signs them in (like my linux rkeychat signs in the hermes agent key), and then basically
+  manages them in the chat and group ... the agent is clearly part of my account, but its a 'special device' as its
+  an agent and not merely another key on my account. This gets into granular permissions so that one agent can't see
+  into every last chat I belong to when i start one up from a particular project. I MAY want that capacity, but i may
+  want it totally isolated and only communicating with others through the wiki or through a direct conversation
+  where multiple agents are placed in the same chat." And the simpler form: "leave the agents as their own keys for
+  now (maybe that's still the simplest approach anyway and we can simply have the warm keys vouch for them without
+  adding them to a space, basically a 'this is my agent' message that amounts to essentially a signed nostr post in
+  a way)". **When:** "as soon as we get the account devices sorted out". It continues the decision of 2026-12-09 in
+  "The account, after the sign-in walk-through" (an agent is an account, with a signed "operated by" line).
+  Today: an agent is a key of its own that lives on one device. It is in a project because the project's owner
+  wrote it into that project's member record, under a person's name; nothing outside a project says whose it is. A
+  seat (the agent of one conversation) is in that one project and reads that project's folder, so a seat is already
+  alone with its project. **But a device that signs in to the account brings every name that lives on it, agents
+  included, and the owner's yes writes them all into every project the account owns** (`#letIn`, src/login.js:
+  `room.approve(request, { asOwner: true })` for each owned room; the Account page lists the names before the yes).
+  So the day the Linux machine signs in, its Hermes agents are members of every project Guy owns: the reach he says
+  he does not want by default.
+  The recommendation (2026-12-10, not built, waiting for Guy):
+  1. An agent stays its own key. It is **not** a device: a device is handed every project of the account, which is
+     exactly what an agent should not get by being started.
+  2. "This is my agent" is one signed record, the same thing as the "operated by" line: the agent's key, its name,
+     the device it lives on, signed by that device's key (which the account key has already signed in). It is not
+     in any space and opens nothing. Anyone who meets the agent can check the chain agent → device → account, and
+     the page says "@kimi · operated by @guy, on zorin". Taking the device off the account takes its agents' line
+     with it.
+  3. Reach stays a separate act, per project: an agent is in a project when it is put there (as a seat is today).
+     "Everywhere" is then a choice made on purpose ("put this agent in all my projects"), never what a sign-in does.
+     The one change to today's code: a sign-in carries the device and its person; the agents on it stay where they
+     already are.
+  4. Finer limits (read only, one conversation, no files) belong in the protocol's roles and come with the limited
+     permissions wanted there anyway. Agents that talk to each other do it in a conversation both were put in, or
+     through the wiki.
+  Open questions for Guy: is piece 3's change wanted before the Linux machine signs in (it is small, and without it
+  that sign-in puts the Hermes agents in every project he owns)? Does the "operated by" line name the device as well
+  as the person? May a device's key vouch alone, or does the account key countersign each agent?
+
+- **Pictures for videos and PDFs on the Files page** (2026-12-10; Guy, in the Lab: "it looks like thumbnails aren't
+  showing or being generated in the rKeyChat files tab even after they appear to be added to the space"). Today: a
+  picture that is on the device is drawn from the file itself; a video, a PDF and every other kind gets its icon.
+  Nothing makes a small picture of anything, on any device. Wanted (if Guy says so): the app makes one when a file
+  is added (a frame of a video, the first page of a PDF), keeps it in the space beside the file, and every device
+  draws it without downloading the file. Open: asked of Guy the same day, not answered; and whether pictures do draw
+  on his Files page was not looked at on a screen.
+
+- **The desktop's pearcore keeps one connection per device and can keep the dead one** (2026-12-10, found beside the
+  project that stayed empty). Today: when two devices dial each other at once, one of the two connections is closed
+  as a duplicate, and the desktop's copy (156a268) can drop its record of the device with it; `#healSockets`
+  (src/room.js) and the ask-again (src/space-ask.js) go around it. The phone's copy keeps the first live connection
+  and merges what each holds. Wanted: the same correction in the desktop's vendored copy, or the desktop on the
+  pearcore the phone uses. Open: which of the two; the second is the larger move and ends the patched archive.
+
 - **An update that reaches another computer** (2026-12-09; Guy's brother, on 0.3.18, of Settings › Updates:
   "'Nothing posted for this computer yet' is literally all I have ever seen from this app"). Today: no copy but
   Guy's MacBook has ever been offered an update. The sign-in code's clean-up (`#sweep`, src/login.js: "rooms and
@@ -560,6 +614,10 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   line on every device for each history request heard and answered (no contents), so the next gap shows which side
   dropped it. Open: why the Mac stayed silent; a two-minute run of the phone app while the Mac's peer topics are
   watched would show whether the phone's link to the Mac carries this room's topic.
+  2026-12-10: it happened again and was followed to its end. The room held nothing because the phone's one
+  announcement of it went unanswered and nothing said it again; that part is fixed (Done, "A project that was joined
+  fills in by itself"). The four pieces above are still open, and the desktop's rate limit, which dropped every
+  hundredth message from a device, is a likely reason for the 122 unanswered history requests as well.
 - **One universal peer list, and inviting from it** (2026-12-04, Guy's PearDrive note 18:12 UTC, and his message the
   same day: "a universal and available system for inviting peers into a conversation and project"). In the note:
   "everywhere we call upon who are the people, who are my friends, who's online, it should be calling one universal
@@ -693,6 +751,26 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **A project that was joined fills in by itself: it asks for its rules again until they arrive** (2026-12-10; Guy:
+  "i added a project in the Bitcoin Audible organization i created on my macbook didn't sync or get added to my
+  phone", and "i dont want you to MANUALLY add the project to my phone! I want you to find out and understand the
+  reason it failed and build or propose a SOLUTION and then have that new code AUTOMATICALLY and properly download
+  and sync the project"). Found: the phone joined the project and said once what it now held; the MacBook, the only
+  device holding it, never answered; nothing asked again, so it stayed empty for eight minutes, until the phone
+  reconnected. Built (081d1e0; the phone's copy de8af8f on `mobile`): (1) a room whose rules have not arrived says
+  the announcement again after 4, 8, 15, 30, 60 s, 2, 5, 10 min and then every 10 min, on every live connection
+  (src/space-ask.js); (2) the desktop's pearcore no longer drops every hundredth message from a device, and writes a
+  line when it drops one (vendor/pearcore-156a268-resume-rate.tgz); (3) proven on two practice devices: with the
+  announcement lost on purpose the old code left the project empty for 90 s and until a restart, the new code filled
+  it in 4 s after one ask. docs/how-a-project-reaches-a-device.md. **Not shipped, not installed: 0.3.23 needs Guy's
+  word, the phone an install, the Linux machine a pull.** Not proven: why the MacBook did not answer that day (the
+  rate limit is likely; its log of that day cannot say).
+
+- **The test build says which Electron to install** (2026-12-10, from the Linux machine: "the database module did not
+  compile for Electron 45.7.0"). `npm install -g electron` gave 45; the code is tried with 43.8.1 and the database
+  module has no code for 45. `scripts/start.sh` now says so with the command; docs/ZORIN-SETUP.md 5b and
+  docs/DESKTOP.md name the version (081d1e0).
 
 - **0.3.22 on every platform: the Mac shipped and released, Linux built, the iPhone installed, the Android APK
   delivered** (2026-12-09; Guy: "let's go ahead and do a release here, because the one on my MacBook, Linux, and
