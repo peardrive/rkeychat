@@ -18,6 +18,7 @@ import { imageSize } from './image-size.js'
 import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_AGAIN, SOURCE_SETTLE, fileAttachments, isInside, isSource, placedNames, sourceRel, waitsForTouch, walkSources, wantedFiles } from './file-keep.js'
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
+import { askUntilArrived, announceToAll } from './space-ask.js'
 
 // record kinds the chat feed never shows as lines of their own (reactions and removals are applied to the
 // messages they point at; invites are addressed to one device)
@@ -135,9 +136,17 @@ export class Room extends EventEmitter {
     // The timer runs for every room, because a room is given its folder after it has started; with no folder
     // there is nothing to look at and it does nothing
     this.sourcesEvery = setInterval(() => this.scanSourcesSoon(), SOURCES_EVERY); this.sourcesEvery.unref?.()
+    // a room that was joined and whose rules have not arrived asks for them again by itself, until they are there
+    // (space-ask.js). A room that has them, which is every room but one just joined, stops at the first look
+    this.asking = askUntilArrived({
+      has: () => this.space(),
+      announce: () => announceToAll(this.core),
+      onAsk: (n, heard) => console.error(`[${this.cfg.name}] its rules have not arrived: asked again (${n}), on ${heard} connection${heard === 1 ? '' : 's'}`),
+      onArrived: (n) => { if (n) { console.error(`[${this.cfg.name}] its rules arrived after asking ${n} time${n === 1 ? '' : 's'}`); this.#hello() } }
+    })
   }
 
-  stop () { clearInterval(this.timer); clearInterval(this.syncTimer); clearTimeout(this.keepTimer); clearInterval(this.sourcesEvery); clearTimeout(this.sourcesTimer); try { this.sourcesWatch?.close() } catch {} this.sourcesWatch = null; this.stopped = true; this._search?.close() }
+  stop () { this.asking?.stop(); clearInterval(this.timer); clearInterval(this.syncTimer); clearTimeout(this.keepTimer); clearInterval(this.sourcesEvery); clearTimeout(this.sourcesTimer); try { this.sourcesWatch?.close() } catch {} this.sourcesWatch = null; this.stopped = true; this._search?.close() }
 
   // this room's message search (search.js); its index opens on the first search, not at startup
   get search () { return (this._search ??= new RoomSearch(this)) }
