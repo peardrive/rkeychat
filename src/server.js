@@ -215,6 +215,9 @@ export function serve ({ app }) {
     return { ...v, qr: await QRCode.toString(v.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'L', color: { dark: '#000000', light: '#ffffff' } }) }
   }
   app.on('knocks', () => push('knocks', { knocks: app.login?.knocks() ?? [], asking: app.login?.asking() ?? [] }))
+  // where this device stands with an account, and the devices that left it (names and dates, nothing else)
+  const accountView = () => { const a = app.account(); return { ...a, out: a.out ? { at: a.out.at, why: a.out.why, account: a.out.account } : null, left: a.holdsKey ? app.devicesOut() : [] } }
+  app.on('account-changed', () => push('account', accountView()))
 
   const need = (cond, msg, status = 400) => { if (!cond) { const e = new Error(msg); e.status = status; throw e } }
   // ?conv= on a route: a conversation id, else the room's main conversation
@@ -336,6 +339,19 @@ export function serve ({ app }) {
     },
     // the owner's devices, for "where should this project live?": [{ ref, name, online, here }]
     'GET /api/devices': () => app.devices(),
+    // leaving an account (docs/how-a-device-signs-in.md, "Leaving an account"): where this device stands, the
+    // devices that left, this device signing out, the account's device taking another one out. The two acts are
+    // done at the device itself, never through a page opened from somewhere else.
+    'GET /api/account': () => accountView(),
+    'GET /api/devices/out': () => ({ devices: app.devicesOut() }),
+    'POST /api/account/signout': async (req) => { need(!isRemote(req), 'a device signs itself out', 403); return app.signOut() },
+    'POST /api/devices/remove': async (req) => {
+      need(!isRemote(req), 'a device is removed from the device that holds the account key', 403)
+      const { device, agents } = await body(req)
+      need(device, 'which device?')
+      const { ref, ...r } = await app.removeDevice(String(device), { agents: !!agents })
+      return r
+    },
     // projects this device asked other devices for and has not seen arrive: [{ id, name, asked, home, via, ts, online }]
     'GET /api/projects/pending': () => app.pendingProjects(),
     'GET /api/workspace': () => ({ workspace: app.workspace() }),
@@ -1066,7 +1082,7 @@ export function serve ({ app }) {
       return app.login.add(code, Number.isFinite(wait) ? { wait: Math.max(0, Math.min(60_000, wait)) } : {})
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
-    'POST /api/login/grant': async (req) => { const { topic, wake } = await body(req); return app.login.grant(topic, { wake: !!wake }) },
+    'POST /api/login/grant': async (req) => { const { topic, wake, agents } = await body(req); return app.login.grant(topic, { wake: !!wake, agents: !!agents }) },
     // what this device is waiting to join (or was refused from, or has just joined), and "Stop asking"
     'GET /api/login/knocks': () => ({ knocks: app.login.knocks() }),
     'POST /api/login/stop': async (req) => { const { topic } = await body(req); return app.login.stopAsking(topic) },

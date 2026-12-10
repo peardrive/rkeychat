@@ -1,7 +1,7 @@
 /**
  * Pure app state. Everything the shell shows derives from here; pushes and API results arrive as actions.
  */
-import type { AgentState, Budget, ClaudeLoginState, Conversation, Device, DeviceCode, Knock, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
+import type { AccountInfo, AgentState, Budget, ClaudeLoginState, Conversation, Device, DeviceCode, Knock, LoginAsk, OpenAsk, Participant, PendingRequest, Proposal, Reactions, Rec, RoomSnapshot, RoomSummary, SetupInfo, UpdatesState } from '../types';
 import { mentions, pushFeed, withProposals, type FeedItem } from './feed';
 import { askTitle } from './deviceCode';
 import { nextTransfer, transferKey, withoutTransfer, type Transfer } from '../files';
@@ -23,6 +23,8 @@ export type State = {
   me: { device: string; ref?: string; human: string | null; canHost?: boolean; /** The account's root key, when this device holds it (only that device makes invitations). */ root?: string | null } | null;
   /** The owner's devices, this one first. */
   devices: Device[];
+  /** Where this device stands with accounts; null until the daemon said (an older daemon never does). */
+  account: AccountInfo | null;
   /** The home feed, newest first (feed.ts). */
   feed: FeedItem[];
   /** Projects another device was asked to create; `topic` is set once the room shows up. */
@@ -63,6 +65,7 @@ export const initialState: State = {
   error: null,
   me: null,
   devices: [],
+  account: null,
   feed: [],
   knocks: [],
   asking: [],
@@ -88,6 +91,7 @@ export const initialState: State = {
 export type Action =
   | { type: 'init'; device: { name: string; ref?: string; human: string | null; canHost?: boolean; root?: string | null }; rooms: RoomSummary[]; current?: RoomSnapshot | null }
   | { type: 'devices'; devices: Device[] }
+  | { type: 'account'; account: AccountInfo | null }
   | { type: 'pendingProject'; id: string; name: string; asked: string; online?: boolean }
   | { type: 'pendingDone'; id: string }
   /** The daemon's list of what this device still waits on; `hidden` are the ones the person dismissed. */
@@ -228,6 +232,8 @@ export function reducer(state: State, action: Action): State {
       return applyRooms(state, action.rooms, state.ready);
     case 'devices':
       return { ...state, devices: action.devices };
+    case 'account':
+      return { ...state, account: action.account };
     case 'pendingProject':
       return { ...state, pendingProjects: [...state.pendingProjects.filter((p) => p.id !== action.id), { id: action.id, name: action.name, asked: action.asked, online: action.online, ts: Date.now() }] };
     case 'pendingDone':

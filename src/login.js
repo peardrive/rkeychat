@@ -100,6 +100,8 @@ export class Login {
     // 'ask' (default) means nothing is granted until the host says so. 'auto' is the
     // old behaviour, kept only because a scripted test wants it.
     this.approve = process.env.RKEYCHAT_AUTO_APPROVE === '1' ? 'auto' : 'ask'
+    // with the automatic yes (a test, a box nobody sits at): do the device's agents come into every project too?
+    this.agentsToo = process.env.RKEYCHAT_LOGIN_AGENTS === '1'
     this.offers = new Map() // topic -> { space, expires, name, done, used, asked, request, room, roomName, conv… }
     this.claims = new Map() // topic -> { resolve, reject, … } while this device knocks
     // What this device is waiting to join (or was refused from), kept on disk: [{ topic, sharelink, action, status,
@@ -233,11 +235,12 @@ export class Login {
   // up after three minutes. Lesson an-approved-invitation-waited-for-a-request-sent-once.)
   // `wake`: the people let in may also wake the project's agents (Guy, 2026-12-04: a guest "can't act without my
   // approval OR if i give the user approval to use and wake the agent"). Without it they talk; the agents wait.
-  async grant (topic, { wake = false } = {}) {
+  async grant (topic, { wake = false, agents = false } = {}) {
     const key = this.#offerKey(topic)
     const o = this.offers.get(key)
     if (!o?.asked) throw new Error('nobody is waiting on that invitation')
     o.granted = true
+    o.agents = !!agents
     let why = null
     if (o.request) try { why = await this.#letIn(key, o, o.asked.device, o.request) } catch (err) { console.error('[login]', err.message) }
     this.#saveOffers()
@@ -270,6 +273,14 @@ export class Login {
     // once, and every repeat gets the same answer.
     o.letIn ??= (async () => {
       const rooms = []; let why = null
+      // A device signing in to the account is the device and its person. The agents that run on it are their own
+      // keys (Guy, 2026-12-10: "we can leave the agents as their own keys for now"): they go into every project of
+      // the account only when the person who says yes says so (`agents`), and stay where they already are otherwise.
+      if (!o.room) {
+        if (!(o.agents ?? this.agentsToo)) request = { ...request, participants: (request.participants ?? []).filter((p) => p.role === 'human') }
+        // an earlier sign-out of this device is behind it now
+        this.app.voidOuts?.(request.outs)
+      }
       for (const { room } of owned) {
         // a login code says "this device is me"; a room invite says "this device may join this room", nothing more
         try { await room.approve(request, { asOwner: !o.room }); rooms.push(roomCard(room.cfg)) } catch (err) { why ??= err.message; console.error(`[login] ${room.cfg.name}:`, err.message) }
@@ -354,6 +365,16 @@ export class Login {
 
   // Take the code away (Cancel, a new one asked for, or its hour is over). A device already signed in stays signed in.
   // An account's device that had answered is told, so it stops waiting (and does not hand rooms to a device that left).
+  // This device is in the account (again): it is no longer a device that left, and for a few minutes a record that
+  // still says it is out is taken for an old one (daemon.js #leftAccount).
+  async #signedIn () {
+    const app = this.app
+    delete app.cfg.signedOut
+    app.cfg.signedInAt = Date.now()
+    ;(await import('./config.js')).saveConfig(app.cfg)
+    app.emit('account-changed')
+  }
+
   async unshow ({ reason = 'the new device took its code away' } = {}) {
     const sh = this.shown
     if (!sh) return { status: 'none' }
@@ -382,6 +403,8 @@ export class Login {
       // The request: this device's key and the key of every name that lives on it (its person, its agents), each
       // with a consent to that root, signed by the key itself. The account's person sees those names before a yes.
       sh.request = await joinRequest({ root: sh.root, deviceName: app.cfg.deviceName, device: app.device, participants: app.participants, state: null })
+      // the sign-outs this device made before: a note of one of them that arrives late must not put it out again
+      if (app.cfg.outs?.length) sh.request.outs = [...app.cfg.outs]
     } catch (err) {
       sh.confirming = false
       this.#setShown({ status: 'failed', reason: err.message })
@@ -565,6 +588,7 @@ export class Login {
       const rooms = cardsAnswered(content).filter((r) => { try { return cardFrom(r).root === sh.root } catch { return false } })
       const joined = await this.#joinRooms(rooms)
       console.log(`[login] this device is signed in to @${sh.account}: ${joined.length} room(s)`)
+      await this.#signedIn()
       this.#setShown({ status: 'joined', joined })
       clearTimeout(sh.expiry)
       app.emit('rooms-changed')
@@ -709,6 +733,7 @@ export class Login {
         const { rooms, name } = await answer
         step(`approved; joining ${rooms.length} room${rooms.length === 1 ? '' : 's'}`)
         const joined = await this.#joinRooms(rooms)
+        if (action === 'login') await this.#signedIn()
         this.#setKnock(sharelink, { status: 'joined', joined, reason: null })
         return { name, joined, action }
       } catch (err) {

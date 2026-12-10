@@ -382,3 +382,40 @@ test('the old direction (a link made by the account\'s device): a device that ca
   await assert.rejects(other.login.claim(offer.code), /already @bob/)
   await mac.login.cancel(offer.topic)
 })
+
+// Guy, 2026-12-10: "we can leave the agents as their own keys for now". A sign-in used to carry every name on the
+// device, so signing the Linux computer in would have put its three agents into all 24 projects of the account.
+test('a sign-in is the device and its person: its agents come into every project only when the yes says so', async () => {
+  for (const agents of [false, true]) {
+    const net = wire()
+    const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 2 })
+    const linux = device(net, 'linux', { human: 'alice' })
+    addParticipant(linux.app.cfg, 'kimi', { role: 'agent' })
+    const shown = await linux.login.show()
+    const { topic, ask } = await answered(mac, linux, shown.code)
+    assert.deepEqual(ask.names.map((n) => n.name).sort(), ['alice', 'kimi'], 'the person who says yes sees every name on the device')
+    await mac.login.grant(topic, agents ? { agents: true } : {})
+    assert.equal(mac.approved.length, 2)
+    for (const a of mac.approved) assert.deepEqual(a.request.participants.map((p) => p.name).sort(), agents ? ['alice', 'kimi'] : ['alice'])
+    assert.ok(mac.approved.every((a) => a.request.device.ref === linux.key.ref && a.opts.asOwner === true))
+    await until(() => linux.login.shownView().status === 'joined')
+  }
+})
+
+// Leaving an account and coming back (docs/how-a-device-signs-in.md, "Leaving an account").
+test('a device that signed out signs in again: it is no longer "signed out", and its old sign-out notes are left behind', async () => {
+  const net = wire()
+  const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 1 })
+  const linux = device(net, 'linux', { human: 'alice' })
+  const voided = []; mac.app.voidOuts = (ids) => voided.push(ids)
+  linux.app.cfg.signedOut = { at: 1, why: 'signed out', account: 'alice' }
+  linux.app.cfg.outs = ['0123456789abcdef']
+  const shown = await linux.login.show()
+  const { topic } = await answered(mac, linux, shown.code)
+  await mac.login.grant(topic)
+  assert.deepEqual(voided, [['0123456789abcdef']], 'the account\'s device is told which sign-outs this sign-in comes after')
+  await until(() => linux.login.shownView().status === 'joined')
+  assert.equal(linux.app.cfg.signedOut, undefined)
+  assert.ok(linux.app.cfg.signedInAt > 0, 'for a few minutes an older record that still says "out" is not believed')
+  assert.ok(linux.events.find((e) => e.type === 'account-changed'))
+})

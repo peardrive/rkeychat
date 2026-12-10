@@ -5,7 +5,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { getApi, type SharedFile } from '../api';
 import { connectEvents } from '../events';
-import type { AgentRule, AutoLimit, Conversation, Device, PendingProject, RemoveResult, RoomSummary, SeatChange } from '../types';
+import type { AccountInfo, AgentRule, AutoLimit, Conversation, Device, DeviceRemoved, PendingProject, RemoveResult, RoomSummary, SeatChange, SignedOut } from '../types';
 import { convKey, initialState, reducer, type Action, type State } from './reducer';
 import { catchUp, HIDDEN_GAP_MS, LATE_LOOKS } from './gap';
 import type { Seat } from '../types';
@@ -62,8 +62,9 @@ export interface Actions {
   loadProposals(): Promise<void>;
   /** Change one agent's rule in a room's charter (role, wake, backupFor, tokensPerDay), keeping the rest. */
   saveAgentRule(topic: string, name: string, rule: AgentRule): Promise<void>;
-  /** Let a knocking device in; `wake`: its people may also wake the project's agents. */
-  loginGrant(topic: string, wake?: boolean): Promise<{ granted?: string; rooms?: number | null } | null>;
+  /** Let a knocking device in; `wake`: its people may also wake the project's agents; `agents`: a device signing in
+   *  brings the agents that run on it into every project (off unless the person says so). */
+  loginGrant(topic: string, wake?: boolean, agents?: boolean): Promise<{ granted?: string; rooms?: number | null } | null>;
   /** Join with key: knock with an invitation (the knock then waits in `state.knocks`). */
   claimInvitation(code: string): Promise<{ device: boolean }>;
   /** "Stop asking", or take an answered knock off the list. */
@@ -76,6 +77,12 @@ export interface Actions {
   /** Open a feed item: mark it read and go to its conversation. */
   openFeedItem(id: string): Promise<void>;
   loadDevices(): Promise<Device[]>;
+  /** Where this device stands with accounts (null from a daemon that does not know the question). */
+  loadAccount(): Promise<AccountInfo | null>;
+  /** This device signs out of the account it is signed in to. */
+  signOut(): Promise<SignedOut>;
+  /** On the device that holds the account key: take a device out of the account. */
+  removeDevice(ref: string, agents?: boolean): Promise<DeviceRemoved>;
   /** The projects this device asked other devices for and still waits on (the daemon's list). */
   loadPending(): Promise<void>;
   /** Stop showing a wait (the request stays in the room; a later answer still opens the project). */
@@ -237,6 +244,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'devices', devices });
         return devices;
       },
+      async loadAccount() {
+        const account = await api().account().catch(() => null);
+        dispatch({ type: 'account', account });
+        return account;
+      },
+      async signOut() {
+        const r = await api().signOut();
+        await a.reload();
+        await Promise.all([a.loadDevices().catch(() => {}), a.loadAccount()]);
+        return r;
+      },
+      async removeDevice(ref, agents) {
+        const r = await api().removeDevice({ device: ref, agents: !!agents });
+        await Promise.all([a.loadDevices().catch(() => {}), a.loadAccount()]);
+        return r;
+      },
       async loadPending() {
         const list = await api().pendingProjects();
         dispatch({ type: 'pendingProjects', list, hidden: readHiddenPending() });
@@ -305,8 +328,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const sel = stateRef.current.selected;
         await openThread(topic, sel.topic === topic && sel.conv ? sel.conv : 'main');
       },
-      async loginGrant(topic, wake) {
-        const r = (await api().loginGrant(topic, wake)) as { granted?: string; rooms?: number | null } | null;
+      async loginGrant(topic, wake, agents) {
+        const r = (await api().loginGrant(topic, wake, agents)) as { granted?: string; rooms?: number | null } | null;
         dispatch({ type: 'feedRemove', id: `ask:${topic}` });
         return r;
       },
@@ -413,6 +436,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (remembered && rooms.some((r) => r.topic === remembered.topic)) await actions.select(remembered.topic, remembered.conv);
       else if (first) await actions.select(first, 'main');
       actions.loadDevices().catch(() => {});
+      actions.loadAccount().catch(() => {});
       actions.loadPending().catch(() => {});
       actions.loadProposals().catch(() => {});
       void actions.refreshSetup();
@@ -462,10 +486,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         actions.loadDevices().catch(() => {});
       },
       'login-ask': (ask) => dispatch({ type: 'loginAsk', ask }),
+      // this device left an account or came back to one, or one of the account's devices did
+      account: (account) => {
+        dispatch({ type: 'account', account });
+        actions.loadDevices().catch(() => {});
+      },
       'device-code': (code) => {
         dispatch({ type: 'deviceCode', code });
         // signed in: this device has a new name and the account's projects
-        if (code.status === 'joined') void actions.reload().then(() => actions.loadDevices().catch(() => {}));
+        if (code.status === 'joined') void actions.reload().then(() => { actions.loadDevices().catch(() => {}); actions.loadAccount().catch(() => {}); });
       },
       knocks: ({ knocks, asking }) => {
         dispatch({ type: 'knocks', knocks: knocks ?? [] });

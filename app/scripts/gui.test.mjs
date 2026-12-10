@@ -32,12 +32,12 @@ after(async () => {
   await server?.close();
 });
 
-async function open({ phone = true } = {}) {
+async function open({ phone = true, query = '' } = {}) {
   const ctx = await browser.newContext(phone ? { viewport: PHONE, isMobile: true, hasTouch: true, colorScheme: 'dark' } : { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${PORT}/app/`, { waitUntil: 'networkidle' });
+  await page.goto(`http://127.0.0.1:${PORT}/app/${query}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   return { page, ctx, errors };
 }
@@ -923,7 +923,8 @@ test('account on the phone: the picture and the devices; Add a device takes the 
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-ask-phone.png') });
     await page.getByTestId('add-device-yes').tap();
     await page.getByText('"thinkpad" is signed in').waitFor({ timeout: 4000 });
-    await page.getByText(/thinkpad/).first().waitFor({ timeout: 4000 });
+    // the list is read again from the daemon after the yes: wait for the row itself, not for the toast that names it
+    await page.getByTestId('account-devices').getByText('thinkpad').first().waitFor({ timeout: 4000 });
     assert.match(await page.getByTestId('account-devices').innerText(), /thinkpad[\s\S]*Online/);
     assert.deepEqual(errors, []);
   } finally {
@@ -1056,6 +1057,7 @@ test('devices on the desktop: Add a device by pasting the new device\'s code; a 
     await page.screenshot({ path: path.join(os.tmpdir(), 'rkc-add-device-ask-desktop.png') });
     await page.getByTestId('add-device-yes').click();
     await page.getByText('"thinkpad" is signed in').waitFor({ timeout: 4000 });
+    await page.getByTestId('account-devices').getByText('thinkpad').first().waitFor({ timeout: 4000 });
     assert.match(await page.getByTestId('account-devices').innerText(), /thinkpad/);
     // this device's own code, and taking it away
     await page.getByTestId('account-sign-in').click();
@@ -1112,3 +1114,93 @@ test('files into a conversation: the paperclip on the right of the field opens t
     await ctx.close();
   }
 });
+
+// ---------- leaving an account, from both sides (2026-12-10; docs/how-a-device-signs-in.md, "Leaving an account") ----------
+
+const toAccount = async (page, phone) => {
+  if (phone) await page.getByRole('tab', { name: 'Account' }).first().tap();
+  else await page.getByText('guy', { exact: true }).last().click();
+  await page.getByTestId('account-page').waitFor({ timeout: 4000 });
+};
+
+for (const phone of [true, false]) {
+  const on = phone ? 'phone' : 'desktop';
+
+  test(`leaving, ${on}: the device that holds the account key removes a device; it stays listed with the way back beside it`, async () => {
+    const { page, ctx, errors } = await open({ phone });
+    try {
+      await toAccount(page, phone);
+      await page.getByTestId('account-remove-zorin').click();
+      await page.getByTestId('remove-device-confirm').waitFor({ timeout: 4000 });
+      assert.match(await page.getByRole('dialog').innerText(), /sign it in again at any time, with no wait/);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(os.tmpdir(), `rkc-remove-device-${on}.png`) });
+      await page.getByTestId('remove-device-confirm').click();
+      await page.getByText('zorin is out of your account').waitFor({ timeout: 4000 });
+      assert.doesNotMatch(await page.getByTestId('account-devices').innerText(), /zorin/, 'no longer among the devices');
+      assert.match(await page.getByTestId('account-devices-left').innerText(), /zorin[\s\S]*You removed it/);
+      await page.getByTestId('account-back-zorin').waitFor({ timeout: 2000 });
+      assert.equal(await page.getByTestId('account-sign-out').count(), 0, 'the device that holds the key has no "Sign out"');
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test(`leaving, ${on}: a signed-in device signs out; its page then says so, with one button to sign in again`, async () => {
+    const { page, ctx, errors } = await open({ phone, query: '?signin=member' });
+    try {
+      await toAccount(page, phone);
+      assert.equal(await page.getByTestId('account-remove-zorin').count(), 0, 'a device that does not hold the key removes nobody');
+      const out = page.getByTestId('account-sign-out');
+      await out.scrollIntoViewIfNeeded();
+      await out.click();
+      await page.getByTestId('sign-out-confirm').waitFor({ timeout: 4000 });
+      assert.match(await page.getByRole('dialog').innerText(), /This device only[\s\S]*the folders on it stay[\s\S]*Nothing waits/);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(os.tmpdir(), `rkc-sign-out-${on}.png`) });
+      await page.getByTestId('sign-out-confirm').click();
+      await page.getByText('Signed out of @guy').first().waitFor({ timeout: 4000 });
+      await page.getByTestId('account-out').waitFor({ timeout: 4000 });
+      assert.match(await page.getByTestId('account-out').innerText(), /Sign this device in again[\s\S]*Signed out today/);
+      assert.equal(await page.getByTestId('account-sign-out').count(), 0);
+      assert.equal(await page.getByTestId('account-sign-in').count(), 0, 'the button to sign in is drawn once, at the top');
+      // the way back: the same code as a first sign-in
+      await page.getByTestId('account-sign-in-again').scrollIntoViewIfNeeded();
+      await page.getByTestId('account-sign-in-again').click();
+      await page.getByTestId('device-code-qr').waitFor({ timeout: 4000 });
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test(`leaving, ${on}: a device that was removed says who took it out and when, and how it comes back`, async () => {
+    const { page, ctx, errors } = await open({ phone, query: '?signin=removed' });
+    try {
+      await toAccount(page, phone);
+      const out = await page.getByTestId('account-out').innerText();
+      assert.match(out, /Taken out yesterday by the device that holds the account key/);
+      assert.match(out, /Every project comes back, with no wait/);
+      await page.screenshot({ path: path.join(os.tmpdir(), `rkc-removed-device-${on}.png`) });
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test(`leaving, ${on}: at the yes to a device, its agents are not put into every project unless the switch says so`, async () => {
+    const { page, ctx, errors } = await open({ phone, query: '?signin=agents' });
+    try {
+      await toAccount(page, phone);
+      await page.getByTestId('account-answer-ask').last().click();
+      const sw = page.getByTestId('approval-agents');
+      await sw.waitFor({ timeout: 4000 });
+      assert.match(await page.getByRole('dialog').innerText(), /Also put its agents into every project[\s\S]*Off: the device and its person are signed in/);
+      await page.screenshot({ path: path.join(os.tmpdir(), `rkc-sign-in-agents-${on}.png`) });
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+}

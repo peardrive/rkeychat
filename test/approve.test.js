@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { RoomStore } from '../src/store.js'
-import { Room } from '../src/room.js'
+import { Room, joinRequest } from '../src/room.js'
 import { SCOPES } from '../src/proto.js'
 
 const core = { space: { list: async () => [] }, messages: { send: async () => {} } }
@@ -70,6 +70,53 @@ test('H1: an enrolled device rolls only the names it already holds', async () =>
     const asJeff = generate('ed25519'); const jeffConsent = await consent(asJeff, root)
     await assert.rejects(() => room.approve({ device: first.device, participants: [{ ref: asJeff.ref, name: 'jeff', role: 'human', consent: jeffConsent }] }), /name already in use: jeff/)
   } finally { done() }
+})
+
+// Guy, 2026-12-10: the Linux computer "is saying its part of the account though and its showing the other devices
+// as connected/online ... but it isn't getting any of the new organizations or projects". It had never been signed
+// in. Its own person was called "guy" as well, it sat in two of the owner's rooms as a guest (its agents were
+// members, its person was not), and the list of "your devices" went by the name.
+test('a person\'s devices are told by key: a namesake in the room is not this device\'s person', async () => {
+  const { room, root, jeffAccount, done } = await ownedRoom()
+  const dir = mkdtempSync(join(tmpdir(), 'rkc-approve-guest-'))
+  const dirs = [dir]
+  let guest; let jeffs
+  try {
+    // the owner's phone, signed in with the login code: a device, and the owner's name on it, under the room's root
+    const phone = generate('ed25519'); const guyOnPhone = generate('ed25519')
+    await room.approve({ device: { ref: phone.ref, name: 'phone', consent: await consent(phone, root) }, participants: [{ ref: guyOnPhone.ref, name: 'guy', role: 'human', consent: await consent(guyOnPhone, root) }] }, { asOwner: true })
+    assert.deepEqual(room.ownDevices().map((d) => d.name).sort(), ['macbook', 'phone'], 'the owner sees both of its devices')
+
+    // a guest computer: its agent comes in through a room invite; its own person, "guy" too, is not in the room
+    const box = generate('ed25519'); const boxGuy = generate('ed25519')
+    const botAccount = generate('ed25519'); const bot = generate('ed25519')
+    const asking = await joinRequest({ root, deviceName: 'linuxbox', device: box, participants: { 'kimi-box': { signer: bot, role: 'agent', account: botAccount } } })
+    await room.approve(asking)
+    assert.ok(room.members().some((m) => m.label === 'device:linuxbox'), 'the guest computer is in the room')
+    assert.deepEqual(room.ownDevices().map((d) => d.name).sort(), ['macbook', 'phone'], 'and is not one of the owner\'s devices')
+
+    // the same room as that computer holds it
+    const store = new RoomStore(dir)
+    store.writeJSON('chain.json', room.chain.toJSON())
+    guest = new Room({ core, store, room: { name: 'test', topic: 'feedcafe', root }, device: box, root: null, participants: { guy: { signer: boxGuy, role: 'human' }, 'kimi-box': { signer: bot, role: 'agent', account: botAccount } } })
+    guest.chain = new Chain(room.chain.toJSON())
+    assert.deepEqual(guest.ownDevices(), [], 'a namesake\'s devices are not this computer\'s: its person is not in the room')
+
+    // jeff, a member with his own account, on a second device of his: those two are his, and only his
+    const tablet = generate('ed25519'); const jeffOnTablet = generate('ed25519')
+    // (written straight onto the record, as ownedRoom does: this test's owner room holds jeff's key too)
+    const record = new Chain(room.chain.toJSON())
+    await record.append(await enroll(room.rootSigner, { root, key: tablet.ref, consent: await consent(tablet, root), scope: ['bind', SCOPES.host], label: 'device:tablet' }), room.rootSigner)
+    await record.append(await enroll(jeffAccount, { root, key: jeffOnTablet.ref, consent: await consent(jeffOnTablet, root), scope: ['bind', SCOPES.chat, SCOPES.admin], label: 'jeff@tablet' }), room.rootSigner)
+    const dir2 = mkdtempSync(join(tmpdir(), 'rkc-approve-jeff-'))
+    const store2 = new RoomStore(dir2)
+    store2.writeJSON('chain.json', record.toJSON())
+    jeffs = new Room({ core, store: store2, room: { name: 'test', topic: 'feedcafe', root }, device: tablet, root: null, participants: { jeff: { signer: jeffOnTablet, role: 'human', account: jeffAccount } } })
+    jeffs.chain = new Chain(record.toJSON())
+    dirs.push(dir2)
+    assert.deepEqual(jeffs.ownDevices().map((d) => [d.name, d.here]), [['tablet', true]], 'a member sees his own devices, never the owner\'s')
+    assert.deepEqual(room.ownDevices().map((d) => d.name).sort(), ['macbook', 'phone'], 'and the owner never sees a member\'s')
+  } finally { guest?.stop(); jeffs?.stop(); done(); for (const d of dirs) rmSync(d, { recursive: true, force: true }) }
 })
 
 test('account gate: only the owner\'s own keys write project controls; admins keep the rest', async () => {

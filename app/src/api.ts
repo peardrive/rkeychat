@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { AccountInfo, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -104,8 +104,9 @@ export interface Api {
   /** What a project's agents may read and run without asking, and the owner's changes to it (signed grants). */
   grants(room: string): Promise<GrantsInfo>;
   grant(body: { room: string; folder?: string; rule?: string; revoke?: boolean }): Promise<Rec & { grants: Grant[] }>;
-  /** Let a knocking device in; `wake`: the people on it may also wake the project's agents. */
-  loginGrant(topic: string, wake?: boolean): Promise<unknown>;
+  /** Let a knocking device in; `wake`: the people on it may also wake the project's agents. `agents`, for a device
+   *  signing in to the account: the agents that run on it are put into every project too (without it, they are not). */
+  loginGrant(topic: string, wake?: boolean, agents?: boolean): Promise<unknown>;
   loginDeny(topic: string): Promise<unknown>;
   debugNotes(): Promise<DebugSpaceInfo & { notes: DebugNoteInfo[] }>;
   /** Who is on the notes space and which reader has fetched which note. */
@@ -120,6 +121,12 @@ export interface Api {
   debugFollow(body: { link: string }): Promise<{ host: string; following: string[] }>;
   debugUnfollow(body: { host: string }): Promise<{ host: string; following: string[] }>;
   devices(): Promise<Device[]>;
+  /** Where this device stands: holds an account key, signed in to one, or left it. */
+  account(): Promise<AccountInfo>;
+  /** This device leaves the account it is signed in to; its projects of that account go from it, the folders stay. */
+  signOut(): Promise<SignedOut>;
+  /** On the device that holds the account key: take a device out of the account (`device`: its key). */
+  removeDevice(body: { device: string; agents?: boolean }): Promise<DeviceRemoved>;
   /** What comes down to this device by itself; a change is taken at once (what it lets through starts coming). */
   downloads(): Promise<Downloads>;
   setDownloads(body: Partial<Downloads>): Promise<Downloads>;
@@ -286,7 +293,10 @@ export const httpApi: Api = {
   answerAsk: (b) => post('asks/answer', b),
   grants: (room) => get('grants', { room }),
   grant: (b) => post('grants', b),
-  loginGrant: (topic, wake) => post('login/grant', { topic, wake: !!wake }),
+  loginGrant: (topic, wake, agents) => post('login/grant', { topic, wake: !!wake, agents: !!agents }),
+  account: () => get('account'),
+  signOut: () => post('account/signout', {}),
+  removeDevice: (b) => post('devices/remove', b),
   loginDeny: (topic) => post('login/deny', { topic }),
   debugNotes: () => get('debug/notes'),
   debugSync: () => get('debug/sync'),
