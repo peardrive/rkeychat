@@ -31,6 +31,7 @@ import { loadSettings, saveSettings } from './glossary.js'
 import { runningInfo, APP_ID, APP_NAME } from './version.js'
 import { writeManifest } from './app-space.js'
 import { addFileOnce } from './debug-notes.js'
+import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
 
 /** The channel every build starts on: rKeyChat's own deliveries folder as a Space, published by Guy's Mac. Filled in
  *  when the Space was made (scripts/release.mjs → POST /api/updates/publish prints both); a copy on another channel
@@ -44,6 +45,42 @@ export const DEFAULT_CHANNEL = Object.freeze({
 })
 
 export const SPACE_NAME = APP_ID // the Space is named after the folder it mirrors
+
+/**
+ * The Space a publisher puts the channel in. A link is three things and nothing else: the Space's name, its owner's
+ * key and its nonce. So a Space made again with the same three has the same link.
+ *
+ * When this device is the publisher of `channel` (the one every copy already out reads) that Space comes first: found
+ * by its link, or, when this device no longer holds it, made again with the link's nonce. It was lost that way on
+ * 2026-12-08: the sign-in clean-up left it, the next release made a new Space under a new link, and no copy but the
+ * publisher's was ever offered an update. The Spaces made in its place (same name, this device's, another link) were
+ * read by nobody else and are left.
+ *
+ * Any other device (a channel of its own) finds its Space by the topic it remembered or by name among its own, and
+ * makes one when there is none. `me` is this device's key, 64 hex.
+ */
+export async function channelSpace (core, { me, publishTopic = null, channel = DEFAULT_CHANNEL } = {}) {
+  const rules = { spaceName: SPACE_NAME, permissionRead: true, permissionBroadcast: false, broadcastWhitelist: [me] }
+  const spaces = await core.space.list()
+  const own = spaces.filter((s) => s.spaceName === SPACE_NAME && String(s.publicKey ?? '').toLowerCase() === me)
+  let d = null
+  try { d = decodeShareLink(channel.link) } catch {}
+  if (d && d.spaceName === SPACE_NAME && String(d.publicKey ?? '').toLowerCase() === me) {
+    let space = own.find((s) => s.sharelink === channel.link)
+    const made = !space
+    if (!space) space = await core.space.create({ ...rules, nonce: d.nonce })
+    if (space.sharelink !== channel.link) throw new Error('the channel Space made again does not have the link the copies out read: nothing was published')
+    const left = []
+    for (const s of own) {
+      if (s.sharelink === channel.link) continue
+      try { await core.space.leave(s); left.push(s.topicHash) } catch (err) { console.error('[updates] a Space made in the channel\'s place could not be left:', err.message) }
+    }
+    return { space, made, again: made, left }
+  }
+  const found = (publishTopic && own.find((s) => s.topicHash === publishTopic)) || own[0]
+  if (found) return { space: found, made: false, again: false, left: [] }
+  return { space: await core.space.create(rules), made: true, again: false, left: [] }
+}
 const onPhone = typeof Bare !== 'undefined'
 const FILE_WAIT = 20 * 60_000 // an installer is 400 MB
 const RECORD_WAIT = 60_000 // a record is 1 KB: a minute means nobody is serving it
@@ -318,17 +355,13 @@ export class Updates extends EventEmitter {
     return this.kit.signRelease(rest, (bytes) => this.app.device.sign(bytes), this.app.device.ref)
   }
 
-  /** The channel Space this device publishes: found by name, made once (readable by anyone with the link, written by this device). */
+  /** The channel Space this device publishes (channelSpace, above): readable by anyone with the link, written by this device. */
   async #publishSpace () {
     const core = this.app.core
-    const cfg = this.cfg
-    const spaces = await core.space.list()
-    let space = (cfg.publishTopic && spaces.find((s) => s.topicHash === cfg.publishTopic)) || spaces.find((s) => s.spaceName === SPACE_NAME)
-    if (!space) {
-      const me = this.app.device.ref.slice(8)
-      space = await core.space.create({ spaceName: SPACE_NAME, permissionRead: true, permissionBroadcast: false, broadcastWhitelist: [me] })
-      try { await writeManifest(core, space, { kind: 'updates', name: `${APP_NAME} updates` }) } catch (err) { console.error('[updates] manifest:', err.message) }
-    }
+    const { space, made, again, left } = await channelSpace(core, { me: this.app.device.ref.slice(8), publishTopic: this.cfg.publishTopic })
+    if (again) console.log('[updates] the channel Space was not on this device: made again under the link every copy reads')
+    if (left.length) console.log(`[updates] left ${left.length} Space(s) made in the channel's place (${left.map((t) => t.slice(0, 8)).join(', ')})`)
+    if (made) { try { await writeManifest(core, space, { kind: 'updates', name: `${APP_NAME} updates` }) } catch (err) { console.error('[updates] manifest:', err.message) } }
     return space
   }
 
