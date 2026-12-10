@@ -43,8 +43,21 @@ ELECTRON="$(PATH="$CLEAN_PATH" command -v electron || true)"
 if [[ -z "$ELECTRON" ]]; then
   echo "npm start: no global Electron on the PATH. Install it once: npm install -g electron" >&2; exit 1
 fi
-EV="$("$ELECTRON" --version 2>/dev/null | head -1)"; EV="${EV#v}"
-[[ -n "$EV" ]] || { echo "npm start: $ELECTRON did not say its version" >&2; exit 1; }
+# Its version is the line that looks like one, not the first line: a global Electron that was just installed fetches
+# its program on its first run and says "Downloading Electron binary..." before anything else (2026-12-10, the Linux
+# machine: those words were taken for the version and the database module was "compiled for" them). Asked twice at
+# most: the second time the program is there.
+electron_version() {
+  local out line
+  out="$("$ELECTRON" --version 2>/dev/null || true)"
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+[-.+0-9A-Za-z]*)$ ]]; then printf '%s' "${BASH_REMATCH[1]}"; return 0; fi
+  done <<<"$out"
+  return 1
+}
+EV="$(electron_version)" || EV="$(electron_version)" || true
+[[ -n "$EV" ]] || { echo "npm start: $ELECTRON did not say its version. Run it once by hand (electron --version), then start again." >&2; exit 1; }
 
 # 2. THE TEST BUILD'S OWN ICON, "rKeyChat Beta": made by the one shared tool when missing, made again when the global
 #    Electron changed, otherwise only named. It holds none of rKeyChat's code and is never remade for a code change.
