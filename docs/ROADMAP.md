@@ -7,6 +7,24 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **An update that reaches another computer** (2026-12-09; Guy's brother, on 0.3.18, of Settings › Updates:
+  "'Nothing posted for this computer yet' is literally all I have ever seen from this app"). Today: no copy but
+  Guy's MacBook has ever been offered an update. The sign-in code's clean-up (`#sweep`, src/login.js: "rooms and
+  login spaces, nothing else") leaves every Space that is not a room each time a device makes an invitation, shows
+  or answers a sign-in code, or joins with a link. That removed the update channel's Space on the MacBook; the next
+  release made a new one under a new link, kept in the MacBook's settings, while every installed copy reads the
+  link baked into the app (lesson `the-update-channel-was-swept-away-by-the-sign-in-cleanup`). The debug notes'
+  Space goes the same way ("announce: Space not found" in the log). Wanted:
+  1. The sweep leaves only the login spaces this device made, never the channel or the notes.
+  2. The channel is back under the link the copies already out read (pearcore's `create` takes a nonce: to prove on
+     the practice profile), or, if that cannot be done, the new link is baked in and each copy out there is
+     updated by hand one last time.
+  3. The page tells "nothing posted" from "the channel has not been reached", and the release says plainly when no
+     other device has taken the records.
+  4. A release is not called done until a computer that is not the publisher shows "Update to X".
+  Open question for Guy: the channel is served by the MacBook alone, so a copy only learns of a release while the
+  MacBook is on and rKeyChat is running. Should an always-on device (the Mac Mini, the Linux machine) hold it too?
+
 - **A quit that cannot get stuck** (2026-12-09, found while shipping 0.3.22). Today: on quit the desktop app gives
   its daemon three seconds to stop and then quits; after that Node waits, with no limit, for every open handle to
   close. On Guy's Mac the 0.3.21 app sat in that wait for an hour (no window, no daemon, the process alive): the
