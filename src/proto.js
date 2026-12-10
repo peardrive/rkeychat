@@ -136,7 +136,7 @@ const cleanSourceAtt = (att) => {
   return [{ hash: String(a.hash).slice(0, 128), kind: 'file', name: String(a.name ?? 'file').slice(0, 255), path: String(a.path).slice(0, 1024), mime: String(a.mime ?? 'application/octet-stream').slice(0, 120), size: Math.round(Number(a.size) || 0), w: px(a.w), h: px(a.h) }]
 }
 
-export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, ts = Date.now() }) {
+export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
     kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
     // a 'source': the one file a device found in the project's sources folder (its place in the space is its path)
@@ -176,7 +176,10 @@ export async function makeControl (signer, { room, action, att, n, until, agent,
     // `files`: and the project's folder on its home device); a 'resolve' names the proposal it settles
     what: what === undefined ? undefined : String(what).slice(0, 20),
     files: files === undefined ? undefined : !!files,
-    proposal: proposal === undefined ? undefined : String(proposal).slice(0, 32)
+    proposal: proposal === undefined ? undefined : String(proposal).slice(0, 32),
+    // a 'device-out' control: the device that signs out of the owner's account (its own key) and a number for
+    // this sign-out, which the next sign-in names so that a late note does not put the device out again
+    out: out === undefined ? undefined : { device: String(out?.device ?? '').slice(0, 140), id: String(out?.id ?? '').slice(0, 32) }
   })
 }
 
