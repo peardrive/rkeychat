@@ -12,7 +12,12 @@
  *   device into every project" does it again for the projects made before a device came.
  * - Sign this device in: shows this device's own code, for a device of the account to scan.
  *
- * Only the device that holds the account's root adds a device (login.js `add`); the others say so.
+ * - Leaving (2026-12-10, LeaveAccount.tsx): the device that holds the account key has "Remove" on each other device
+ *   and lists the devices that left, each with its way back; a device signed in to the account has "Sign out"; a
+ *   device that left says so, with "Show code" to come back.
+ *
+ * Only the device that holds the account's root adds or removes a device (login.js `add`, daemon `removeDevice`);
+ * the others say so.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -20,9 +25,14 @@ import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
 import { Avatar, Button, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text, deviceKind, useToast } from '../kit';
 import { useStore } from '../store/context';
+import type { FeedItem } from '../store/feed';
+import { whenWords } from '../store/people';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
 import { AddDeviceDialog, ShowCodeDialog } from './DeviceSignIn';
+import { ApprovalDialog } from './feed';
+import { RemoveDeviceDialog, SignOutDialog } from './LeaveAccount';
+import type { Device } from '../types';
 import { SettingsPage } from './SettingsPage';
 
 export function AccountPage({ phone }: { phone: boolean }) {
@@ -35,12 +45,38 @@ export function AccountPage({ phone }: { phone: boolean }) {
   const [showing, setShowing] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
+  const [removing, setRemoving] = useState<Device | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const account = state.account;
+  const out = account?.out ?? null;
+  const left = holdsRoot ? (account?.left ?? []) : [];
+
   useEffect(() => {
     actions.loadDevices().catch(() => {});
+    actions.loadAccount().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const devices = state.devices.length ? state.devices : me ? [{ ref: me.ref ?? 'here', name: me.device, online: true, here: true, canHost: me.canHost }] : [];
   const online = devices.filter((d) => d.online).length;
+  // A sign-in that waits is said HERE, where a person looks to see whether a device is in the account (Guy,
+  // 2026-12-10: a computer "saying its part of the account" that had asked a day and a half before and never got
+  // its yes). On the device that asked: it is not signed in, and where the yes is given. On the device that holds
+  // the account: who waits, with the answer one press away.
+  const asked = state.knocks.filter((k) => k.action === 'login' && k.status === 'waiting');
+  const waitingHere = holdsRoot ? state.asking.filter((a) => a.action === 'login') : [];
+  const [approval, setApproval] = useState<FeedItem | null>(null);
+  const openAsk = (topic: string) => {
+    const a = state.asking.find((x) => x.topic === topic);
+    if (!a) return;
+    setApproval(state.feed.find((f) => f.id === `ask:${topic}`) ?? { id: `ask:${topic}`, kind: 'approval', ts: a.at || Date.now(), title: 'asks to be signed in', text: '', who: a.deviceName, unread: true, ask: a });
+  };
+  const grant = (topic: string, wake?: boolean, agents?: boolean) =>
+    void actions
+      .loginGrant(topic, wake, agents)
+      .then(() => { toast({ title: 'Let in', tone: 'success' }); actions.loadDevices().catch(() => {}); actions.loadAccount().catch(() => {}); })
+      .catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' }));
+  const deny = (topic: string) => void actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' }));
+  const stopAsking = (topic: string) => void actions.stopKnock(topic).catch((e) => toast({ title: 'Could not stop', description: (e as Error).message, tone: 'danger' }));
   const owned = useMemo(() => Object.values(state.rooms).filter((r) => r.owner && !r.closed), [state.rooms]);
 
   const syncAll = async () => {
@@ -63,11 +99,69 @@ export function AccountPage({ phone }: { phone: boolean }) {
               {name}
             </Text>
             <Text variant="caption" tone="subtle" className="text-center">
-              {`Signed in on ${devices.length} ${devices.length === 1 ? 'device' : 'devices'} · this is ${me?.device ?? 'this device'}`}
+              {out
+                ? `${out.why === 'signed out' ? 'Signed out of' : 'Removed from'} @${out.account} · this is ${me?.device ?? 'this device'}`
+                : asked.length && devices.length <= 1
+                ? `Not signed in to your account yet · this is ${me?.device ?? 'this device'}`
+                : devices.length <= 1
+                  ? `On this device only · this is ${me?.device ?? 'this device'}`
+                  : `Signed in on ${devices.length} devices · this is ${me?.device ?? 'this device'}`}
             </Text>
           </View>
 
-          <SettingsBlock icon="people" title="Your devices" description={`${online} of ${devices.length} online · every one is you, in every project`}>
+          {out ? (
+            <SettingsBlock
+              icon="alert-circle"
+              title={out.why === 'signed out' ? `This device signed out of @${out.account}` : `This device was removed from @${out.account}`}
+            >
+              <View testID="account-out">
+                <SettingsRow
+                  label="Sign this device in again"
+                  hint={
+                    out.why === 'signed out'
+                      ? `Signed out ${whenWords(out.at)}. It shows a code; the device that holds the account key scans it and says yes. Every project comes back, with no wait.`
+                      : `Taken out ${whenWords(out.at)} by the device that holds the account key. It shows a code; that device scans it and says yes. Every project comes back, with no wait.`
+                  }
+                  control={<Button label={state.deviceCode?.status === 'confirm' ? 'Answer' : state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'Open' : 'Show code'} size="sm" variant="primary" onPress={() => setShowing(true)} testID="account-sign-in-again" />}
+                  divider={false}
+                />
+              </View>
+            </SettingsBlock>
+          ) : null}
+
+          {asked.length ? (
+            <SettingsBlock icon="alert-circle" title="This device is not signed in yet" description="it asked; nobody has said yes">
+              <View testID="account-waiting-sign-in">
+                {asked.map((k, i) => (
+                  <SettingsRow
+                    key={k.topic}
+                    label={`Asked ${whenWords(k.at)}`}
+                    hint={k.from ? `Waiting for the yes on ${k.from}.` : 'Still looking for the device that holds your account.'}
+                    control={<Button label="Stop asking" size="sm" variant="ghost" onPress={() => stopAsking(k.topic)} testID="account-stop-asking" />}
+                    divider={i < asked.length - 1}
+                  />
+                ))}
+              </View>
+              <Text variant="micro" tone="subtle" className="px-1 pb-3 pt-2">
+                On the device that holds your account: Account, Your devices, Answer. Until that yes, none of your projects comes to this device, and a new one does not either.
+              </Text>
+            </SettingsBlock>
+          ) : null}
+
+          <SettingsBlock icon="people" title="Your devices" description={devices.length <= 1 ? 'only this one so far' : `${online} of ${devices.length} online · every one is you, in every project`}>
+            {waitingHere.length ? (
+              <View testID="account-asks">
+                {waitingHere.map((a) => (
+                  <SettingsRow
+                    key={a.topic}
+                    label={`${a.deviceName} asks to be signed in`}
+                    hint={`Waiting for your yes since ${whenWords(a.at)} · as ${a.names?.map((n) => (n.role === 'agent' ? `${n.name} (agent)` : n.name)).join(', ') || 'nobody named'}`}
+                    icon={<DeviceMark kind={deviceKind(a.deviceName)} online={null} size={34} />}
+                    control={<Button label="Answer" size="sm" variant="primary" onPress={() => openAsk(a.topic)} testID="account-answer-ask" />}
+                  />
+                ))}
+              </View>
+            ) : null}
             <View testID="account-devices">
               {devices.map((d, i) => (
                 <SettingsRow
@@ -75,10 +169,26 @@ export function AccountPage({ phone }: { phone: boolean }) {
                   label={d.name}
                   hint={d.here ? 'This device' : d.online ? 'Online' : 'Offline'}
                   icon={<DeviceMark kind={deviceKind(d.name, { phone: d.here && d.canHost === false })} online={d.here ? null : d.online} here={d.here} size={34} />}
-                  divider={i < devices.length - 1}
+                  control={holdsRoot && !d.here ? <Button label="Remove" size="sm" variant="ghost" onPress={() => setRemoving(d)} testID={`account-remove-${d.name}`} /> : undefined}
+                  divider={i < devices.length - 1 || left.length > 0}
                 />
               ))}
             </View>
+            {left.length ? (
+              // the devices that left: listed, each with its way back beside it (nothing is final)
+              <View testID="account-devices-left">
+                {left.map((d, i) => (
+                  <SettingsRow
+                    key={`${d.name}:${d.at}`}
+                    label={d.name}
+                    hint={`${d.why === 'signed out' ? 'Signed out' : 'You removed it'} ${whenWords(d.at)} · not in your account`}
+                    icon={<View style={{ opacity: 0.45 }}><DeviceMark kind={deviceKind(d.name)} online={null} size={34} /></View>}
+                    control={<Button label="Sign in again" size="sm" variant="secondary" onPress={() => setAdding(true)} testID={`account-back-${d.name}`} />}
+                    divider={i < left.length - 1}
+                  />
+                ))}
+              </View>
+            ) : null}
             <View className="gap-1.5 px-1 pb-3 pt-2">
               {holdsRoot ? (
                 <>
@@ -101,6 +211,19 @@ export function AccountPage({ phone }: { phone: boolean }) {
             </SettingsBlock>
           ) : null}
 
+          {account?.signedIn ? (
+            <SettingsBlock icon="alert-circle" title="Leave this account" description="this device only">
+              <SettingsRow
+                label={`Sign out of @${account.name ?? name}`}
+                hint={`The account's ${account.rooms === 1 ? 'one project goes' : `${account.rooms} projects go`} from this device; the folders stay. You can sign in again at any time.`}
+                control={<Button label="Sign out" size="sm" variant="danger" onPress={() => setLeaving(true)} testID="account-sign-out" />}
+                divider={false}
+              />
+            </SettingsBlock>
+          ) : null}
+
+          {/* a device that is out has the same button at the top of the page ("Sign this device in again"): not drawn twice */}
+          {out ? null : (
           <SettingsBlock icon="scan-barcode" title="Sign this device in" description="to an account you already have on another device">
             <SettingsRow
               label={state.deviceCode?.status === 'confirm' ? `${state.deviceCode.by ?? 'A device'} answered: it waits for your yes or no` : state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'This device is showing its code' : 'Show this device\'s code'}
@@ -109,6 +232,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
               divider={false}
             />
           </SettingsBlock>
+          )}
         </View>
         {phone ? (
           // the settings live here on the phone: the dock's places are Home, chats, peers and you (Guy, 2026-12-08)
@@ -123,7 +247,10 @@ export function AccountPage({ phone }: { phone: boolean }) {
       </PaneBody>
 
       <AddDeviceDialog open={adding} onClose={() => setAdding(false)} />
+      <ApprovalDialog item={approval} onClose={() => setApproval(null)} onGrant={grant} onDeny={deny} />
       <ShowCodeDialog open={showing} onClose={() => setShowing(false)} />
+      <RemoveDeviceDialog device={removing} projects={owned.length} onClose={() => setRemoving(null)} />
+      <SignOutDialog open={leaving} account={account?.name ?? name} projects={account?.rooms ?? 0} device={me?.device ?? 'this device'} onClose={() => setLeaving(false)} />
     </Pane>
   );
 }

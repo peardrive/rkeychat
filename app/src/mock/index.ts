@@ -4,7 +4,7 @@
  */
 import { ApiError, type Api } from '../api';
 import type { EventHandlers, EventSink } from '../events';
-import type { Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { AccountInfo, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -402,7 +402,27 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
 const listeners = new Set<EventHandlers>();
 // Invitations this device used, and devices knocking at the owner's projects (the GUI tests make one knock with
 // globalThis.__mockKnock(roomTopic), as a device using an invitation would).
-let mockKnocks: Knock[] = [];
+/** ?signin=waiting: a computer that asked to be signed in to an account and has no answer yet. It is alone on its Account page. */
+const SIGNIN_WAITING = QUERY.get('signin') === 'waiting';
+/**
+ * Leaving an account, on the Account page:
+ *   ?signin=member   this device is signed in to an account whose key another device holds (it can sign out)
+ *   ?signin=out      it signed out
+ *   ?signin=removed  the device that holds the account key removed it
+ * With none of them this device holds the account key: each other device has "Remove", and one device already left.
+ */
+const SIGNIN = QUERY.get('signin');
+const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed';
+let mockAccount: AccountInfo = {
+  holdsKey: !NOT_KEY_HOLDER,
+  signedIn: SIGNIN === 'member',
+  name: 'guy',
+  rooms: SIGNIN === 'member' ? 6 : 0,
+  out: SIGNIN === 'out' ? { at: Date.now() - 2 * 3_600_000, why: 'signed out', account: 'guy' } : SIGNIN === 'removed' ? { at: Date.now() - 26 * 3_600_000, why: 'removed', account: 'guy' } : null,
+  left: NOT_KEY_HOLDER ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out' }],
+};
+const tellAccount = () => setTimeout(() => emit('account', { ...mockAccount, left: [...mockAccount.left] }), 30);
+let mockKnocks: Knock[] = SIGNIN_WAITING ? [{ topic: 'knock-login-1', action: 'login', status: 'waiting', reason: null, at: Date.now() - 36 * 3_600_000, roomName: null, org: null, convTitle: null, from: null, joined: [] }] : [];
 let mockAsking: LoginAsk[] = [];
 // this device's own sign-in code (Account › Sign this device in)
 let mockCode: DeviceCode = { status: 'none' };
@@ -433,7 +453,15 @@ export function mockEventSource(handlers: EventHandlers): EventSink {
   // A recording is being downloaded: the files page shows its bar.
   setTimeout(() => emit('file-progress', { topic: peardrive.topic, hash: ON_ITS_WAY.hash, percent: ON_ITS_WAY.percent }), 300);
   // Someone at the door, and a mention, so the home feed has something to show.
-  setTimeout(() => emit('login-ask', { topic: 'ask-1', device: 'rkey:phone2', deviceName: 'guy-phone', names: [{ name: 'guy', role: 'human' }], room: null, action: 'login', at: Date.now() }), 900);
+  // (a device that is not signed in itself has nobody asking it)
+  if (!SIGNIN_WAITING) {
+    const ask: LoginAsk = { topic: 'ask-1', device: 'rkey:phone2', deviceName: 'guy-phone', names: [{ name: 'guy', role: 'human' }], room: null, action: 'login', at: Date.now() };
+    setTimeout(() => { mockAsking.push(ask); emit('login-ask', ask); }, 900);
+    if (SIGNIN === 'agents') {
+      const back: LoginAsk = { topic: 'ask-agents', device: 'rkey:mini', deviceName: 'mac-mini', names: [{ name: 'guy', role: 'human' }, { name: 'kimi-mini', role: 'agent' }, { name: 'claude-mini', role: 'agent' }], room: null, action: 'login', scanned: true, at: Date.now() - 4 * 60_000 };
+      setTimeout(() => { mockAsking.push(back); emit('login-ask', back); }, 950);
+    }
+  }
   setTimeout(() => {
     const m = msg('rkeychat', '@guy the Zorin fix is in: retry at 5 s, the slow peer is logged. Want a release?', Date.now(), 'b2c3d4e5f6071829');
     peardrive.log.push(m);
@@ -485,7 +513,7 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     const r = key ? find(key) : null;
     return {
-      device: { name: DEVICE, ref: HERE, root: 'rkey:guy', canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
+      device: { name: DEVICE, ref: HERE, root: NOT_KEY_HOLDER ? null : 'rkey:guy', canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
       rooms: [...rooms.values()].map(summary),
       canTranscribe: false,
       current: r ? snapshot(r, conv ?? 'main') : null,
@@ -643,7 +671,34 @@ export const mockApi: Api = {
   },
   async devices() {
     await sleep(LATENCY);
-    return DEVICES;
+    return SIGNIN_WAITING || mockAccount.out ? DEVICES.filter((d) => d.here) : [...DEVICES];
+  },
+  async account() {
+    await sleep(LATENCY);
+    return { ...mockAccount, left: [...mockAccount.left] };
+  },
+  async signOut() {
+    await sleep(LATENCY * 4);
+    if (!mockAccount.signedIn) throw new ApiError(400, 'this device is not signed in to an account');
+    const left = [...rooms.values()].map((r) => r.name);
+    rooms.clear();
+    mockAccount = { ...mockAccount, signedIn: false, rooms: 0, out: { at: Date.now(), why: 'signed out', account: 'guy' } };
+    setTimeout(() => emit('rooms', []), 30);
+    tellAccount();
+    return { signedOut: true as const, account: 'guy', left, kept: [], told: left.length };
+  },
+  async removeDevice({ device, agents }) {
+    await sleep(LATENCY * 3);
+    if (!mockAccount.holdsKey) throw new ApiError(400, 'a device is removed from the device that holds the account key; this one does not');
+    const i = DEVICES.findIndex((d) => d.ref === device || d.name === device);
+    if (i < 0) throw new ApiError(400, `not one of your devices: ${device}`);
+    if (DEVICES[i].here) throw new ApiError(400, 'this device holds the account key: it is not removed from its own account');
+    const [d] = DEVICES.splice(i, 1);
+    mockAccount = { ...mockAccount, left: [{ name: d.name, at: Date.now(), why: 'removed' }, ...mockAccount.left.filter((x) => x.name !== d.name)] };
+    tellAccount();
+    // the computer called zorin runs two agents that are in a project in their own right
+    const runs = d.name === 'zorin' ? ['kimi-zorin', 'claude-zorin'] : [];
+    return { removed: d.name, rooms: rooms.size, why: 'removed', agents: agents ? runs : [], stays: agents ? [] : runs.map((name) => ({ name, rooms: ['rKeyChat Lab'] })) };
   },
   async pendingProjects() {
     await sleep(LATENCY);
@@ -967,6 +1022,8 @@ export const mockApi: Api = {
     mockAsking = mockAsking.filter((x) => x.topic !== topic);
     // a device signed in is a device of the account from then on
     if (a?.scanned && !DEVICES.some((d) => d.name === a.deviceName)) DEVICES.push({ ref: a.device, name: a.deviceName, online: true, here: false });
+    // and one that had left is back
+    if (a && mockAccount.left.some((x) => x.name === a.deviceName)) { mockAccount = { ...mockAccount, left: mockAccount.left.filter((x) => x.name !== a.deviceName) }; tellAccount(); }
     return { granted: a?.deviceName ?? 'guy-phone', rooms: a?.room ? undefined : rooms.size };
   },
   async debugNotes() {

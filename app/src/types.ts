@@ -140,6 +140,26 @@ export type AgentRule = { role?: string; wake?: 'order' | 'mention' | 'backup'; 
 /** One of the owner's own devices (`GET /api/devices`); this one first, with `here: true`. */
 export type Device = { ref: string; name: string; online: boolean; here: boolean; /** On the `here` entry: can this device hold a project folder (false on a phone). */ canHost?: boolean };
 
+/**
+ * `GET /api/account`: where this device stands with accounts (docs/how-a-device-signs-in.md, "Leaving an account").
+ * `holdsKey`: it holds an account key (it adds and removes devices). `signedIn`: it is a device of an account whose
+ * key another device holds. `out`: it left that account, by signing out or by being removed there. `left`: on the
+ * device that holds the key, the devices that left and are not back (a name and a date; the way back is a sign-in).
+ */
+export type AccountInfo = {
+  holdsKey: boolean;
+  signedIn: boolean;
+  name: string | null;
+  rooms: number;
+  out: { at: number; why: 'signed out' | 'removed'; account: string } | null;
+  left: DeviceLeft[];
+};
+export type DeviceLeft = { name: string; at: number; why: 'signed out' | 'removed' };
+/** `POST /api/devices/remove`: what went, and the agents of that device that stay in a project of their own. */
+export type DeviceRemoved = { removed: string; rooms: number; why: string; agents: string[]; stays: { name: string; rooms: string[] }[] };
+/** `POST /api/account/signout`: the projects taken off this device, the ones kept for an agent that runs here. */
+export type SignedOut = { signedOut: true; account: string; left: string[]; kept: string[]; told: number };
+
 /** `POST /api/projects` when another device is asked to create the project. */
 export type PendingProject = { pending: true; asked: string; via: string; id: string; online: boolean };
 
@@ -445,6 +465,7 @@ export type Events = {
   'login-ask': LoginAsk;
   /** This device's own sign-in code changed state (never the code itself). */
   'device-code': DeviceCode;
+  account: AccountInfo;
   knocks: { knocks: Knock[]; asking: LoginAsk[] };
   'agent-state': { topic: string; name: string; conv: string; state: AgentState };
   'agent-error': { topic: string; name: string; conv?: string; error: string };

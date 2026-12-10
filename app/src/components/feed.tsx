@@ -2,7 +2,7 @@
  * The store's feed items as PearKit `ActivityItem`s, and the dialog an approval opens: a device knocking, an
  * agent's permission, or a proposal to delete a space (approved only on the device that holds it).
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Dialog, Text, Toggle, useToast, type ActivityItem } from '../kit';
 import { useStore } from '../store/context';
@@ -27,9 +27,14 @@ export function toActivityItems(feed: FeedItem[], grant: (topic: string) => void
   }));
 }
 
-export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string, wake?: boolean) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
+export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string, wake?: boolean, agents?: boolean) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
   const ask = item?.ask;
   const perm = item?.permission;
+  // A device that signs in is the device and its person. The agents that run on it come into every project of the
+  // account only when the person who says yes says that too (2026-12-10; off each time the dialog opens).
+  const [withAgents, setWithAgents] = useState(false);
+  useEffect(() => setWithAgents(false), [item?.id]);
+  const itsAgents = ask && ask.action !== 'room' ? (ask.names ?? []).filter((n) => n.role === 'agent').map((n) => n.name) : [];
   if (item?.proposal) return <ProposalDialog proposal={item.proposal} onClose={onClose} />;
   if (perm) {
     const say = (choice: string) => { onAnswer?.(perm.topic, perm.id, choice); onClose(); };
@@ -70,7 +75,7 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
         ask ? (
           <>
             <Button label="No" variant="danger" onPress={() => { onDeny(ask.topic); onClose(); }} />
-            <Button label="Let in" variant={ask.action === 'room' ? 'secondary' : 'primary'} onPress={() => { onGrant(ask.topic); onClose(); }} />
+            <Button label="Let in" variant={ask.action === 'room' ? 'secondary' : 'primary'} onPress={() => { onGrant(ask.topic, false, ask.action !== 'room' && withAgents); onClose(); }} />
             {ask.action === 'room' ? <Button label="Let in, with the agents" variant="primary" onPress={() => { onGrant(ask.topic, true); onClose(); }} /> : null}
           </>
         ) : null
@@ -84,6 +89,16 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
           <Text variant="micro" tone="subtle" numberOfLines={1}>
             {ask.device}
           </Text>
+          {itsAgents.length ? (
+            <View className="pt-2" testID="approval-agents">
+              <Toggle
+                value={withAgents}
+                onValueChange={setWithAgents}
+                label={`Also put its ${itsAgents.length === 1 ? 'agent' : 'agents'} into every project`}
+                description={`${itsAgents.join(', ')}. Off: the device and its person are signed in, and ${itsAgents.length === 1 ? 'the agent stays' : 'the agents stay'} in the projects ${itsAgents.length === 1 ? 'it is' : 'they are'} in already.`}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </Dialog>

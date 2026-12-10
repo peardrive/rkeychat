@@ -5,11 +5,15 @@ import { join, resolve, basename } from 'node:path'
 import { cleanPlaces, learnedPlaces, placeFor } from './places.js'
 import { trashFolder, trashRefusal } from './trash.js'
 
+// after a sign-in, how long a record that still says "this device is out" is taken for an old one (see #leftAccount)
+const SIGN_IN_GRACE = Number(process.env.RKEYCHAT_SIGN_IN_GRACE_MS) || 5 * 60_000
+
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
 const canHost = () => typeof Bare === 'undefined'
 
 import { slug, requestsFor, requestOf, pendingProjectsOf } from './project-requests.js'
 import { existsSync, readFileSync, appendFileSync, mkdirSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { loadSettings, saveSettings } from './glossary.js'
 import { DOWNLOAD_MODES, downloadRule } from './file-keep.js'
@@ -19,7 +23,7 @@ import { createCore } from 'pearcore/src/core.js'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, readKeyFile } from './config.js'
 import { RoomStore } from './store.js'
-import { Room } from './room.js'
+import { Room, DEVICE_REMOVED, SIGNED_OUT } from './room.js'
 import { AgentRunner, askSettings } from './agents.js'
 import { parseTools, resolveTools, describeTools } from './tools.js'
 import { providerSettings, checkPermissionMode, checkModel, checkProviderName, checkBaseUrl, checkAutoLimit, describeProviders, describeRun, MODE_WORDS, PERMISSION_MODES } from './seat-settings.js'
@@ -157,10 +161,16 @@ export class App extends EventEmitter {
     })
     // a proposal (or its answer) between the owner's devices: the pages show it under Activity
     room.on('record', (rec) => { if (rec.kind === 'control' && (rec.action === 'propose' || rec.action === 'resolve')) this.emit('proposals-changed') })
+    // a device of the account signed out by itself: the device that holds the account key writes it down
+    room.on('record', (rec) => { if (rec.kind === 'control' && rec.action === 'device-out') this.#deviceOutSaid(rec, room).catch((err) => console.error('[account]', err.message)) })
+    // this device was taken out of the account (the record the root signed says so): the project goes from here
+    room.on('chain', () => this.#leftAccount(room))
     room.on('invite', async ({ card, code, from }) => {
       try {
         const inv = cardFrom({ card, code })
         if (this.rooms.has(inv.topic) || inv.root !== rcfg.root) return
+        // this device signed out and the account has not written it down yet: it takes no new project meanwhile
+        if (this.cfg.signedOut && this.#ownersDevice(room)) return
         await this.joinRoom(inv)
         console.log(`joined "${inv.name}" (invited via "${from}")`)
       } catch (err) { console.error('[invite]', err.message) }
@@ -174,6 +184,8 @@ export class App extends EventEmitter {
     // a config key that the room doesn't know is the silent way an agent goes deaf: say so
     const check = () => { for (const [name, p] of Object.entries(participants)) { const ref = room.local[name]?.signer.ref; if (room.state && ref && !room.state.isActive(ref)) console.error(`[${rcfg.name}] WARNING: ${name}'s key on this device (${ref.slice(0, 24)}…) is ${room.state.status(ref)} here; it can't post or be woken. Ask the owner for an invitation to "${rcfg.name}" and use it here: rkeychat room join LINK.`) } }
     room.on('chain', check); setTimeout(check, 3000).unref?.()
+    // the record read from disk at the start may already say this device was taken out of the account
+    setTimeout(() => { if (this.rooms.get(rcfg.topic)?.room === room) this.#leftAccount(room) }, 3200).unref?.()
     this.emit('room-added', this.rooms.get(rcfg.topic))
     // what this room already holds for us: a close we missed, or project requests still to honour (one that
     // arrived while the daemon was down, or failed last time)
@@ -663,6 +675,157 @@ export class App extends EventEmitter {
     if (!carrier) throw new Error(`no room shared with ${dev.name} where you can ask`)
     const rec = await carrier.requestProject(human, { title: name, home: { device: dev.ref, name: dev.name }, prompt, org })
     return { asked: dev.name, via: carrier.cfg.name, id: rec.id, online: dev.online }
+  }
+
+  // ---------- leaving an account (docs/how-a-device-signs-in.md, "Leaving an account") ----------
+  //
+  // Guy, 2026-12-10: "lets go ahead and build the way to EXIT an account and then sign back in", and: "the device
+  // itself can "sign out" or the main/warm key can also kick it out. leaving should work from both sides".
+  //
+  // Both ways end in the same record: the device that holds the account key cuts, in every project of the account,
+  // the owner's person on that device and the device's own key (room.removeDevice). A device that signs out says so
+  // in a signed note and takes the projects off itself; the account's device reads the note and makes the cut.
+  // Because every cut is the root's, the way back is the sign-in itself and nothing else: no wait, no second
+  // consent, the same keys put back (room.approve, asOwner).
+
+  /** Where this device stands: { holdsKey, signedIn, name, rooms, out } (`out`: it left, { at, why, account }). */
+  account () {
+    const theirs = this.#accountRooms()
+    // a device that signed out by itself may still hold a project for an agent of its own, with its person in the
+    // record until the account's device has written the sign-out down: it is out all the same
+    const signedIn = theirs.length > 0 && this.cfg.signedOut?.why !== SIGNED_OUT
+    return { holdsKey: [...this.rooms.values()].some(({ room }) => room.isOwner), signedIn, name: this.human, rooms: theirs.length, out: signedIn ? null : this.cfg.signedOut ?? null }
+  }
+
+  /** The projects this device holds as one of the owner's devices, without being the one that holds the key. */
+  #accountRooms () { return [...this.rooms.values()].map((r) => r.room).filter((room) => !room.isOwner && this.#ownersDevice(room)) }
+
+  // This device signs out: it says so (a signed note in every project of the account, so any device that is up
+  // carries it to the one that holds the key), then takes those projects off itself. The folders stay. Nothing is
+  // cut by this device: a key that removed itself could not be put back by a sign-in (rKey asks a new consent per
+  // project for that), and the account's own cut can.
+  async signOut ({ wait = 2000 } = {}) {
+    const human = this.human
+    const rooms = this.#accountRooms()
+    if (!rooms.length || !human) throw new Error(this.cfg.root && [...this.rooms.values()].some(({ room }) => room.isOwner) ? 'this device holds the account key: there is nothing to sign out of here' : 'this device is not signed in to an account')
+    const id = randomBytes(8).toString('hex')
+    // kept, and given to the account at the next sign-in: a note that arrives late must not put this device out again
+    this.cfg.outs = [...(this.cfg.outs ?? []), id].slice(-20)
+    this.cfg.signedOut = { at: Date.now(), why: SIGNED_OUT, account: rooms[0].ownerName() ?? human }
+    saveConfig(this.cfg)
+    let told = 0
+    for (const room of rooms) {
+      // "told" counts the projects where another device of the account was connected to hear it
+      const heard = room.ownDevices().some((d) => !d.here && d.online)
+      try { await room.control(human, 'device-out', { out: { device: this.device.ref, id } }); if (heard) told++ } catch (err) { console.error(`[${room.cfg.name}] sign out:`, err.message) }
+    }
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait)) // a moment for the note to reach the devices that are up
+    const left = []; const kept = []
+    for (const room of rooms) {
+      // an agent of this device that is in the project in its own right stays there, and the project with it
+      if (room.othersOn(this.device.ref).length) { kept.push(room.cfg.name); continue }
+      try { await this.removeRoom(room.topic, { closed: true }); left.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] sign out:`, err.message) }
+    }
+    // what this device was still asking for (a code it shows) goes as well
+    await this.login?.unshow?.().catch(() => {})
+    console.log(`[account] this device signed out of @${this.cfg.signedOut.account}: ${left.length} project(s) taken off it${kept.length ? `, ${kept.length} kept for the agents that run here` : ''}; said in ${told}`)
+    this.emit('account-changed'); this.emit('rooms-changed')
+    return { signedOut: true, account: this.cfg.signedOut.account, left, kept, told }
+  }
+
+  // A 'device-out' note arrived on the device that holds the account key. A device signs out only itself: the
+  // note counts when its author is the owner's person ON the device it names. A note from a sign-out that a later
+  // sign-in already left behind (its id came with that sign-in's request) is passed over.
+  async #deviceOutSaid (rec, room) {
+    const { device, id } = rec.out ?? {}
+    if (!room.isOwner || !device || device === this.device.ref) return
+    if (id && (this.cfg.voidedOuts ?? []).includes(id)) return
+    if (!room.personOn(rec.author, device)) return
+    const r = await this.removeDevice(device, { why: SIGNED_OUT })
+    console.log(`[account] ${r.removed} signed out: taken out of ${r.rooms} project(s)`)
+  }
+
+  /** A sign-in leaves the device's earlier sign-outs behind (login.js, when it lets a device in). */
+  voidOuts (ids) {
+    const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && /^[0-9a-f]{16}$/.test(x))
+    if (!list.length) return
+    this.cfg.voidedOuts = [...new Set([...(this.cfg.voidedOuts ?? []), ...list])].slice(-200)
+    saveConfig(this.cfg)
+  }
+
+  // On the device that holds the account key: take another device out of the account, in every project the account
+  // owns. `key`: the device's key, or its name when only one device has it. `agents`: the agents that run on it and
+  // are in a project in their own right go from that project too (without it they stay where they are, and the
+  // device with them, there only).
+  async removeDevice (key, { agents = false, why = DEVICE_REMOVED } = {}) {
+    const owned = [...this.rooms.values()].map((r) => r.room).filter((room) => room.isOwner && room.chain)
+    if (!this.cfg.root || !owned.length) throw new Error('a device is removed from the device that holds the account key; this one does not')
+    const known = new Map()
+    for (const room of owned) for (const m of room.members()) if (m.label?.startsWith('device:')) known.set(m.ref, m.label.slice(7))
+    let ref = known.has(key) ? key : null
+    if (!ref) {
+      const named = [...known].filter(([, n]) => n === key).map(([r]) => r)
+      const mine = named.filter((r) => owned.some((room) => room.ownDevices().some((d) => d.ref === r)))
+      const pick = mine.length ? mine : named
+      if (pick.length > 1) throw new Error(`more than one device is called ${key}: name it by its key`)
+      ref = pick[0] ?? null
+    }
+    if (!ref) throw new Error(`not one of your devices: ${key}`)
+    if (ref === this.device.ref) throw new Error('this device holds the account key: it is not removed from its own account')
+    let rooms = 0; const stays = new Map(); const gone = new Set()
+    for (const room of owned) {
+      try {
+        const r = await room.removeDevice(ref, { agents })
+        if (r.persons.length || r.device || r.agents.length) rooms++
+        r.agents.forEach((n) => gone.add(n))
+        for (const n of r.stays) stays.set(n, [...(stays.get(n) ?? []), room.cfg.name])
+      } catch (err) { console.error(`[${room.cfg.name}] remove ${known.get(ref)}:`, err.message) }
+    }
+    if (!rooms) throw new Error(`not one of your devices: ${known.get(ref) ?? key}`)
+    // which device left, when and how: kept here, on the device that made the cut (a name and a date, nothing else)
+    this.cfg.devicesOut = [...(this.cfg.devicesOut ?? []).filter((d) => d.ref !== ref), { ref, name: known.get(ref), at: Date.now(), why }].slice(-50)
+    saveConfig(this.cfg)
+    if (why === DEVICE_REMOVED) console.log(`[account] ${known.get(ref)} was removed from the account: ${rooms} project(s)`)
+    this.emit('account-changed'); this.emit('rooms-changed')
+    return { removed: known.get(ref), ref, rooms, why, agents: [...gone], stays: [...stays].map(([name, where]) => ({ name, rooms: where })) }
+  }
+
+  /** On the device that holds the account key: the devices that left the account and are not back
+   *  [{ name, at, why: 'removed' | 'signed out' }], newest first. They come back by signing in again. */
+  devicesOut () {
+    const inNow = new Set(this.devices().map((d) => d.ref))
+    return (this.cfg.devicesOut ?? []).filter((d) => !inNow.has(d.ref)).map(({ name, at, why }) => ({ name, at, why })).sort((a, b) => b.at - a.at)
+  }
+
+  // The record of a project says this device's person was taken out of the account (the root's own cut, read from
+  // the chain: nothing a device beside this one could have made up). The project goes from this device, as it does
+  // when the owner deletes one; a project where an agent of this device is a member in its own right stays.
+  #leftAccount (room) {
+    const topic = room.topic
+    if (!this.rooms.has(topic) || room.isOwner) return
+    const out = room.leftAccount()
+    if (!out) {
+      // the newer record says this device is in again (it was read from disk a moment before the new one came)
+      if (this.cfg.signedOut?.why === DEVICE_REMOVED && this.cfg.signedOut.topic === topic && this.#ownersDevice(room)) { delete this.cfg.signedOut; saveConfig(this.cfg); this.emit('account-changed') }
+      return
+    }
+    // Just signed in: a device that has not heard of it yet can hand this one the older record first (a project
+    // that was just joined takes the first record it is given, and the newer one a moment later). Look again then.
+    const since = Date.now() - (this.cfg.signedInAt ?? 0)
+    if (since >= 0 && since < SIGN_IN_GRACE) {
+      const t = setTimeout(() => { if (this.rooms.get(topic)?.room === room) this.#leftAccount(room) }, SIGN_IN_GRACE - since + 1000); t.unref?.()
+      return
+    }
+    if (!this.cfg.signedOut) {
+      this.cfg.signedOut = { at: out.at || Date.now(), why: DEVICE_REMOVED, account: room.ownerName() ?? this.human, topic }
+      saveConfig(this.cfg)
+      console.log(`[account] this device was removed from @${this.cfg.signedOut.account} by the device that holds the account key`)
+      this.emit('account-changed')
+    }
+    if (this.leaving?.has(topic) || room.othersOn(this.device.ref).length) return
+    this.leaving ??= new Set()
+    this.leaving.add(topic)
+    this.removeRoom(topic, { closed: true }).catch((err) => console.error(`[${room.cfg.name}] leaving the account:`, err.message)).finally(() => this.leaving.delete(topic))
   }
 
   // Is this device's person one of the room owner's own keys (the owner's computer, the owner's phone)?

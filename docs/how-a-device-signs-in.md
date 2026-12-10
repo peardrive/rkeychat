@@ -306,6 +306,132 @@ Every message is also signed by the sending device's key, by pearcore.
 | answers `login-ok` with cards of some other account | only cards of the account that answered are joined (step 8) |
 | shows you a code from a machine that is not the one in front of you | you: the name and the key on both screens (step 6) |
 
+## Leaving an account
+
+Built 2026-12-10. Guy: "lets go ahead and build the way to EXIT an account and then sign back in", and: "by exit i
+mean the device itself can "sign out" or the main/warm key can also kick it out. leaving should work from both
+sides". It follows the removal rule of 2026-12-02 ("i want nothing to feel trapped or irrevocable in this system"):
+both ways out have the way back beside them, and the way back has no wait.
+
+### The short version
+
+- **Sign out** is pressed on the device that leaves. **Remove** is pressed on the device that holds the account key.
+- Both end in the same place: in every project the account owns, the account key cuts that device and the owner's
+  person on it. The device stops receiving those projects, nothing it says there is accepted, and it takes them off
+  its own list. The folders on it stay.
+- **Signing in again is the ordinary sign-in** (the code on the device, a yes on each side). The same keys are let
+  in again, with no wait, as often as you like.
+- The devices that left stay listed on the account's device, with what happened and "Sign in again" beside them.
+- An agent that lives on the leaving device and is in a project is **not** taken out with it, unless you say so.
+
+### What "in the account" means in the record
+
+There is no account record. A device is in the account because, in each project the account owns, two lines stand
+under the account key: `device:<name>` (the device's own key) and `<person>@<device>` (the owner's person on it).
+Leaving is the account key's cut of those two lines, in every owned project (`Room.removeDevice`, src/room.js).
+Only the account key writes to a project's record, so only the device that holds it can make the cut.
+
+The member rules know three reasons for a cut (removed, compromised, banned) and none was added. Both ways of
+leaving are a plain "removed". **Which way it was** is kept outside the record: on the account's device in
+`devicesOut` (a name, a date, "signed out" or "removed": nothing else), on the leaving device in `signedOut`.
+
+### Remove: from the device that holds the account key
+
+Account › Your devices › **Remove** on a device's row, or `rkeychat device remove NAME`
+(`Daemon.removeDevice`, `POST /api/devices/remove`).
+
+1. The dialog says where it applies (every project you own), that the folders on that device stay, and that it can
+   be signed in again at any moment.
+2. For each owned project: the cut is written, **sent**, and only then is the device taken off the list of who may
+   read (pearcore sends nothing to a device that is off that list, so the order matters: the device has to hear
+   that it is out).
+3. The removed device reads the cut in the record (`Room.leftAccount`), writes down "removed from @account", takes
+   the account's projects off its list, and its Account page says so with **Sign this device in again**.
+4. The account's device lists it under the devices: "You removed it today · not in your account", with **Sign in
+   again**.
+
+Never itself: the device that holds the key cannot remove itself. Never sideways: a device that was signed in holds
+no account key and removes nobody. Never a guest's computer: that is "Remove…" on the person, in the project.
+
+### Sign out: from the device that leaves
+
+Account › Leave this account › **Sign out**, or `rkeychat logout` (`Daemon.signOut`, `POST /api/account/signout`).
+
+1. The device writes a signed note, `device-out`, into every project of the account: "this device signs itself
+   out", with the device's key and a number for this sign-out. Only the owner's own person on that very device may
+   write it (`Room.personOn`); a note from anybody else is not admitted.
+2. It takes the account's projects off its own list at once. It does not wait for an answer.
+3. The device that holds the account key reads the note and makes the same cut as a Remove, recorded as "signed
+   out" (`#deviceOutSaid`).
+4. If no device of the account was connected to hear the note, the device says so. It is out on its own side; the
+   account goes on listing it until the note is heard or it is removed there.
+
+The device does not cut itself in the record. A key that cut itself has to give a fresh consent to come back; one
+the account key cut is simply let in again.
+
+### Coming back
+
+The ordinary sign-in, steps 1 to 8 above. Two things make it safe to do at once:
+
+- **An old sign-out cannot put the device out again.** The request carries the numbers of the device's earlier
+  sign-outs; the account's device marks them as done (`voidOuts`). A note that arrives late is then ignored.
+- **A grace of five minutes after a sign-in.** For a moment the new device can hold a record that still says "out"
+  (the old one, before the newer one arrives). In that time such a record is taken for an old one and looked at
+  again when the time is up (`#leftAccount`, `SIGN_IN_GRACE`).
+
+### A device that was off when it was removed
+
+A device that is connected hears the cut just before it is taken off the list of readers. One that was off never
+hears it: from then on nothing is sent to it, the record that says it is out included. It would go on listing the
+projects, and saying "signed in", for ever. (The first two-device proof of 2026-12-10 showed exactly that: 90 seconds
+after its start it still listed three projects.)
+
+So when a device that the record says is out connects and announces that it holds a project, **any device still in
+that project tells it**, on that one connection (`Room.#tellOut`, src/space-tell.js): the member record up to the
+statement that took it out, and nothing written after. The record is signed by the project's key, so the device
+checks it like any other. No agent, no person, nothing to press.
+
+- A device that has just started connects before its projects listen. So the telling is said again after 5 and
+  25 seconds, while that device is still connected and still out.
+- It is told once per removal, at most every half minute. A device let back in and removed again a moment later is
+  told again at once.
+
+### The agents on the device
+
+- **At a sign-in** the device and its person are signed in. Its agents are **not** put into every project unless
+  the one who says yes switches "Also put its agents into every project" on (`rkeychat invitations grant TOPIC
+  --with-agents`, `rkeychat device add 'LINK' --with-agents`). An agent that is already in a project stays there.
+- **At a Remove or a Sign out** an agent of that device that is in a project stays in it, and the device stays in
+  that one project with it (an agent cannot speak without its device). The device says it is out of the account
+  and keeps those projects. "Also remove the agents that run on it" (`--with-agents`) takes them out too.
+
+### What is proven, and where
+
+Two practice devices on a private network on the MacBook, 2026-12-10, run three times; the third run passes all 34
+checks: sign in (its agent in no project); `rkeychat logout` (the projects go, the account lists "signed out", a
+project made meanwhile does not reach it); sign in again (all three projects, read and heard, still in half a minute
+later); `rkeychat device remove` while connected (the projects go from it in the same second, nothing it says is
+heard); back in at once; removed **while it was off** (it learns it within a second of its start, and the project
+made after the removal never reaches it, nor anything said after); back in (it now reads what was said while it was
+out); the yes "with agents"; removed with its agent in a project (it keeps those projects and says it is out);
+`--with-agents` (the agent goes too).
+
+The tests: test/leaving-an-account.test.js, test/device-sign-in.test.js ("Leaving an account and coming back").
+The page: the live dev page with `?signin=member`, `?signin=out`, `?signin=removed`, `?signin=agents`, on a phone
+and a desktop.
+
+**Not proven:** anything on the real devices. The MacBook has the code after a ship, the phone after an install,
+the Linux machine after a pull.
+
+### Still open
+
+- A sign-out nobody of the account heard: the account lists the device until its note is heard or it is removed
+  there. The note is not said again later by itself.
+- A device that dropped a project goes on naming it to the devices it connects to until it is started again
+  (pearcore keeps the name). It costs a telling, nothing else.
+- Agents with a seat in one conversation of a project: they stay with their project like any agent of the device.
+  Whether a Remove should stop the seats is a question for the agents work (roadmap).
+
 ## What it does not do, and open questions (2026-12-09)
 
 1. ~~The new device does not ask its own person.~~ **Closed the same day**: it asks, with both keys, and signs
@@ -315,8 +441,9 @@ Every message is also signed by the sending device's key, by pearcore.
    so it cannot scan a new device's code today. Passing the code on to the key's device is not simple: the code
    is a credential and a project is read by all its members. It needs a channel only your own devices read, or
    the code sealed to the key device's key. Not built.
-3. **Every name on the device comes with it** (its agents too). They are listed before the yes; they cannot be
-   picked one by one yet.
+3. ~~Every name on the device comes with it (its agents too).~~ **Changed 2026-12-10**: the device and its person
+   come; its agents only when the one who says yes switches that on ("Leaving an account", the agents). They still
+   cannot be picked one by one.
 4. **Only projects your account owns** are handed over. A project owned by someone else, that you are a guest
    in, is not: its owner decides who is in it.
 5. **A device that had its own account key keeps it** after signing in to another account. It is not used for
@@ -335,6 +462,11 @@ rkeychat invitations                # on the account's device: the request, with
 rkeychat invitations grant TOPIC    # yes        (or: rkeychat device add 'LINK' --yes)
 rkeychat invitations deny TOPIC     # no
 rkeychat login cancel               # on the new device: take the code away
+
+rkeychat account                    # where this device stands: holds the key, signed in, signed out, removed
+rkeychat logout                     # on a signed-in device: sign it out of the account
+rkeychat device list                # on the account's device: the devices in the account, and the ones that left
+rkeychat device remove NAME         # take a device out       (--with-agents: its agents too)
 ```
 
 Without touching real data: the practice profile (`npm start -- --practice`) is one device with its own data and
@@ -357,6 +489,9 @@ device. On the live dev page (`npm --prefix app run dev:phone`) both dialogs run
   nothing at the account's device before the first one, post from the new device, a project made afterwards
   arriving by itself, the refusal of a device that is already somebody, the no on the new device. The classic
   page (`src/ui/index.html`) the same way, in a browser.
+- Leaving (2026-12-10): `test/leaving-an-account.test.js` (remove, sign out, sign in again, a guest's computer with
+  the same name, the agents, the telling of a device that was off) and the GUI tests named "leaving, phone" and
+  "leaving, desktop". The two-device proof is under "Leaving an account", above.
 
 Not proven until a ship: the Mac's own camera reading a code (the permission is asked under the app's name), and
 the phone app.

@@ -103,8 +103,25 @@ a statement it does not know says so above its members list ("This device runs a
 this project.").
 
 Not built yet: the same lines in History with their Undo; the "everywhere" list carried to the owner's other
-devices (it is kept on the device that removed); a screen on the removed device that says it was removed (it keeps
-the project in its list and sees nothing new); removing one's own second device from here (Settings, Devices).
+devices (it is kept on the device that removed); a screen on a removed **guest's** device that says it was removed
+(it keeps the project in its list and sees nothing new).
+
+## Your own devices: sign out, remove, sign in again
+
+Built 2026-12-10 (Guy: "the device itself can "sign out" or the main/warm key can also kick it out. leaving should
+work from both sides"). The same rule as for people: nothing is final, the way back is beside each way out, and it
+has no wait.
+
+- **Sign out** (Account › Leave this account, on the device that leaves; `rkeychat logout`): the account's projects
+  go from that device, the folders stay.
+- **Remove** (Account › Your devices, on the device that holds the account key; `rkeychat device remove NAME`): the
+  same, decided from the other side. A device that was off is told when it comes back.
+- **Sign in again**: the ordinary sign-in. The device's page says "This device signed out of / was removed from
+  @account" with the button; the account's device lists the devices that left with "Sign in again".
+- An agent of that device that is in a project stays, and the device with it in that project only, unless the
+  agents are removed too.
+
+Step by step: docs/how-a-device-signs-in.md, "Leaving an account".
 
 ## Gestures
 

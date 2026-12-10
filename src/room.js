@@ -19,13 +19,24 @@ import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_A
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 import { askUntilArrived, announceToAll } from './space-ask.js'
+import { recordUpTo, sendToOne } from './space-tell.js'
 
 // record kinds the chat feed never shows as lines of their own (reactions and removals are applied to the
 // messages they point at; invites are addressed to one device)
 export const FEED_SKIP = ['react', 'redact', 'invite']
 // controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone; 'propose' and
 // 'resolve' are one of the owner's devices asking for something only the device with the room's key may do
-export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow']
+export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out']
+// The two ways a device leaves the owner's account: the owner takes it out, or it signs out by itself (and the
+// device that holds the account key writes that down). In the record both are the root's plain removal of the
+// owner's person on that device, so both are undone by a new sign-in and by nothing else; which of the two it was
+// is remembered by the device that made the cut and by the device that left (docs/how-a-device-signs-in.md,
+// "Leaving an account"). rKey knows three reasons for a removal and these add none.
+export const DEVICE_REMOVED = 'removed'
+export const SIGNED_OUT = 'signed out'
+// telling a device that is out (Room.#tellOut): at most once per removal in this long, and said again after these waits
+const TELL_OUT_EVERY = 30_000
+const TELL_OUT_AGAIN = [5_000, 25_000]
 // what a device may propose (docs/removing-and-deleting.md)
 export const PROPOSALS = ['delete']
 const PROPOSAL_TTL = 30 * 86_400_000
@@ -99,8 +110,8 @@ export class Room extends EventEmitter {
     const { emitter } = this.core
     emitter.on('SpaceMessage', (e) => this.#onSpaceMessage(e).catch((err) => this.emit('error', err)))
     // a device connected, or said what it holds: files that had nobody to ask may have somebody now
-    emitter.on('Connection', ({ topics }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles(); this.keepFilesSoon() } })
-    emitter.on('SpaceHashList', ({ topics }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles(); this.keepFilesSoon() } })
+    emitter.on('Connection', ({ topics, publicKey }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles(); this.keepFilesSoon(); this.#tellOut(publicKey) } })
+    emitter.on('SpaceHashList', ({ topics, message }) => { if (topics.includes(this.topic)) { this.#hello(); this.announceFiles(); this.keepFilesSoon(); this.#tellOut(message?.publicKey) } })
     emitter.on('SpaceSync', () => this.#hello())
     if (DEBUG) {
       emitter.on('Reject', (ctx) => console.error('[pearcore reject]', JSON.stringify(ctx).slice(0, 300)))
@@ -182,7 +193,42 @@ export class Room extends EventEmitter {
     }, 300)
   }
 
-  // Live transport view: how many swarm connections we hold to members of this room.
+  // A device that was taken out while it was off comes back still listing this project: it is off the read list,
+  // so nothing reached it, the record that says it is out included (space-tell.js). When such a device says it
+  // holds this project, a device still in it sends it the record up to the statement that took it out, and
+  // nothing written after.
+  #tellOut (peerKey, again = 0) {
+    const key = typeof peerKey === 'string' ? peerKey : peerKey ? Buffer.from(peerKey).toString('hex') : null
+    if (!key || !this.chain || this.stopped) return
+    const ref = edRef(key)
+    const s = this.state
+    if (!s?.can(this.device.ref, SCOPES.host) || s.isActive(ref)) return
+    const members = this.members()
+    const d = members.find((m) => m.ref === ref && m.label?.startsWith('device:'))
+    if (!d) return // never a device of this project
+    const dev = d.label.slice(7)
+    const entries = recordUpTo(this.chain.toJSON(), [ref, ...members.filter((m) => m.device === dev).map((m) => m.ref)])
+    if (!entries.length) return
+    // Once per removal and half a minute: the mark is the length of what was told, so a device let back in and
+    // removed again a moment later is told again at once, and it is written only when something was really sent.
+    const told = (this.toldOut ??= new Map())
+    const last = told.get(key)
+    if (!again && last && last.n === entries.length && Date.now() - last.at < TELL_OUT_EVERY) return
+    if (last?.busy) return
+    told.set(key, { ...last, busy: true })
+    this.space()
+      .then((space) => sendToOne(this.core, space, envelope('chain', { entries, pending: [] }), key))
+      .then((n) => {
+        if (!n) { told.set(key, { ...last, busy: false }); return }
+        told.set(key, { at: Date.now(), n: entries.length })
+        if (!again) console.error(`[${this.cfg.name}] ${dev} is no longer in this project and still listed it: told it so`)
+        // A device that has just started connects before its projects listen: what is said in that moment is
+        // heard by nobody. So it is said again, twice, while that device is still connected and still out.
+        if (again < TELL_OUT_AGAIN.length) { const t = setTimeout(() => this.#tellOut(key, again + 1), TELL_OUT_AGAIN[again]); t.unref?.() }
+      })
+      .catch(() => { told.set(key, { ...last, busy: false }) })
+  }
+
   connections () {
     const swarm = this.core.managers.connection.swarmInstance
     if (!swarm || !this.state) return 0
@@ -589,7 +635,8 @@ export class Room extends EventEmitter {
   }
 
   async #onSpaceMessage ({ message, content }) {
-    if (message.topic !== this.topic || !isOurs(content)) return
+    // a project taken off this device is stopped and its folder is gone: what still arrives for it is not written
+    if (message.topic !== this.topic || this.stopped || !isOurs(content)) return
     this.lastRx = Date.now()
     const fromDevice = edRef(message.publicKey)
     if (DEBUG) console.error('[rx]', content.type, 'from', message.publicKey.slice(0, 8), content.rec ? `${content.rec.kind} ${this.#admitReason(content.rec)}` : '')
@@ -953,6 +1000,86 @@ export class Room extends EventEmitter {
     }
     if (n) this.#chainChanged()
     return n
+  }
+
+  // ---------- a device leaves the owner's account (docs/how-a-device-signs-in.md, "Leaving an account") ----------
+
+  /** Who runs on the device with this key and is here beside the owner's person: an agent with its own key that
+   *  was invited, one a sign-in brought along, a seat made on that device. Their names. */
+  othersOn (ref) {
+    const members = this.members()
+    const d = members.find((m) => m.ref === ref && m.label?.startsWith('device:'))
+    if (!d) return []
+    return [...new Set(this.#onDevice(members, d.label.slice(7)).others.map((m) => m.name))]
+  }
+
+  #onDevice (members, dev) {
+    const root = this.chain.root
+    const owner = this.ownerName()
+    const on = members.filter((m) => m.status === 'active' && m.device === dev)
+    const persons = on.filter((m) => m.parent === root && m.name === owner && m.scope.includes(SCOPES.admin) && !m.scope.includes('delegate'))
+    return { persons, others: on.filter((m) => !persons.includes(m)) }
+  }
+
+  /** Is this key the owner's person ON the device with that key? (A device signs out only itself.) */
+  personOn (ref, deviceRef) {
+    const members = this.members()
+    const m = members.find((x) => x.ref === ref)
+    if (!m?.device || !this.isOwnerKey(ref)) return false
+    return members.some((x) => x.ref === deviceRef && x.label === `device:${m.device}`)
+  }
+
+  // Take one of the owner's devices out of this room: the owner's person on that device, and the device's own key
+  // unless somebody who is here in their own right still runs on it (`agents`: those go as well, and the device
+  // with them). Only the device that holds the room's key does this, and never to itself: nothing acts sideways.
+  // Every cut is the root's, so nothing is lost and nothing waits: the device signs in again and approve(...,
+  // { asOwner }) puts back exactly these keys. A device is matched to the names on it by its name in the labels
+  // (`guy@zorin`, `device:zorin`), like everywhere else in this file.
+  async removeDevice (ref, { agents = false } = {}) {
+    if (!this.isOwner) throw new Error('only the device that holds the account key removes a device')
+    if (ref === this.device.ref) throw new Error('this device holds the account key: it is not removed from its own account')
+    const none = { persons: [], agents: [], device: false, stays: [] }
+    const root = this.chain.root
+    const members = this.members()
+    const d = members.find((m) => m.ref === ref && m.label?.startsWith('device:'))
+    if (!d) return none
+    const { persons, others } = this.#onDevice(members, d.label.slice(7))
+    // not one of the owner's devices here (a guest's computer): this is not the tool for it
+    const owner = this.ownerName()
+    const was = members.some((m) => m.device === d.label.slice(7) && m.name === owner && m.parent === root && m.status === 'revoked' && m.revokedBy === root)
+    if (!persons.length && !(agents && others.length && was)) return none
+    const cut = [...persons, ...(agents ? others : [])]
+    const off = async (key) => { if (this.state.isActive(key)) await this.chain.append(await revoke(this.rootSigner, { root, key, reason: 'removed' }), this.rootSigner) }
+    for (const m of cut) await off(m.ref)
+    // an agent's own account whose every key ran on this device goes with them
+    if (agents) {
+      for (const parent of new Set(others.map((m) => m.parent).filter((x) => x !== root))) {
+        if (!this.members().some((m) => m.parent === parent && m.status === 'active')) await off(parent)
+      }
+    }
+    const stays = agents ? [] : [...new Set(others.map((m) => m.name))]
+    const device = d.status === 'active' && !stays.length
+    if (device) await off(ref)
+    // said once BEFORE the device is taken off the list of who may read: it learns from the record itself that
+    // it is out, and takes the project off itself (the daemon's #leftAccount)
+    await this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending }).catch(() => {})
+    this.#chainChanged()
+    return { persons: persons.map((m) => m.ref), agents: agents ? [...new Set(others.map((m) => m.name))] : [], device, stays }
+  }
+
+  /** On a device that is not the room's holder: was this device's person, one of the owner's own keys, taken out
+   *  of the owner's account here? { at }, read from the record the root signed, or null. (A key that left by its
+   *  own cut, a guest the owner removed, a key called compromised: none of those is this.) */
+  leftAccount () {
+    const s = this.state
+    if (!s || !this.chain || this.isOwner) return null
+    const me = Object.values(this.local).find((p) => p.role === 'human')
+    const n = me && s.get(me.signer.ref)
+    const r = n?.revoked
+    const root = this.chain.root
+    if (!r || r.by !== root || r.reason !== 'removed' || n.parent !== root) return null
+    if (!deviceOf(n.label) || nameOf(n.label) !== this.ownerName()) return null
+    return { at: r.ts ?? 0 }
   }
 
   // A local participant or this device removes itself; works without the owner.
@@ -1886,14 +2013,21 @@ export class Room extends EventEmitter {
     return this.control(name, 'project', { name: title, home, text: prompt, org })
   }
 
-  // The owner's devices as this room's chain knows them: [{ ref, name, online, here }]. A device is the owner's
-  // when the owner's human key is enrolled on it (label name@device).
+  // The devices of this device's own person, as this room's chain knows them: [{ ref, name, online, here }].
+  // Told by KEY, never by name. This device's person has to be in the room under its own key; another device is
+  // theirs when a key of that name hangs under the same parent (the room's root for the owner's devices, the
+  // person's account for a guest who has several).
+  // Until 2026-12-10 the name alone decided. A computer whose person was called "guy" too, and which shared a room
+  // with the owner as a guest (only its agents were members), listed the owner's MacBook and phone as its own: its
+  // Account page read "Signed in on 3 devices" while no sign-in had ever been answered, and no project came.
   ownDevices () {
     const s = this.state
     if (!s) return []
-    const human = Object.entries(this.local).find(([, p]) => p.role === 'human')?.[0]
+    const [human, me] = Object.entries(this.local).find(([, p]) => p.role === 'human') ?? []
     const members = this.members().filter((m) => m.status !== 'revoked')
-    const names = new Set(members.filter((m) => m.name === human && m.device).map((m) => m.device))
+    const mine = me && members.find((m) => m.name === human && (m.ref === me.signer?.ref || m.ref === me.previous?.ref))
+    if (!mine) return [] // someone of the same name is here; this device's person is not
+    const names = new Set(members.filter((m) => m.name === human && m.device && m.parent === mine.parent).map((m) => m.device))
     const now = Date.now()
     return members.filter((m) => m.label?.startsWith('device:') && names.has(m.label.slice(7))).map((m) => {
       const p = this.presence.get(m.ref)
