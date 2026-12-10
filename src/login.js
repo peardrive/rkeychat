@@ -74,6 +74,16 @@ export function readLink (code) {
 }
 // the bare key inside a key reference ("ed25519:ab12…" -> "ab12…"): a device's rKey key is its pearcore key
 const keyHex = (ref) => { const r = String(ref ?? ''); return r.slice(r.indexOf(':') + 1).toLowerCase() }
+// Is this Space one the sign-in made (an invitation's, a device's code)? By its name: `<kind>:<six hex>`. The sweep
+// leaves only these. Every other Space this device holds is somebody's work: a room, the update channel, the debug
+// notes, and whatever comes later. (Until 2026-12-09 the sweep left "anything that is not a room", written before the
+// update channel was a Space: each invitation made on the publisher's Mac deleted the channel, and the next release
+// made a new one under a link no installed copy knew.)
+export const isSignInSpace = (spaceName) => {
+  const [kind, tail, ...more] = String(spaceName ?? '').split(':')
+  return (kind === INVITE || kind === LOGIN || kind === DEVICE) && /^[0-9a-f]{6}$/.test(tail ?? '') && !more.length
+}
+
 export const isInvitation = (code) => { try { readLink(code); return true } catch { return false } }
 
 // Proof that the holder of a key also holds the nonce from the link. Domain-separated
@@ -101,13 +111,13 @@ export class Login {
     if (process.env.RKEYCHAT_LOGIN_TRACE) app.core.emitter.on('SpaceMessage', (e) => { if (this.claims.size || this.offers.size) console.log(`[login] trace ${e.message.topic.slice(0, 8)} ${typeof e.content} ${e.content?.type ?? e.content?.app ?? String(e.content).slice(0, 30)} from ${Buffer.from(e.info?.publicKey ?? '').toString('hex').slice(0, 8)}`) })
   }
 
-  // This pearcore instance holds rooms and login spaces, nothing else: anything that
-  // isn't a room is a login space left behind by a daemon that stopped mid-login.
-  // Never the one in use: leaving and rejoining the same topic in one process leaves
-  // the swarm confused (seen as: the other side's answers never arrive).
+  // A sign-in Space left behind by a daemon that stopped mid-login is left for good. Only those: by their name
+  // (isSignInSpace), never "whatever is not a room". Never the one in use: leaving and rejoining the same topic in
+  // one process leaves the swarm confused (seen as: the other side's answers never arrive).
   async #sweep (keep) {
     const rooms = new Set(this.app.cfg.rooms.map((r) => r.topic))
     for (const s of await this.app.core.space.list()) {
+      if (!isSignInSpace(s.spaceName)) continue
       if (rooms.has(s.topicHash) || s.topicHash === keep || s.topicHash === this.shown?.topic || this.offers.has(s.topicHash) || this.claims.has(s.topicHash)) continue
       try { await this.app.core.space.leave(s) } catch {}
     }

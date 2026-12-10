@@ -91,6 +91,16 @@ if (APP === 'rkeychat-desktop') {
   console.log(`channel Space ${String(r.topic || '').slice(0, 12)}… · ${r.registered.length} file(s) registered · ${r.peers} peer(s) connected`);
   console.log(`  link       ${r.link}`);
   console.log(`  publisher  ${r.publisher}`);
+  // The link of the Space just published to must be the one the folder's CHANNEL.json has held since the channel was
+  // made: that is the link baked into every copy. A different one means the records went where no copy looks
+  // (2026-12-08: the Space had been lost and made again under a new link, and every release said "0 peers").
+  let known = null;
+  try { known = JSON.parse(fs.readFileSync(path.join(folder, 'CHANNEL.json'), 'utf8')).space; } catch {}
+  if (known && known !== r.link) {
+    console.error('REFUSED: the channel Space published to is not the one in CHANNEL.json, which every copy reads. No copy will see this release. (src/updates.js channelSpace)');
+    process.exit(6);
+  }
+  if (!r.peers) console.log('  NOTE: no other device is on the channel right now. Nobody has taken these records yet; they are offered only while rKeyChat runs on this Mac. The release is proven when a computer that is not this one shows "Update to ' + version + '".');
 }
 
 // 3. the deliveries check: a failure stops the release
