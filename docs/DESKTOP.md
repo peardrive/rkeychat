@@ -22,7 +22,9 @@ npm run release           # RELEASE: that build on the update channel. Guy's wor
 **The test build** is `scripts/start.sh`. A change is tried and shown this way; nothing is written to `release/`,
 `_deliveries` or /Applications, no version is raised, nothing is signed. What the script does, in order:
 
-1. Finds the one global Electron (`npm install -g electron`), with `node_modules/.bin` taken off the PATH first: under
+1. Finds the one global Electron (`npm install -g electron@<the version package.json names under devDependencies>`;
+   a newer major may have no database module that compiles, and step 3 then says so with the command), with
+   `node_modules/.bin` taken off the PATH first: under
    `npm run` that folder is first and would answer with the repo's own copy, which is there for the ship's packager
    only.
 2. Asks the shared tool for the launcher, `~/Applications/rKeyChat Beta.app` (rKeyChat's icon with BETA in the corner;

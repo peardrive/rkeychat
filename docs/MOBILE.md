@@ -18,7 +18,9 @@ on `peardrive/pearcore`. The old `file:../../pearcore-mobile` worktree path is g
 
 To take a new pearcore: bump the tag in `bare/package.json`, `cd bare && npm install --ignore-scripts`, then
 `cd ../mobile && npm run bundle` (which regenerates `bare/core` from `../src` and packs `mobile/app.bundle.mjs`),
-and reinstall the app on the phone. The desktop daemon still vendors `vendor/pearcore-156a268.tgz`.
+and reinstall the app on the phone. The desktop daemon still vendors pearcore 156a268 with two
+fixes of its own, as `vendor/pearcore-156a268-resume-rate.tgz` (a download that cannot resume is dropped; the rate
+limit counts a second that starts again, as the phone's copy does: test/pearcore-rate-limit.test.js).
 
 Debug notes taken on the phone stay on the phone until shared: after saving one, tap **Share** in the prompt and
 it goes into the current room as files (no agent turn); the Mac fetches them at once. See `docs/debug-notes-module.md`.

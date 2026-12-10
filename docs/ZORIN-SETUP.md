@@ -100,15 +100,20 @@ node -p "require('./package.json').version"       # the version this checkout is
 A branch made here for one piece of work (`feat/...`) stops moving once it is merged into `projects`: `git pull`
 then says "Already up to date" while `projects` has gone on. `git branch --show-current` says where the checkout is.
 
-The window (`npm start`, the test build) needs a global Electron (`npm install -g electron`) and runs its own daemon
-on this device's data, so the service is stopped first and started again after the window is closed:
+The window (`npm start`, the test build) needs a global Electron of the major version this code is tried with: the
+one `package.json` names under `devDependencies.electron`, 43.8.1 on 2026-12-10, so `npm install -g electron@43.8.1`.
+A plain `npm install -g electron` gave 45.7.0 here that day, and the database module does not compile for it
+(`npm start` now says so, with this command). The window runs its own daemon on this device's data, so the service
+is stopped first and started again after the window is closed:
 
 ```
 systemctl --user stop rkeychat.service && npm start
 systemctl --user start rkeychat.service
 ```
 
-Without the window, the same page is at `http://127.0.0.1:<port>/app/` in a browser while the service runs.
+Without the window, the same page is at `http://127.0.0.1:<port>/app/` in a browser while the service runs. Nothing
+about this device needs the window: signing it in to an account is `node bin/rkeychat.js login` in a terminal here
+and one answer on the device that holds the account key (docs/how-a-device-signs-in.md).
 
 ## 6. If something's off
 

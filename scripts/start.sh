@@ -85,8 +85,21 @@ if [[ ! -f "$BIN" || "$(cat "$SIDE/built-for" 2>/dev/null || true)" != "$WANT" ]
   REBUILD="$HERE/node_modules/.bin/electron-rebuild"
   [[ -x "$REBUILD" ]] || { echo "npm start: $REBUILD is missing. Once: npm install" >&2; exit 1; }
   if ! (cd "$WORK" && "$REBUILD" -f -v "$EV" -m "$WORK" -w better-sqlite3 -o better-sqlite3) >"$WORK/build.log" 2>&1; then
-    echo "npm start: the database module did not compile for Electron $EV. The last lines of $WORK/build.log:" >&2
-    tail -15 "$WORK/build.log" >&2; exit 1
+    echo "npm start: the database module did not compile for Electron $EV." >&2
+    # The usual reason (2026-12-10, the Linux machine: `npm install -g electron` gave 45.7.0): the global Electron is
+    # a newer major than the one this code is tried with, and the database module has no code for it yet. Said in
+    # words, with the command, before the compiler's own lines.
+    TRIED="$(node -p "String(require('./package.json').devDependencies.electron || '').replace(/^[^0-9]*/, '')" 2>/dev/null || true)"
+    if [[ -n "$TRIED" && "${EV%%.*}" != "${TRIED%%.*}" ]]; then
+      echo "  This code is tried with Electron $TRIED (package.json); the global one here is $EV, another major version," >&2
+      echo "  and the database module (better-sqlite3) is not written for it. Install the one the code is tried with," >&2
+      echo "  then start again:" >&2
+      echo "      npm install -g electron@$TRIED" >&2
+    fi
+    ERRS="$(grep -m 6 -E ' error: |fatal error' "$WORK/build.log" || true)"
+    if [[ -n "$ERRS" ]]; then echo "  The compiler's first errors ($WORK/build.log has all of it):" >&2; printf '%s\n' "$ERRS" | cut -c1-220 >&2
+    else echo "  The last lines of $WORK/build.log:" >&2; tail -15 "$WORK/build.log" >&2; fi
+    exit 1
   fi
   rm -rf "${SIDE:?}"; mkdir -p "$HERE/.start"; mv "$WORK" "$SIDE"
   # the copy in node_modules must still be Node's: proven, not assumed
