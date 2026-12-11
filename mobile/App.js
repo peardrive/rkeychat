@@ -2,15 +2,20 @@
 // runs on this device in a Bare worklet; the UI is the same web UI as the
 // desktop app, served by that backend on 127.0.0.1 and shown full screen.
 import { useEffect, useRef, useState } from 'react'
-import { AppState, KeyboardAvoidingView, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native'
+import { AppState, KeyboardAvoidingView, Linking, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
 
-// what the page sees as window.rkcMobile: copy and share through the app
+// what the page sees as window.rkcMobile: copy and share through the app, and a web address opened in the phone's
+// browser (2026-12-11: a link in a message did nothing here, because this view lets nothing replace the chat page)
 const BRIDGE = `window.rkcMobile = {
   copy: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'copy', text: String(text) })); return true },
-  share: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'share', text: String(text) })); return true }
+  share: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'share', text: String(text) })); return true },
+  open: (url) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'open', url: String(url) })); return true }
 }; true;`
+// only a web address leaves the app: a link in a message is somebody else's words
+const isWebAddress = (u) => typeof u === 'string' && /^https?:\/\/\S+$/i.test(u)
+const openOutside = (u) => { if (isWebAddress(u)) Linking.openURL(u).catch(() => {}) }
 import { WebView } from 'react-native-webview'
 import { Worklet } from 'react-native-bare-kit'
 import { File, Paths } from 'expo-file-system'
@@ -134,7 +139,11 @@ export default function App () {
             // never a screen without a way back.
             onShouldStartLoadWithRequest={(req) => {
               if (!req.isTopFrame) return true
-              return isChatPage(req.url, url)
+              if (isChatPage(req.url, url)) return true
+              // a pressed link to anywhere else goes to the phone's browser; the chat page stays where it is
+              // (never one of the app's own addresses: a file of the daemon is not a page for the browser)
+              if (req.navigationType === 'click' && !sameOrigin(req.url, url)) openOutside(req.url)
+              return false
             }}
             onNavigationStateChange={(nav) => setStrayed(!nav.loading && !isChatPage(nav.url, url))}
             onError={() => setStrayed(true)}
@@ -147,6 +156,7 @@ export default function App () {
               try { m = JSON.parse(e.nativeEvent.data) } catch { return }
               if (m?.type === 'copy' && typeof m.text === 'string') Clipboard.setStringAsync(m.text).catch(() => {})
               if (m?.type === 'share' && typeof m.text === 'string') Share.share({ message: m.text }).catch(() => {})
+              if (m?.type === 'open') openOutside(m.url)
             }}
           />
           )
@@ -169,6 +179,10 @@ export default function App () {
 }
 
 // Same origin, and the path is the page itself (the hash can be anything).
+function sameOrigin (a, b) {
+  try { return new URL(a).origin === new URL(b).origin } catch { return true }
+}
+
 function isChatPage (candidate, home) {
   try {
     const a = new URL(candidate); const b = new URL(home)
