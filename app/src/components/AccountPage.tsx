@@ -23,7 +23,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
-import { Avatar, Button, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text, deviceKind, useToast } from '../kit';
+import { AgentMark, Avatar, Button, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text, deviceKind, useToast } from '../kit';
 import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
 import { whenWords } from '../store/people';
@@ -31,7 +31,7 @@ import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
 import { AddDeviceDialog, ShowCodeDialog } from './DeviceSignIn';
 import { ApprovalDialog } from './feed';
-import { RemoveDeviceDialog, SignOutDialog } from './LeaveAccount';
+import { LeftAgentsRow, RemoveDeviceDialog, SignOutDialog, namesOf } from './LeaveAccount';
 import type { Device } from '../types';
 import { SettingsPage } from './SettingsPage';
 
@@ -49,6 +49,8 @@ export function AccountPage({ phone }: { phone: boolean }) {
   const [leaving, setLeaving] = useState(false);
   const account = state.account;
   const out = account?.out ?? null;
+  // the agents that run on this device, in the projects of an account another device holds
+  const mine = account?.agents ?? null;
   const left = holdsRoot ? (account?.left ?? []) : [];
 
   useEffect(() => {
@@ -70,9 +72,9 @@ export function AccountPage({ phone }: { phone: boolean }) {
     if (!a) return;
     setApproval(state.feed.find((f) => f.id === `ask:${topic}`) ?? { id: `ask:${topic}`, kind: 'approval', ts: a.at || Date.now(), title: 'asks to be signed in', text: '', who: a.deviceName, unread: true, ask: a });
   };
-  const grant = (topic: string, wake?: boolean, agents?: boolean) =>
+  const grant = (topic: string, wake?: boolean, agents?: boolean, back?: boolean) =>
     void actions
-      .loginGrant(topic, wake, agents)
+      .loginGrant(topic, wake, agents, back)
       .then(() => { toast({ title: 'Let in', tone: 'success' }); actions.loadDevices().catch(() => {}); actions.loadAccount().catch(() => {}); })
       .catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' }));
   const deny = (topic: string) => void actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' }));
@@ -123,8 +125,39 @@ export function AccountPage({ phone }: { phone: boolean }) {
                       : `Taken out ${whenWords(out.at)} by the device that holds the account key. It shows a code; that device scans it and says yes. Every project comes back, with no wait.`
                   }
                   control={<Button label={state.deviceCode?.status === 'confirm' ? 'Answer' : state.deviceCode && !['joined', 'failed'].includes(state.deviceCode.status) ? 'Open' : 'Show code'} size="sm" variant="primary" onPress={() => setShowing(true)} testID="account-sign-in-again" />}
-                  divider={false}
+                  divider={!!(mine?.locked.length || mine?.kept.length || mine?.here.length)}
                 />
+                {/* what runs on this device: out with it, unless the account says to keep it */}
+                {mine?.locked.length ? (
+                  <View testID="account-out-agents-locked">
+                    <SettingsRow
+                      label={`${namesOf(mine.locked)}: locked out with this device`}
+                      hint={`${mine.locked.length === 1 ? 'It runs' : 'They run'} here. Nothing ${mine.locked.length === 1 ? 'it says' : 'they say'} is accepted in @${out.account}'s projects until the device that holds the account key says "Keep the agents" (Account, Your devices), or this device signs in again.`}
+                      icon={<View style={{ opacity: 0.45 }}><AgentMark size={34} accessibilityLabel={namesOf(mine.locked)} /></View>}
+                      divider={!!(mine.kept.length || mine.here.length)}
+                    />
+                  </View>
+                ) : null}
+                {mine?.kept.length ? (
+                  <View testID="account-out-agents-kept">
+                    <SettingsRow
+                      label={`${namesOf(mine.kept)}: kept by the account`}
+                      hint={`Still in ${mine.rooms === 1 ? 'one project' : `${mine.rooms} projects`} of @${out.account}, which this device goes on receiving for ${mine.kept.length === 1 ? 'it' : 'them'}. You are not in ${mine.rooms === 1 ? 'it' : 'them'} from here.`}
+                      icon={<AgentMark size={34} accessibilityLabel={namesOf(mine.kept)} />}
+                      divider={!!mine.here.length}
+                    />
+                  </View>
+                ) : null}
+                {mine?.here.length ? (
+                  <View testID="account-out-agents-unheard">
+                    <SettingsRow
+                      label={`${namesOf(mine.here)}: not locked out yet`}
+                      hint="No device of the account has heard this sign-out. Until one does, nothing has changed there: remove this device on the device that holds the account key."
+                      icon={<AgentMark size={34} accessibilityLabel={namesOf(mine.here)} />}
+                      divider={false}
+                    />
+                  </View>
+                ) : null}
               </View>
             </SettingsBlock>
           ) : null}
@@ -178,14 +211,17 @@ export function AccountPage({ phone }: { phone: boolean }) {
               // the devices that left: listed, each with its way back beside it (nothing is final)
               <View testID="account-devices-left">
                 {left.map((d, i) => (
-                  <SettingsRow
-                    key={`${d.name}:${d.at}`}
-                    label={d.name}
-                    hint={`${d.why === 'signed out' ? 'Signed out' : 'You removed it'} ${whenWords(d.at)} · not in your account`}
-                    icon={<View style={{ opacity: 0.45 }}><DeviceMark kind={deviceKind(d.name)} online={null} size={34} /></View>}
-                    control={<Button label="Sign in again" size="sm" variant="secondary" onPress={() => setAdding(true)} testID={`account-back-${d.name}`} />}
-                    divider={i < left.length - 1}
-                  />
+                  <React.Fragment key={`${d.name}:${d.at}`}>
+                    <SettingsRow
+                      label={d.name}
+                      hint={`${d.why === 'signed out' ? 'Signed out' : 'You removed it'} ${whenWords(d.at)} · not in your account`}
+                      icon={<View style={{ opacity: 0.45 }}><DeviceMark kind={deviceKind(d.name)} online={null} size={34} /></View>}
+                      control={<Button label="Sign in again" size="sm" variant="secondary" onPress={() => setAdding(true)} testID={`account-back-${d.name}`} />}
+                      divider={i < left.length - 1 || !!d.locked?.length || !!d.kept?.length}
+                    />
+                    {/* what ran on it: locked out with it, or kept by your word; the other way is one press */}
+                    <LeftAgentsRow device={d} divider={i < left.length - 1} />
+                  </React.Fragment>
                 ))}
               </View>
             ) : null}
@@ -215,7 +251,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
             <SettingsBlock icon="alert-circle" title="Leave this account" description="this device only">
               <SettingsRow
                 label={`Sign out of @${account.name ?? name}`}
-                hint={`The account's ${account.rooms === 1 ? 'one project goes' : `${account.rooms} projects go`} from this device; the folders stay. You can sign in again at any time.`}
+                hint={`The account's ${account.rooms === 1 ? 'one project goes' : `${account.rooms} projects go`} from this device; the folders stay.${mine?.here.length ? ` ${namesOf(mine.here)} ${mine.here.length === 1 ? 'runs' : 'run'} here and ${mine.here.length === 1 ? 'is' : 'are'} locked out with it.` : ''} You can sign in again at any time.`}
                 control={<Button label="Sign out" size="sm" variant="danger" onPress={() => setLeaving(true)} testID="account-sign-out" />}
                 divider={false}
               />
@@ -250,7 +286,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
       <ApprovalDialog item={approval} onClose={() => setApproval(null)} onGrant={grant} onDeny={deny} />
       <ShowCodeDialog open={showing} onClose={() => setShowing(false)} />
       <RemoveDeviceDialog device={removing} projects={owned.length} onClose={() => setRemoving(null)} />
-      <SignOutDialog open={leaving} account={account?.name ?? name} projects={account?.rooms ?? 0} device={me?.device ?? 'this device'} onClose={() => setLeaving(false)} />
+      <SignOutDialog open={leaving} account={account?.name ?? name} projects={account?.rooms ?? 0} device={me?.device ?? 'this device'} agents={mine?.here ?? []} onClose={() => setLeaving(false)} />
     </Pane>
   );
 }

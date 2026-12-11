@@ -5,7 +5,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { getApi, type SharedFile } from '../api';
 import { connectEvents } from '../events';
-import type { AccountInfo, AgentRule, AutoLimit, Conversation, Device, DeviceRemoved, PendingProject, RemoveResult, RoomSummary, SeatChange, SignedOut } from '../types';
+import type { AccountInfo, AgentRule, AutoLimit, Conversation, Device, DeviceAgents, DeviceRemoved, PendingProject, RemoveResult, RoomSummary, SeatChange, SignedOut } from '../types';
 import { convKey, initialState, reducer, type Action, type State } from './reducer';
 import { catchUp, HIDDEN_GAP_MS, LATE_LOOKS } from './gap';
 import type { Seat } from '../types';
@@ -64,7 +64,7 @@ export interface Actions {
   saveAgentRule(topic: string, name: string, rule: AgentRule): Promise<void>;
   /** Let a knocking device in; `wake`: its people may also wake the project's agents; `agents`: a device signing in
    *  brings the agents that run on it into every project (off unless the person says so). */
-  loginGrant(topic: string, wake?: boolean, agents?: boolean): Promise<{ granted?: string; rooms?: number | null } | null>;
+  loginGrant(topic: string, wake?: boolean, agents?: boolean, back?: boolean): Promise<{ granted?: string; rooms?: number | null } | null>;
   /** Join with key: knock with an invitation (the knock then waits in `state.knocks`). */
   claimInvitation(code: string): Promise<{ device: boolean }>;
   /** "Stop asking", or take an answered knock off the list. */
@@ -80,9 +80,11 @@ export interface Actions {
   /** Where this device stands with accounts (null from a daemon that does not know the question). */
   loadAccount(): Promise<AccountInfo | null>;
   /** This device signs out of the account it is signed in to. */
-  signOut(): Promise<SignedOut>;
+  signOut(keepAgents?: boolean): Promise<SignedOut>;
   /** On the device that holds the account key: take a device out of the account. */
-  removeDevice(ref: string, agents?: boolean): Promise<DeviceRemoved>;
+  removeDevice(ref: string, keepAgents?: boolean): Promise<DeviceRemoved>;
+  /** The agents of a device that left: keep them (back in at once) or lock them out again. */
+  deviceAgents(device: string, keep: boolean): Promise<DeviceAgents>;
   /** The projects this device asked other devices for and still waits on (the daemon's list). */
   loadPending(): Promise<void>;
   /** Stop showing a wait (the request stays in the room; a later answer still opens the project). */
@@ -249,14 +251,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'account', account });
         return account;
       },
-      async signOut() {
-        const r = await api().signOut();
+      async signOut(keepAgents) {
+        const r = await api().signOut({ keepAgents: !!keepAgents });
         await a.reload();
         await Promise.all([a.loadDevices().catch(() => {}), a.loadAccount()]);
         return r;
       },
-      async removeDevice(ref, agents) {
-        const r = await api().removeDevice({ device: ref, agents: !!agents });
+      async removeDevice(ref, keepAgents) {
+        const r = await api().removeDevice({ device: ref, keepAgents: !!keepAgents });
+        await Promise.all([a.loadDevices().catch(() => {}), a.loadAccount()]);
+        return r;
+      },
+      async deviceAgents(device, keep) {
+        const r = await api().deviceAgents({ device, keep });
         await Promise.all([a.loadDevices().catch(() => {}), a.loadAccount()]);
         return r;
       },
@@ -328,8 +335,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const sel = stateRef.current.selected;
         await openThread(topic, sel.topic === topic && sel.conv ? sel.conv : 'main');
       },
-      async loginGrant(topic, wake, agents) {
-        const r = (await api().loginGrant(topic, wake, agents)) as { granted?: string; rooms?: number | null } | null;
+      async loginGrant(topic, wake, agents, back) {
+        const r = (await api().loginGrant(topic, wake, agents, back)) as { granted?: string; rooms?: number | null } | null;
         dispatch({ type: 'feedRemove', id: `ask:${topic}` });
         return r;
       },

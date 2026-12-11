@@ -9,6 +9,7 @@ import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
 import { proposalCopy } from '../store/removing';
 import type { Proposal } from '../types';
+import { ComesBackSwitch } from './LeaveAccount';
 
 /** True for the feed lines that open the dialog rather than a conversation. */
 export const opensDialog = (f: FeedItem | undefined | null) => !!f && (f.kind === 'approval' || !!f.proposal);
@@ -27,7 +28,7 @@ export function toActivityItems(feed: FeedItem[], grant: (topic: string) => void
   }));
 }
 
-export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string, wake?: boolean, agents?: boolean) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
+export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { item: FeedItem | null; onClose: () => void; onGrant: (topic: string, wake?: boolean, agents?: boolean, back?: boolean) => void; onDeny: (topic: string) => void; onAnswer?: (topic: string, ask: string, choice: string) => void }) {
   const ask = item?.ask;
   const perm = item?.permission;
   // A device that signs in is the device and its person. The agents that run on it come into every project of the
@@ -35,6 +36,10 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
   const [withAgents, setWithAgents] = useState(false);
   useEffect(() => setWithAgents(false), [item?.id]);
   const itsAgents = ask && ask.action !== 'room' ? (ask.names ?? []).filter((n) => n.role === 'agent').map((n) => n.name) : [];
+  // A sign-in again: what was locked out with the device when it left comes back with it. Said before the yes.
+  const comesBack = ask && ask.action !== 'room' ? (ask.comesBack ?? []) : [];
+  const [back, setBack] = useState(true);
+  useEffect(() => setBack(true), [item?.id]);
   if (item?.proposal) return <ProposalDialog proposal={item.proposal} onClose={onClose} />;
   if (perm) {
     const say = (choice: string) => { onAnswer?.(perm.topic, perm.id, choice); onClose(); };
@@ -75,7 +80,7 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
         ask ? (
           <>
             <Button label="No" variant="danger" onPress={() => { onDeny(ask.topic); onClose(); }} />
-            <Button label="Let in" variant={ask.action === 'room' ? 'secondary' : 'primary'} onPress={() => { onGrant(ask.topic, false, ask.action !== 'room' && withAgents); onClose(); }} />
+            <Button label="Let in" variant={ask.action === 'room' ? 'secondary' : 'primary'} onPress={() => { onGrant(ask.topic, false, ask.action !== 'room' && withAgents, back); onClose(); }} />
             {ask.action === 'room' ? <Button label="Let in, with the agents" variant="primary" onPress={() => { onGrant(ask.topic, true); onClose(); }} /> : null}
           </>
         ) : null
@@ -89,6 +94,7 @@ export function ApprovalDialog({ item, onClose, onGrant, onDeny, onAnswer }: { i
           <Text variant="micro" tone="subtle" numberOfLines={1}>
             {ask.device}
           </Text>
+          <ComesBackSwitch names={comesBack} value={back} onValueChange={setBack} />
           {itsAgents.length ? (
             <View className="pt-2" testID="approval-agents">
               <Toggle

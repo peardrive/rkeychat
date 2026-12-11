@@ -32,19 +32,26 @@ sign a device in to your account       (the NEW device shows the code; a device 
                                        anything is signed; --yes answers yes by itself (a box nobody sits at)
   rkeychat login confirm|refuse        that answer, from another terminal
   rkeychat login cancel                take the code away
-  rkeychat device add LINK [--yes] [--with-agents]
+  rkeychat device add LINK [--yes] [--with-agents] [--leave-locked]
                                        on the account's device: answer that code; shows who asks, --yes says yes at once.
                                        The device and its person are signed in; --with-agents also puts the agents that
-                                       run on it into every project of the account (without it they stay where they are)
+                                       run on it into every project of the account (without it they stay where they are).
+                                       A device that signs in again brings back the agents that were locked out with
+                                       it, in the projects they were in; --leave-locked leaves them out
 
 leave an account                       (from either side; the way back is always a new sign-in, with no wait)
   rkeychat account                     where this device stands: holds the account key, signed in, or left
-  rkeychat logout                      on a signed-in device: sign it out. Its projects of that account go from this
-                                       device (the folders stay); the device that holds the account key writes it down
-  rkeychat device list                 on the account's device: its devices, and the ones that left
-  rkeychat device remove NAME [--with-agents]
+  rkeychat logout [--keep-agents]      on a signed-in device: sign it out. Its projects of that account go from this
+                                       device (the folders stay); the device that holds the account key writes it down.
+                                       The agents that run here are locked out with it; --keep-agents asks the account
+                                       to keep them (the answer is given there: rkeychat device agents NAME keep)
+  rkeychat device list                 on the account's device: its devices, the ones that left, and their agents
+  rkeychat device remove NAME [--keep-agents]
                                        on the account's device: take a device out of the account, in every project.
-                                       An agent of that device that is in a project stays there unless --with-agents
+                                       Everything that runs on it goes with it, at once: its agents are locked out
+                                       too. --keep-agents: they stay in their projects, and the device with them there
+  rkeychat device agents NAME keep     the agents of a device that left are back in their projects, at once
+  rkeychat device agents NAME lock     ...and locked out again. Neither waits, neither is final
 
 talk                                   (--room R picks the room; default: the first)
   rkeychat send [--as NAME] TEXT...    post (agents: answers the turn they were given)
@@ -117,6 +124,8 @@ const { values: opt, positionals: pos } = parseArgs({
     tools: { type: 'string' },
     acp: { type: 'boolean' },
     'with-agents': { type: 'boolean' },
+    'leave-locked': { type: 'boolean' },
+    'keep-agents': { type: 'boolean' },
     engine: { type: 'string' },
     profile: { type: 'string' },
     conv: { type: 'string' },
@@ -429,7 +438,7 @@ switch (cmd) {
     const { invitations, asking } = await api('GET', '/api/login/pending')
     const sub = pos[0]
     if (sub === 'grant' || sub === 'deny' || sub === 'cancel') {
-      const r = await api('POST', `/api/login/${sub}`, { topic: pos[1] ?? die(`usage: rkeychat invitations ${sub} TOPIC`), ...(sub === 'grant' ? { agents: !!opt['with-agents'] } : {}) })
+      const r = await api('POST', `/api/login/${sub}`, { topic: pos[1] ?? die(`usage: rkeychat invitations ${sub} TOPIC`), ...(sub === 'grant' ? { agents: !!opt['with-agents'], back: !opt['leave-locked'] } : {}) })
       if (sub === 'grant' && r.granted && r.rooms != null && !r.room) console.log(`"${r.granted}" is signed in to your account: ${r.rooms} room(s) handed over.`)
       else console.log(JSON.stringify(r))
       break
@@ -496,27 +505,43 @@ switch (cmd) {
     if (pos[0] === 'list') {
       const [devices, a] = [await api('GET', '/api/devices'), await api('GET', '/api/account')]
       for (const d of devices) console.log(`${d.name}${d.here ? '  (this device)' : ''}${d.online || d.here ? '' : '  not connected'}`)
-      for (const d of a.left ?? []) console.log(`${d.name}  ${d.why === 'signed out' ? 'signed out' : 'removed'} ${day(d.at)}   (back in: rkeychat login there, then rkeychat device add LINK here)`)
+      for (const d of a.left ?? []) {
+        console.log(`${d.name}  ${d.why === 'signed out' ? 'signed out' : 'removed'} ${day(d.at)}   (back in: rkeychat login there, then rkeychat device add LINK here)`)
+        if (d.locked?.length) console.log(`    its agents are locked out with it: ${d.locked.join(', ')}${d.asked ? '   (it asked to keep them)' : ''}   keep them: rkeychat device agents ${d.name} keep`)
+        if (d.kept?.length) console.log(`    its agents are kept: ${d.kept.join(', ')}   lock them out: rkeychat device agents ${d.name} lock`)
+      }
       if (!a.holdsKey) console.log('(this device does not hold the account key: a device is added or removed from the one that does)')
       break
     }
     if (pos[0] === 'remove') {
-      const r = await api('POST', '/api/devices/remove', { device: pos[1] ?? die('usage: rkeychat device remove NAME [--with-agents]   (the names: rkeychat device list)'), agents: !!opt['with-agents'] })
-      console.log(`${r.removed} is out of your account: ${r.rooms} project(s).${r.agents?.length ? ` Its agents went too: ${r.agents.join(', ')}.` : ''}`)
-      for (const s of r.stays ?? []) console.log(`  ${s.name}, an agent of that device, stays in ${s.rooms.join(', ')} (and the device with it, there only). To take them out too: rkeychat device remove ${r.removed} --with-agents`)
+      const r = await api('POST', '/api/devices/remove', { device: pos[1] ?? die('usage: rkeychat device remove NAME [--keep-agents]   (the names: rkeychat device list)'), keepAgents: !!opt['keep-agents'] })
+      console.log(`${r.removed} is out of your account: ${r.rooms} project(s).`)
+      if (r.agents?.length) console.log(`  Its agents are locked out with it: ${r.agents.join(', ')}. To keep them: rkeychat device agents ${r.removed} keep`)
+      for (const s of r.stays ?? []) console.log(`  ${s.name}, an agent of that device, stays in ${s.rooms.join(', ')} (and the device with it, there only). To lock it out too: rkeychat device agents ${r.removed} lock`)
       console.log(`Nothing is lost and nothing waits: to have it back, rkeychat login on ${r.removed}, then rkeychat device add LINK here.`)
       break
     }
+    if (pos[0] === 'agents') {
+      const usage = 'usage: rkeychat device agents NAME keep|lock   (a device that left: rkeychat device list)'
+      if (!pos[1] || !['keep', 'lock'].includes(pos[2])) die(usage)
+      const r = await api('POST', '/api/devices/agents', { device: pos[1], keep: pos[2] === 'keep' })
+      if (r.kept) for (const k of r.kept) console.log(`${k.name} is back in ${k.rooms.join(', ')}.`)
+      if (r.kept) console.log(`${r.device} itself stays out of your account. To lock them out again: rkeychat device agents ${r.device} lock`)
+      if (r.locked) console.log(`Locked out with ${r.device}: ${r.locked.join(', ')}. To keep them: rkeychat device agents ${r.device} keep`)
+      break
+    }
     // On the device that holds the account: answer a new device's sign-in code.
-    if (pos[0] !== 'add' || !pos[1]) die("usage: rkeychat device add LINK [--yes] [--with-agents] | device list | device remove NAME   (LINK is what the new device shows: rkeychat login, there)")
+    if (pos[0] !== 'add' || !pos[1]) die("usage: rkeychat device add LINK [--yes] [--with-agents] | device list | device remove NAME [--keep-agents] | device agents NAME keep|lock   (LINK is what the new device shows: rkeychat login, there)")
     const r = await api('POST', '/api/login/add', { code: pos[1] })
     deviceAsk(r)
     const agentsThere = (r.ask?.names ?? []).filter((n) => n.role !== 'human').map((n) => n.name)
     if (r.ask && agentsThere.length) console.log(opt['with-agents'] ? `Its agents (${agentsThere.join(', ')}) will be put into every project of your account.` : `Its agents (${agentsThere.join(', ')}) are not signed in with it: they stay in the projects they are in. To put them into every project of your account: --with-agents`)
+    const locked = r.ask?.comesBack ?? []
+    if (locked.length) console.log(opt['leave-locked'] ? `${locked.join(', ')}: locked out with it when it left, and left out now. To add back later: in the project.` : `${locked.join(', ')}: locked out with it when it left. A yes lets ${locked.length === 1 ? 'it' : 'them'} back in, in the projects ${locked.length === 1 ? 'it was' : 'they were'} in. To leave ${locked.length === 1 ? 'it' : 'them'} out: --leave-locked`)
     if (r.ask && opt.yes) {
-      const g = await api('POST', '/api/login/grant', { topic: r.topic, agents: !!opt['with-agents'] })
+      const g = await api('POST', '/api/login/grant', { topic: r.topic, agents: !!opt['with-agents'], back: !opt['leave-locked'] })
       console.log(`Yes: ${g.granted} is signed in, in ${g.rooms ?? 0} room(s).`)
-    } else if (r.ask) console.log(`Yes: rkeychat invitations grant ${r.topic.slice(0, 12)}${opt['with-agents'] ? ' --with-agents' : ''}     No: rkeychat invitations deny ${r.topic.slice(0, 12)}`)
+    } else if (r.ask) console.log(`Yes: rkeychat invitations grant ${r.topic.slice(0, 12)}${opt['with-agents'] ? ' --with-agents' : ''}${opt['leave-locked'] ? ' --leave-locked' : ''}     No: rkeychat invitations deny ${r.topic.slice(0, 12)}`)
     break
   }
   case 'account': {
@@ -524,14 +549,18 @@ switch (cmd) {
     if (a.holdsKey) console.log(`This device holds the account key${a.name ? ` of @${a.name}` : ''}.`)
     if (a.signedIn) console.log(`Signed in to an account: ${a.rooms} project(s) of it are on this device. To leave: rkeychat logout`)
     else if (a.out) console.log(`${a.out.why === 'signed out' ? 'This device signed out of' : 'This device was removed from'} @${a.out.account} (${new Date(a.out.at).toISOString().slice(0, 16).replace('T', ' ')}). To sign in again: rkeychat login`)
+    if (a.out && a.agents?.locked?.length) console.log(`  The agents that run here are locked out with it: ${a.agents.locked.join(', ')}. The device that holds the account key can keep them (rkeychat device agents NAME keep, there).`)
+    if (a.out && a.agents?.kept?.length) console.log(`  Kept by the account, in their projects: ${a.agents.kept.join(', ')}.`)
+    if (a.out && a.agents?.here?.length) console.log(`  Not heard by the account yet; still in their projects until it is: ${a.agents.here.join(', ')}.`)
     else if (!a.holdsKey) console.log('This device is not signed in to an account. To sign in: rkeychat login')
-    for (const d of a.left ?? []) console.log(`  left: ${d.name}  ${d.why} ${new Date(d.at).toISOString().slice(0, 10)}`)
+    for (const d of a.left ?? []) console.log(`  left: ${d.name}  ${d.why} ${new Date(d.at).toISOString().slice(0, 10)}${d.locked?.length ? `   agents locked out: ${d.locked.join(', ')}${d.asked ? ' (asks to keep them)' : ''}` : ''}${d.kept?.length ? `   agents kept: ${d.kept.join(', ')}` : ''}`)
     break
   }
   case 'logout': {
-    const r = await api('POST', '/api/account/signout')
+    const r = await api('POST', '/api/account/signout', { keepAgents: !!opt['keep-agents'] })
     console.log(`Signed out of @${r.account}: ${r.left.length} project(s) taken off this device (the folders stay).`)
-    if (r.kept.length) console.log(`  kept, for the agents that run here and are in them: ${r.kept.join(', ')}`)
+    if (r.agents?.length) console.log(`  The agents that run here (${r.agents.join(', ')}) are locked out with it${r.asked ? '; the account is asked to keep them' : ''}. Their projects stay on this device, closed, until the account answers: ${r.kept.join(', ')}`)
+    if (r.agents?.length && !r.asked) console.log(`  To keep them: rkeychat device agents NAME keep, on the device that holds the account key.`)
     if (!r.told) console.log('  No device of the account could be told just now. This device holds nothing of the account any more; the account still lists it until its owner removes it (rkeychat device remove, there) or this device is up beside one of the account\'s.')
     console.log('To sign in again: rkeychat login')
     break

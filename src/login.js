@@ -206,7 +206,7 @@ export class Login {
       const { topic, ...rest } = o
       this.offers.set(topic, { ...rest, space, done: !!o.used })
       this.#armExpiry(topic)
-      if (o.asked) this.app.emit('login-ask', { ...o.asked, topic })
+      if (o.asked) this.app.emit('login-ask', { ...o.asked, topic, comesBack: this.#comesBack(o) })
       else if (o.scanned) this.#hail(topic)
     }
     this.#saveOffers()
@@ -226,8 +226,12 @@ export class Login {
   asking () {
     return [...this.offers.entries()]
       .filter(([, o]) => o.asked && !o.granted)
-      .map(([topic, o]) => ({ ...o.asked, topic, roomTopic: o.room, org: o.org, conv: o.conv, convTitle: o.convTitle }))
+      .map(([topic, o]) => ({ ...o.asked, topic, roomTopic: o.room, org: o.org, conv: o.conv, convTitle: o.convTitle, comesBack: this.#comesBack(o) }))
   }
+
+  // Who a yes to this sign-in brings back by itself: the agents that were locked out with the device when it left
+  // the account (#letIn). Read when it is shown, so the one who says yes sees it before the yes. Names.
+  #comesBack (o) { return o.room || !o.asked ? [] : (this.app.lockedWith?.(o.asked.device) ?? []) }
 
   // Say yes. The device at the door is let in at once, on the request the person was shown: nothing waits for
   // another knock and nothing has to be scanned again. (Until 2026-12-02 a yes only set a mark and waited for the
@@ -235,12 +239,15 @@ export class Login {
   // up after three minutes. Lesson an-approved-invitation-waited-for-a-request-sent-once.)
   // `wake`: the people let in may also wake the project's agents (Guy, 2026-12-04: a guest "can't act without my
   // approval OR if i give the user approval to use and wake the agent"). Without it they talk; the agents wait.
-  async grant (topic, { wake = false, agents = false } = {}) {
+  // `back`: a device that signs in again brings back the agents that were locked out with it (#letIn). `false` is
+  // the word of the one who says yes that they stay out.
+  async grant (topic, { wake = false, agents = false, back = true } = {}) {
     const key = this.#offerKey(topic)
     const o = this.offers.get(key)
     if (!o?.asked) throw new Error('nobody is waiting on that invitation')
     o.granted = true
     o.agents = !!agents
+    o.back = back !== false
     let why = null
     if (o.request) try { why = await this.#letIn(key, o, o.asked.device, o.request) } catch (err) { console.error('[login]', err.message) }
     this.#saveOffers()
@@ -283,7 +290,18 @@ export class Login {
       }
       for (const { room } of owned) {
         // a login code says "this device is me"; a room invite says "this device may join this room", nothing more
-        try { await room.approve(request, { asOwner: !o.room }); rooms.push(roomCard(room.cfg)) } catch (err) { why ??= err.message; console.error(`[login] ${room.cfg.name}:`, err.message) }
+        try {
+          await room.approve(request, { asOwner: !o.room }); rooms.push(roomCard(room.cfg))
+          // What was locked out WITH the device comes back with it (Guy, 2026-12-10: a device's communications are
+          // "treated the same according to the device, not the kind of communication"): its agents were put out
+          // because the device left, and the yes to the device is the owner's word that it is theirs again. They are
+          // back in the projects they were in, nowhere else; an agent the owner removed by hand before stays out.
+          // The one who says yes is told who that is beforehand (#comesBack) and can say they stay out (`back`).
+          if (!o.room && o.back !== false && request.device?.ref) {
+            const back = await room.keepOnDevice(request.device.ref)
+            if (back.length) console.log(`[login] ${room.cfg.name}: ${back.join(', ')} back in with ${request.device.name ?? 'the device'}`)
+          }
+        } catch (err) { why ??= err.message; console.error(`[login] ${room.cfg.name}:`, err.message) }
       }
       return { rooms, why }
     })()
@@ -484,7 +502,7 @@ export class Login {
     const end = Date.now() + wait
     while (Date.now() < end && this.offers.get(topic) === o) {
       if (o.refusedWhy) break
-      if (o.asked) return { topic, action: 'device', ask: { ...o.asked, topic } }
+      if (o.asked) return { topic, action: 'device', ask: { ...o.asked, topic, comesBack: this.#comesBack(o) } }
       // the new device heard the answer: its own person is looking at who answered, which takes as long as it takes
       if (o.seen) return { topic, action: 'device', waiting: true, seen: true, self }
       if (o.done) return { topic, action: 'device', added: o.addedName ?? 'the device', rooms: o.letInRooms ?? 0 }
@@ -640,7 +658,7 @@ export class Login {
         o.asked = { device, deviceName: String(request?.device?.name ?? 'a device').slice(0, 80), names, room: null, action: 'login', scanned: true, at: Date.now() }
         o.request = request
         this.#saveOffers()
-        this.app.emit('login-ask', { ...o.asked, topic, roomTopic: null, org: null, conv: null, convTitle: null })
+        this.app.emit('login-ask', { ...o.asked, topic, roomTopic: null, org: null, conv: null, convTitle: null, comesBack: this.#comesBack(o) })
         console.log(`[login] ${o.asked.deviceName} (${device.slice(8, 20)}…) showed its code and asks to sign in as ${names.map((n) => `${n.name} (${n.role})`).join(', ') || 'nobody'}: waiting for you`)
       }
       return
@@ -859,7 +877,7 @@ export class Login {
           o.asked = { device, deviceName: request?.device?.name ?? 'a device', names, room: o.roomName, action: o.room ? 'room' : 'login', at: Date.now() }
           o.request = request // what the yes will be given to: the request these names were read from
           this.#saveOffers()
-          this.app.emit('login-ask', { ...o.asked, topic, roomTopic: o.room, org: o.org, conv: o.conv, convTitle: o.convTitle })
+          this.app.emit('login-ask', { ...o.asked, topic, roomTopic: o.room, org: o.org, conv: o.conv, convTitle: o.convTitle, comesBack: this.#comesBack(o) })
           console.log(`[login] ${o.asked.deviceName} (${device.slice(8, 20)}…) wants ${o.roomName ? `into "${o.roomName}"` : 'to log in'} as ${names.map((n) => `${n.name} (${n.role})`).join(', ') || 'nobody'} — waiting for you`)
         }
         return // nothing is granted until the host grants it

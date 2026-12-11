@@ -53,7 +53,7 @@ export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact,
     getApi().people().then(setPeople).catch(() => {});
   }, []);
 
-  const grant = useCallback((topic: string, wake?: boolean, agents?: boolean) => actions.loginGrant(topic, wake, agents).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
+  const grant = useCallback((topic: string, wake?: boolean, agents?: boolean, back?: boolean) => actions.loginGrant(topic, wake, agents, back).then(() => toast({ title: 'Let in', tone: 'success' })).catch((e) => toast({ title: 'Could not let them in', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const deny = useCallback((topic: string) => actions.loginDeny(topic).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const answer = useCallback((topic: string, ask: string, choice: string) => actions.answerAsk(topic, ask, choice).then(() => toast({ title: choice.startsWith('allow') ? 'Allowed' : 'Denied', tone: 'success' })).catch((e) => toast({ title: 'Could not answer', description: (e as Error).message, tone: 'danger' })), [actions, toast]);
   const needs = useMemo(() => needsYou(state.feed), [state.feed]);

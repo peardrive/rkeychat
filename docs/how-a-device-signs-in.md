@@ -322,7 +322,9 @@ both ways out have the way back beside them, and the way back has no wait.
 - **Signing in again is the ordinary sign-in** (the code on the device, a yes on each side). The same keys are let
   in again, with no wait, as often as you like.
 - The devices that left stay listed on the account's device, with what happened and "Sign in again" beside them.
-- An agent that lives on the leaving device and is in a project is **not** taken out with it, unless you say so.
+- **Everything that runs on the device leaves with it, at once**: its agents are locked out in the same act. The
+  owner can say "keep the agents" on the device that holds the account key, at the removal or afterwards, and lock
+  them out again, each with one press and no wait ("The agents on the device", below).
 
 ### What "in the account" means in the record
 
@@ -401,23 +403,73 @@ checks it like any other. No agent, no person, nothing to press.
 - **At a sign-in** the device and its person are signed in. Its agents are **not** put into every project unless
   the one who says yes switches "Also put its agents into every project" on (`rkeychat invitations grant TOPIC
   --with-agents`, `rkeychat device add 'LINK' --with-agents`). An agent that is already in a project stays there.
-- **At a Remove or a Sign out** an agent of that device that is in a project stays in it, and the device stays in
-  that one project with it (an agent cannot speak without its device). The device says it is out of the account
-  and keeps those projects. "Also remove the agents that run on it" (`--with-agents`) takes them out too.
+- **At a Remove or a Sign out everything that runs on the device is locked out with it** (2026-12-10; Guy: "we
+  should consider a sign out as equal to a "key is compromised." It certainly won't be that 99% of the time, but it
+  needs to work for the 1% of the time too ... The act of signing out should trigger an instance and total lockdown
+  on that device's messages and agents", and: "2 different communications from the same device should be treated
+  the same according to the device, not the kind of communication"). In every project the account owns, in the same
+  act as the cut of the device: each agent that runs there and is in the project in its own right (one that was
+  invited, one a sign-in brought along, a seat of one conversation), and an agent's own account when all its keys
+  ran on that device. Nothing they say is accepted from that moment and the device receives nothing.
+- **"Let's keep the agents"** is the owner's own word, on the device that holds the account key: the switch "Keep
+  its agents" in the Remove dialog (off unless switched on), the button **Keep the agents** beside the device in
+  the list of devices that left, or `rkeychat device agents NAME keep`. The agents are back at once, in the projects
+  they were in and nowhere else, and the device with them **as their host only** (an agent cannot speak without its
+  computer, so that computer receives those projects again). The owner's person on it stays out and the device is
+  not in the account. **Lock out** (`rkeychat device agents NAME lock`) is the other way, at once. As often as
+  wanted, neither waits.
+- **A device that signs out can ask** ("Ask to keep the agents that run here", `rkeychat logout --keep-agents`). It
+  is a wish, carried in its signed note, never the answer: its agents are locked out like everything else, the
+  account's device shows "zorin asked to keep them" beside the button, and the yes is given there. A device in the
+  wrong hands cannot keep its own agents in.
+- **Signing the device in again brings back what was locked out with it**, in the projects where it was, without
+  the "into every project" switch: the lock followed the device, so does the unlock (`#letIn`, src/login.js). An
+  agent the owner had removed by hand **before** the device left stays out. The one who says yes reads who comes
+  back **before** the yes: the dialog has the switch "Let hermes-mini back in with it", on, with "It was locked out
+  with this device when it left your account" under it (`LoginAsk.comesBack`, from `App.lockedWith`). Switched off
+  (`--leave-locked` on the command line), the device and its person are signed in and those agents stay out; they
+  are added back by hand in the project, like anybody who was removed.
+- **The device that is out** keeps the projects its agents were in on its list, closed, so the answer can reach
+  it: it reads "kept" or "locked" in the record itself (`Room.lockedOn`), and its Account page says which.
+
+How it is written: the lock is the account key's plain "removed" cut, not the member rules' "compromised" (that
+one is final; Guy, 2026-12-02: "i want nothing to feel trapped or irrevocable in this system"). "Keep" is the
+account key's `reinstate` of exactly what it cut on that device after it last cut the owner's person there
+(`Room.#locked`, `Room.keepOnDevice`), read from the order of the record: no clock, and nothing new kept on disk
+but one word beside the device that left (that it asked). One consequence: an agent removed by hand **after** the
+device left (while it was kept) counts as locked with the device, and a later "keep" brings it back.
 
 ### What is proven, and where
 
-Two practice devices on a private network on the MacBook, 2026-12-10, run three times; the third run passes all 34
-checks: sign in (its agent in no project); `rkeychat logout` (the projects go, the account lists "signed out", a
+Two practice devices on a private network on the MacBook, 2026-12-10, in two proofs.
+
+**Leaving and coming back** (run three times; the third run passes all 34 checks, made before the lockdown of the
+agents): sign in (its agent in no project); `rkeychat logout` (the projects go, the account lists "signed out", a
 project made meanwhile does not reach it); sign in again (all three projects, read and heard, still in half a minute
 later); `rkeychat device remove` while connected (the projects go from it in the same second, nothing it says is
 heard); back in at once; removed **while it was off** (it learns it within a second of its start, and the project
 made after the removal never reaches it, nor anything said after); back in (it now reads what was said while it was
-out); the yes "with agents"; removed with its agent in a project (it keeps those projects and says it is out);
-`--with-agents` (the agent goes too).
+out); the yes "with agents".
+
+**The lockdown of the agents** (run twice; the second run passes all 39 checks; the first failed one, the wish of
+a device that signs out, which `makeControl` in src/proto.js dropped from the note):
+
+| Step | What was done | What was seen |
+|---|---|---|
+| 1 | The second device signs in with its agent in two projects | The agent is heard on the first device. |
+| 2 | `rkeychat device remove` on the first | Locked: the agent. The second device reads it in the same second. Nothing the agent or the person there says is accepted ("your key is not an active chat member"), and nothing said in the project during the lock reaches that device. |
+| 3 | `rkeychat device agents NAME keep` | The agent is heard again within a second and its device receives the project again, **including what was said during the lock**. The person there is still refused; the device is not in the account. |
+| 4 | `rkeychat device agents NAME lock` | Refused again at once. |
+| 5 | The device signs in again, the device and its person only | The agent is back in the project with it. |
+| 6 | `rkeychat logout --keep-agents` on the second | The first lists "signed out, locked: the agent, asked to keep". The agent stays refused until the first says keep; then it is heard. |
+| 7 | Removed while it was **off**, started again | It learns within a second of its start that it and its agent are out; reads nothing said after the removal; "keep" reaches it a second after the word. |
+
+Not in that run: the yes with "Let … back in with it" switched off (`--leave-locked`). That one is tried in
+test/device-sign-in.test.js only (the yes makes no unlock) and on the dev page.
 
 The tests: test/leaving-an-account.test.js, test/device-sign-in.test.js ("Leaving an account and coming back").
-The page: the live dev page with `?signin=member`, `?signin=out`, `?signin=removed`, `?signin=agents`, on a phone
+The page: the live dev page with `?signin=member`, `?signin=out`, `?signin=removed`, `?signin=kept`,
+`?signin=agents` (the yes to a device that signs in again, with who comes back), on a phone
 and a desktop.
 
 **Not proven:** anything on the real devices. The MacBook has the code after a ship, the phone after an install,
@@ -429,8 +481,8 @@ the Linux machine after a pull.
   there. The note is not said again later by itself.
 - A device that dropped a project goes on naming it to the devices it connects to until it is started again
   (pearcore keeps the name). It costs a telling, nothing else.
-- Agents with a seat in one conversation of a project: they stay with their project like any agent of the device.
-  Whether a Remove should stop the seats is a question for the agents work (roadmap).
+- A device nobody has seen for a long time, the record "between time X and Y, this key was me", and a final
+  "this device is stolen": Guy's ideas of 2026-12-10, on the roadmap ("A sign-out the other devices complete").
 
 ## What it does not do, and open questions (2026-12-09)
 
@@ -460,13 +512,17 @@ rkeychat login confirm              # that yes, from another terminal   (rkeycha
                                     #   rkeychat login --yes: no question, for a script)
 rkeychat invitations                # on the account's device: the request, with the new device's name and key
 rkeychat invitations grant TOPIC    # yes        (or: rkeychat device add 'LINK' --yes)
+                                    #   --with-agents: also put its agents into every project
+                                    #   --leave-locked: a device that signs in again; the agents locked out with it stay out
 rkeychat invitations deny TOPIC     # no
 rkeychat login cancel               # on the new device: take the code away
 
 rkeychat account                    # where this device stands: holds the key, signed in, signed out, removed
-rkeychat logout                     # on a signed-in device: sign it out of the account
+rkeychat logout                     # on a signed-in device: sign it out of the account (--keep-agents: ask the
+                                    #   account to keep its agents; they are locked out until the yes there)
 rkeychat device list                # on the account's device: the devices in the account, and the ones that left
-rkeychat device remove NAME         # take a device out       (--with-agents: its agents too)
+rkeychat device remove NAME         # take a device out, and everything that runs on it (--keep-agents: not them)
+rkeychat device agents NAME keep    # let the agents of a device that left back in        (lock: out again)
 ```
 
 Without touching real data: the practice profile (`npm start -- --practice`) is one device with its own data and
@@ -490,8 +546,8 @@ device. On the live dev page (`npm --prefix app run dev:phone`) both dialogs run
   arriving by itself, the refusal of a device that is already somebody, the no on the new device. The classic
   page (`src/ui/index.html`) the same way, in a browser.
 - Leaving (2026-12-10): `test/leaving-an-account.test.js` (remove, sign out, sign in again, a guest's computer with
-  the same name, the agents, the telling of a device that was off) and the GUI tests named "leaving, phone" and
-  "leaving, desktop". The two-device proof is under "Leaving an account", above.
+  the same name, the lockdown of the agents with "keep", "lock" and the sign-in again, the telling of a device that
+  was off) and the GUI tests named "leaving, phone" and "leaving, desktop". The two-device proof is under "Leaving an account", above.
 
 Not proven until a ship: the Mac's own camera reading a code (the permission is asked under the app's name), and
 the phone app.

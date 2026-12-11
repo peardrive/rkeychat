@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { AccountInfo, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { AccountInfo, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -106,7 +106,8 @@ export interface Api {
   grant(body: { room: string; folder?: string; rule?: string; revoke?: boolean }): Promise<Rec & { grants: Grant[] }>;
   /** Let a knocking device in; `wake`: the people on it may also wake the project's agents. `agents`, for a device
    *  signing in to the account: the agents that run on it are put into every project too (without it, they are not). */
-  loginGrant(topic: string, wake?: boolean, agents?: boolean): Promise<unknown>;
+  /** `back: false`: the agents that were locked out with a device that signs in again stay out (`LoginAsk.comesBack`). */
+  loginGrant(topic: string, wake?: boolean, agents?: boolean, back?: boolean): Promise<unknown>;
   loginDeny(topic: string): Promise<unknown>;
   debugNotes(): Promise<DebugSpaceInfo & { notes: DebugNoteInfo[] }>;
   /** Who is on the notes space and which reader has fetched which note. */
@@ -124,9 +125,14 @@ export interface Api {
   /** Where this device stands: holds an account key, signed in to one, or left it. */
   account(): Promise<AccountInfo>;
   /** This device leaves the account it is signed in to; its projects of that account go from it, the folders stay. */
-  signOut(): Promise<SignedOut>;
-  /** On the device that holds the account key: take a device out of the account (`device`: its key). */
-  removeDevice(body: { device: string; agents?: boolean }): Promise<DeviceRemoved>;
+  signOut(body?: { keepAgents?: boolean }): Promise<SignedOut>;
+  /**
+   * On the device that holds the account key: take a device out of the account (`device`: its key). Everything that
+   * runs on it goes with it; `keepAgents` is the owner's word that its agents stay.
+   */
+  removeDevice(body: { device: string; keepAgents?: boolean }): Promise<DeviceRemoved>;
+  /** The agents of a device that left (`device`: its name): `keep: true` lets them back in at once, `false` locks them out again. */
+  deviceAgents(body: { device: string; keep: boolean }): Promise<DeviceAgents>;
   /** What comes down to this device by itself; a change is taken at once (what it lets through starts coming). */
   downloads(): Promise<Downloads>;
   setDownloads(body: Partial<Downloads>): Promise<Downloads>;
@@ -293,10 +299,11 @@ export const httpApi: Api = {
   answerAsk: (b) => post('asks/answer', b),
   grants: (room) => get('grants', { room }),
   grant: (b) => post('grants', b),
-  loginGrant: (topic, wake, agents) => post('login/grant', { topic, wake: !!wake, agents: !!agents }),
+  loginGrant: (topic, wake, agents, back) => post('login/grant', { topic, wake: !!wake, agents: !!agents, back: back !== false }),
   account: () => get('account'),
-  signOut: () => post('account/signout', {}),
+  signOut: (b) => post('account/signout', b ?? {}),
   removeDevice: (b) => post('devices/remove', b),
+  deviceAgents: (b) => post('devices/agents', b),
   loginDeny: (topic) => post('login/deny', { topic }),
   debugNotes: () => get('debug/notes'),
   debugSync: () => get('debug/sync'),
