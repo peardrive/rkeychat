@@ -649,14 +649,16 @@ export class App extends EventEmitter {
     return pendingProjectsOf(rooms, mine)
   }
 
-  // The owner's devices, merged across the rooms this device is in: [{ ref, name, online, here }].
+  // The owner's devices, merged across the rooms this device is in: [{ ref, name, online, here, agents }].
+  // `agents`: who else runs on that device and is in a project in their own right (what leaves with it).
   devices () {
     const out = new Map()
     for (const { room } of this.rooms.values()) for (const d of room.ownDevices()) {
       const cur = out.get(d.ref)
-      out.set(d.ref, cur ? { ...cur, online: cur.online || d.online } : d)
+      const agents = [...new Set([...(cur?.agents ?? []), ...room.othersOn(d.ref)])].sort()
+      out.set(d.ref, cur ? { ...cur, online: cur.online || d.online, agents } : { ...d, agents })
     }
-    if (!out.has(this.device.ref)) out.set(this.device.ref, { ref: this.device.ref, name: this.cfg.deviceName, online: true, here: true })
+    if (!out.has(this.device.ref)) out.set(this.device.ref, { ref: this.device.ref, name: this.cfg.deviceName, online: true, here: true, agents: [] })
     // a phone holds no folders and runs no seats: projects live on a computer
     for (const d of out.values()) if (d.here) d.canHost = canHost()
     return [...out.values()].sort((a, b) => (b.here - a.here) || (b.online - a.online) || a.name.localeCompare(b.name))
@@ -688,13 +690,32 @@ export class App extends EventEmitter {
   // Because every cut is the root's, the way back is the sign-in itself and nothing else: no wait, no second
   // consent, the same keys put back (room.approve, asOwner).
 
-  /** Where this device stands: { holdsKey, signedIn, name, rooms, out } (`out`: it left, { at, why, account }). */
+  /** Where this device stands: { holdsKey, signedIn, name, rooms, out, agents } (`out`: it left, { at, why,
+   *  account }; `agents`: the agents that run here in the projects of that account, see #agentsHere). */
   account () {
     const theirs = this.#accountRooms()
     // a device that signed out by itself may still hold a project for an agent of its own, with its person in the
     // record until the account's device has written the sign-out down: it is out all the same
     const signedIn = theirs.length > 0 && this.cfg.signedOut?.why !== SIGNED_OUT
-    return { holdsKey: [...this.rooms.values()].some(({ room }) => room.isOwner), signedIn, name: this.human, rooms: theirs.length, out: signedIn ? null : this.cfg.signedOut ?? null }
+    const out = signedIn ? null : this.cfg.signedOut ?? null
+    return { holdsKey: [...this.rooms.values()].some(({ room }) => room.isOwner), signedIn, name: this.human, rooms: theirs.length, out, agents: this.#agentsHere() }
+  }
+
+  /** The agents that run on this device, in the projects of an account another device holds: { here, locked, kept,
+   *  rooms }. `here`: in a project while this device is in the account (or signed out and not yet heard there):
+   *  the ones a sign-out asks about. Once this device is out: `locked`, out with it and waiting for the account's
+   *  word; `kept`, the account said they stay. `rooms`: how many projects that is. */
+  #agentsHere () {
+    const here = new Set(); const locked = new Set(); const kept = new Set(); let rooms = 0
+    for (const { room } of this.rooms.values()) {
+      if (room.isOwner || !room.chain) continue
+      const left = !!room.leftAccount()
+      if (!left && !this.#ownersDevice(room)) continue
+      const l = left ? room.lockedOn(this.device.ref) : []; const o = room.othersOn(this.device.ref)
+      if (l.length || o.length) rooms++
+      l.forEach((n) => locked.add(n)); o.forEach((n) => (left ? kept : here).add(n))
+    }
+    return { here: [...here].sort(), locked: [...locked].sort(), kept: [...kept].sort(), rooms }
   }
 
   /** The projects this device holds as one of the owner's devices, without being the one that holds the key. */
@@ -704,7 +725,11 @@ export class App extends EventEmitter {
   // carries it to the one that holds the key), then takes those projects off itself. The folders stay. Nothing is
   // cut by this device: a key that removed itself could not be put back by a sign-in (rKey asks a new consent per
   // project for that), and the account's own cut can.
-  async signOut ({ wait = 2000 } = {}) {
+  //
+  // Its agents: the account locks them out with the device (removeDevice). `keepAgents` is this person's wish that
+  // they stay; it travels in the note and is answered on the device that holds the account key, nowhere else. The
+  // projects the agents are in stay on this device, so that answer can reach it: locked until then.
+  async signOut ({ wait = 2000, keepAgents = false } = {}) {
     const human = this.human
     const rooms = this.#accountRooms()
     if (!rooms.length || !human) throw new Error(this.cfg.root && [...this.rooms.values()].some(({ room }) => room.isOwner) ? 'this device holds the account key: there is nothing to sign out of here' : 'this device is not signed in to an account')
@@ -717,20 +742,22 @@ export class App extends EventEmitter {
     for (const room of rooms) {
       // "told" counts the projects where another device of the account was connected to hear it
       const heard = room.ownDevices().some((d) => !d.here && d.online)
-      try { await room.control(human, 'device-out', { out: { device: this.device.ref, id } }); if (heard) told++ } catch (err) { console.error(`[${room.cfg.name}] sign out:`, err.message) }
+      try { await room.control(human, 'device-out', { out: { device: this.device.ref, id, ...(keepAgents ? { keep: true } : {}) } }); if (heard) told++ } catch (err) { console.error(`[${room.cfg.name}] sign out:`, err.message) }
     }
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait)) // a moment for the note to reach the devices that are up
-    const left = []; const kept = []
+    const left = []; const kept = []; const agents = new Set()
     for (const room of rooms) {
-      // an agent of this device that is in the project in its own right stays there, and the project with it
-      if (room.othersOn(this.device.ref).length) { kept.push(room.cfg.name); continue }
+      // a project an agent of this device is in stays here: the agent is locked out of it by the account's cut,
+      // and comes back the moment the account says "keep the agents"
+      const here = [...room.othersOn(this.device.ref), ...room.lockedOn(this.device.ref)]
+      if (here.length) { kept.push(room.cfg.name); here.forEach((n) => agents.add(n)); continue }
       try { await this.removeRoom(room.topic, { closed: true }); left.push(room.cfg.name) } catch (err) { console.error(`[${room.cfg.name}] sign out:`, err.message) }
     }
     // what this device was still asking for (a code it shows) goes as well
     await this.login?.unshow?.().catch(() => {})
-    console.log(`[account] this device signed out of @${this.cfg.signedOut.account}: ${left.length} project(s) taken off it${kept.length ? `, ${kept.length} kept for the agents that run here` : ''}; said in ${told}`)
+    console.log(`[account] this device signed out of @${this.cfg.signedOut.account}: ${left.length} project(s) taken off it${kept.length ? `, ${kept.length} held for the agents that run here (${keepAgents ? 'asked to keep them' : 'locked'})` : ''}; said in ${told}`)
     this.emit('account-changed'); this.emit('rooms-changed')
-    return { signedOut: true, account: this.cfg.signedOut.account, left, kept, told }
+    return { signedOut: true, account: this.cfg.signedOut.account, left, kept, told, agents: [...agents].sort(), asked: keepAgents && agents.size > 0 }
   }
 
   // A 'device-out' note arrived on the device that holds the account key. A device signs out only itself: the
@@ -741,8 +768,10 @@ export class App extends EventEmitter {
     if (!room.isOwner || !device || device === this.device.ref) return
     if (id && (this.cfg.voidedOuts ?? []).includes(id)) return
     if (!room.personOn(rec.author, device)) return
-    const r = await this.removeDevice(device, { why: SIGNED_OUT })
-    console.log(`[account] ${r.removed} signed out: taken out of ${r.rooms} project(s)`)
+    // everything that runs on it goes with it, at once, whoever is or is not looking at this device. A wish to
+    // keep its agents is shown to the owner here, and is theirs to grant (keepAgents).
+    const r = await this.removeDevice(device, { why: SIGNED_OUT, asked: rec.out.keep === true })
+    console.log(`[account] ${r.removed} signed out: taken out of ${r.rooms} project(s)${r.agents.length ? `, its agents locked out with it (${r.agents.join(', ')})${rec.out.keep === true ? '; it asks to keep them' : ''}` : ''}`)
   }
 
   /** A sign-in leaves the device's earlier sign-outs behind (login.js, when it lets a device in). */
@@ -754,12 +783,77 @@ export class App extends EventEmitter {
   }
 
   // On the device that holds the account key: take another device out of the account, in every project the account
-  // owns. `key`: the device's key, or its name when only one device has it. `agents`: the agents that run on it and
-  // are in a project in their own right go from that project too (without it they stay where they are, and the
-  // device with them, there only).
-  async removeDevice (key, { agents = false, why = DEVICE_REMOVED } = {}) {
+  // owns. `key`: the device's key, or its name when only one device has it.
+  //
+  // Guy, 2026-12-10: "we should consider a sign out as equal to a "key is compromised." It certainly won't be that
+  // 99% of the time, but it needs to work for the 1% of the time too ... The act of signing out should trigger an
+  // instance and total lockdown on that device's messages and agents. The user should be able to say "let's keep
+  // the agents" and then it instantly unlocks activity from them."
+  // So everything that runs on the device goes with it, in every project. `keepAgents` is the owner's own word that
+  // the agents stay (and the device with them, in those projects only); keepAgents() says it afterwards, at any
+  // time, and lockAgents() takes it back. It is written as a plain removal, not as rKey's "compromised": that one
+  // is final for the key, and here nothing is.
+  async removeDevice (key, { keepAgents = false, why = DEVICE_REMOVED, asked = false } = {}) {
+    const { owned, ref, name } = this.#deviceOfAccount(key)
+    if (ref === this.device.ref) throw new Error('this device holds the account key: it is not removed from its own account')
+    let rooms = 0; const stays = new Map(); const gone = new Set()
+    for (const room of owned) {
+      try {
+        const r = await room.removeDevice(ref, { agents: !keepAgents })
+        if (r.persons.length || r.device || r.agents.length) rooms++
+        r.agents.forEach((n) => gone.add(n))
+        for (const n of r.stays) stays.set(n, [...(stays.get(n) ?? []), room.cfg.name])
+      } catch (err) { console.error(`[${room.cfg.name}] remove ${name}:`, err.message) }
+    }
+    if (!rooms) throw new Error(`not one of your devices: ${name ?? key}`)
+    // which device left, when and how: kept here, on the device that made the cut (a name, a date, and whether it
+    // asked to keep its agents; who they are is read from the record)
+    this.cfg.devicesOut = [...(this.cfg.devicesOut ?? []).filter((d) => d.ref !== ref), { ref, name, at: Date.now(), why, ...(asked && gone.size ? { asked: true } : {}) }].slice(-50)
+    saveConfig(this.cfg)
+    if (why === DEVICE_REMOVED) console.log(`[account] ${name} was removed from the account: ${rooms} project(s)${gone.size ? `, its agents locked out with it (${[...gone].join(', ')})` : ''}`)
+    this.emit('account-changed'); this.emit('rooms-changed')
+    return { removed: name, ref, rooms, why, agents: [...gone], stays: [...stays].map(([n, where]) => ({ name: n, rooms: where })) }
+  }
+
+  /** "Let's keep the agents" of a device that left: back in the projects they were locked out of, at once. */
+  async keepAgents (key) {
+    const { owned, ref, name } = this.#deviceOfAccount(key)
+    const back = new Map()
+    for (const room of owned) {
+      try { for (const n of await room.keepOnDevice(ref)) back.set(n, [...(back.get(n) ?? []), room.cfg.name]) } catch (err) { console.error(`[${room.cfg.name}] keep the agents of ${name}:`, err.message) }
+    }
+    if (!back.size) throw new Error(`no agent of ${name} is locked out`)
+    this.#answered(ref)
+    console.log(`[account] the agents of ${name} are kept: ${[...back.keys()].join(', ')}`)
+    this.emit('account-changed'); this.emit('rooms-changed')
+    return { device: name, kept: [...back].map(([n, where]) => ({ name: n, rooms: where })) }
+  }
+
+  /** The other way: the agents of a device that left, kept until now, are locked out with it after all. */
+  async lockAgents (key) {
+    const { owned, ref, name } = this.#deviceOfAccount(key)
+    if (owned.some((room) => room.ownDevices().some((d) => d.ref === ref))) throw new Error(`${name} is signed in to your account: remove the device, or take an agent out of a project by its name`)
+    const gone = new Set()
+    for (const room of owned) {
+      try { (await room.removeDevice(ref)).agents.forEach((n) => gone.add(n)) } catch (err) { console.error(`[${room.cfg.name}] lock the agents of ${name}:`, err.message) }
+    }
+    if (!gone.size) throw new Error(`no agent of ${name} is in a project of yours`)
+    this.#answered(ref)
+    console.log(`[account] the agents of ${name} are locked out: ${[...gone].join(', ')}`)
+    this.emit('account-changed'); this.emit('rooms-changed')
+    return { device: name, locked: [...gone] }
+  }
+
+  // the wish a device left with its sign-out ("keep my agents") has its answer
+  #answered (ref) {
+    const d = (this.cfg.devicesOut ?? []).find((x) => x.ref === ref)
+    if (d?.asked) { delete d.asked; saveConfig(this.cfg) }
+  }
+
+  // A device of this account, in or out, by its key or by its name when only one device has it.
+  #deviceOfAccount (key) {
     const owned = [...this.rooms.values()].map((r) => r.room).filter((room) => room.isOwner && room.chain)
-    if (!this.cfg.root || !owned.length) throw new Error('a device is removed from the device that holds the account key; this one does not')
+    if (!this.cfg.root || !owned.length) throw new Error('this is done on the device that holds the account key; this one does not')
     const known = new Map()
     for (const room of owned) for (const m of room.members()) if (m.label?.startsWith('device:')) known.set(m.ref, m.label.slice(7))
     let ref = known.has(key) ? key : null
@@ -771,30 +865,27 @@ export class App extends EventEmitter {
       ref = pick[0] ?? null
     }
     if (!ref) throw new Error(`not one of your devices: ${key}`)
-    if (ref === this.device.ref) throw new Error('this device holds the account key: it is not removed from its own account')
-    let rooms = 0; const stays = new Map(); const gone = new Set()
-    for (const room of owned) {
-      try {
-        const r = await room.removeDevice(ref, { agents })
-        if (r.persons.length || r.device || r.agents.length) rooms++
-        r.agents.forEach((n) => gone.add(n))
-        for (const n of r.stays) stays.set(n, [...(stays.get(n) ?? []), room.cfg.name])
-      } catch (err) { console.error(`[${room.cfg.name}] remove ${known.get(ref)}:`, err.message) }
-    }
-    if (!rooms) throw new Error(`not one of your devices: ${known.get(ref) ?? key}`)
-    // which device left, when and how: kept here, on the device that made the cut (a name and a date, nothing else)
-    this.cfg.devicesOut = [...(this.cfg.devicesOut ?? []).filter((d) => d.ref !== ref), { ref, name: known.get(ref), at: Date.now(), why }].slice(-50)
-    saveConfig(this.cfg)
-    if (why === DEVICE_REMOVED) console.log(`[account] ${known.get(ref)} was removed from the account: ${rooms} project(s)`)
-    this.emit('account-changed'); this.emit('rooms-changed')
-    return { removed: known.get(ref), ref, rooms, why, agents: [...gone], stays: [...stays].map(([name, where]) => ({ name, rooms: where })) }
+    return { owned, ref, name: known.get(ref) }
   }
 
-  /** On the device that holds the account key: the devices that left the account and are not back
-   *  [{ name, at, why: 'removed' | 'signed out' }], newest first. They come back by signing in again. */
+  /** On the device that holds the account key: the devices that left the account and are not back, newest first:
+   *  [{ name, at, why: 'removed' | 'signed out', locked, kept, asked }]. `locked`: the agents that went out with
+   *  it; `kept`: the ones the owner let stay; `asked`: it signed out asking to keep them, and has no answer yet.
+   *  The device comes back by signing in again; its agents by "keep the agents", with no wait either way. */
+  /** The agents locked out with a device when it left the account, across the owned projects: who comes back
+   *  with it when it signs in again (login.js #letIn). Names. */
+  lockedWith (ref) {
+    if (!ref) return []
+    return [...new Set([...this.rooms.values()].map((r) => r.room).filter((room) => room.isOwner && room.chain).flatMap((room) => room.lockedOn(ref)))].sort()
+  }
+
   devicesOut () {
     const inNow = new Set(this.devices().map((d) => d.ref))
-    return (this.cfg.devicesOut ?? []).filter((d) => !inNow.has(d.ref)).map(({ name, at, why }) => ({ name, at, why })).sort((a, b) => b.at - a.at)
+    const owned = [...this.rooms.values()].map((r) => r.room).filter((room) => room.isOwner && room.chain)
+    const names = (ref, what) => [...new Set(owned.flatMap((room) => room[what](ref)))].sort()
+    return (this.cfg.devicesOut ?? []).filter((d) => !inNow.has(d.ref))
+      .map(({ ref, name, at, why, asked }) => { const locked = names(ref, 'lockedOn'); return { name, at, why, locked, kept: names(ref, 'othersOn'), asked: !!asked && locked.length > 0 } })
+      .sort((a, b) => b.at - a.at)
   }
 
   // The record of a project says this device's person was taken out of the account (the root's own cut, read from
@@ -822,7 +913,9 @@ export class App extends EventEmitter {
       console.log(`[account] this device was removed from @${this.cfg.signedOut.account} by the device that holds the account key`)
       this.emit('account-changed')
     }
-    if (this.leaving?.has(topic) || room.othersOn(this.device.ref).length) return
+    // a project an agent of this device is in stays here: kept by the account's word, or locked until it says so
+    if (room.othersOn(this.device.ref).length || room.lockedOn(this.device.ref).length) { this.emit('account-changed'); return }
+    if (this.leaving?.has(topic)) return
     this.leaving ??= new Set()
     this.leaving.add(topic)
     this.removeRoom(topic, { closed: true }).catch((err) => console.error(`[${room.cfg.name}] leaving the account:`, err.message)).finally(() => this.leaving.delete(topic))

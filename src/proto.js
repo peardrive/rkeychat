@@ -178,8 +178,9 @@ export async function makeControl (signer, { room, action, att, n, until, agent,
     files: files === undefined ? undefined : !!files,
     proposal: proposal === undefined ? undefined : String(proposal).slice(0, 32),
     // a 'device-out' control: the device that signs out of the owner's account (its own key) and a number for
-    // this sign-out, which the next sign-in names so that a late note does not put the device out again
-    out: out === undefined ? undefined : { device: String(out?.device ?? '').slice(0, 140), id: String(out?.id ?? '').slice(0, 32) }
+    // this sign-out, which the next sign-in names so that a late note does not put the device out again. `keep`:
+    // its person asks the account to keep the agents that run on it (a wish; the account's device answers it)
+    out: out === undefined ? undefined : { device: String(out?.device ?? '').slice(0, 140), id: String(out?.id ?? '').slice(0, 32), ...(out?.keep === true ? { keep: true } : {}) }
   })
 }
 

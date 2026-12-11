@@ -1013,6 +1013,50 @@ export class Room extends EventEmitter {
     return [...new Set(this.#onDevice(members, d.label.slice(7)).others.map((m) => m.name))]
   }
 
+  /** Who the account locked out together with the device with this key, and who is still out: the agents and
+   *  anybody else that ran on it and was in this room in their own right. Their names. The undo is keepOnDevice. */
+  lockedOn (ref) { return [...new Set(this.#locked(ref).filter((m) => m.device).map((m) => m.name))] }
+
+  // Guy, 2026-12-10: "if a device is getting removed from an account, it should be assumed that ALL access to the
+  // chats should be removed ... 2 different communications from the same device should be treated the same
+  // according to the device, not the kind of communication."
+  //
+  // What the root cut on that device after it last took the owner's person on it out, read from the record itself
+  // (the place in the record, no clocks): those keys, an agent's own account that went with them, and the device's
+  // key. A key the owner removed by hand before that is not part of it and stays out.
+  #locked (ref) {
+    if (!this.chain || !this.state) return []
+    const members = this.members()
+    const d = members.find((m) => m.ref === ref && m.label?.startsWith('device:'))
+    if (!d) return []
+    const dev = d.label.slice(7)
+    const root = this.chain.root
+    const owner = this.ownerName()
+    const person = (m) => m.device === dev && m.parent === root && m.name === owner && m.scope.includes(SCOPES.admin) && !m.scope.includes('delegate')
+    const persons = new Set(members.filter(person).map((m) => m.ref))
+    let from = -1
+    this.chain.entries.forEach((e, i) => { if (e.op?.t === 'revoke' && e.op.by === root && persons.has(e.op.key)) from = i })
+    if (from < 0) return []
+    const order = new Map(this.chain.entries.map((e, i) => [e.op?.sig, i]))
+    const cut = (m) => { const r = this.state.get(m.ref)?.revoked; return !!r && r.by === root && r.reason === 'removed' && (order.get(r.sig) ?? -1) > from }
+    const keys = members.filter((m) => m.device === dev && !person(m) && cut(m))
+    if (!keys.length) return []
+    const accounts = members.filter((m) => !m.device && !m.label?.startsWith('device:') && cut(m) && keys.some((k) => k.parent === m.ref))
+    return [...accounts, ...keys, ...(cut(d) ? [d] : [])]
+  }
+
+  // "Let's keep the agents": the undo of that lock, at once and with nothing asked of the device (rKey reinstate).
+  // The agents are back in this room and the device with them, as their host, here only. The owner's person on it
+  // stays out: the device is not back in the account. Locking them again is removeDevice once more.
+  async keepOnDevice (ref) {
+    if (!this.isOwner) throw new Error('only the device that holds the account key lets the agents of a device back in')
+    const root = this.chain.root
+    const back = this.#locked(ref)
+    for (const m of back) await this.chain.append(await reinstate(this.rootSigner, { root, key: m.ref, after: this.state.get(m.ref).revoked.sig }), this.rootSigner)
+    if (back.length) this.#chainChanged()
+    return [...new Set(back.filter((m) => m.device).map((m) => m.name))]
+  }
+
   #onDevice (members, dev) {
     const root = this.chain.root
     const owner = this.ownerName()
@@ -1029,13 +1073,15 @@ export class Room extends EventEmitter {
     return members.some((x) => x.ref === deviceRef && x.label === `device:${m.device}`)
   }
 
-  // Take one of the owner's devices out of this room: the owner's person on that device, and the device's own key
-  // unless somebody who is here in their own right still runs on it (`agents`: those go as well, and the device
-  // with them). Only the device that holds the room's key does this, and never to itself: nothing acts sideways.
+  // Take one of the owner's devices out of this room: the owner's person on that device, everybody else who runs
+  // on it and is here in their own right (its agents, a seat made there), and the device's own key. A device that
+  // leaves is treated as a device that may be in the wrong hands: everything from it stops at once. `agents:
+  // false` is the owner's own word to keep the agents: they stay, and the device with them, here only. Only the
+  // device that holds the room's key does this, and never to itself: nothing acts sideways.
   // Every cut is the root's, so nothing is lost and nothing waits: the device signs in again and approve(...,
   // { asOwner }) puts back exactly these keys. A device is matched to the names on it by its name in the labels
   // (`guy@zorin`, `device:zorin`), like everywhere else in this file.
-  async removeDevice (ref, { agents = false } = {}) {
+  async removeDevice (ref, { agents = true } = {}) {
     if (!this.isOwner) throw new Error('only the device that holds the account key removes a device')
     if (ref === this.device.ref) throw new Error('this device holds the account key: it is not removed from its own account')
     const none = { persons: [], agents: [], device: false, stays: [] }
