@@ -1107,6 +1107,8 @@ export function serve ({ app }) {
       // the app knocks and is answered at once (the knock waits on disk); the CLI waits for the yes
       return app.login.claim(code, { wait: wait !== false })
     },
+    // what a pearcore link in a message is, before anything is done with it (a POST: a link is never put in an address)
+    'POST /api/link/read': async (req) => { const { link } = await body(req); need(link, 'which link?'); return app.login.describe(link) },
     'GET /api/login': () => ({ pending: app.login.pending() }),
     'GET /api/debug/agent': (req, res, url) => {
       // budget first: an agent over its cap is not woken at all, which looks like silence
