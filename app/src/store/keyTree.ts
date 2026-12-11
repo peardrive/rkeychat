@@ -94,11 +94,8 @@ export function keyStrength(proofs: readonly KeyProof[]): KeyStrength {
   return { level: 3, word: 'strong', why: 'The key is the one they hold, and it was them who told you.' };
 }
 
-/** A device's name typed by hand, as the yes to retiring its key: letters and digits only, any case. */
-export function sameName(typed: string, name: string): boolean {
-  const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  return !!flat(name) && flat(typed) === flat(name);
-}
+/** A device's name typed by hand, as the yes to retiring its key: the rule is the shared piece's (TypeToConfirm). */
+export { sameName } from '../pending-pearkit/confirmName';
 
 /** A key's short code as it is read aloud: pairs of digits. "410793" is "41 07 93". */
-export const codeWords = (code: string) => (String(code).replace(/\D/g, '').match(/\d{1,2}/g) ?? []).join(' ');
+export { codePairs as codeWords } from '../pending-pearkit/keyEnds';

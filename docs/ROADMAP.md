@@ -64,6 +64,59 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   user is not actually a bad thing ... We don't want the user to have to read 15 paragraphs ... We want them to be
   able to see the relationship."
 
+- **The first walk through the move: every window inside the screen, and a process built from shared pieces**
+  (2026-12-11, Guy's debug note from the phone, `~/.anjou/dev-notes/rkeychat/2026-12-11T19-57-43`, and his message
+  after it: "where those problems arose ought to be pearkit style modals and processes and thus fixing them once
+  ought to fix them everywhere they are applied. So worth considering how we are building these scenarios as well.
+  that's a super clever way to do this though and i like that as a build for walkthrough of when we are trying to do
+  something or when things go wrong"). What existed: the four practice scenes, each dialog written out by hand in
+  `AccountKey.tsx` on PearKit's Dialog. What is there now, on the live dev page only (nothing in a test build, a
+  ship or a release yet); each piece is staged in `app/src/pending-pearkit/` for PearKit:
+  1. **A window never leaves the screen** (drawn and tested by emulation; "this is way up underneath the header. I
+     can't actually see the X and the title ... there's actually a bunch of different parts where there are things up
+     underneath this kind of, like, high zone in the mobile where I can't access it"; "the keyboard is covering up
+     where I'm typing ... this should just squeeze up above the keyboard. It should never go over top of the content
+     ... nothing is in my way, especially during this situation, because this is a high anxiety situation"). The
+     rule is `screenFit`; the staged Dialog (title, X and buttons pinned, the body scrolls, the field in view) takes
+     PearKit's place for every dialog in the app, and the sheets (New project, Invite a peer, Add files) take the
+     same rule, their last row now above the home bar. Not proven: his Safari tab itself, where the page cannot measure
+     the browser's bars; every debug note now records the screen's numbers, and Account › Practice scenes shows
+     them. The native phone app waits for a phone install. Lesson:
+     `a-dialog-stood-under-the-phones-top-and-its-keyboard`.
+  2. **A process is `StepsDialog`**: one question to a screen, "Step 2 of 4" under the title, Back and Next pinned,
+     each step starting at its top. The move is built on it; the next process (and the next failure drawn as a
+     practice scene) starts from it.
+  3. **Both keys at the yes** (`KeyChangeCard`, `KeyText`; "this is at least one of the scenarios where I should
+     actually see part of the key ... it should say this device, and then just have the little bit to verify ...
+     four or eight items at the start of the key, and then a dot, dot, dot, and four or eight items at the end, or
+     maybe six characters"). Six and six. The same card is the yes, the block after the move, "was this you?", the
+     friend's side and "prove it to @x". For that, the new key is made when the yes step is shown and kept in memory;
+     it is written and announced only at the yes. Offered, not done: the same start…end form on the sign-in
+     screens, which show the first twelve characters today.
+  4. **A name typed to confirm** (`TypeToConfirm`; "I get this, like, weird autofill example ... I think book was
+     capitalized"): the name above an empty field, no example text, no autocorrect, capitals and spaces ignored,
+     and a line that says so.
+  5. **Waiting for verification, and a line that can be touched** (`StatusRow`, `NumberedLines`; "it says hold you
+     back. Eh ... I think it's just as waiting for approval or waiting for verification ... I should be able to tap
+     on that notice ... a little set of instructions of what Jeffrey needs to do ... And those same instructions
+     should be given in the context of them on their side. Oh, Guy is proposing a change in his root key. You need
+     to approve this. Are you certain this is still Guy Swan? And then ... those check boxes ... to make sure that
+     they've done their due diligence"). The mover's line opens "Prove to @x that this is you" with the steps and
+     the words the other screen shows; it turns to "verified · strong" with a tick and then says what they checked.
+     The friend's dialog is "@x is changing their account key. You need to approve this. Are you certain this is
+     still x?", the steps, the four boxes, the meter, and its three answers pinned under the body.
+  6. **Three dots on a row of the tree** ("maybe there should be a three dots and a drop down ... what you can do
+     with this is, you know, remove or deal with an account key change ... it's fine that it's here for now"). The
+     key's row: "This key is lost…". A device's row, on the holder: "Remove from the account…" (it was a button on
+     every line). The Emergency block stays until he says otherwise.
+  7. **The numbers are counted** ("This says all six come under the new key, but there are way, way more than six
+     ... So, we'll just worry about that later"). The six were the fake daemon's six projects, written as a number.
+     The plan now counts what it holds: projects owned, projects of others, conversations, files. The real plan
+     will count his.
+  Open: "It feels a little wordy" (steps one to three say less than they did; the yes is still the longest);
+  whether the Emergency block goes once the menu is known; when the staged pieces move into PearKit (the Dialog
+  replaces PearKit's own, so that one is a change to PearKit, not an addition).
+
 - **The MacBook's config was overwritten by a test, and the account key with it** (2026-12-11; Guy, on opening the
   test build: "TypeError: Cannot destructure property 'username' of 'cfg.pearcore' as it is undefined ... i couldn't
   open the latest beta version"). What happened: at 10:03 an agent ran one test file by itself

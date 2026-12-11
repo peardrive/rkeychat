@@ -5,6 +5,7 @@
 import { createDebugNotes, type DebugNotes, type NoteSink } from 'pearkit';
 import { getApi } from './api';
 import { describeFrom, whereFrom, type WhereInput } from './debug/where';
+import { screenWords } from './pending-pearkit/screenFit';
 
 let whereNow: () => WhereInput = () => ({ page: 'home' });
 
@@ -110,9 +111,31 @@ export function debugNotes(): DebugNotes {
   if (notes) return notes;
   notes = createDebugNotes({
     app: 'rkeychat',
-    where: () => whereFrom(whereNow()) as unknown as Record<string, unknown>,
+    // `screen`: the page's own measures (its size, the visible part, the phone's top zone, the keyboard, tab or home
+    // screen), so a note about something hidden under the top of the screen says what the screen was
+    where: () => ({ ...whereFrom(whereNow()), screen: screenWords() }) as unknown as Record<string, unknown>,
     describe: (target, hit) => describeFrom(target, hit),
     ...(DEV_NOTES ? { sink: devSink, save: (note) => devSave(note as never) } : { save: (note) => saveNote(note) }),
   });
+  followScreen(notes);
   return notes;
+}
+
+/** A step in the trace each time the screen's measures change (a keyboard up or down, a turn of the phone). */
+function followScreen(n: DebugNotes) {
+  if (typeof window === 'undefined' || !window.visualViewport) return;
+  let said = screenWords();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const tell = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      const now = screenWords();
+      if (now === said) return;
+      said = now;
+      try { n.trace.step('state', `screen: ${now}`); } catch { /* the trace is not there to break the page */ }
+    }, 300);
+  };
+  window.visualViewport.addEventListener('resize', tell);
+  window.visualViewport.addEventListener('scroll', tell);
+  window.addEventListener('resize', tell);
 }

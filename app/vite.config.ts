@@ -28,6 +28,9 @@ const STAGED_AGENT_MARK = path.resolve(here, 'src/pending-pearkit/AgentMark.tsx'
 const STAGED_ICON = path.resolve(here, 'src/pending-pearkit/Icon.tsx');
 // the message row with the emoji-plus and the pill of emoji (app/src/pending-pearkit/MessageRow.tsx, Guy 2026-12-09)
 const STAGED_MESSAGE_ROW = path.resolve(here, 'src/pending-pearkit/MessageRow.tsx');
+// the Dialog that sits inside the screen (under the phone's top zone, above the keyboard, title and buttons pinned):
+// in place of PearKit's own, so every dialog in the app and in PearKit follows the same rule
+const STAGED_DIALOG = path.resolve(here, 'src/pending-pearkit/Dialog.tsx');
 function stagedAgentMark() {
   return {
     name: 'rkeychat-staged-pearkit-pieces',
@@ -36,6 +39,7 @@ function stagedAgentMark() {
       if (!importer || !importer.includes('pearkit--projects-shell/src/')) return null;
       if (/(^\.\/|\/Chat\/)AgentMark$/.test(source)) return STAGED_AGENT_MARK;
       if (/(^\.\/|\/Chat\/)MessageRow$/.test(source)) return STAGED_MESSAGE_ROW;
+      if (/(^\.\/|\/)Dialog\/Dialog$/.test(source)) return STAGED_DIALOG;
       // every icon PearKit draws, bold and filled (app/src/pending-pearkit/Icon.tsx, Guy 2026-12-08)
       if ((importer.includes('/src/icons/') && source === './Icon') || /\/icons\/Icon$/.test(source)) return STAGED_ICON;
       return null;
