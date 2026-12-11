@@ -32,6 +32,32 @@ notarization. The phone is its own build (`~/Anjou/rkeychat--mobile`), which no 
 A change to what is kept on disk (the config, the room store, a move of folders, a migration) is tried on the
 practice profile first.
 
+# Which data each way of running opens (2026-12-11, after a test saved over the real config)
+
+On 2026-12-11 a test file run by itself saved a made-up device's config over `~/.rkeychat/config.json` on Guy's
+MacBook. The account key was in it and nowhere else. Lesson: `a-test-run-by-itself-overwrote-the-real-config`.
+
+| The way | The data it opens |
+|---|---|
+| the live dev page (`npm --prefix app run dev:phone`) | none: a fake daemon, nothing of rKeyChat's is read or written |
+| the daemon's tests | a temporary folder of their own |
+| the practice profile (`npm start -- --practice`) | `~/.rkeychat-practice/`: its own keys, projects and network |
+| the test build (`npm start`, "rKeyChat Beta"), the ship, the release, `rkeychat` in a terminal | the real data, `~/.rkeychat` |
+
+- **Tests run only as `npm test`, or `node --import ./test/setup.mjs --test test/<file>`.** Never
+  `node --test test/<file>` alone, never a test file run as a script. `src/config.js` now refuses to choose the real
+  folder under a test, so the wrong way fails instead of writing; the rule stands all the same.
+- **Before any command in this repo, know which row of the table it is.** `node bin/rkeychat.js ...` with no
+  `RKEYCHAT_DATA` set is the last row: it acts on Guy's real device. A script, a one-off `node -e`, a harness: name
+  its data folder (`RKEYCHAT_DATA=...`) or it is the real one.
+- **The config is never written blind** (Guy: "is a file here? ... if we do, dear God, do not overwrite it").
+  `saveConfig` reads what is there, refuses another device's config, writes beside and renames, and keeps what it
+  replaces in `config-kept/`. Never go around it: no `writeFileSync` on `config.json` anywhere else, and no code that
+  deletes `config.json`, `config-kept/`, `pearcore/` or `rooms/` to "start clean". A device that has to become a new
+  one moves the old files aside, in the app's own code, and says so.
+- Any other file that cannot be made again (a key, a record only this device holds) gets the same three: read
+  first, beside and rename, keep the one before.
+
 # Interface work: on the live dev page first (Guy, 2026-12-07)
 
 "I don't see why we wouldn't do this for desktop and phone, just because iteration and actually playing with stuff
