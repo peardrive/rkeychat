@@ -95,10 +95,11 @@ test('a word with no spaces (a pasted link) wraps inside its bubble instead of r
   const { page, ctx, errors } = await open();
   try {
     await openThread(page);
-    const link = 'pearcore://EmJqNuSyW3a7eBiFnKrPvTzX4b8fCjGoLsQwU1Y5c9gDkHpMtRxV2Z6dAhEmJqNuSyW3a7eBiFnKrPvTzX4b8fCjGoLsQwU1Y5c9gDkHpMtRxV2Z6dAhEmJqNuSyW3a7eBiFnKrPvTzX4b8fCjGoLsQwU1Y5c9gDkHpMtRxV2Z6dAhEmJqNuSyW3a7eBiFnKrPvTzX4b'; // a made-up link of the real shape (never a real one: a notes link reads someone's notes)
+    // a web address: it is shown whole. (A pearcore link is two words and a block since 2026-12-11, so it no longer tests this.)
+    const link = 'https://example.org/' + 'EmJqNuSyW3a7eBiFnKrPvTzX4b8fCjGoLsQwU1Y5c9gDkHpMtRxV2Z6dAh'.repeat(4);
     await page.getByLabel('Message PearDrive').fill(link);
     await page.getByRole('button', { name: 'Send' }).tap();
-    const bubble = page.getByRole('button', { name: /^guy: pearcore:\/\// });
+    const bubble = page.getByRole('button', { name: /^guy: https:\/\/example/ });
     await bubble.waitFor({ timeout: 4000 });
     const b = await box(bubble);
     assert.ok(b.x >= 0, `the bubble starts on screen (x ${Math.round(b.x)})`);
@@ -1267,3 +1268,99 @@ for (const phone of [true, false]) {
     }
   });
 }
+
+// ---- the account as a tree, and moving it to a new key (2026-12-11; drawn on the fake daemon's practice scenes) ----
+const account = async (page) => {
+  await page.getByRole('tab', { name: 'Account' }).tap();
+  await page.getByTestId('account-tree').waitFor({ timeout: 4000 });
+};
+
+test('the account is a tree: the device that holds the account key at the top, the others under it', async () => {
+  const { page, ctx, errors } = await open();
+  try {
+    await account(page);
+    assert.match(await page.getByTestId('account-tree').innerText(), /^\s*ACCOUNT KEY\s+studio/i, 'this device holds the key and is at the top');
+    assert.match(await page.getByTestId('tree-root').innerText(), /studio[\s\S]*adds and removes everything below/);
+    assert.match(await page.getByTestId('tree-device-macbook').innerText(), /signed in by the account key/);
+    assert.equal(await page.getByTestId('account-key-lost').count(), 0, 'the device that holds the key is not offered "the key is lost"');
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('the key is lost: the move asks four things, waits, wants the name typed, and only then moves the account', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=lost' });
+  try {
+    await account(page);
+    assert.match(await page.getByTestId('tree-root').innerText(), /MacBook Pro 6/, 'before: the key is on the MacBook');
+    await page.getByTestId('account-key-lost').tap();
+    await page.getByTestId('move-step-0').waitFor();
+    assert.ok(await page.getByTestId('move-next').isDisabled(), 'nothing goes on until the words are answered');
+    await page.getByText("I don't have them").tap();
+    await page.getByTestId('move-next').tap();
+    await page.getByTestId('move-step-1').waitFor();
+    await page.getByTestId('move-next').tap();
+    await page.getByTestId('move-step-2').waitFor();
+    assert.match(await page.getByTestId('move-after').innerText(), /Guy phone/, 'after: this device at the top');
+    await page.getByTestId('move-next').tap();
+    await page.getByTestId('move-step-3').waitFor();
+    assert.match(await page.getByTestId('move-alarm').innerText(), /Nobody ever needs you to do this/);
+    const yes = page.getByTestId('move-yes');
+    assert.ok(await yes.isDisabled(), 'no yes at once');
+    await page.getByPlaceholder('MacBook Pro 6').fill('some other name');
+    await page.waitForTimeout(5600);
+    assert.ok(await yes.isDisabled(), 'the wait is over and the wrong name still does not move anything');
+    await page.getByPlaceholder('MacBook Pro 6').fill('MacBook Pro 6');
+    await yes.tap();
+    await page.getByTestId('move-status').waitFor({ timeout: 6000 });
+    assert.match(await page.getByTestId('account-tree').innerText(), /^\s*ACCOUNT KEY · NEW\s+Guy phone/i, 'the phone is the top of the tree');
+    assert.match(await page.getByTestId('tree-retired').innerText(), /MacBook Pro 6[\s\S]*old key retired/, 'the old key is shown as retired, not gone');
+    assert.match(await page.getByTestId('move-people').innerText(), /holds you back/, 'every other person holds the new key back');
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('your other device is asked "was this you?": no yes before the digits are compared, and "not me" keeps the old key', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=sibling' });
+  try {
+    await page.getByTestId('was-this-you').waitFor({ timeout: 6000 });
+    assert.match(await page.getByTestId('key-code').innerText(), /\d\d \d\d \d\d/);
+    assert.ok(await page.getByTestId('was-this-you-yes').isDisabled(), 'the yes waits for the comparison');
+    await page.getByTestId('was-this-you-no').tap();
+    await page.getByTestId('was-this-you').waitFor({ state: 'detached', timeout: 4000 });
+    await account(page);
+    assert.match(await page.getByTestId('tree-root').innerText(), /MacBook Pro 6/, 'this device stays under the old key');
+    assert.match(await page.getByTestId('tree-device-Guy phone').innerText(), /not trusted here/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a friend's side: the moved account is held back; only the compared code makes the verification strong", async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=friend' });
+  try {
+    await page.getByTestId('verify-key').waitFor({ timeout: 6000 });
+    const meter = page.getByTestId('verify-strength');
+    assert.match(await meter.innerText(), /not verified/i);
+    // nothing ticked: the first press only warns
+    await page.getByTestId('verify-allow').tap();
+    await page.getByTestId('verify-sure').waitFor({ timeout: 2000 });
+    await page.getByTestId('verify-call').tap();
+    await page.getByTestId('verify-person').tap();
+    assert.match(await meter.innerText(), /weak/i, 'a call and a meeting prove the person, not the key');
+    await page.getByTestId('verify-code').tap();
+    assert.match(await meter.innerText(), /strong/i);
+    await page.getByTestId('verify-allow').tap();
+    await page.getByTestId('verify-key').waitFor({ state: 'detached', timeout: 4000 });
+    await account(page);
+    assert.match(await page.getByTestId('key-changes').innerText(), /let the new key in[\s\S]*strong/i);
+    assert.equal(await page.getByTestId('key-change-undo-jeffrey').count(), 1, 'the yes can be taken back');
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});

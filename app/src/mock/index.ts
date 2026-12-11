@@ -3,8 +3,9 @@
  * messages, one agent mid-turn. Simulated latency; a reply arrives a few seconds after each send.
  */
 import { ApiError, type Api } from '../api';
+import { currentScene } from './scene';
 import type { EventHandlers, EventSink } from '../events';
-import type { AccountInfo, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { AccountInfo, KeyMove, MovePlan, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -45,15 +46,35 @@ const freshBudget = (): Budget => ({ paused: false, unlimited: false, until: nul
 
 const mockGrants = new Map<string, Grant[]>();
 const ME = 'guy';
-const DEVICE = 'studio';
+/**
+ * The practice scene (mock/scene.ts; Account, "Practice scenes"): the sides of moving an account to a new key.
+ * Each scene is this page as ONE device of the story: the phone that takes the key, another device of the account,
+ * a friend, the computer that lost the key.
+ */
+const SCENE = currentScene();
+const LOST_MAC = 'MacBook Pro 6';
+const DEVICE = SCENE === 'lost' ? 'Guy phone' : SCENE === 'sibling' ? 'mac-mini' : SCENE === 'macbook' ? LOST_MAC : 'studio';
 const HERE = 'rkey:studio';
-const DEVICES: Device[] = [
-  // A touch device plays the phone: it cannot hold a project folder.
-  { ref: HERE, name: DEVICE, online: true, here: true, canHost: !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) },
-  { ref: 'rkey:macbook', name: 'macbook', online: true, here: false },
-  // the computer called zorin runs two agents that are in a project in their own right
-  { ref: 'rkey:zorin', name: 'zorin', online: false, here: false, agents: ['claude-zorin', 'kimi-zorin'] },
-];
+// A touch device plays the phone: it cannot hold a project folder.
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+const lostMac: Device = { ref: 'ed25519:71f3a8c02d6e41aa', name: LOST_MAC, online: false, here: false, key: true };
+const thePhone: Device = { ref: 'ed25519:5be2c7a1904f77c1', name: 'Guy phone', online: true, here: false };
+const theMini: Device = { ref: 'ed25519:0d93e1b7a6c25f08', name: 'mac-mini', online: true, here: false, agents: ['kimi-mini'] };
+// the computer called zorin runs two agents that are in a project in their own right
+const theZorin: Device = { ref: 'rkey:zorin', name: 'zorin', online: false, here: false, agents: ['claude-zorin', 'kimi-zorin'] };
+const DEVICES: Device[] =
+  SCENE === 'lost'
+    ? [{ ...thePhone, ref: HERE, here: true, canHost: false }, lostMac, theMini, theZorin]
+    : SCENE === 'sibling'
+      ? [{ ...theMini, ref: HERE, here: true, canHost: true }, lostMac, thePhone, theZorin]
+      : SCENE === 'macbook'
+        ? // alone until it is signed in again; the rest of the account comes with the yes
+          [{ ref: HERE, name: LOST_MAC, online: true, here: true, canHost: true }]
+        : [
+            { ref: HERE, name: DEVICE, online: true, here: true, canHost: !TOUCH, key: true },
+            { ref: 'rkey:macbook', name: 'macbook', online: true, here: false },
+            theZorin,
+          ];
 let workspace = '/Users/guy/rKeyChat';
 let workspaceChosen = false;
 let places: { path: string; orgs: string[]; exists?: boolean }[] = [{ path: '/Users/guy/Anjou', orgs: ['Anjou'], exists: true }];
@@ -253,6 +274,9 @@ const noteSavedAt = new Map<string, number>(); // when a note was saved here (th
 const MAC_KEY = '0431eed5ea51a96bb00eb76482a30f0a050c5625fd98bc6fc73fa15f61bfa3da';
 const following: string[] = [];
 const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, withJeffrey, cabin].map((r) => [r.topic, r]));
+// (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
+const roomsBefore = [...rooms.values()];
+if (currentScene() === 'macbook') rooms.clear();
 // ?proposal=1: the phone proposed deleting pearcast and its files; this device holds it and answers
 let mockProposals: Proposal[] = QUERY.get('proposal') === '1' && HOLDER ? [{ id: 'p0001', topic: pearcast.topic, room: pearcast.name, what: 'delete', files: true, by: ME, device: "Guy's iPhone", ts: min(4), mine: false, canApprove: true, folder: pearcast.folder, home: DEVICE }] : [];
 peardrive.reactions[peardrive.log[6].id] = { '👍': [ME] }; // emoji-ok: a reaction
@@ -426,24 +450,83 @@ const SIGNIN_WAITING = QUERY.get('signin') === 'waiting';
  * The agent that runs on this device is "rkeychat": in while the device is in, locked out when it leaves.
  */
 const SIGNIN = QUERY.get('signin');
-const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept';
+const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept' || SCENE === 'lost' || SCENE === 'sibling' || SCENE === 'macbook';
+// a device of an account whose key is elsewhere: the two scenes that start signed in
+const SCENE_MEMBER = SCENE === 'lost' || SCENE === 'sibling';
+const OLD_KEY = 'bip340:9c41d07be25a11f0';
+const NEW_KEY = 'bip340:e27a05b3c8d94412';
+const NEW_CODE = '410793';
+/** The move as another device of the account hears of it: made on the phone, a few minutes ago. */
+const moveMade = (here: KeyMove['here']): KeyMove => ({
+  at: Date.now() - 4 * 60_000,
+  to: 'Guy phone',
+  from: LOST_MAC,
+  oldKey: OLD_KEY,
+  newKey: NEW_KEY,
+  code: NEW_CODE,
+  here,
+  devices: [{ name: 'mac-mini', online: true, state: 'asked', agents: ['kimi-mini'] }, { name: 'zorin', online: false, state: 'away', agents: ['claude-zorin', 'kimi-zorin'] }],
+  people: [{ name: 'jeffrey', state: 'waiting' }, { name: 'amir', state: 'waiting' }, { name: 'sam', state: 'waiting' }],
+  projects: { owned: 6, guest: 3 },
+});
 const AGENTS_HERE = ['rkeychat'];
 let mockAccount: AccountInfo = {
   holdsKey: !NOT_KEY_HOLDER,
-  signedIn: SIGNIN === 'member',
+  signedIn: SIGNIN === 'member' || SCENE_MEMBER,
   name: 'guy',
-  rooms: SIGNIN === 'member' ? 6 : 0,
+  rooms: SIGNIN === 'member' || SCENE_MEMBER ? 6 : 0,
   out: SIGNIN === 'out' ? { at: Date.now() - 2 * 3_600_000, why: 'signed out', account: 'guy' } : SIGNIN === 'removed' || SIGNIN === 'kept' ? { at: Date.now() - 26 * 3_600_000, why: 'removed', account: 'guy' } : null,
   agents:
-    SIGNIN === 'member'
+    SIGNIN === 'member' || SCENE === 'lost'
       ? { here: AGENTS_HERE, locked: [], kept: [], rooms: 1 }
+      : SCENE === 'sibling'
+        ? { here: ['kimi-mini'], locked: [], kept: [], rooms: 2 }
       : SIGNIN === 'out' || SIGNIN === 'removed'
         ? { here: [], locked: AGENTS_HERE, kept: [], rooms: 1 }
         : SIGNIN === 'kept'
           ? { here: [], locked: [], kept: AGENTS_HERE, rooms: 1 }
           : { here: [], locked: [], kept: [], rooms: 0 },
   left: NOT_KEY_HOLDER ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out', locked: ['hermes-mini'], kept: [], asked: true }],
+  // moving the account to a new key: the fake daemon can, the real one cannot yet
+  canMove: true,
+  holder: SCENE_MEMBER ? { name: LOST_MAC, here: false, online: false } : SCENE === 'macbook' || NOT_KEY_HOLDER ? null : { name: DEVICE, here: true, online: true },
+  move: SCENE === 'sibling' ? moveMade('asked') : null,
+  changes: SCENE === 'friend' ? [{ who: 'jeffrey', at: Date.now() - 25 * 60_000, device: "Jeffrey's iPhone", oldKey: 'bip340:3aa0c94e17b2d055', newKey: 'bip340:b81f6d20a4e37c19', code: '582146', rooms: 2, state: 'held' }] : [],
+  // the computer whose key file is gone: what is still on it
+  before: SCENE === 'macbook' ? { at: new Date(new Date().setHours(10, 3, 0, 0)).getTime(), device: LOST_MAC, folders: 6, records: 6 } : null,
+  found: null,
 };
+// the timers of a scene that plays by itself (another device answering, a friend verifying, the disk being read)
+const sceneTimers: ReturnType<typeof setTimeout>[] = [];
+const later = (ms: number, fn: () => void) => void sceneTimers.push(setTimeout(fn, ms));
+/** What a move would carry, as the phone reads it before anything is written. */
+const movePlan = (): MovePlan => ({
+  holder: { name: LOST_MAC, key: OLD_KEY, online: false, seen: Date.now() - 26 * 3_600_000 },
+  owned: 6,
+  guest: 3,
+  people: ['jeffrey', 'amir', 'sam'],
+  devices: DEVICES.filter((d) => d.name !== LOST_MAC).map((d) => ({ name: d.name, online: d.online, here: d.here, agents: d.here ? AGENTS_HERE : d.agents })),
+  agents: { here: AGENTS_HERE, wait: ['kimi-mini', 'claude-zorin', 'kimi-zorin'], fresh: ['claude-macbook'] },
+});
+/** The computer that came back reads its own disk: each project's folder found, its files checked by their hashes. */
+function readDisk() {
+  const found = [...rooms.values()].map((r, i) => {
+    const files = 40 + ((i * 37) % 90);
+    return { name: r.name, folder: r.folder ?? null, files, here: i === 1 ? files - 17 : files, checked: false };
+  });
+  mockAccount = { ...mockAccount, found: { state: 'checking', projects: found, missingBytes: 0, aside: '~/.rkeychat/kept-2026-12-11/pearcore' } };
+  tellAccount();
+  found.forEach((_, i) =>
+    later(1500 + i * 1300, () => {
+      const f = mockAccount.found;
+      if (!f) return;
+      const projects = f.projects.map((p, j) => (j === i ? { ...p, checked: true } : p));
+      const done = projects.every((p) => p.checked);
+      mockAccount = { ...mockAccount, found: { ...f, projects, state: done ? 'done' : 'checking', missingBytes: done ? 212 * 1024 * 1024 : 0 } };
+      tellAccount();
+    }),
+  );
+}
 const tellAccount = () => setTimeout(() => emit('account', { ...mockAccount, left: [...mockAccount.left] }), 30);
 // which knock each used invitation link started, so the block under its message says how it stands
 const mockKnockLinks = new Map<string, string>();
@@ -479,7 +562,7 @@ export function mockEventSource(handlers: EventHandlers): EventSink {
   setTimeout(() => emit('file-progress', { topic: peardrive.topic, hash: ON_ITS_WAY.hash, percent: ON_ITS_WAY.percent }), 300);
   // Someone at the door, and a mention, so the home feed has something to show.
   // (a device that is not signed in itself has nobody asking it)
-  if (!SIGNIN_WAITING) {
+  if (!SIGNIN_WAITING && !SCENE) {
     const ask: LoginAsk = { topic: 'ask-1', device: 'rkey:phone2', deviceName: 'guy-phone', names: [{ name: 'guy', role: 'human' }], room: null, action: 'login', at: Date.now() };
     setTimeout(() => { mockAsking.push(ask); emit('login-ask', ask); }, 900);
     if (SIGNIN === 'agents') {
@@ -538,7 +621,7 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     const r = key ? find(key) : null;
     return {
-      device: { name: DEVICE, ref: HERE, root: NOT_KEY_HOLDER ? null : 'rkey:guy', canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
+      device: { name: DEVICE, ref: HERE, root: mockAccount.holdsKey ? 'rkey:guy' : null, canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
       rooms: [...rooms.values()].map(summary),
       canTranscribe: false,
       current: r ? snapshot(r, conv ?? 'main') : null,
@@ -696,10 +779,71 @@ export const mockApi: Api = {
   },
   async devices() {
     await sleep(LATENCY);
-    return SIGNIN_WAITING || mockAccount.out ? DEVICES.filter((d) => d.here) : [...DEVICES];
+    return SIGNIN_WAITING || mockAccount.out ? DEVICES.filter((d) => d.here) : DEVICES.map((d) => ({ ...d }));
   },
   async account() {
     await sleep(LATENCY);
+    return { ...mockAccount, left: [...mockAccount.left] };
+  },
+  async movePlan() {
+    await sleep(LATENCY * 2);
+    if (mockAccount.holdsKey) throw new ApiError(400, 'this device holds the account key: there is nothing to move');
+    if (!mockAccount.signedIn) throw new ApiError(400, 'this device is not in an account');
+    return movePlan();
+  },
+  // The new key is made on `to` (this device when left out). Nothing is deleted: the old lists stay, the device
+  // that held the old key is listed as retired. The other devices and the other people answer in their own time;
+  // here one device and one person answer by themselves after a while, so the page is seen moving.
+  async moveAccount({ to, retire }) {
+    await sleep(1400);
+    if (mockAccount.holdsKey) throw new ApiError(400, 'this device holds the account key: there is nothing to move');
+    if (retire !== LOST_MAC) throw new ApiError(400, `the account key is not on ${retire}`);
+    const target = DEVICES.find((d) => (to ? d.name === to : d.here));
+    if (!target) throw new ApiError(400, `not one of your devices: ${to}`);
+    if (!target.online) throw new ApiError(400, `${target.name} is offline: a key can only be made on a device that is here to make it`);
+    const gone = DEVICES.findIndex((d) => d.name === LOST_MAC);
+    if (gone >= 0) DEVICES.splice(gone, 1);
+    for (const d of DEVICES) d.key = d === target;
+    const others = DEVICES.filter((d) => d !== target && !d.here);
+    mockAccount = {
+      ...mockAccount,
+      holdsKey: target.here,
+      signedIn: !target.here,
+      holder: { name: target.name, here: target.here, online: true },
+      move: { ...moveMade(target.here ? 'made' : 'followed'), at: Date.now(), to: target.name, devices: others.map((d) => ({ name: d.name, online: d.online, state: d.online ? ('asked' as const) : ('away' as const), agents: d.agents })) },
+    };
+    tellAccount();
+    const patch = (fn: (m: KeyMove) => KeyMove) => { if (mockAccount.move) { mockAccount = { ...mockAccount, move: fn(mockAccount.move) }; tellAccount(); } };
+    later(9000, () => patch((m) => ({ ...m, devices: m.devices.map((d) => (d.state === 'asked' ? { ...d, state: 'moved' as const } : d)) })));
+    later(17000, () => patch((m) => ({ ...m, people: m.people.map((x) => (x.name === 'jeffrey' ? { ...x, state: 'allowed' as const, proofs: ['code', 'call'] } : x)) })));
+    return { ...mockAccount, left: [...mockAccount.left] };
+  },
+  // Another device of the account made the move; this is this device's own answer, given by its person.
+  async moveAnswer({ follow }) {
+    await sleep(LATENCY * 4);
+    const m = mockAccount.move;
+    if (!m || (m.here !== 'asked' && m.here !== 'refused' && m.here !== 'followed')) throw new ApiError(400, 'no move is waiting for an answer on this device');
+    if (follow) {
+      const gone = DEVICES.findIndex((d) => d.name === m.from);
+      if (gone >= 0) DEVICES.splice(gone, 1);
+      for (const d of DEVICES) d.key = d.name === m.to;
+      mockAccount = { ...mockAccount, holder: { name: m.to, here: false, online: true }, move: { ...m, here: 'followed', devices: m.devices.map((d) => (d.name === DEVICE ? { ...d, state: 'moved' as const } : d)) } };
+    } else {
+      if (!DEVICES.some((d) => d.name === m.from)) DEVICES.splice(1, 0, lostMac);
+      for (const d of DEVICES) d.key = d.name === m.from;
+      mockAccount = { ...mockAccount, holder: { name: m.from, here: false, online: false }, move: { ...m, here: 'refused', devices: m.devices.map((d) => (d.name === DEVICE ? { ...d, state: 'refused' as const } : d)) } };
+    }
+    tellAccount();
+    return { ...mockAccount, left: [...mockAccount.left] };
+  },
+  // Another person's account moved to a new key: this person's own answer. Allowed, refused, or held again.
+  async keyChange({ who, allow, refuse, undo, proofs }) {
+    await sleep(LATENCY * 3);
+    const c = (mockAccount.changes ?? []).find((x) => x.who === who);
+    if (!c) throw new ApiError(400, `no new key of @${who} is waiting here`);
+    const next = undo ? { ...c, state: 'held' as const, proofs: [] } : allow ? { ...c, state: 'allowed' as const, proofs: proofs ?? [] } : refuse ? { ...c, state: 'refused' as const, proofs: [] } : c;
+    mockAccount = { ...mockAccount, changes: (mockAccount.changes ?? []).map((x) => (x.who === who ? next : x)) };
+    tellAccount();
     return { ...mockAccount, left: [...mockAccount.left] };
   },
   async signOut({ keepAgents } = {}) {
@@ -841,14 +985,25 @@ export const mockApi: Api = {
     if (mockCode.status === 'waiting' || mockCode.status === 'confirm' || mockCode.status === 'asked') return { ...mockCode };
     for (const t of mockCodeTimers.splice(0)) clearTimeout(t);
     mockCode = { status: 'waiting', code: `pearcore://3mJr7AoUXx2WqdLoGiN${hex().replace(/[0-9]/g, 'K')}`, topic: hex() + hex() + hex() + hex(), expires: Date.now() + 60 * 60_000, reason: null, account: null, by: null, joined: null, device: { name: DEVICE, ref: 'ed25519:' + hex() + hex() } };
-    mockCodeTimers.push(setTimeout(() => tellCode({ status: 'confirm', account: ME, by: 'macbook', accountKey: 'bip340:9c41d07be25a' + hex(), byKey: 'ed25519:71f3a8c02d6e' + hex() }), 3000));
+    // (the computer that comes back is answered by the phone, which holds the account's new key)
+    mockCodeTimers.push(setTimeout(() => tellCode(SCENE === 'macbook' ? { status: 'confirm', account: ME, by: 'Guy phone', accountKey: NEW_KEY, byKey: thePhone.ref } : { status: 'confirm', account: ME, by: 'macbook', accountKey: 'bip340:9c41d07be25a' + hex(), byKey: 'ed25519:71f3a8c02d6e' + hex() }), 3000));
     return { ...mockCode };
   },
   async confirmDeviceCode() {
     await sleep(LATENCY);
     if (mockCode.status !== 'confirm') throw new ApiError(400, "no device has answered this device's code");
     tellCode({ status: 'asked' });
-    mockCodeTimers.push(setTimeout(() => tellCode({ status: 'joined', joined: [...rooms.values()].map((r) => r.name) }), 4000));
+    mockCodeTimers.push(setTimeout(() => {
+      if (SCENE === 'macbook') {
+        // signed in again, as a new device under the new key: the account's projects come back, and it reads its disk
+        for (const r of roomsBefore) rooms.set(r.topic, r);
+        DEVICES.push({ ...thePhone, key: true }, theMini, theZorin);
+        mockAccount = { ...mockAccount, signedIn: true, rooms: rooms.size, before: null, holder: { name: 'Guy phone', here: false, online: true }, move: { ...moveMade('followed'), devices: [{ name: 'mac-mini', online: true, state: 'moved', agents: ['kimi-mini'] }, { name: 'zorin', online: false, state: 'away', agents: ['claude-zorin', 'kimi-zorin'] }] } };
+        emit('rooms', [...rooms.values()].map(summary));
+        readDisk();
+      }
+      tellCode({ status: 'joined', joined: [...rooms.values()].map((r) => r.name) });
+    }, 4000));
     const { code: _code, ...v } = mockCode;
     return v;
   },
