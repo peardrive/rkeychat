@@ -7,6 +7,30 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The MacBook's config was overwritten by a test, and the account key with it** (2026-12-11; Guy, on opening the
+  test build: "TypeError: Cannot destructure property 'username' of 'cfg.pearcore' as it is undefined ... i couldn't
+  open the latest beta version"). What happened: at 10:03 an agent ran one test file by itself
+  (`node --test test/invitation-yes.test.js`), so without `test/setup.mjs`, which only `npm test` loads and which
+  gives every test a data folder of its own. That test signs a guest in with the real `Login`, and its guest's
+  config (157 bytes, device "guest") was saved over `~/.rkeychat/config.json`. The test build that was open then
+  still had the real config in memory and never wrote it again before it was closed. In that file and nowhere else
+  on this Mac: the account key, the password of this device's pearcore account, this device's own keys, the list of
+  projects and organizations, the devices of the account. No snapshot, no Time Machine, no other copy was found.
+  What is still there: the 23 project folders with their records and conversations, the shared files, and every
+  other device with what it holds. The same run also replaced `invitations.json` and added test knocks to
+  `knocks.json`.
+  1. **A test cannot use the real data folder, however it is started** (built e4a64cc): the rule is where the folder
+     is chosen (`dataDir` in `src/config.js`): under node's test runner, or in a `*.test.js` file, with no folder
+     named, it throws.
+  2. **The config is never lost in one write.** Today `saveConfig` writes the one file in place. Wanted: written
+     beside and renamed over, the previous one kept next to it, and a config whose device is another one refused.
+     It changes what is kept on disk: the practice profile first.
+  3. **The account key kept outside the device** (Guy, 2026-12-09: 12 or 24 words). Decided, not built; today is
+     what it is for.
+  4. **Bringing the MacBook back.** Guy's to choose, nothing done by hand: a copy of the old config if he has one
+     anywhere; otherwise a new account key, and how the projects the old key owned go on (the other devices are
+     still in them and hold everything said in them; nobody can add or remove a member of them any more).
+
 - **Links in a conversation: a tap opens them, and a space's link is a block that says what it is** (2026-12-11,
   phone memo `2026-12-11T14-37-46`, recorded in a conversation of "Pearkit & Design Standards"; Guy: "if there's a
   link ... like this x.com link right at the top, I want to be able to click on it, tap on it, and open it in a
