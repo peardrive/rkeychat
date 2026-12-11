@@ -2,7 +2,7 @@
 // v0 keeps secret keys here in plaintext (chmod 600). The root key only
 // exists on the owner device; it moves to a signer app / NFC card later.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, statSync, renameSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join, dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -25,10 +25,59 @@ export function loadConfig () {
   return JSON.parse(readFileSync(path(), 'utf8'))
 }
 
+// The config is never written blind (Guy, 2026-12-11: "before writing anything anywhere, there needs to be a small
+// gate that says, is a file here? ... if we do, dear God, do not overwrite it"). It is the one file that cannot be
+// made again: the account key and this device's own keys are in it and nowhere else. So a save first reads what
+// is there, and:
+//  1. refuses when what is there is ANOTHER device's (another pearcore account, another account key): a save only
+//     ever carries the same device forward. The file that was replaced on 2026-12-11 would have been refused here.
+//  2. writes beside the file and renames over it, so a save that is cut off leaves the old one whole;
+//  3. keeps what it replaces in `config-kept/`: the one before (`previous.json`) and the first of each day, seven
+//     days back. Same folder, same rights (this user only) as the config itself.
+// A folder whose config.json is gone but which kept one is still that device's: the same rule holds against the
+// kept one, so a first-run cannot start a new device over a used folder.
+const KEPT = 'config-kept'
+const KEPT_DAYS = 7
+const identityOf = (cfg) => ({
+  core: cfg?.pearcore?.password ? `${cfg.pearcore.username}\n${cfg.pearcore.password}` : null,
+  root: cfg?.root?.secretKey ?? null
+})
+const readOrNull = (file) => { try { return readFileSync(file, 'utf8') } catch { return null } }
+const parseOrNull = (text) => { try { return text ? JSON.parse(text) : null } catch { return null } }
+const writePrivate = (file, text) => { writeFileSync(file, text, { mode: 0o600 }); chmodSync(file, 0o600) }
+
+/** Why a config may not replace the one that is there (null: it may). Told without a key in the words. */
+export function configRefusal (there, next) {
+  const a = identityOf(there); const b = identityOf(next)
+  if (a.core && a.core !== b.core) return `the config in ${dataDir()} belongs to another device (${there.deviceName ?? 'unnamed'}; what was to be saved is ${next?.deviceName ?? 'unnamed'}${b.core ? '' : ', with no device account at all'})`
+  if (a.root && a.root !== b.root) return `the config in ${dataDir()} holds an account key and what was to be saved ${b.root ? 'holds another one' : 'holds none'}`
+  return null
+}
+
+function keepConfig (text) {
+  const dir = join(dataDir(), KEPT)
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  writePrivate(join(dir, 'previous.json'), text)
+  const day = `${new Date().toISOString().slice(0, 10)}.json`
+  if (existsSync(join(dir, day))) return
+  writePrivate(join(dir, day), text)
+  const days = readdirSync(dir).filter((n) => /^\d{4}-\d\d-\d\d\.json$/.test(n)).sort()
+  for (const old of days.slice(0, -KEPT_DAYS)) rmSync(join(dir, old), { force: true })
+}
+
 export function saveConfig (cfg) {
   mkdirSync(dataDir(), { recursive: true })
-  writeFileSync(path(), JSON.stringify(cfg, null, 2))
-  chmodSync(path(), 0o600)
+  const file = path()
+  const before = existsSync(file) ? readOrNull(file) : null
+  // what this folder's device is: the config there, or (the file gone, or unreadable) the last one kept
+  const there = parseOrNull(before) ?? parseOrNull(readOrNull(join(dataDir(), KEPT, 'previous.json')))
+  const why = there ? configRefusal(there, cfg) : null
+  if (why) throw new Error(`not saved, nothing was changed: ${why}. A config is only ever replaced by the same device's.`)
+  const text = JSON.stringify(cfg, null, 2)
+  if (before === text) return
+  if (before) keepConfig(before)
+  writePrivate(`${file}.writing`, text)
+  renameSync(`${file}.writing`, file)
 }
 
 export function newConfig ({ name = hostname().split('.')[0].toLowerCase(), port = 4455 } = {}) {
