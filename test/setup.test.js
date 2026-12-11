@@ -48,6 +48,9 @@ test('auth status --json becomes what the app shows: logged in, by which method,
   assert.deepEqual(parseStatus('not json'), { loggedIn: false })
 })
 
+// until what is waited for is true, or 20 s have passed (the asserts after it then say what is missing)
+const until = async (ok, ms = 20_000) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 20)) }
+
 test('a login driven through a fake CLI: the URL and the code prompt are reported, the pasted code reaches stdin, exit 0 is done', async () => {
   // the "CLI": prints what the real one prints, waits for a line on stdin, exits 0 on the right code
   const script = `
@@ -61,11 +64,13 @@ test('a login driven through a fake CLI: the URL and the code prompt are reporte
   login.on('change', (s) => seen.push({ ...s }))
   login.start()
   assert.equal(login.state.running, true)
-  await new Promise((r) => setTimeout(r, 250))
+  // wait for the thing itself, never a fixed time: on a busy Mac the fake CLI takes seconds to start, and an assert
+  // that fails here leaves it waiting on stdin, which hangs the whole file (seen 2026-12-11, load average over 20)
+  await until(() => login.state.waitingForCode)
   assert.equal(login.state.url, 'https://claude.com/cai/oauth/authorize?code=true&state=s1')
   assert.equal(login.state.waitingForCode, true)
   login.code('good-code')
-  await new Promise((r) => setTimeout(r, 300))
+  await until(() => !login.state.running)
   assert.equal(login.state.running, false)
   assert.equal(login.state.done, true)
   assert.equal(login.state.error, null)
@@ -73,9 +78,9 @@ test('a login driven through a fake CLI: the URL and the code prompt are reporte
   // a wrong code is a failure the app can show, and a second login can start
   const again = new ClaudeLogin({ command: process.execPath, args: ['-e', script] })
   again.start()
-  await new Promise((r) => setTimeout(r, 200))
+  await until(() => again.state.waitingForCode)
   again.code('bad')
-  await new Promise((r) => setTimeout(r, 300))
+  await until(() => !again.state.running)
   assert.equal(again.state.done, false)
   assert.match(again.state.error, /invalid code/)
   assert.throws(() => again.code('x'), /no login is in progress/)

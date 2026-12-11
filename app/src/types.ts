@@ -74,6 +74,20 @@ export type LoginAsk = { topic: string; device: string; deviceName: string; name
  * An invitation this device used and is waiting on (`GET /api/login/knocks`, `knocks` push). It waits, across
  * restarts, until the owner says yes ('joined') or no ('refused'), or the person presses "Stop asking".
  */
+/** A pearcore link in a message, read without using it (`POST /api/link/read`; src/login.js, `Login.describe`). */
+export type LinkInfo = {
+  /** room: an invitation to a project. device: a new device's sign-in code. login: the old direction. space: any other pearcore space. */
+  kind: 'room' | 'device' | 'login' | 'space' | 'unknown';
+  /** The space's name, for a space that is not one of rKeyChat's own links. */
+  name?: string;
+  /** This device made the invitation: the project it is for, until when, and whether it was used. */
+  mine?: boolean;
+  room?: string | null;
+  expires?: number;
+  used?: boolean;
+  /** This device already knocked with it: how that stands. */
+  knock?: { topic: string; status: 'waiting' | 'refused' | 'joined'; reason: string | null; roomName: string | null; org: string | null; from: string | null };
+};
 export type Knock = { topic: string; action: 'room' | 'login'; status: 'waiting' | 'refused' | 'joined'; reason: string | null; at: number; roomName: string | null; org: string | null; convTitle: string | null; from: string | null; joined: string[] };
 
 /**

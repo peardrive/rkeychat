@@ -11,8 +11,13 @@
  * - The emoji-plus opens the pill (`quickReactions`, the person's most used, then the standard set) below it, with
  *   a plus at its end for the whole list (`onMore`).
  * - A press anywhere outside the message closes the icons; so does Escape, and so does picking.
+ *
+ * 2026-12-11, links (the owner: "if there's a link ... I want to be able to click on it, tap on it, and open it in
+ * a browser", and a link to a space "should show up as ... a block"): an address pasted as it is becomes a link
+ * (`linkify`, ./links.ts), and each space link in the words is drawn as a block under them (./LinkBlock.tsx) when
+ * the app says what it is. A press on either goes to `onLinkPress` with the address.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
 import { copyToClipboard } from '../../../../pearkit--projects-shell/src/utils/clipboard';
@@ -28,6 +33,8 @@ import { QUICK_REACTIONS, type ChatAttachment, type ChatAuthor, type ChatMessage
 import { AgentMark } from './AgentMark';
 import { ReactionAddButton, ReactionBox } from './EmojiReactions';
 import type { ReactionAnchor } from './reactionsLogic';
+import { LinkBlock, useDescribeLink } from './LinkBlock';
+import { linkify, spaceLinks } from './links';
 
 export type ChatLook = 'bubbles' | 'flat';
 
@@ -106,6 +113,10 @@ export function MessageRow({
   const addButton = useRef<React.ComponentRef<typeof View>>(null);
   const body = useRef<React.ComponentRef<typeof View>>(null);
   const web = Platform.OS === 'web';
+  // the words with their bare addresses made links, and the space links among them, each drawn as a block below
+  const words = useMemo(() => linkify(m.text ?? ''), [m.text]);
+  const describe = useDescribeLink();
+  const spaces = useMemo(() => (describe && !m.redacted && !m.system ? spaceLinks(m.text ?? '') : []), [describe, m.text, m.redacted, m.system]);
 
   // The icons go away as soon as the person is doing something else: a press that ends anywhere outside this
   // message, or Escape. (While the pill is open it is the pill's own backdrop that takes the press.) The closing
@@ -209,9 +220,18 @@ export function MessageRow({
           </Text>
         ) : (
           // The words as Markdown: bold, code, lists, a fenced block, links. A pending row is lighter as a whole.
-          <MarkdownText text={m.text} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} />
+          <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} />
         )}
       </Pressable>
+      ) : null}
+
+      {spaces.length && describe ? (
+        <View className={cn('gap-1.5 pt-1.5', right ? 'items-end' : 'items-start')}>
+          {spaces.map((href, i) => {
+            const card = describe(href, m);
+            return card ? <LinkBlock key={href} card={card} onPress={onLinkPress ? () => onLinkPress(href) : undefined} testID={`link-block-${m.id}-${i}`} /> : null;
+          })}
+        </View>
       ) : null}
 
       {m.attachments?.length ? (

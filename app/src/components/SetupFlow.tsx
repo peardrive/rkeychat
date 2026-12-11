@@ -12,10 +12,9 @@ import { useStore } from '../store/context';
 import { agentChoices, setupSteps, setupSummary, type AgentChoice, type SetupStepKey } from '../store/setup';
 import type { SetupInfo } from '../types';
 import { ShowCodeDialog } from './DeviceSignIn';
+import { openOutside } from '../store/outside';
 
-const openUrl = (url: string) => {
-  if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
-};
+const openUrl = (url: string) => void openOutside(url);
 
 /** A quiet link line ("Get a key at ppq.ai"). */
 function LinkLine({ label, url }: { label: string; url: string }) {

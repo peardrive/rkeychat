@@ -132,6 +132,11 @@ export { Dock, DockButton } from './pending-pearkit/Dock';
 export { Glyph } from './pending-pearkit/DockGlyphs';
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';
 export { ActivityFold } from './pending-pearkit/ActivityFold';
+// 2026-12-11: addresses in a message. A bare address is a link (linkify, inside the staged MessageRow), and a space
+// link (pearcore://…) is drawn as a block under its message when the app says what it is (LinkBlocks).
+export { LinkBlock, LinkBlocks } from './pending-pearkit/LinkBlock';
+export type { DescribeLink, LinkCard } from './pending-pearkit/LinkBlock';
+export { findLinks, isSpaceLink, isWebLink, linkify, previewWords, spaceLinks } from './pending-pearkit/links';
 // 2026-12-09: PearKit's emoji-reaction tool (its branch feat/emoji-reactions): the emoji-plus button and the pill it
 // opens. The message row that uses them is ./pending-pearkit/MessageRow.tsx, put in place of PearKit's by
 // vite.config.ts, so `MessageRow` and `MessageList` above already draw it.

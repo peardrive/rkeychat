@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { AccountInfo, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { LinkInfo, AccountInfo, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -77,6 +77,8 @@ export interface Api {
   addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string }>;
   /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
   claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null } | AddDeviceAnswer>;
+  /** What a pearcore link in a message is, read without using it: nothing is joined, asked or sent. */
+  readLink(link: string): Promise<LinkInfo>;
   /** What this device is waiting to join, was refused from, or has just joined. */
   knocks(): Promise<{ knocks: Knock[] }>;
   /** "Stop asking", or take an answered knock off the list. */
@@ -283,6 +285,7 @@ export const httpApi: Api = {
   addToOrg: (b) => post('peers/add-to-org', b),
   addAgent: (b) => post('agents/add', b),
   claimInvitation: (code) => post('login/claim', { code, wait: false }),
+  readLink: (link) => post('link/read', { link }),
   knocks: () => get('login/knocks'),
   stopKnock: (topic) => post('login/stop', { topic }),
   addMember: (b) => post('rooms/add', b),

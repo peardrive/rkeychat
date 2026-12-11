@@ -17,6 +17,7 @@ import { bytesHere, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridC
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
 import { shortTime } from '../time';
+import { openOutside } from '../store/outside';
 import type { FileEntry } from '../types';
 
 export function fileUrl(f: Pick<FileEntry, 'hash' | 'name'>, topic?: string | null) {
@@ -239,6 +240,7 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
         onClose={() => setReading(null)}
         onSave={canSaveCopy() ? saveCopy : undefined}
         onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
+        onLinkPress={(url) => void openOutside(url)}
         insets={viewerInsets()}
       />
       <Dialog
