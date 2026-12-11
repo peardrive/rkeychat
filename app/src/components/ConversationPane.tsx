@@ -26,6 +26,8 @@ import { convTitle, selectedConv, selectedRoom, selectedThread, thinkingIn } fro
 import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
 import { DebugButton } from './DebugButton';
+import { MessageLinks, useMessageLinks } from './MessageLinks';
+import { openOutside } from '../store/outside';
 import { CONVERSATION_TABS, type ConversationTab } from '../store/nav';
 
 export type { ConversationTab };
@@ -124,6 +126,8 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   const [reading, setReading] = useState<ChatAttachment | null>(null);
   useEffect(() => setViewing(null), [key]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  // the addresses in the messages: a web one opens in the browser, a space link is a block that asks before it joins
+  const links = useMessageLinks(messages, state.me?.human ?? undefined);
   const [answering, setAnswering] = useState<string | null>(null);
   // one of the owner's own devices (the daemon's own test, so the phone counts); an older daemon says only `owner`
   const canAnswer = !!state.me?.human && !!(topic && (state.details[topic]?.ownerDevice ?? state.details[topic]?.owner));
@@ -314,6 +318,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         </View>
       ) : (
         <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}>
+          <MessageLinks describe={links.describe}>
           <MessageList
             look="bubbles"
             messages={messages}
@@ -352,7 +357,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
               if (i >= 0 && viewableAttachments(attachments).some((v) => v.index === i)) setViewing(i);
               else setReading(a);
             }}
-            onLinkPress={(url) => void window.open(url, '_blank')}
+            onLinkPress={links.onLinkPress}
             header={
               !thread.hasOlder && messages.length ? (
                 <View className="items-center py-2">
@@ -366,6 +371,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             loadingOlder={thread.loadingOlder}
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
           />
+          </MessageLinks>
         </View>
       )}
       {tab === 'chat' && closed ? (
@@ -453,8 +459,10 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         onClose={() => setReading(null)}
         onSave={canSaveCopy() ? saveCopy : undefined}
         onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
+        onLinkPress={(url) => void openOutside(url)}
         insets={viewerInsets()}
       />
+      {links.dialog}
       <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
       <Dialog
         open={renaming}

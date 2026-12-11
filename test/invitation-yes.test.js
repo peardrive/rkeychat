@@ -81,10 +81,17 @@ test('the yes lets the waiting device in at once, though it never sends its requ
   const guest = device(net, 'guest', { human: 'bob' })
   const offer = await host.login.offer({ room: 'lab' })
   assert.match(offer.code, /^pearcore:\/\//)
+  // the link read without being used (the block under a message, 2026-12-11): the device that made it knows the
+  // project, the one that received it knows only that it is an invitation
+  const made = host.login.describe(offer.code)
+  assert.deepEqual({ kind: made.kind, mine: made.mine, room: made.room, used: made.used }, { kind: 'room', mine: true, room: 'lab', used: false })
+  assert.deepEqual(guest.login.describe(offer.code), { kind: 'room' })
+  assert.equal(host.events.length, 0, 'reading a link asks nobody anything')
 
   const claim = guest.login.claim(offer.code)
   const asked = await until(() => host.events.find((e) => e.type === 'login-ask'))
   assert.ok(asked, 'the owner is asked')
+  assert.deepEqual(guest.login.describe(offer.code).knock, { topic: TOPIC, status: 'waiting', reason: null, roomName: 'lab', org: null, from: 'alice' }, 'once used, the block says the knock waits and names the project')
   assert.deepEqual(asked.names, [{ name: 'bob', role: 'human' }])
   assert.equal(host.approved.length, 0, 'nothing is granted before the yes')
 
@@ -96,6 +103,8 @@ test('the yes lets the waiting device in at once, though it never sends its requ
   assert.equal(host.approved.length, 1, 'signed in once')
   assert.equal(host.approved[0].opts.asOwner, false, 'a room invitation makes nobody an owner')
   assert.equal(net.sent.filter((m) => m.from === 'guest' && m.type === 'login-req').length, 1)
+  assert.equal(host.login.describe(offer.code).used, true, 'the device that made it says it has been used')
+  assert.equal(guest.login.describe(offer.code).knock.status, 'joined')
 })
 
 test('the yes is given to the request the owner was shown, not to one that came after it', async () => {

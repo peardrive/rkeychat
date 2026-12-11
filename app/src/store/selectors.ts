@@ -3,6 +3,7 @@
  */
 import type { Conversation, Device, RoomSummary } from '../types';
 import { convKey, type State } from './reducer';
+import { previewWords } from '../pending-pearkit/links';
 
 export const isProject = (r: RoomSummary) => !!r.folder || r.app?.role === 'project';
 
@@ -46,7 +47,7 @@ export function convTitle(c: Pick<Conversation, 'conv' | 'title' | 'last'> | nul
   const t = (c.title ?? '').trim();
   if (t) return t;
   if (c.conv === 'main') return 'General';
-  const snippet = c.last?.text?.trim();
+  const snippet = previewWords(c.last?.text ?? '').trim();
   return snippet ? snippet.slice(0, 40) : 'New conversation';
 }
 

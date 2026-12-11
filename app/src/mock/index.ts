@@ -205,7 +205,17 @@ const family = room({
   seats: [],
   charter: '',
   convs: [{ conv: 'main', title: 'General', created: min(100000) }],
-  log: [msg('jeffrey', 'Dinner Sunday?', min(400), 'main'), msg(ME, 'Yes. I will bring the bread.', min(395), 'main')],
+  log: [
+    msg('jeffrey', 'Dinner Sunday?', min(400), 'main'),
+    msg(ME, 'Yes. I will bring the bread.', min(395), 'main'),
+    // links in a conversation (2026-12-11): an invitation that ran out, a bare web address, one of my own
+    // invitations, another app's space, and an invitation that can still be used (the mock's readLink tells them)
+    msg('jeffrey', 'The old one, from this morning: pearcore://9RanOutThisMorning4kQ7xZ2mW8vN3pL5tB6', min(200), 'main'),
+    msg('jeffrey', 'Have you seen this? https://x.com/peardrive/status/1997000000000000000', min(26), 'main'),
+    msg(ME, 'Good. And for Leaf Note, use this: pearcore://7MineLeafNote3hT5pR9cX2bV6nM8qL4wK1', min(20), 'main'),
+    msg('jeffrey', 'The photos are in pearcore://5SpaceFamilyPhotos8dF2gH6jK9lQ3wE7r (see also https://en.wikipedia.org/wiki/Pear_(fruit)).', min(12), 'main'),
+    msg('jeffrey', 'Here is the invitation to the bread project:\n\npearcore://4BreadProjectInvite7kJ2mW8xZ5vN3pL9tB6', min(4), 'main'),
+  ],
 });
 family.participants = family.participants.filter((p) => p.role === 'human');
 family.mine = false; // Jeffrey's space: this device is a member, so it can leave, not delete
@@ -435,6 +445,8 @@ let mockAccount: AccountInfo = {
   left: NOT_KEY_HOLDER ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out', locked: ['hermes-mini'], kept: [], asked: true }],
 };
 const tellAccount = () => setTimeout(() => emit('account', { ...mockAccount, left: [...mockAccount.left] }), 30);
+// which knock each used invitation link started, so the block under its message says how it stands
+const mockKnockLinks = new Map<string, string>();
 let mockKnocks: Knock[] = SIGNIN_WAITING ? [{ topic: 'knock-login-1', action: 'login', status: 'waiting', reason: null, at: Date.now() - 36 * 3_600_000, roomName: null, org: null, convTitle: null, from: null, joined: [] }] : [];
 let mockAsking: LoginAsk[] = [];
 // this device's own sign-in code (Account › Sign this device in)
@@ -905,12 +917,27 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { cancelled: topic };
   },
+  // What a pearcore link in a message is, as the daemon reads it (Login.describe). The mock tells by the letters
+  // after the prefix: …Space… another app's space, …Device… a new device's code, …Mine… an invitation made here,
+  // …Bad… not a whole link; any other is an invitation, which says how its knock stands once it was used.
+  async readLink(link) {
+    await sleep(LATENCY);
+    const l = link.trim();
+    if (!/^pearcore:\/\/\w{8,}/.test(l) || /Bad/.test(l)) return { kind: 'unknown' };
+    if (/Space/.test(l)) return { kind: 'space', name: 'Family photos' };
+    if (/Device/.test(l)) return { kind: 'device' };
+    if (/Mine/.test(l)) return { kind: 'room', mine: true, room: 'Leaf Note', expires: now + 42 * 60_000, used: false };
+    const k = mockKnockLinks.get(l);
+    const knock = k ? mockKnocks.find((x) => x.topic === k) : undefined;
+    return knock ? { kind: 'room', knock: { topic: knock.topic, status: knock.status, reason: knock.reason, roomName: knock.roomName, org: knock.org, from: knock.from } } : { kind: 'room' };
+  },
   // Join with key: a pearcore link knocks and waits, as on the daemon; "Stop asking" takes it away
   async claimInvitation(code) {
     await sleep(LATENCY);
     if (!/^pearcore:\/\//.test(code.trim())) throw new ApiError(400, "that isn't a pearcore link");
     const k: Knock = { topic: hex() + hex(), action: 'room', status: 'waiting', reason: null, at: Date.now(), roomName: 'Memo by Anjou', org: 'Anjou', convTitle: 'General', from: 'jeffrey', joined: [] };
     mockKnocks.push(k);
+    mockKnockLinks.set(code.trim(), k.topic);
     emit('knocks', { knocks: [...mockKnocks], asking: [...mockAsking] });
     return { waiting: true, action: 'room', knock: k };
   },

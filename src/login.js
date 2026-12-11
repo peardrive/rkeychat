@@ -86,6 +86,27 @@ export const isSignInSpace = (spaceName) => {
 
 export const isInvitation = (code) => { try { readLink(code); return true } catch { return false } }
 
+// What a pearcore link is, read from the link alone: nothing is joined, asked or sent. A conversation draws a block
+// under a message that holds one, and the block says what a tap would do before the tap (Guy, 2026-12-11: "it should
+// show up as ... a block, where you actually pull the information from it to show like what it is").
+//   room | device | login   one of the three links rKeyChat makes (readLink)
+//   space                   any other pearcore space, with its name: another app's, or one rKeyChat cannot open yet
+//   unknown                 not a link pearcore can read
+// The link holds its space's name, a key and a number good once; an invitation's space is a throwaway
+// (`rkeychat-invite:ab12cd`), so the link alone never says which project it is for. `Login.describe` adds what this
+// device knows by itself.
+export function describeLink (code) {
+  const s = String(code ?? '').trim()
+  let d = null
+  try { d = s.includes('://') ? decodeShareLink(s) : null } catch {}
+  if (!d || typeof d.spaceName !== 'string') return { kind: 'unknown' }
+  const [kind] = d.spaceName.split(':')
+  if (kind === INVITE) return { kind: 'room', nonce: d.nonce }
+  if (kind === DEVICE) return { kind: 'device', nonce: d.nonce }
+  if (kind === LOGIN) return { kind: 'login', nonce: d.nonce }
+  return { kind: 'space', name: d.spaceName }
+}
+
 // Proof that the holder of a key also holds the nonce from the link. Domain-separated
 // and bound to this space, so it cannot be lifted into another one.
 export const proofBody = (topic, nonce) => ({ topic, nonce })
@@ -680,6 +701,20 @@ export class Login {
     done.catch(() => {})
     const k = this.knocksList.find((x) => x.sharelink === sharelink)
     return { waiting: true, action, knock: k ? this.#knockView(k) : null }
+  }
+
+  // A link as this device sees it, without using it (describeLink, above): an invitation made here says which
+  // project it is for and whether it was used; one this device already knocked with says how that stands.
+  // Nothing secret goes to the page: no nonce, no link.
+  describe (code) {
+    const { nonce, ...d } = describeLink(code)
+    if (d.kind === 'unknown' || d.kind === 'space') return d
+    for (const o of this.offers.values()) {
+      if (nonce && o.nonce === nonce) return { ...d, mine: true, room: o.roomName ?? null, expires: o.expires, used: !!o.used }
+    }
+    const s = String(code).trim()
+    const k = this.knocksList.find((x) => x.sharelink === s)
+    return k ? { ...d, knock: { topic: k.topic, status: k.status, reason: k.reason ?? null, roomName: k.roomName ?? null, org: k.org ?? null, from: k.from ?? null } } : d
   }
 
   // What this device is waiting to join, was refused from, or has just joined (until dismissed).

@@ -7,7 +7,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { isTouch } from '../hooks';
-import { Button, CountBadge, Dialog, IconButton, Menu, SidebarGroupRow, SidebarSection, SidebarThreadItem, SwipeRow, Text, TextField, useToast, type MenuItem, type SwipeAction } from '../kit';
+import { Button, CountBadge, Dialog, IconButton, Menu, SidebarGroupRow, SidebarSection, SidebarThreadItem, SwipeRow, Text, TextField, useToast, type MenuItem, type SwipeAction, previewWords } from '../kit';
 import { useStore } from '../store/context';
 import { convTitle, folderName, groupByOrg, homeOf, removalRole, roomIsThinking, thinkingIn, unreadIn, unreadInRoom, visibleConvs } from '../store/selectors';
 import { shortTime } from '../time';
@@ -221,7 +221,7 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
                 <SwipeRow key={c.conv} disabled={!touch} actions={swipe}>
                   <SidebarThreadItem
                     title={title}
-                    snippet={c.last ? `${c.last.name}: ${c.last.text}` : undefined}
+                    snippet={c.last ? `${c.last.name}: ${previewWords(c.last.text ?? '')}` : undefined}
                     time={c.last ? shortTime(c.last.ts) : undefined}
                     unread={unreadIn(state, r.topic, c.conv)}
                     selected={selectedHere && state.selected.conv === c.conv}

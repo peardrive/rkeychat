@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { ActivityFeed, Button, EmptyState, Icon, SidebarThreadItem, Text, useToast, type ActivityItem } from '../kit';
+import { ActivityFeed, Button, EmptyState, Icon, SidebarThreadItem, Text, useToast, type ActivityItem, previewWords } from '../kit';
 import { useStore } from '../store/context';
 import { feedUnread, type FeedItem } from '../store/feed';
 import { recentConversations, type RecentConversation } from '../store/home';
@@ -30,7 +30,7 @@ export function RecentList({ items, onNavigate }: { items: RecentConversation[];
           key={`${r.topic}/${r.conv.conv}`}
           nested={false}
           title={`${r.room} · ${convTitle(r.conv)}`}
-          snippet={r.conv.last ? `${r.conv.last.name}: ${r.conv.last.text}` : undefined}
+          snippet={r.conv.last ? `${r.conv.last.name}: ${previewWords(r.conv.last.text ?? '')}` : undefined}
           time={shortTime(r.ts)}
           unread={unreadIn(state, r.topic, r.conv.conv)}
           live={thinkingIn(state, r.topic, r.conv.conv).length > 0}
