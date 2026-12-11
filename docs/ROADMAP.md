@@ -111,6 +111,41 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   X and Y are times the devices wrote themselves: a stolen key could sign something dated inside them, so for a
   device called stolen the record would have to say "up to this place in the record", not a time. Is everything the
   device said kept by default, or is that a choice at the sign-out?
+  **Answered by Guy, 2026-12-10, later the same evening:**
+  - *Last seen, shared (pieces 1 and 3, his design):* "share a "last seen" message that has each device say when
+    they last heard from the others. And then the most recent from all account devices for each key is kept, then
+    replaced when they see the device or when they get a younger notice that it was reached within the account space
+    (doesn't count if they saw the device in a completely unrelated space). This way if my device saw it on the
+    19th, but then on the 24th I connect to my mini and Linux machine while the mini said he connected on the 22nd,
+    and the Linux saw the device on the 21st, my little uptime record drops everything and takes the 22nd as last
+    seen. Basically single, consolidated thread of "I saw X Y and Z on these days" where everyone only keeps the
+    very last time for every key in the account and doesn't care about anything else." And: "This could also be
+    relevant to an uptime tracker I had considered having at some point. Specifically in peardrive pro ... Probably
+    too annoying for right now, but that would be nice to have." So: one small table per device (a key, a day),
+    said to the account's other devices when they connect, merged by "the later day wins"; nothing is added to any
+    project's record and nothing grows. Counted as seen only: a connection to that device in a project of the
+    account, or a table from another device of the account. Not built; he did not ask for it now. The notice
+    (piece 2) reads this table.
+  - *Who may answer the notice:* "anyone can answer if they are in the device/space members. We are going to be
+    moving to rkey protocol soon. Which is a simple signature tree system. Where the root device does a double
+    signature with "warm key" devices. Then those devices sign as many other clients or devices into and out of the
+    account. You cannot ban or make changes horizontally across the same branch layer (a warm key can't kick out
+    another warm key, only root, or a higher layer warm key can do that, same with edge leave devices in the tree).
+    So for this process on who is answering, we simply need a signed record and proof that it was invited. So the
+    device sends the invitation and hands it off as an official event/message in the space, other keep it, then the
+    device responds to be included and any device online with a valid invitation record can approve it and its
+    signature stays with the approval in case there's something wrong. If a member did not sign it, then it's
+    considered still pending." So: with the signature tree any device above the quiet one in the tree may sign it
+    out, and a sign-in is an invitation kept in the account's space that any device holding it may approve, the
+    approver's signature kept with the approval. Until that is built, only the device with the account key can.
+  - *"Dropped entirely":* "removed from all account key lists aside from any signed history."
+  - *X and Y:* "yes the chain height not time". The statement names places in the record, never a clock.
+  - *What the device said:* "kept by default, user can clear it. I think a simple toggle option upon removal is
+    nice". So the Remove dialog gets one more switch, off: "Also clear what this device said".
+  Still open after these: where "the account space" lives before the signature tree is built (today the account's
+  devices only share the account's projects); what "clear what it said" means for the other members of a project
+  who already hold those messages (it can be dropped from the owner's devices and asked of the others, never taken
+  from them); and "this device is stolen" (the entry below), which he has not answered.
 
 - **"This device is stolen": the cut that cannot be undone** (2026-12-10, from Guy's "we should consider a sign out
   as equal to a "key is compromised." It certainly won't be that 99% of the time, but it needs to work for the 1% of
