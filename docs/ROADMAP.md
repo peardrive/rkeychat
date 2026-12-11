@@ -52,6 +52,11 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   so the default can be turned round in one line (`#letIn`, src/login.js) if he wants the old way. Still open: what
   a Remove of the device does to the seats (the agents of one conversation) that run on it; today they stay with
   their project like any agent of the device.
+  **2026-12-10, in the evening, answered by Guy** ("2 different communications from the same device should be
+  treated the same according to the device, not the kind of communication"): everything that runs on a device leaves
+  with it, seats included, and keeping the agents is the owner's explicit word. Built: "A device that leaves takes
+  its agents with it", Done, below. It also answers piece 2's last sentence ("taking the device off the account
+  takes its agents' line with it").
 
 - **Leaving an account: what is left after the first build** (2026-12-10, from building "Leaving an account", Done
   below). Today: sign out, remove and sign in again work on two practice devices. Wanted, one piece at a time:
@@ -64,6 +69,58 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      (pearcore keeps the name in its list). Harmless, costs one telling; to put right in pearcore.
   5. The Linux machine, the MacBook and the phone have none of it until a pull, a ship and an install.
   Open for Guy: should a Remove also stop the seats that run on the device (see the agents entry above)?
+  **2026-12-10, in the evening.** The seats: answered, yes, with everything else on the device (Done, "A device
+  that leaves takes its agents with it"). Piece 1: Guy read the sentence about the unheard sign-out and said: "I
+  wonder if this is a place where we can use Nostr to have a "DM" for a sign out broadcast or something? We can
+  leave that to the side for now and just let the user easily remove the device using a warm key." So piece 1 is
+  not built as "said again by itself"; the Remove on the account's device is the way today, and the not-seen notice
+  of the next entry covers the device nobody removes. The Nostr carrier stays written here as an idea, set aside by
+  Guy, not declined.
+
+- **A sign-out the other devices complete: the not-seen notice, the cut everybody has, and "this key was me"**
+  (2026-12-10; Guy: "maybe we just have some expiring or time based message where a signed out device stops
+  communicating and so after like 5 or maybe longer like 30 days it simply notifies the active devices that "this
+  device hasn't been seen in 30 days, would you like to sign it out of your account?" Which then broadcasts a new
+  sign out message that ensures all remaining devices receive and sync it, it's removed from them all and when all
+  devices/peers are in sync it can be dropped entirely. While any messages that want to be retained from that
+  device are block signed in one go with a single record that "between time X and Y, this key was me." Basically
+  the official sign out process is continued by the other devices and properly completed.")
+  Today: a device that signed out with nobody listening, or that was lost, stays among the account's devices until
+  somebody presses Remove on the device that holds the account key. Nothing notices by itself that it has gone
+  quiet. The cut, once made, is in every project's member record and reaches every device with that record; the
+  list "devices that left" is kept on the account's device only. A removed key's lines stay in every project's
+  record for ever: that is how what it said before is still read as the owner's.
+  Not built. The first two pieces need no change to the member rules; the last two do, and are explained to Guy
+  before any code (a new statement in the rules leaves every older device behind).
+  1. **Last seen.** Each device of the account keeps, per other device, the day it last heard from it (a live
+     connection, or something it signed in a project). Shown on its row: "last seen 12 days ago".
+  2. **The notice.** A device not seen for 30 days (a setting) is named on the account's devices: "zorin hasn't
+     been seen in 30 days. Sign it out of your account?" The yes is the Remove that exists, with the lockdown of its
+     agents. "Not now" asks again after the same time. No agent, no token: the app's own code.
+  3. **Everybody has it.** The devices that left, why and when, carried to the account's other devices (this is
+     piece 2 of the entry above), and each device says how far it has read the record, so the account's device can
+     tell "all your devices have this".
+  4. **"Between time X and Y, this key was me."** One statement by the account key that stands for everything the
+     removed key was allowed to say in that time. With it the key's own lines (let in, taken out, let in again)
+     could be dropped from the record once every device has the statement.
+  5. **The Nostr carrier** for a sign-out nobody heard (set aside by Guy the same day; see the entry above).
+  Open for Guy: is "seen" a connection to any of your devices, or something the device signed (the second is the
+  same on every device, the first is each device's own view)? Who may answer the notice: today only the device that
+  holds the account key can make the cut; with the warm keys of the identity work, any of them. What is dropped
+  "entirely": the row in the lists (easy), or the key's lines in every project's record (piece 4, a rule change)?
+  X and Y are times the devices wrote themselves: a stolen key could sign something dated inside them, so for a
+  device called stolen the record would have to say "up to this place in the record", not a time. Is everything the
+  device said kept by default, or is that a choice at the sign-out?
+
+- **"This device is stolen": the cut that cannot be undone** (2026-12-10, from Guy's "we should consider a sign out
+  as equal to a "key is compromised." It certainly won't be that 99% of the time, but it needs to work for the 1% of
+  the time too"). Today: a leaving device is locked out completely and at once, written as a plain removal, so the
+  1% is covered while the device is out; but its keys can be let in again by a sign-in, which is right for the 99%.
+  The member rules have a second word, "compromised", that is final: those keys are never let in again, whatever
+  is asked. Wanted, if Guy wants it: beside Remove, on purpose and with its own warning, "This device was stolen":
+  the same lockdown written as final, so that not even a yes pressed by mistake lets it back; the device would
+  need new keys to come back (a new install). Open for Guy: is it wanted at all, given "i want nothing to feel
+  trapped or irrevocable in this system" (2026-12-02)? It would be the one thing in the app with no undo.
 
 - **Files that never arrive: "nothing arrived for 90s" and "refused a request: internal error"** (2026-12-10, in
   the Linux machine's log beside the sign-in fault; first seen 2026-12-09). Today: a file asked of another device
@@ -777,6 +834,38 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **A device that leaves takes its agents with it** (2026-12-10; Guy: "we should consider a sign out as equal to a
+  "key is compromised." It certainly won't be that 99% of the time, but it needs to work for the 1% of the time too
+  ... If it happens while the user is away, the agents should be quarantined immediately. The act of signing out
+  should trigger an instance and total lockdown on that device's messages and agents. The user should be able to say
+  "let's keep the agents" and then it instantly unlocks activity from them", and: "2 different communications from
+  the same device should be treated the same according to the device, not the kind of communication"). It replaces
+  piece 6 of the entry below (an agent in a project used to stay). Built (commit 90871a1; the phone's copy 66d738b
+  on `mobile`):
+  1. **The lockdown.** A Remove or a Sign out cuts, in every project the account owns and in one act: the owner's
+     person on the device, each agent that runs there, an agent's own account when all its keys ran there, and the
+     device key. Nothing from that device is accepted and it receives nothing, from that moment.
+  2. **"Keep the agents"**, the owner's own word on the device that holds the account key: the switch in the Remove
+     dialog (off), the button beside the device in the list of devices that left, `rkeychat device agents NAME
+     keep`. The agents are back at once in the projects they were in, their device with them as host only; the
+     owner's person on it stays out. **Lock out** is the other way. Neither waits.
+  3. **A device that signs out can ask** to keep its agents (`rkeychat logout --keep-agents`, the switch in the Sign
+     out dialog). A wish in its signed note; the answer is given on the account's device, which shows "asked to keep".
+  4. **Signing the device in again** brings back what was locked out with it. The yes names them first and has the
+     switch to leave them out (`--leave-locked`).
+  5. The device that is out keeps the projects its agents were in, closed, and its page says "locked" or "kept".
+  The choices made here, each one a small change if Guy wants it the other way: (a) the lock is written as
+  "removed", never as the member rules' final "compromised", so it can be undone ("i want nothing to feel trapped or
+  irrevocable"); a cut that cannot be undone is its own entry under Next (""This device is stolen""). (b) The wish
+  of a device that signs out is not honoured by itself. (c) A kept agent means its computer receives those projects
+  again, with what was said during the lock. (d) An agent removed by hand after its device left, while it was kept,
+  counts as locked with the device at the next "keep".
+  Proven on two practice devices (second run, 39 checks, all pass; the first found that the wish was dropped from
+  the note), the daemon's tests (268: 267 pass, one skipped as before), the shell's GUI tests on a phone and a
+  desktop (12). docs/how-a-device-signs-in.md, "The agents on the device". **Not shipped, not installed. Nothing
+  was done to Guy's real devices.** What it does not do: reach a device nobody has heard from (Next: "A sign-out the
+  other devices complete").
 
 - **Leaving an account, from both sides, and signing in again** (2026-12-10; Guy: "lets go ahead and build the way
   to EXIT an account and then sign back in. So we are actualyl using the real tool and the actual app process to fix
