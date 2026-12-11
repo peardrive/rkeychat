@@ -344,13 +344,24 @@ export function serve ({ app }) {
     // done at the device itself, never through a page opened from somewhere else.
     'GET /api/account': () => accountView(),
     'GET /api/devices/out': () => ({ devices: app.devicesOut() }),
-    'POST /api/account/signout': async (req) => { need(!isRemote(req), 'a device signs itself out', 403); return app.signOut() },
+    //
+    // Everything that runs on a device leaves with it (its agents are locked out at once). `keepAgents` is the
+    // owner's own word that they stay; at a sign-out it is only asked, and answered on the account's device.
+    'POST /api/account/signout': async (req) => { need(!isRemote(req), 'a device signs itself out', 403); const { keepAgents } = await body(req).catch(() => ({})); return app.signOut({ keepAgents: keepAgents === true }) },
     'POST /api/devices/remove': async (req) => {
       need(!isRemote(req), 'a device is removed from the device that holds the account key', 403)
-      const { device, agents } = await body(req)
+      const { device, keepAgents } = await body(req)
       need(device, 'which device?')
-      const { ref, ...r } = await app.removeDevice(String(device), { agents: !!agents })
+      const { ref, ...r } = await app.removeDevice(String(device), { keepAgents: keepAgents === true })
       return r
+    },
+    // the agents of a device that left: { device, keep: true } lets them back in at once, keep: false locks them again
+    'POST /api/devices/agents': async (req) => {
+      need(!isRemote(req), 'done on the device that holds the account key', 403)
+      const { device, keep } = await body(req)
+      need(device, 'which device?')
+      need(typeof keep === 'boolean', 'keep: true or false')
+      return keep ? app.keepAgents(String(device)) : app.lockAgents(String(device))
     },
     // projects this device asked other devices for and has not seen arrive: [{ id, name, asked, home, via, ts, online }]
     'GET /api/projects/pending': () => app.pendingProjects(),
@@ -1082,7 +1093,7 @@ export function serve ({ app }) {
       return app.login.add(code, Number.isFinite(wait) ? { wait: Math.max(0, Math.min(60_000, wait)) } : {})
     },
     'GET /api/login/pending': () => ({ invitations: app.login.pending(), asking: app.login.asking() }),
-    'POST /api/login/grant': async (req) => { const { topic, wake, agents } = await body(req); return app.login.grant(topic, { wake: !!wake, agents: !!agents }) },
+    'POST /api/login/grant': async (req) => { const { topic, wake, agents, back } = await body(req); return app.login.grant(topic, { wake: !!wake, agents: !!agents, back: back !== false }) },
     // what this device is waiting to join (or was refused from, or has just joined), and "Stop asking"
     'GET /api/login/knocks': () => ({ knocks: app.login.knocks() }),
     'POST /api/login/stop': async (req) => { const { topic } = await body(req); return app.login.stopAsking(topic) },

@@ -68,7 +68,7 @@ export type AgentInfo = {
 };
 
 /** A device asking to log in or join (`login-ask` push); answered with /api/login/grant|deny. */
-export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; room?: string | null; action: 'room' | 'login'; /** The new device showed its own code and this device scanned or pasted it (docs/how-a-device-signs-in.md). */ scanned?: boolean; at: number; expires?: number; /** The project's topic, its organization and the conversation the invitation was made from. */ roomTopic?: string | null; org?: string | null; conv?: string | null; convTitle?: string | null };
+export type LoginAsk = { topic: string; device: string; deviceName: string; names: { name: string; role: string }[]; /** A sign-in again: the agents that were locked out with this device when it left the account and that a yes brings back, in the projects they were in. */ comesBack?: string[]; room?: string | null; action: 'room' | 'login'; /** The new device showed its own code and this device scanned or pasted it (docs/how-a-device-signs-in.md). */ scanned?: boolean; at: number; expires?: number; /** The project's topic, its organization and the conversation the invitation was made from. */ roomTopic?: string | null; org?: string | null; conv?: string | null; convTitle?: string | null };
 
 /**
  * An invitation this device used and is waiting on (`GET /api/login/knocks`, `knocks` push). It waits, across
@@ -138,13 +138,25 @@ export type DebugSyncInfo = { connected: boolean; peers: number; readers: { key:
 export type AgentRule = { role?: string; wake?: 'order' | 'mention' | 'backup'; backupFor?: string | null; tokensPerDay?: number };
 
 /** One of the owner's own devices (`GET /api/devices`); this one first, with `here: true`. */
-export type Device = { ref: string; name: string; online: boolean; here: boolean; /** On the `here` entry: can this device hold a project folder (false on a phone). */ canHost?: boolean };
+export type Device = {
+  ref: string;
+  name: string;
+  online: boolean;
+  here: boolean;
+  /** On the `here` entry: can this device hold a project folder (false on a phone). */
+  canHost?: boolean;
+  /** Who else runs on that device and is in a project in their own right: its agents. They leave with it. */
+  agents?: string[];
+};
 
 /**
  * `GET /api/account`: where this device stands with accounts (docs/how-a-device-signs-in.md, "Leaving an account").
  * `holdsKey`: it holds an account key (it adds and removes devices). `signedIn`: it is a device of an account whose
  * key another device holds. `out`: it left that account, by signing out or by being removed there. `left`: on the
  * device that holds the key, the devices that left and are not back (a name and a date; the way back is a sign-in).
+ * `agents`: the agents that run on THIS device in the projects of that account. `here`: in while the device is in
+ * (a sign-out asks about them); once it is out, `locked`: out with it until the account says "keep the agents",
+ * `kept`: the account said so.
  */
 export type AccountInfo = {
   holdsKey: boolean;
@@ -152,13 +164,23 @@ export type AccountInfo = {
   name: string | null;
   rooms: number;
   out: { at: number; why: 'signed out' | 'removed'; account: string } | null;
+  agents?: { here: string[]; locked: string[]; kept: string[]; rooms: number } | null;
   left: DeviceLeft[];
 };
-export type DeviceLeft = { name: string; at: number; why: 'signed out' | 'removed' };
-/** `POST /api/devices/remove`: what went, and the agents of that device that stay in a project of their own. */
+/**
+ * A device that left the account. `locked`: its agents, out with it. `kept`: the ones the owner let stay.
+ * `asked`: it signed out asking to keep its agents and has no answer yet.
+ */
+export type DeviceLeft = { name: string; at: number; why: 'signed out' | 'removed'; locked?: string[]; kept?: string[]; asked?: boolean };
+/** `POST /api/devices/remove`: what went (`agents`: locked out with it), and the agents the owner said to keep. */
 export type DeviceRemoved = { removed: string; rooms: number; why: string; agents: string[]; stays: { name: string; rooms: string[] }[] };
-/** `POST /api/account/signout`: the projects taken off this device, the ones kept for an agent that runs here. */
-export type SignedOut = { signedOut: true; account: string; left: string[]; kept: string[]; told: number };
+/**
+ * `POST /api/account/signout`: the projects taken off this device; `kept`: the ones held, closed, for the agents
+ * that run here (`agents`), until the account answers. `asked`: the account was asked to keep them.
+ */
+export type SignedOut = { signedOut: true; account: string; left: string[]; kept: string[]; told: number; agents?: string[]; asked?: boolean };
+/** `POST /api/devices/agents`: the agents of a device that left, let back in (`kept`) or locked out again (`locked`). */
+export type DeviceAgents = { device: string; kept?: { name: string; rooms: string[] }[]; locked?: string[] };
 
 /** `POST /api/projects` when another device is asked to create the project. */
 export type PendingProject = { pending: true; asked: string; via: string; id: string; online: boolean };

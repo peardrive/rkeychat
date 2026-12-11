@@ -21,6 +21,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { getApi } from '../api';
 import { Avatar, Button, DeviceMark, Dialog, QRScanner, ShareLinkCard, StatusDot, Text, TextField, deviceKind, hasWebCamera, useToast, useWebQRCamera } from '../kit';
+import { ComesBackSwitch } from './LeaveAccount';
 import { useStore } from '../store/context';
 import { addDeviceLine, deviceCodeAsksHere, deviceCodeLine, deviceCodeOver, keyStart, looksLikeCode } from '../store/deviceCode';
 import type { AddDeviceAnswer, DeviceCode, LoginAsk } from '../types';
@@ -263,6 +264,8 @@ export function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () 
   // the new device's space, once its code was answered; and its request, as the answer carried it
   const [topic, setTopic] = useState<string | null>(null);
   const [given, setGiven] = useState<LoginAsk | null>(null);
+  // a device that signs in again: the agents that were locked out with it come back with it, unless this says no
+  const [back, setBack] = useState(true);
   // the new device heard the answer and asks its own person; and what it shows them about this device
   const [heard, setHeard] = useState<Pick<AddDeviceAnswer, 'seen' | 'self'> | null>(null);
   const [saying, setSaying] = useState<'yes' | 'no' | null>(null);
@@ -274,6 +277,7 @@ export function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () 
     setBusy(false);
     setTopic(null);
     setGiven(null);
+    setBack(true);
     setHeard(null);
     setSaying(null);
     setScan(canScan && handheld());
@@ -310,7 +314,7 @@ export function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () 
     setSaying(yes ? 'yes' : 'no');
     try {
       if (yes) {
-        const r = await actions.loginGrant(topic);
+        const r = await actions.loginGrant(topic, false, false, back);
         const n = typeof r?.rooms === 'number' ? r.rooms : null;
         toast({ title: `"${ask.deviceName}" is signed in`, description: n === null ? 'It is in every project you own.' : `${n} ${n === 1 ? 'project' : 'projects'} handed over. New ones reach it by themselves.`, tone: 'success' });
         actions.loadDevices().catch(() => {});
@@ -357,6 +361,7 @@ export function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () 
             <Text variant="caption" tone="muted" accessibilityLabel={addDeviceLine(ask)}>
               {ask.names?.length ? `Signs in with: ${ask.names.map((n) => `${n.name} (${n.role})`).join(', ')}` : 'It names nobody yet.'}
             </Text>
+            <ComesBackSwitch names={ask.comesBack ?? []} value={back} onValueChange={setBack} />
             {error ? (
               <Text variant="caption" tone="danger">
                 {error}

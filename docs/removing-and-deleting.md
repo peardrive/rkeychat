@@ -118,8 +118,13 @@ has no wait.
   same, decided from the other side. A device that was off is told when it comes back.
 - **Sign in again**: the ordinary sign-in. The device's page says "This device signed out of / was removed from
   @account" with the button; the account's device lists the devices that left with "Sign in again".
-- An agent of that device that is in a project stays, and the device with it in that project only, unless the
-  agents are removed too.
+- **Everything that runs on the device goes with it, at once** (Guy, 2026-12-10: "if a device is getting removed
+  from an account, it should be assumed that ALL access to the chats should be removed"): its agents are locked out
+  in the same act, whichever side pressed. **Keep the agents** beside the device (or the switch in the Remove
+  dialog, or `rkeychat device agents NAME keep`) lets them back in at once, in the projects they were in; **Lock
+  out** is the other way. Only the device that holds the account key says either; a device that signs out can ask.
+  Signing the device in again brings back what was locked out with it; the yes names them first and has the
+  switch to leave them out.
 
 Step by step: docs/how-a-device-signs-in.md, "Leaving an account".
 

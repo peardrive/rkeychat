@@ -59,9 +59,10 @@ function device (net, name, { human = null, account = false, rooms = 0, inRooms 
   const cfg = { deviceName: name, root: rootKey ? { suite: 'bip340', secretKey: rootKey.secretKey } : null, rooms: Array.from({ length: inRooms }, (_, i) => ({ name: `old ${i}` })), participants: {} }
   if (human) addParticipant(cfg, human, { role: 'human' })
   const approved = []; const joined = []; const events = []; const spaces = []; const left = []
+  const locked = []; const unlocked = [] // who was locked out with a device that left, and the unlocks a yes made
   const owned = Array.from({ length: rooms }, (_, i) => {
     const topic = String(i + 1).repeat(64)
-    return { isOwner: true, topic, cfg: { name: `room ${i + 1}`, sharelink: encodeShareLink({ spaceName: `rkeychat:room ${i + 1}`, publicKey, nonce: 'e'.repeat(24) }), root: rootKey.ref, topic }, state: null, approve: async (request, opts) => { approved.push({ room: `room ${i + 1}`, request, opts }) } }
+    return { isOwner: true, topic, cfg: { name: `room ${i + 1}`, sharelink: encodeShareLink({ spaceName: `rkeychat:room ${i + 1}`, publicKey, nonce: 'e'.repeat(24) }), root: rootKey.ref, topic }, state: null, approve: async (request, opts) => { approved.push({ room: `room ${i + 1}`, request, opts }) }, keepOnDevice: async (ref) => { if (!locked.length) return []; unlocked.push({ room: `room ${i + 1}`, ref }); return locked } }
   })
   const app = {
     device: key,
@@ -83,7 +84,7 @@ function device (net, name, { human = null, account = false, rooms = 0, inRooms 
       }
     }
   }
-  return { app, login: new Login(app), approved, joined, events, key, publicKey, rootKey, left }
+  return { app, login: new Login(app), approved, joined, events, key, publicKey, rootKey, left, locked, unlocked }
 }
 
 /** The account's device answers the code, the new device's own person says yes, and the account's device is asked. */
@@ -398,6 +399,26 @@ test('a sign-in is the device and its person: its agents come into every project
     assert.equal(mac.approved.length, 2)
     for (const a of mac.approved) assert.deepEqual(a.request.participants.map((p) => p.name).sort(), agents ? ['alice', 'kimi'] : ['alice'])
     assert.ok(mac.approved.every((a) => a.request.device.ref === linux.key.ref && a.opts.asOwner === true))
+    await until(() => linux.login.shownView().status === 'joined')
+  }
+})
+
+// Guy, 2026-12-10: "The act of signing out should trigger an instance and total lockdown on that device's messages
+// and agents." The lock followed the device, so the unlock does: said before the yes, and the yes can leave them out.
+test('a device that signs in again brings back the agents locked out with it: the yes is told who, and can leave them out', async () => {
+  for (const back of [undefined, false]) {
+    const net = wire()
+    const mac = device(net, 'macbook', { human: 'alice', account: true, rooms: 2 })
+    const linux = device(net, 'linux', { human: 'alice' })
+    mac.locked.push('kimi')
+    mac.app.lockedWith = (ref) => (ref === linux.key.ref ? ['kimi'] : [])
+    const shown = await linux.login.show()
+    const { topic, ask } = await answered(mac, linux, shown.code)
+    assert.deepEqual(ask.comesBack, ['kimi'], 'who comes back is in what the person is shown, before the yes')
+    assert.deepEqual(mac.login.asking().find((a) => a.topic === topic).comesBack, ['kimi'])
+    await mac.login.grant(topic, back === false ? { back: false } : {})
+    assert.equal(mac.approved.length, 2, 'the device and its person are signed in either way')
+    assert.deepEqual(mac.unlocked, back === false ? [] : [{ room: 'room 1', ref: linux.key.ref }, { room: 'room 2', ref: linux.key.ref }])
     await until(() => linux.login.shownView().status === 'joined')
   }
 })

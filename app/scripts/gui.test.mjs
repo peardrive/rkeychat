@@ -1132,7 +1132,11 @@ for (const phone of [true, false]) {
       await toAccount(page, phone);
       await page.getByTestId('account-remove-zorin').click();
       await page.getByTestId('remove-device-confirm').waitFor({ timeout: 4000 });
-      assert.match(await page.getByRole('dialog').innerText(), /sign it in again at any time, with no wait/);
+      const dialog = await page.getByRole('dialog').innerText();
+      assert.match(dialog, /sign it in again at any time, with no wait/);
+      // the lockdown (2026-12-10): everything that runs on the device goes with it, and keeping its agents is a choice, off
+      assert.match(dialog, /Everything from that device stops at once[\s\S]*its agents \(claude-zorin and kimi-zorin\) included/);
+      assert.match(await page.getByTestId('remove-device-agents').innerText(), /Keep its agents[\s\S]*Off: claude-zorin and kimi-zorin are locked out with the device/);
       await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(os.tmpdir(), `rkc-remove-device-${on}.png`) });
       await page.getByTestId('remove-device-confirm').click();
@@ -1140,6 +1144,16 @@ for (const phone of [true, false]) {
       assert.doesNotMatch(await page.getByTestId('account-devices').innerText(), /zorin/, 'no longer among the devices');
       assert.match(await page.getByTestId('account-devices-left').innerText(), /zorin[\s\S]*You removed it/);
       await page.getByTestId('account-back-zorin').waitFor({ timeout: 2000 });
+      // its agents are listed under it, locked out, with the way back in beside them: one press, and one press back
+      assert.match(await page.getByTestId('account-agents-zorin').innerText(), /claude-zorin and kimi-zorin[\s\S]*locked out with it/);
+      await page.getByTestId('account-keep-agents-zorin').click();
+      await page.getByTestId('account-lock-agents-zorin').waitFor({ timeout: 4000 });
+      assert.match(await page.getByTestId('account-agents-zorin').innerText(), /kept: still in their projects, and zorin receives those/);
+      assert.doesNotMatch(await page.getByTestId('account-devices').innerText(), /zorin/, 'keeping the agents does not sign the device in');
+      await page.getByTestId('account-lock-agents-zorin').click();
+      await page.getByTestId('account-keep-agents-zorin').waitFor({ timeout: 4000 });
+      // a device that signed out asking to keep its agent: locked out all the same, and the ask is said beside it
+      assert.match(await page.getByTestId('account-agents-mac-mini').innerText(), /hermes-mini[\s\S]*locked out with it[\s\S]*mac-mini asked to keep it/);
       assert.equal(await page.getByTestId('account-sign-out').count(), 0, 'the device that holds the key has no "Sign out"');
       assert.deepEqual(errors, []);
     } finally {
@@ -1156,13 +1170,21 @@ for (const phone of [true, false]) {
       await out.scrollIntoViewIfNeeded();
       await out.click();
       await page.getByTestId('sign-out-confirm').waitFor({ timeout: 4000 });
-      assert.match(await page.getByRole('dialog').innerText(), /This device only[\s\S]*the folders on it stay[\s\S]*Nothing waits/);
+      assert.match(await page.getByRole('dialog').innerText(), /This device only, and everything that runs on it[\s\S]*the folders on it stay[\s\S]*Nothing waits/);
+      // the agent that runs here goes with the device; the device can ask to keep it, and does not decide it
+      const mine = page.getByTestId('sign-out-agents');
+      assert.match(await mine.innerText(), /Ask to keep the agent that runs here[\s\S]*rkeychat is locked out with this device/);
+      assert.match(await mine.innerText(), /Off: it stays out/, 'asking is off until the person says so');
+      await mine.getByRole('switch').click();
+      assert.match(await mine.innerText(), /stays locked out until the yes there/);
       await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(os.tmpdir(), `rkc-sign-out-${on}.png`) });
       await page.getByTestId('sign-out-confirm').click();
       await page.getByText('Signed out of @guy').first().waitFor({ timeout: 4000 });
+      await page.getByText(/The account is asked to keep rkeychat/).first().waitFor({ timeout: 2000 });
       await page.getByTestId('account-out').waitFor({ timeout: 4000 });
       assert.match(await page.getByTestId('account-out').innerText(), /Sign this device in again[\s\S]*Signed out today/);
+      assert.match(await page.getByTestId('account-out-agents-locked').innerText(), /rkeychat: locked out with this device[\s\S]*Keep the agents/);
       assert.equal(await page.getByTestId('account-sign-out').count(), 0);
       assert.equal(await page.getByTestId('account-sign-in').count(), 0, 'the button to sign in is drawn once, at the top');
       // the way back: the same code as a first sign-in
@@ -1182,7 +1204,41 @@ for (const phone of [true, false]) {
       const out = await page.getByTestId('account-out').innerText();
       assert.match(out, /Taken out yesterday by the device that holds the account key/);
       assert.match(out, /Every project comes back, with no wait/);
+      assert.match(await page.getByTestId('account-out-agents-locked').innerText(), /rkeychat: locked out with this device/);
+      assert.equal(await page.getByTestId('account-out-agents-kept').count(), 0);
       await page.screenshot({ path: path.join(os.tmpdir(), `rkc-removed-device-${on}.png`) });
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test(`leaving, ${on}: a removed device whose agents the account kept says so, and that it still receives their projects`, async () => {
+    const { page, ctx, errors } = await open({ phone, query: '?signin=kept' });
+    try {
+      await toAccount(page, phone);
+      assert.match(await page.getByTestId('account-out-agents-kept').innerText(), /rkeychat: kept by the account[\s\S]*Still in one project of @guy[\s\S]*You are not in it from here/);
+      assert.equal(await page.getByTestId('account-out-agents-locked').count(), 0);
+      await page.screenshot({ path: path.join(os.tmpdir(), `rkc-removed-device-kept-${on}.png`) });
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test(`leaving, ${on}: the owner's word at the removal keeps the agents of the device in their projects`, async () => {
+    const { page, ctx, errors } = await open({ phone });
+    try {
+      await toAccount(page, phone);
+      await page.getByTestId('account-remove-zorin').click();
+      const sw = page.getByTestId('remove-device-agents').getByRole('switch');
+      await sw.waitFor({ timeout: 4000 });
+      await sw.click();
+      assert.match(await page.getByTestId('remove-device-agents').innerText(), /claude-zorin and kimi-zorin stay in their projects, and zorin keeps receiving those projects/);
+      await page.getByTestId('remove-device-confirm').click();
+      await page.getByText(/claude-zorin and kimi-zorin stay in rKeyChat Lab, as you said/).first().waitFor({ timeout: 4000 });
+      await page.getByTestId('account-lock-agents-zorin').waitFor({ timeout: 4000 });
+      assert.equal(await page.getByTestId('account-keep-agents-zorin').count(), 0);
       assert.deepEqual(errors, []);
     } finally {
       await ctx.close();
@@ -1197,6 +1253,13 @@ for (const phone of [true, false]) {
       const sw = page.getByTestId('approval-agents');
       await sw.waitFor({ timeout: 4000 });
       assert.match(await page.getByRole('dialog').innerText(), /Also put its agents into every project[\s\S]*Off: the device and its person are signed in/);
+      // a sign-in again: who was locked out with the device comes back with it, and the yes is told so beforehand
+      const cb = page.getByTestId('approval-comes-back');
+      assert.match(await cb.innerText(), /Let hermes-mini back in with it[\s\S]*It was locked out with this device when it left your account\. On: back in the projects it was in, at the yes/);
+      await cb.getByRole('switch').click();
+      assert.match(await cb.innerText(), /Off: the device and its person are signed in, and it stays out/);
+      await cb.getByRole('switch').click();
+      await page.waitForTimeout(500); // the dialog fades in: the picture is taken when it is there
       await page.screenshot({ path: path.join(os.tmpdir(), `rkc-sign-in-agents-${on}.png`) });
       assert.deepEqual(errors, []);
     } finally {

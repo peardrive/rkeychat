@@ -51,7 +51,8 @@ const DEVICES: Device[] = [
   // A touch device plays the phone: it cannot hold a project folder.
   { ref: HERE, name: DEVICE, online: true, here: true, canHost: !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) },
   { ref: 'rkey:macbook', name: 'macbook', online: true, here: false },
-  { ref: 'rkey:zorin', name: 'zorin', online: false, here: false },
+  // the computer called zorin runs two agents that are in a project in their own right
+  { ref: 'rkey:zorin', name: 'zorin', online: false, here: false, agents: ['claude-zorin', 'kimi-zorin'] },
 ];
 let workspace = '/Users/guy/rKeyChat';
 let workspaceChosen = false;
@@ -409,17 +410,29 @@ const SIGNIN_WAITING = QUERY.get('signin') === 'waiting';
  *   ?signin=member   this device is signed in to an account whose key another device holds (it can sign out)
  *   ?signin=out      it signed out
  *   ?signin=removed  the device that holds the account key removed it
- * With none of them this device holds the account key: each other device has "Remove", and one device already left.
+ *   ?signin=kept     removed, and the account said "keep the agents" that run here
+ * With none of them this device holds the account key: each other device has "Remove", and one device already left
+ * (asking to keep its agent, which is locked out with it until the answer).
+ * The agent that runs on this device is "rkeychat": in while the device is in, locked out when it leaves.
  */
 const SIGNIN = QUERY.get('signin');
-const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed';
+const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept';
+const AGENTS_HERE = ['rkeychat'];
 let mockAccount: AccountInfo = {
   holdsKey: !NOT_KEY_HOLDER,
   signedIn: SIGNIN === 'member',
   name: 'guy',
   rooms: SIGNIN === 'member' ? 6 : 0,
-  out: SIGNIN === 'out' ? { at: Date.now() - 2 * 3_600_000, why: 'signed out', account: 'guy' } : SIGNIN === 'removed' ? { at: Date.now() - 26 * 3_600_000, why: 'removed', account: 'guy' } : null,
-  left: NOT_KEY_HOLDER ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out' }],
+  out: SIGNIN === 'out' ? { at: Date.now() - 2 * 3_600_000, why: 'signed out', account: 'guy' } : SIGNIN === 'removed' || SIGNIN === 'kept' ? { at: Date.now() - 26 * 3_600_000, why: 'removed', account: 'guy' } : null,
+  agents:
+    SIGNIN === 'member'
+      ? { here: AGENTS_HERE, locked: [], kept: [], rooms: 1 }
+      : SIGNIN === 'out' || SIGNIN === 'removed'
+        ? { here: [], locked: AGENTS_HERE, kept: [], rooms: 1 }
+        : SIGNIN === 'kept'
+          ? { here: [], locked: [], kept: AGENTS_HERE, rooms: 1 }
+          : { here: [], locked: [], kept: [], rooms: 0 },
+  left: NOT_KEY_HOLDER ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out', locked: ['hermes-mini'], kept: [], asked: true }],
 };
 const tellAccount = () => setTimeout(() => emit('account', { ...mockAccount, left: [...mockAccount.left] }), 30);
 let mockKnocks: Knock[] = SIGNIN_WAITING ? [{ topic: 'knock-login-1', action: 'login', status: 'waiting', reason: null, at: Date.now() - 36 * 3_600_000, roomName: null, org: null, convTitle: null, from: null, joined: [] }] : [];
@@ -458,7 +471,7 @@ export function mockEventSource(handlers: EventHandlers): EventSink {
     const ask: LoginAsk = { topic: 'ask-1', device: 'rkey:phone2', deviceName: 'guy-phone', names: [{ name: 'guy', role: 'human' }], room: null, action: 'login', at: Date.now() };
     setTimeout(() => { mockAsking.push(ask); emit('login-ask', ask); }, 900);
     if (SIGNIN === 'agents') {
-      const back: LoginAsk = { topic: 'ask-agents', device: 'rkey:mini', deviceName: 'mac-mini', names: [{ name: 'guy', role: 'human' }, { name: 'kimi-mini', role: 'agent' }, { name: 'claude-mini', role: 'agent' }], room: null, action: 'login', scanned: true, at: Date.now() - 4 * 60_000 };
+      const back: LoginAsk = { topic: 'ask-agents', device: 'rkey:mini', deviceName: 'mac-mini', names: [{ name: 'guy', role: 'human' }, { name: 'kimi-mini', role: 'agent' }, { name: 'claude-mini', role: 'agent' }, { name: 'hermes-mini', role: 'agent' }], comesBack: ['hermes-mini'], room: null, action: 'login', scanned: true, at: Date.now() - 4 * 60_000 };
       setTimeout(() => { mockAsking.push(back); emit('login-ask', back); }, 950);
     }
   }
@@ -677,28 +690,41 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { ...mockAccount, left: [...mockAccount.left] };
   },
-  async signOut() {
+  async signOut({ keepAgents } = {}) {
     await sleep(LATENCY * 4);
     if (!mockAccount.signedIn) throw new ApiError(400, 'this device is not signed in to an account');
     const left = [...rooms.values()].map((r) => r.name);
     rooms.clear();
-    mockAccount = { ...mockAccount, signedIn: false, rooms: 0, out: { at: Date.now(), why: 'signed out', account: 'guy' } };
+    // everything that runs here is locked out with the device; a wish to keep the agents is answered on the account's device
+    const agents = mockAccount.agents?.here ?? [];
+    mockAccount = { ...mockAccount, signedIn: false, rooms: 0, out: { at: Date.now(), why: 'signed out', account: 'guy' }, agents: { here: [], locked: agents, kept: [], rooms: agents.length ? 1 : 0 } };
     setTimeout(() => emit('rooms', []), 30);
     tellAccount();
-    return { signedOut: true as const, account: 'guy', left, kept: [], told: left.length };
+    return { signedOut: true as const, account: 'guy', left, kept: agents.length ? ['rKeyChat Lab'] : [], told: left.length, agents, asked: !!keepAgents && agents.length > 0 };
   },
-  async removeDevice({ device, agents }) {
+  async deviceAgents({ device, keep }) {
+    await sleep(LATENCY * 2);
+    if (!mockAccount.holdsKey) throw new ApiError(400, 'this is done on the device that holds the account key; this one does not');
+    const d = mockAccount.left.find((x) => x.name === device);
+    if (!d) throw new ApiError(400, `not one of your devices: ${device}`);
+    const from = keep ? (d.locked ?? []) : (d.kept ?? []);
+    if (!from.length) throw new ApiError(400, keep ? `no agent of ${device} is locked out` : `no agent of ${device} is in a project of yours`);
+    mockAccount = { ...mockAccount, left: mockAccount.left.map((x) => (x.name === device ? { ...x, locked: keep ? [] : from, kept: keep ? from : [], asked: false } : x)) };
+    tellAccount();
+    return keep ? { device, kept: from.map((name) => ({ name, rooms: ['rKeyChat Lab'] })) } : { device, locked: from };
+  },
+  async removeDevice({ device, keepAgents }) {
     await sleep(LATENCY * 3);
     if (!mockAccount.holdsKey) throw new ApiError(400, 'a device is removed from the device that holds the account key; this one does not');
     const i = DEVICES.findIndex((d) => d.ref === device || d.name === device);
     if (i < 0) throw new ApiError(400, `not one of your devices: ${device}`);
     if (DEVICES[i].here) throw new ApiError(400, 'this device holds the account key: it is not removed from its own account');
     const [d] = DEVICES.splice(i, 1);
-    mockAccount = { ...mockAccount, left: [{ name: d.name, at: Date.now(), why: 'removed' }, ...mockAccount.left.filter((x) => x.name !== d.name)] };
+    // everything that runs on it goes with it, unless the owner said to keep its agents
+    const runs = d.agents ?? [];
+    mockAccount = { ...mockAccount, left: [{ name: d.name, at: Date.now(), why: 'removed', locked: keepAgents ? [] : runs, kept: keepAgents ? runs : [], asked: false }, ...mockAccount.left.filter((x) => x.name !== d.name)] };
     tellAccount();
-    // the computer called zorin runs two agents that are in a project in their own right
-    const runs = d.name === 'zorin' ? ['kimi-zorin', 'claude-zorin'] : [];
-    return { removed: d.name, rooms: rooms.size, why: 'removed', agents: agents ? runs : [], stays: agents ? [] : runs.map((name) => ({ name, rooms: ['rKeyChat Lab'] })) };
+    return { removed: d.name, rooms: rooms.size, why: 'removed', agents: keepAgents ? [] : runs, stays: keepAgents ? runs.map((name) => ({ name, rooms: ['rKeyChat Lab'] })) : [] };
   },
   async pendingProjects() {
     await sleep(LATENCY);
