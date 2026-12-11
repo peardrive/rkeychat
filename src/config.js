@@ -8,7 +8,16 @@ import { join, dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { generate, signerFromSecret } from 'rkey'
 
-export const dataDir = () => process.env.RKEYCHAT_DATA || join(homedir(), '.rkeychat')
+// A test never uses the real data folder. 2026-12-11: a test file run by itself (`node --test test/x.test.js`, so
+// without test/setup.mjs, which `npm test` loads) saved its guest's config over the real one, and the account key
+// with it. So the rule is here, where the folder is chosen, and not only in how the tests are started: under node's
+// test runner, or in a *.test.js file, a data folder must be named.
+const underTest = () => !!process.env.NODE_TEST_CONTEXT || /\.test\.m?js$/.test(process.argv?.[1] ?? '')
+export const dataDir = () => {
+  if (process.env.RKEYCHAT_DATA) return process.env.RKEYCHAT_DATA
+  if (underTest()) throw new Error('a test may not use the real data folder: run it through `npm test` (test/setup.mjs gives it one of its own), or set RKEYCHAT_DATA')
+  return join(homedir(), '.rkeychat')
+}
 const path = () => join(dataDir(), 'config.json')
 
 export function loadConfig () {
