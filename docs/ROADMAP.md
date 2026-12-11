@@ -7,6 +7,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A test build that says when it hears nobody** (2026-12-10; Guy: "This will be a test build but I want it on my
+  phone too for testing"). Today: the first test build opened on the real network had no connection to any device
+  after ten minutes, while the phone beside it, on the same code, reached the Mac Mini and the Linux machine in six
+  seconds. On the MacBook the program a test build runs in gets no answer over UDP and node does: a network filter on
+  the Mac (Little Snitch runs there, the firewall is on) knows node and the installed rKeyChat and had no allow for
+  "rKeyChat Beta". Nothing in the app said so; it looked as if every other device were off, and with the installed
+  app quit the MacBook was off for the others. Lesson `a-test-build-on-the-real-data-heard-no-device`. Wanted: a test
+  build never leaves that to be found by reading a log.
+  1. The start says it (`scripts/network-answers.cjs`, `scripts/start.sh`): on the real data, before the installed
+     app is quit and in `--check`, one ping to hyperdht's first nodes in the window's program, then in node; a
+     warning that names the program when only node is answered. Built 2026-12-10.
+  2. The window says it. A start from the Beta icon has no terminal: the line under "from source" reads "hears no
+     device: the network does not answer this program" while that is so, and goes when a first answer comes.
+  3. The same for a shipped app, in Settings: "connected to n devices" beside each project is there; what is missing
+     is the one sentence when the network itself does not answer, apart from "the others are off".
+  Open: whether the allow can be asked for once for every Beta (they are one program under several names), which is
+  a question about Little Snitch's rules on Guy's Mac, not about the app.
+  Found on the way, in the log of that start (both are in the installed 0.3.22 too, not new): every start writes
+  one line per agent per project it is not in ("<agent>'s key on this device is unknown here", 434 lines with 20
+  agents and 23 projects), because the check in `#open` walks every agent of the device, not the project's own; and
+  Node's "MaxListenersExceededWarning" a hundred times. A real "this agent went deaf" is lost among them. Wanted: the
+  check asks only about the agents that have a seat in that project.
+
 - **Agents as a special kind of device of the account** (2026-12-10; Guy: "we still have no agent system, and im
   thinking that since they run on a particular device, that they ought to be treated like sub-devices themselves.
   Basically a warm key signs them in (like my linux rkeychat signs in the hermes agent key), and then basically

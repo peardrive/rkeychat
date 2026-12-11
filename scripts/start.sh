@@ -137,7 +137,29 @@ COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
 CHANGED=""; [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]] && CHANGED=", with changes not committed"
 export RKEYCHAT_FROM_SOURCE="$BRANCH, $COMMIT$CHANGED"
 
+# 5b. DOES THE NETWORK ANSWER THIS ELECTRON. On the real data only (the practice profile has its own network, on this
+#     Mac). The program the window runs in is not the installed rKeyChat and not node: something on the Mac that
+#     filters the network can know those two and hold this one back, and then the test build looks as if every other
+#     device were off (2026-12-10, scripts/network-answers.cjs). Asked here, then in node, to say which one is deaf.
+#     It never stops the start: a Mac with no network is an ordinary place to work.
+network_note() {
+  [[ -n "$PRACTICE" ]] && return 0
+  local bin="${RUN:-$ELECTRON}" here plain
+  here="$(ELECTRON_RUN_AS_NODE=1 "$bin" "$HERE/scripts/network-answers.cjs" 2>/dev/null || true)"
+  [[ "$here" == "yes" ]] && return 0
+  plain="$(PATH="$CLEAN_PATH" node "$HERE/scripts/network-answers.cjs" 2>/dev/null || true)"
+  if [[ "$plain" == "yes" ]]; then
+    echo "npm start: WARNING: the network answers node and does not answer the program this window runs in:" >&2
+    echo "  $bin" >&2
+    echo "  Something on this Mac that filters the network (Little Snitch, the firewall) has no allow for it. Until it" >&2
+    echo "  is allowed there, this test build hears no other device and no other device hears it." >&2
+  else
+    echo "npm start: the network does not answer (is this Mac offline?): no other device is heard for now" >&2
+  fi
+}
+
 if (( CHECK )); then
+  network_note
   SQLITE="$(ELECTRON_RUN_AS_NODE=1 "$ELECTRON" -r "$HERE/electron/from-source.cjs" -e "const d=new (require('better-sqlite3'))(':memory:'); console.log(d.prepare('select sqlite_version() v').get().v); d.close()")"
   echo "npm start: ready. Electron $EV at $ELECTRON, the database opens (sqlite $SQLITE), the shell is bundled, $RKEYCHAT_FROM_SOURCE"
   [[ -n "$RUN" ]] && echo "npm start: its window opens as \"$(basename "$LAUNCHER" .app)\" ($LAUNCHER)"
@@ -184,6 +206,7 @@ fi
 #     to a daemon it finds, and would show that one's older code. A change to what is kept on disk (the config, the
 #     room store, a move of folders) is tried on the practice profile first; the ship has no further guard to keep.
 unset RKEYCHAT_DATA RKEYCHAT_PORT RKEYCHAT_BOOTSTRAP RKEYCHAT_PRACTICE RKEYCHAT_WINDOW_DATA
+network_note   # said before the installed rKeyChat is quit: with a deaf test build this Mac is off for the others
 PORT="$(node -p "try{JSON.parse(require('fs').readFileSync(require('os').homedir()+'/.rkeychat/config.json','utf8')).port||4455}catch{4455}")"
 # never told to quit unless its process was seen: the sentence STARTS an app that is not running. Seen by its
 # executable (ps -axo comm), not by command lines (scripts/installed-app.sh says why).
