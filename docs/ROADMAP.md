@@ -7,6 +7,47 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Links in a conversation: a tap opens them, and a space's link is a block that says what it is** (2026-12-11,
+  phone memo `2026-12-11T14-37-46`, recorded in a conversation of "Pearkit & Design Standards"; Guy: "if there's a
+  link ... like this x.com link right at the top, I want to be able to click on it, tap on it, and open it in a
+  browser. And then also, if somebody sends me a link to a space or an Archie chat room ... it should show up as a
+  blob, like a block, where you actually pull the information from it to show like what it is in the chat ... It's
+  like, oh, what's this? And then you can tap on it. And if it's a room invite link, it will ask you, do you want to
+  join this room or a space? If it's compatible with the app, of course ... But honestly, I think it would be really
+  cool to join a space and like any generic space, technically, you should be able to join from Archie chat. And if
+  there's no conversation, then you just start a conversation and you can add an agent. But what you do is you now
+  have the ability to connect to files and work with files with an agent inside of a chat just from a Paracore
+  link."). Before: an address pasted into a message was dead text for two reasons. The Markdown reader knew only
+  `[words](address)`, so a pasted address was never a link; and on the phone even a real link opened nothing,
+  because the app's web view lets nothing replace the chat page and the page had no way to ask the app for a
+  browser. A pearcore link showed as its whole line of letters. The pieces:
+  1. A pasted address is a link: built, see Done.
+  2. A tap opens the browser, on the desktop and the phone: built, see Done (the phone half shows after a phone
+     install).
+  3. A pearcore link is a block under its message, and a press asks before it joins: built, see Done.
+  4. **The block names the project for the one who receives it.** Today it cannot: an invitation holds a throwaway
+     space's name, a key and a number, never the project (the name shows only on the device that made it, and on
+     the receiving one after its knock was heard). Two ways, for Guy to choose (2026-12-11, asked): (a) a press
+     looks it up: this device goes to the invitation's space and the owner's device says what it is for (project,
+     organization, owner) before the question "Join <project>?", with nothing used and nobody asked yet; it is the
+     truth from the owner, costs a connection only when somebody presses, and needs the owner's device on; (b) the
+     sender's app writes the project's name beside the link in the message: there at once and with nobody online,
+     and only the sender's word, like the sentence around it. They do not exclude each other.
+  5. **A new device's code in a conversation.** The block says what it is and a press asks before answering it. To
+     decide: whether a sign-in code posted in a conversation should be answerable from there at all, or only said
+     ("answer it from Home"), since a code is meant for the eyes of one's own devices.
+  6. **Join any pearcore space from rKeyChat, start a conversation there, add an agent on its files.** Not built:
+     the picture first, Guy's ideas awaited. What is known: today the block names such a space and says rKeyChat
+     cannot open it. A project here is already "a room bound to a folder", so the short road is: rKeyChat joins the
+     space with its own pearcore, the files arrive in a folder, and a project of this account is bound to that
+     folder, where a conversation and an agent work as in any project. Open, each for Guy: where the conversation
+     lives (this account's own room beside the space, seen by nobody else, or written into the space for its other
+     members); what "compatible" means and how it is told (rKeyChat tells its own links by the space's name; what
+     PearDrive puts in a space, its catalogue, its own knocks and owner's approvals, is PearDrive's format, and
+     whether rKeyChat should read that or PearDrive should hand over a plain folder is not decided); whether an
+     agent may write into a space somebody else owns; and the same Mac running PearDrive and rKeyChat on one
+     space (two devices, the files twice).
+
 - **A test build that says when it hears nobody** (2026-12-10; Guy: "This will be a test build but I want it on my
   phone too for testing"). Today: the first test build opened on the real network had no connection to any device
   after ten minutes, while the phone beside it, on the same code, reached the Mac Mini and the Linux machine in six
@@ -726,6 +767,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
       master. Guy's word wanted: push the branch, merge it.
   12. Two keys without a label (made before devices had names) removed one right after the other can bring each
       other's device back on Add back. Wanted: Add back names exactly the keys of the one removal.
+- **To look into: tests that wait a fixed time fail on a busy Mac** (2026-12-11, found while running the whole
+  suite for "Links in a conversation" with the Mac's load average over 20). `test/setup.test.js` (the fake login
+  CLI) failed and then hung its file; it now waits for the state itself (ff1f4c6). `test/asks.test.js`, "an ask that
+  nobody answers lapses", failed once in the same run and passes alone: its ask lives 50 ms. Others of the kind are
+  not looked for yet.
+
 - **To look into: a restarted host and its guest** (2026-12-02, found while proving the removal lists survive a
   restart). In a two-device practice run, a host daemon that is restarted does not meet its guest again within 200
   seconds: on this work and on the commit before it alike. Not known whether it is the one-node practice network or
@@ -892,6 +939,28 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **Links in a conversation: a pasted address is a link, a tap opens the browser, a pearcore link is a block**
+  (2026-12-11, phone memo `2026-12-11T14-37-46`; Guy: "if there's a link ... I want to be able to click on it, tap
+  on it, and open it in a browser", and of a space's link: "it should show up as a blob, like a block ... if it's a
+  room invite link, it will ask you, do you want to join this room or a space?"). Pieces 1 to 3 of the entry under
+  Next (commit ff1f4c6; the phone app's way out to a browser and its copy of the daemon a6a6d4b on `mobile`).
+  Seen on the live dev page at phone width and on the desktop; 15 + 10 tests in the shell, 6 + 13 in the daemon.
+  Not seen yet: the phone app handing an address to its browser, which needs a phone install.
+  1. **A pasted address is a link**: `https://…`, `http://…` and `pearcore://…` written as they are
+     (`app/src/pending-pearkit/links.ts`, staged for PearKit's `parseInline`). The sentence's own full stop, comma
+     or closing bracket is not part of it; nothing inside code is touched.
+  2. **A tap opens the browser, on the desktop and the phone** (the phone half is in the phone app,
+     `mobile/App.js` on `mobile`, and shows only after a phone install): one way out, `openOutside`
+     (`app/src/store/outside.ts`), http and https only. The phone app got `rkcMobile.open`; the documents' links and
+     the setup's "Get a key" lines go the same way.
+  3. **A pearcore link is a block under its message, and a press asks before it joins**: the daemon
+     reads the link without using it (`POST /api/link/read`, `Login.describe`: nothing is joined, asked or sent).
+     The block says what it is: an invitation to a project (from whom, good once for an hour; run out after the
+     hour; "You made it" with the project's name and the time on the device that made it; how the knock stands once
+     this device used it), a new device's sign-in code, or a space of another app by its name. A press on an
+     invitation that can still be good asks "Join this project?"; the yes knocks with it, exactly as Join with key
+     does. In the words the link is two words, "pearcore link", and so it is in a list's one-line preview.
 
 - **A device that leaves takes its agents with it** (2026-12-10; Guy: "we should consider a sign out as equal to a
   "key is compromised." It certainly won't be that 99% of the time, but it needs to work for the 1% of the time too
