@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { LinkInfo, AccountInfo, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { LinkInfo, AccountInfo, KeyProof, MovePlan, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -126,6 +126,18 @@ export interface Api {
   devices(): Promise<Device[]>;
   /** Where this device stands: holds an account key, signed in to one, or left it. */
   account(): Promise<AccountInfo>;
+  /**
+   * Moving the account to a new key (docs/moving-the-account-key.md; drawn on the fake daemon first, the real one
+   * answers "not found" until it is built, and the page asks only when `account.canMove`).
+   * `movePlan`: what a move would carry; nothing is written. `moveAccount`: make the new key on `to` (this device
+   * when left out) and retire `retire`'s. `moveAnswer`: this device's own answer to a move another device made.
+   * `keyChange`: this person's answer about ANOTHER person's new key: allow (with what was checked), refuse, or
+   * back to held (`undo`).
+   */
+  movePlan(): Promise<MovePlan>;
+  moveAccount(body: { to?: string; retire: string; carry?: boolean }): Promise<AccountInfo>;
+  moveAnswer(body: { follow: boolean }): Promise<AccountInfo>;
+  keyChange(body: { who: string; allow?: boolean; refuse?: boolean; undo?: boolean; proofs?: KeyProof[] }): Promise<AccountInfo>;
   /** This device leaves the account it is signed in to; its projects of that account go from it, the folders stay. */
   signOut(body?: { keepAgents?: boolean }): Promise<SignedOut>;
   /**
@@ -304,6 +316,10 @@ export const httpApi: Api = {
   grant: (b) => post('grants', b),
   loginGrant: (topic, wake, agents, back) => post('login/grant', { topic, wake: !!wake, agents: !!agents, back: back !== false }),
   account: () => get('account'),
+  movePlan: () => get('account/move/plan'),
+  moveAccount: (b) => post('account/move', b),
+  moveAnswer: (b) => post('account/move/answer', b),
+  keyChange: (b) => post('account/key-change', b),
   signOut: (b) => post('account/signout', b ?? {}),
   removeDevice: (b) => post('devices/remove', b),
   deviceAgents: (b) => post('devices/agents', b),

@@ -161,6 +161,11 @@ export type Device = {
   canHost?: boolean;
   /** Who else runs on that device and is in a project in their own right: its agents. They leave with it. */
   agents?: string[];
+  /**
+   * It holds the account key: the top of the account's tree. Said only by a daemon that knows (the account key's
+   * holder signs a note saying so; docs/moving-the-account-key.md, piece 1). Absent: not known, never "no".
+   */
+  key?: boolean;
 };
 
 /**
@@ -180,6 +185,71 @@ export type AccountInfo = {
   out: { at: number; why: 'signed out' | 'removed'; account: string } | null;
   agents?: { here: string[]; locked: string[]; kept: string[]; rooms: number } | null;
   left: DeviceLeft[];
+  /**
+   * Moving the account to a new key (docs/moving-the-account-key.md). Every field is absent on a daemon that cannot
+   * do it yet, and the page then draws none of it. `canMove`: this device may start a move. `holder`: the device the
+   * account key is on, when that is known. `move`: a move that was made, and where everything stands with it.
+   * `changes`: OTHER people's accounts that moved to a new key, held back here until this person decides.
+   * `before`: this device was in an account and its key file is gone; what is still on it. `found`: after it signed
+   * in again, what it found on its own disk.
+   */
+  canMove?: boolean;
+  holder?: { name: string; here: boolean; online: boolean } | null;
+  move?: KeyMove | null;
+  changes?: KeyChange[];
+  before?: { at: number; device: string; folders: number; records: number } | null;
+  found?: FoundHere | null;
+};
+/** What a person did to know a new account key is their friend's. Only `code` proves the KEY; the rest prove the person. */
+export type KeyProof = 'code' | 'call' | 'person' | 'channel';
+/** One of the account's other devices after a move: it followed, is asked, was off, or said "it was not me". */
+export type MoveDevice = { name: string; online: boolean; state: 'moved' | 'asked' | 'away' | 'refused'; agents?: string[] };
+/**
+ * A move of the account to a new key. `to`: the device the new key was made on. `from`: the device whose key is
+ * retired. `code`: the new key's short code, the thing every other device and person compares. `here`: this device
+ * made the move, is asked about it, followed it, or said "it was not me". Keys are named by their start only.
+ */
+export type KeyMove = {
+  at: number;
+  to: string;
+  from: string;
+  oldKey: string;
+  newKey: string;
+  code: string;
+  here: 'made' | 'asked' | 'followed' | 'refused';
+  devices: MoveDevice[];
+  people: { name: string; state: 'waiting' | 'allowed' | 'refused'; proofs?: KeyProof[] }[];
+  projects: { owned: number; guest: number };
+};
+/** `GET /api/account/move/plan`: what a move would carry, read before anything is written. */
+export type MovePlan = {
+  holder: { name: string; key: string; online: boolean; seen: number | null };
+  owned: number;
+  guest: number;
+  people: string[];
+  devices: { name: string; online: boolean; here?: boolean; agents?: string[] }[];
+  /** The agents: `here` come at once, `wait` come with their device's yes, `fresh` had their key in the lost file. */
+  agents: { here: string[]; wait: string[]; fresh: string[] };
+};
+/** Another person's account that moved to a new key: held back here until allowed, with what was checked. */
+export type KeyChange = {
+  who: string;
+  at: number;
+  device: string;
+  oldKey: string;
+  newKey: string;
+  code: string;
+  rooms: number;
+  state: 'held' | 'allowed' | 'refused';
+  proofs?: KeyProof[];
+};
+/** What a device that signed in again found on its own disk: folders matched to projects, files checked by hash. */
+export type FoundHere = {
+  state: 'checking' | 'done';
+  projects: { name: string; folder: string | null; files: number; here: number; checked: boolean }[];
+  missingBytes: number;
+  /** Where the old database was moved to: kept, never deleted. */
+  aside: string;
 };
 /**
  * A device that left the account. `locked`: its agents, out with it. `kept`: the ones the owner let stay.

@@ -12,6 +12,7 @@ import { DesktopSidebar } from './components/DesktopSidebar';
 import { DOCK_LIFT, DOCK_SIDE, HomePage, ProjectsPage } from './components/HomePage';
 import { AccountPage } from './components/AccountPage';
 import { DeviceCodeWatcher } from './components/DeviceSignIn';
+import { KeyMoveWatcher } from './components/AccountKey';
 import { PeersPage } from './components/PeersPage';
 import { getApi } from './api';
 import { NewProjectDialog, type NewProjectSubmit } from './components/NewProjectDialog';
@@ -51,6 +52,7 @@ export function App() {
         <StoreProvider>
           <Shell />
           <DeviceCodeWatcher />
+          <KeyMoveWatcher />
         </StoreProvider>
       </ToastProvider>
     </ThemeProvider>

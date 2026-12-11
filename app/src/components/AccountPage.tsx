@@ -16,17 +16,23 @@
  *   and lists the devices that left, each with its way back; a device signed in to the account has "Sign out"; a
  *   device that left says so, with "Show code" to come back.
  *
+ * - The tree (2026-12-11, AccountKey.tsx): the devices are drawn under the device that holds the account key, what
+ *   runs on a device under that device. On a device of an account whose key is lost, "The account key is lost"
+ *   moves the account to a new key; the page then says where every device and every person stands with it
+ *   (docs/moving-the-account-key.md; only the fake daemon of the live dev page answers that part today).
+ *
  * Only the device that holds the account's root adds or removes a device (login.js `add`, daemon `removeDevice`);
  * the others say so.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { getApi } from '../api';
+import { MOCK, getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
 import { AgentMark, Avatar, Button, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text, deviceKind, useToast } from '../kit';
 import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
 import { whenWords } from '../store/people';
+import { AccountTree, FoundHere, KeyChanges, LostKeys, MoveKeyDialog, MoveStatus, PracticeScenes } from './AccountKey';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
 import { AddDeviceDialog, ShowCodeDialog } from './DeviceSignIn';
@@ -47,6 +53,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
 
   const [removing, setRemoving] = useState<Device | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [moving, setMoving] = useState(false);
   const account = state.account;
   const out = account?.out ?? null;
   // the agents that run on this device, in the projects of an account another device holds
@@ -162,6 +169,11 @@ export function AccountPage({ phone }: { phone: boolean }) {
             </SettingsBlock>
           ) : null}
 
+          <LostKeys account={account} onShowCode={() => setShowing(true)} />
+          <FoundHere account={account} />
+          <MoveStatus account={account} />
+          <KeyChanges account={account} />
+
           {asked.length ? (
             <SettingsBlock icon="alert-circle" title="This device is not signed in yet" description="it asked; nobody has said yes">
               <View testID="account-waiting-sign-in">
@@ -181,7 +193,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
             </SettingsBlock>
           ) : null}
 
-          <SettingsBlock icon="people" title="Your devices" description={devices.length <= 1 ? 'only this one so far' : `${online} of ${devices.length} online · every one is you, in every project`}>
+          <SettingsBlock icon="people" title="Your account" description={devices.length <= 1 ? 'only this device so far' : `${devices.length} devices · ${online} online`}>
             {waitingHere.length ? (
               <View testID="account-asks">
                 {waitingHere.map((a) => (
@@ -195,18 +207,8 @@ export function AccountPage({ phone }: { phone: boolean }) {
                 ))}
               </View>
             ) : null}
-            <View testID="account-devices">
-              {devices.map((d, i) => (
-                <SettingsRow
-                  key={d.ref}
-                  label={d.name}
-                  hint={d.here ? 'This device' : d.online ? 'Online' : 'Offline'}
-                  icon={<DeviceMark kind={deviceKind(d.name, { phone: d.here && d.canHost === false })} online={d.here ? null : d.online} here={d.here} size={34} />}
-                  control={holdsRoot && !d.here ? <Button label="Remove" size="sm" variant="ghost" onPress={() => setRemoving(d)} testID={`account-remove-${d.name}`} /> : undefined}
-                  divider={i < devices.length - 1 || left.length > 0}
-                />
-              ))}
-            </View>
+            {/* the device that holds the account key at the top, the others under it (AccountKey.tsx) */}
+            <AccountTree devices={devices} account={account} holdsRoot={holdsRoot} onRemove={setRemoving} onAdd={() => setAdding(true)} />
             {left.length ? (
               // the devices that left: listed, each with its way back beside it (nothing is final)
               <View testID="account-devices-left">
@@ -235,7 +237,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
                 </>
               ) : (
                 <Text variant="caption" tone="subtle">
-                  Devices are added from the device that holds your account key: the first one you set up. Scan or paste the new device's code there.
+                  Devices are added from the device that holds your account key{account?.holder ? ` (${account.holder.name})` : ': the first one you set up'}. Scan or paste the new device's code there.
                 </Text>
               )}
             </View>
@@ -257,6 +259,20 @@ export function AccountPage({ phone }: { phone: boolean }) {
               />
             </SettingsBlock>
           ) : null}
+
+          {/* the emergency: the device that holds the account key lost it. Only where the daemon can do it. */}
+          {account?.canMove && account.signedIn && !holdsRoot && !account.move ? (
+            <SettingsBlock icon="alert-circle" title="Emergency" description="only if the account key is gone for good">
+              <SettingsRow
+                label="The account key is lost"
+                hint={`It is on ${account.holder?.name ?? 'another device'}. If that device lost it, or is gone, the account can move to a new key made on a device you still have. Every device and every person you share with will have to hear it from you.`}
+                control={<Button label="Open" size="sm" variant="danger" onPress={() => setMoving(true)} testID="account-key-lost" />}
+                divider={false}
+              />
+            </SettingsBlock>
+          ) : null}
+
+          {MOCK ? <PracticeScenes /> : null}
 
           {/* a device that is out has the same button at the top of the page ("Sign this device in again"): not drawn twice */}
           {out ? null : (
@@ -283,6 +299,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
       </PaneBody>
 
       <AddDeviceDialog open={adding} onClose={() => setAdding(false)} />
+      <MoveKeyDialog open={moving} onClose={() => setMoving(false)} />
       <ApprovalDialog item={approval} onClose={() => setApproval(null)} onGrant={grant} onDeny={deny} />
       <ShowCodeDialog open={showing} onClose={() => setShowing(false)} />
       <RemoveDeviceDialog device={removing} projects={owned.length} onClose={() => setRemoving(null)} />

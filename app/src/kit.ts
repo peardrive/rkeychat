@@ -128,6 +128,15 @@ export type { DeviceChoice, DeviceKind, DeviceTileProps } from './pending-pearki
 export { AgentBadge, AgentChip, PersonChip } from './pending-pearkit/PeerChoice';
 export type { AgentState } from './pending-pearkit/PeerChoice';
 export { StepFlow } from './pending-pearkit/StepFlow';
+// 2026-12-11: a key and what is signed under it as a tree (the account and its devices), and a meter in a few
+// segments with one word (how well a new key was verified)
+export { KeyTree } from './pending-pearkit/KeyTree';
+export type { KeyTreeNode, KeyTreeProps } from './pending-pearkit/KeyTree';
+export { StrengthMeter } from './pending-pearkit/StrengthMeter';
+// a statement a person ticks (any number of several; ChoiceCard is one of a few)
+export { CheckCard } from './pending-pearkit/CheckCard';
+// a warning that stands before an act that changes who holds an account (CalloutBlock is an offer; this is not)
+export { AlarmBlock } from './pending-pearkit/AlarmBlock';
 export { Dock, DockButton } from './pending-pearkit/Dock';
 export { Glyph } from './pending-pearkit/DockGlyphs';
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';
