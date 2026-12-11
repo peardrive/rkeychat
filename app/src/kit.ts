@@ -27,7 +27,6 @@ export {
   DangerZone,
   DebugNotesButton,
   dockSpace,
-  Dialog,
   Divider,
   DropZone,
   EmojiBar,
@@ -137,6 +136,29 @@ export { StrengthMeter } from './pending-pearkit/StrengthMeter';
 export { CheckCard } from './pending-pearkit/CheckCard';
 // a warning that stands before an act that changes who holds an account (CalloutBlock is an offer; this is not)
 export { AlarmBlock } from './pending-pearkit/AlarmBlock';
+// 2026-12-11: the Dialog that sits inside the screen (under the phone's top zone, above the keyboard, the title and
+// the buttons pinned). vite.config.ts puts it in place of PearKit's own inside PearKit too; here it is exported from
+// its file so its added props (step, actionsLayout, testID) are known to the app.
+export { Dialog } from './pending-pearkit/Dialog';
+export type { DialogProps } from './pending-pearkit/Dialog';
+export { fitRoom, screenWords, showFieldIn, useScreenFit } from './pending-pearkit/screenFit';
+export type { Room, ScreenEdges } from './pending-pearkit/screenFit';
+// 2026-12-11, after the first walk through a process drawn on the dev page ("where those problems arose ought to be
+// pearkit style modals and processes and thus fixing them once ought to fix them everywhere they are applied"):
+// a process one step to a screen (StepsDialog), a key by its two ends (KeyText) and one key taking another's place
+// (KeyChangeCard), a name typed as the yes (TypeToConfirm), instructions in order (NumberedLines), and a standing
+// that can be tapped for what it means (StatusRow)
+export { StepsDialog } from './pending-pearkit/StepsDialog';
+export type { ProcessStep, StepsDialogProps } from './pending-pearkit/StepsDialog';
+export { KeyText } from './pending-pearkit/KeyText';
+export { KeyChangeCard } from './pending-pearkit/KeyChangeCard';
+export type { KeyChangeCardProps } from './pending-pearkit/KeyChangeCard';
+export { codePairs, keyEnds, keyShort } from './pending-pearkit/keyEnds';
+export { TypeToConfirm } from './pending-pearkit/TypeToConfirm';
+export { sameName, typedSoFar } from './pending-pearkit/confirmName';
+export { NumberedLines } from './pending-pearkit/NumberedLines';
+export type { NumberedLine } from './pending-pearkit/NumberedLines';
+export { StatusRow } from './pending-pearkit/StatusRow';
 export { Dock, DockButton } from './pending-pearkit/Dock';
 export { Glyph } from './pending-pearkit/DockGlyphs';
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';

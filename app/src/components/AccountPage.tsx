@@ -55,6 +55,9 @@ export function AccountPage({ phone }: { phone: boolean }) {
   const [leaving, setLeaving] = useState(false);
   const [moving, setMoving] = useState(false);
   const account = state.account;
+  // a device under a key held elsewhere, with no move under way: it can say "the account key is lost" (the row's
+  // own menu in the tree, and the Emergency block)
+  const canMove = !!account?.canMove && account.signedIn && !holdsRoot && !account.move;
   const out = account?.out ?? null;
   // the agents that run on this device, in the projects of an account another device holds
   const mine = account?.agents ?? null;
@@ -208,7 +211,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
               </View>
             ) : null}
             {/* the device that holds the account key at the top, the others under it (AccountKey.tsx) */}
-            <AccountTree devices={devices} account={account} holdsRoot={holdsRoot} onRemove={setRemoving} onAdd={() => setAdding(true)} />
+            <AccountTree devices={devices} account={account} holdsRoot={holdsRoot} onRemove={setRemoving} onAdd={() => setAdding(true)} onLost={canMove ? () => setMoving(true) : undefined} />
             {left.length ? (
               // the devices that left: listed, each with its way back beside it (nothing is final)
               <View testID="account-devices-left">
@@ -261,7 +264,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
           ) : null}
 
           {/* the emergency: the device that holds the account key lost it. Only where the daemon can do it. */}
-          {account?.canMove && account.signedIn && !holdsRoot && !account.move ? (
+          {canMove ? (
             <SettingsBlock icon="alert-circle" title="Emergency" description="only if the account key is gone for good">
               <SettingsRow
                 label="The account key is lost"

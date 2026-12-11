@@ -50,7 +50,8 @@ Nothing that was said or shared is lost. What is lost is the pen that edits the 
 Rule for every step: **the move only adds.** No record, key, project or file is deleted on any device at any step.
 The old lists stay where they are, readable, and what was said under them stays verified against them.
 
-1. **On a device that is in the account** (the phone): Account, at the bottom, "The account key is lost".
+1. **On a device that is in the account** (the phone): Account, the three dots on the account key's own row,
+   "This key is lost…". (Also at the bottom of the page, under Emergency, for now.)
 2. **The words first.** If the 12 or 24 words exist, type them on the device that should hold the key. The same key
    is back, nothing else changes, nobody else has to do anything. (The words are decided and not built: piece 7.
    Until then this step says so and goes on.)
@@ -58,10 +59,16 @@ The old lists stay where they are, readable, and what was said under them stays 
    one answers it: the same turned-around handshake as a sign-in, so a computer with no camera can receive it).
 4. **What is carried**, shown as the tree before and the tree after, with numbers: the projects you own, the
    projects others own, the agents, and for each one what happens to it.
-5. **The yes.** The risks in three lines, the name of the device whose key is being retired typed by hand, and a
-   wait of a few seconds before the button answers. Friction on purpose.
+5. **The yes.** Both keys first: the old one with the device it is on, the new one with "this device", each as
+   its first six and last six characters, so the person sees the key they are about to put their name on (Guy,
+   2026-12-11: "this is at least one of the scenarios where I should actually see part of the key"). Then the risks
+   in three lines, the name of the device whose key is being retired typed by hand, and a wait of a few seconds
+   before the button answers. Friction on purpose.
 6. **What happens then, by itself:**
-   - A new account key is made on the chosen device and never leaves it.
+   - A new account key is made on the chosen device and never leaves it. It is made when the yes step is shown
+     (so the step can show it) and kept in memory only: nothing is written or announced before the yes, and a move
+     that is left throws it away. When the key is made on another device, it is shown on both screens before the
+     yes counts.
    - For each project you own, a new member list is started under the new key, in the same project: same name,
      same conversations, same files. It names the old list and the point where it takes over, so history is one
      line and not two.
@@ -72,7 +79,9 @@ The old lists stay where they are, readable, and what was said under them stays 
 7. **Each of your other devices asks its person:** "Your account moved to a new key on Guy phone. Was this you?"
    with the new key's short code to compare against the phone's screen. Yes: it follows, with its agents. "It was
    not me": it stays where it is and marks the moving device as not trusted.
-8. **Each other person** gets a security alert, and you are held back on their side (below).
+8. **Each other person** gets a security alert, and your new key waits for their approval (below). On your side
+   each of them is a line, "waiting for verification", that opens what to do with that person and the words their
+   own screen shows; it turns to "verified" with what they checked.
 9. **The MacBook comes back as a new device.** It shows its code, the phone scans it, both say yes. Then the
    MacBook looks at what it has: for each project it finds the folder that belongs to it and the files already in
    it, checks them by their hashes, and downloads only what is missing. The old database is moved aside, kept, and
@@ -83,9 +92,15 @@ The old lists stay where they are, readable, and what was said under them stays 
 For them your new key is a stranger using your name. That is the right first reading, and the software keeps it
 until they decide otherwise.
 
-- **Held back.** From the moment the move is announced, nothing from the new key is shown as yours, wakes an agent,
-  or gets a file, on their device. They see one line: "@guy's account key changed. Held back until you verify."
-- **Verify.** A sheet with four boxes and a meter:
+- **Waiting for their approval.** From the moment the move is announced, nothing from the new key is shown as
+  yours, wakes an agent, or gets a file, on their device. They see one line: "@guy is changing their account key",
+  and behind it: "You need to approve this. Are you certain this is still guy?" (The first drawing said "held
+  back"; Guy, 2026-12-11: "I don't really know if holds you back. I think it's just as waiting for approval or
+  waiting for verification." The mechanism is the same, the word is theirs to act on.)
+- **The same steps on both sides.** Reach each other a way used before today; read the six digits from the
+  mover's screen; tick what was done; approve. The mover's screen shows the friend's words, so both read the same
+  thing during the call.
+- **Verify.** Four boxes and a meter, with the three answers (approve, decide later, refuse) always on screen:
   - We compared the new key's short code, and it matches. *(the only box that proves the KEY)*
   - We spoke on a call, on a number I already had.
   - I saw them in person.
@@ -95,8 +110,8 @@ until they decide otherwise.
   the two apart. So: no code compared, never more than "weak", however many other boxes are ticked.
 - **Allowed with a warning.** They can let you in with nothing ticked. The button is red, says what it is, and asks
   twice. Their project, their choice.
-- **In twenty projects with twenty people** you are held back twenty times and each person verifies once (not once
-  per project). Nobody can do it for them.
+- **In twenty projects with twenty people** you wait twenty times and each person verifies once (not once per
+  project). Nobody can do it for them.
 - **Undo.** Letting a moved account in is an ordinary line in the list. It can be taken back the same way, at once.
 
 ## The agents
@@ -153,6 +168,9 @@ The phone is the record everything is restored from. So, in order:
 
 ## The pieces
 
+0. The shared pieces every screen of this is made of: a window that never leaves the screen, a process in steps,
+   the two keys, a name typed to confirm, numbered instructions, a line with its standing. (staged for PearKit,
+   2026-12-11, after the first walk-through)
 1. The tree on the Account page, and each device saying who signed it in. (drawn)
 2. "The account key is lost": the flow on the device that takes the key. (drawn)
 3. The new member list that takes over from the old one in a project you own.

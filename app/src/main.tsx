@@ -19,6 +19,13 @@ function followVisualViewport() {
   if (!vv || !root) return;
   const apply = () => {
     root.style.height = `${Math.round(vv.height)}px`;
+    // Some phone browsers leave the visible part shifted down the page after a keyboard goes, and the scroll back to
+    // 0 below does not take: the page's own top bar is then above the glass (heard 2026-12-11: "it's really hard to
+    // hit the back button or the settings button up in the top right"). So the page starts where the visible part
+    // starts. 0 everywhere else. (Top, not a transform: a transform would capture every fixed layer inside.)
+    const off = Math.max(0, Math.round(vv.offsetTop));
+    root.style.position = off ? 'relative' : '';
+    root.style.top = off ? `${off}px` : '';
     if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;

@@ -11,6 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { vars } from 'nativewind';
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollView as ScrollViewType } from 'react-native';
 import { IconButton, Text, cn, themeToCssVariables, useTheme } from 'pearkit';
+import { fitRoom, useScreenFit } from './screenFit';
 
 /** How much of the window the keyboard covers, and the height left above it. */
 export function useKeyboardInset(): { inset: number; visible: number | null } {
@@ -50,7 +51,13 @@ export function KeyboardSheet({ open, onClose, title, children, width = 480, she
   const themeVars = useMemo(() => vars(themeToCssVariables(theme)), [theme]);
   const { inset, visible } = useKeyboardInset();
   const sheet = w < sheetBelow;
-  const room = (visible ?? h) - (sheet ? 24 : 48);
+  // the same rule as the Dialog (screenFit): never under the phone's top zone, and in the part really visible
+  const edges = useScreenFit(open);
+  const fit = fitRoom(edges, { gap: sheet ? 12 : 24, least: 240 });
+  const room = edges.height > 0 ? (sheet ? fit.frame - fit.padTop : fit.maxHeight) : (visible ?? h) - (sheet ? 24 : 48);
+  // a sheet goes down to the glass's edge, so its last row is kept above the phone's home bar (the keyboard, while
+  // one is up, already covers the bar)
+  const foot = sheet && !fit.typing ? edges.bottom : 0;
   // the pull bar works (Guy, 2026-12-08: "I've got the little bar at the top ... as if I can tap to drag it, but I
   // cannot ... I should be able to just click and drag it down and make it go away"): the top of the sheet follows a
   // finger down; let go far enough (or flick) and it closes, otherwise it springs back
@@ -145,7 +152,7 @@ export function KeyboardSheet({ open, onClose, title, children, width = 480, she
               <IconButton icon="close" size="md" variant="subtle" accessibilityLabel="Close" onPress={onClose} />
             </View>
           </View>
-          <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 12, paddingBottom: 16 }}>
+          <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 12, paddingBottom: 16 + foot }}>
             {children}
           </ScrollView>
         </View>

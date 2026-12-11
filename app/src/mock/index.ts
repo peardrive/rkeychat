@@ -453,9 +453,20 @@ const SIGNIN = QUERY.get('signin');
 const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept' || SCENE === 'lost' || SCENE === 'sibling' || SCENE === 'macbook';
 // a device of an account whose key is elsewhere: the two scenes that start signed in
 const SCENE_MEMBER = SCENE === 'lost' || SCENE === 'sibling';
-const OLD_KEY = 'bip340:9c41d07be25a11f0';
-const NEW_KEY = 'bip340:e27a05b3c8d94412';
+// whole keys (64 characters), so the page can show a key by its two ends as it will with real ones
+const OLD_KEY = 'bip340:9c41d07be25a11f04b7d3e9a60c85f12d7a94e03b6c1587fe2a0d4396bc3e81f';
+const NEW_KEY = 'bip340:e27a05b3c8d944127f60a1d5938b2ce4401fd96a7c35e8b21d0f64a97b5c2d08';
 const NEW_CODE = '410793';
+/**
+ * What a move carries, counted from what this fake device really holds: the projects it owns with their
+ * conversations and files, and the projects other people own. (Heard 2026-12-11, of a hard-coded six: "there are
+ * way, way more than six. I have all sorts of conversations and stuff in here.")
+ */
+const carried = () => {
+  const all = [...rooms.values()];
+  const mine = all.filter((r) => r.mine !== false);
+  return { owned: mine.length, guest: all.length - mine.length, conversations: mine.reduce((n, r) => n + liveConvs(r).length, 0), files: mine.reduce((n, r) => n + r.files.length, 0) };
+};
 /** The move as another device of the account hears of it: made on the phone, a few minutes ago. */
 const moveMade = (here: KeyMove['here']): KeyMove => ({
   at: Date.now() - 4 * 60_000,
@@ -467,7 +478,7 @@ const moveMade = (here: KeyMove['here']): KeyMove => ({
   here,
   devices: [{ name: 'mac-mini', online: true, state: 'asked', agents: ['kimi-mini'] }, { name: 'zorin', online: false, state: 'away', agents: ['claude-zorin', 'kimi-zorin'] }],
   people: [{ name: 'jeffrey', state: 'waiting' }, { name: 'amir', state: 'waiting' }, { name: 'sam', state: 'waiting' }],
-  projects: { owned: 6, guest: 3 },
+  projects: carried(),
 });
 const AGENTS_HERE = ['rkeychat'];
 let mockAccount: AccountInfo = {
@@ -491,7 +502,7 @@ let mockAccount: AccountInfo = {
   canMove: true,
   holder: SCENE_MEMBER ? { name: LOST_MAC, here: false, online: false } : SCENE === 'macbook' || NOT_KEY_HOLDER ? null : { name: DEVICE, here: true, online: true },
   move: SCENE === 'sibling' ? moveMade('asked') : null,
-  changes: SCENE === 'friend' ? [{ who: 'jeffrey', at: Date.now() - 25 * 60_000, device: "Jeffrey's iPhone", oldKey: 'bip340:3aa0c94e17b2d055', newKey: 'bip340:b81f6d20a4e37c19', code: '582146', rooms: 2, state: 'held' }] : [],
+  changes: SCENE === 'friend' ? [{ who: 'jeffrey', at: Date.now() - 25 * 60_000, device: "Jeffrey's iPhone", oldKey: 'bip340:3aa0c94e17b2d0556e08c1f4a2975bd3c06e81fa4d27b9350a8e6c1f92d47be6', newKey: 'bip340:b81f6d20a4e37c195d02e7f8361ac4b9e0752d1c8f64a30b97e5d2c14f6a83d5', code: '582146', rooms: 2, state: 'held' }] : [],
   // the computer whose key file is gone: what is still on it
   before: SCENE === 'macbook' ? { at: new Date(new Date().setHours(10, 3, 0, 0)).getTime(), device: LOST_MAC, folders: 6, records: 6 } : null,
   found: null,
@@ -502,8 +513,10 @@ const later = (ms: number, fn: () => void) => void sceneTimers.push(setTimeout(f
 /** What a move would carry, as the phone reads it before anything is written. */
 const movePlan = (): MovePlan => ({
   holder: { name: LOST_MAC, key: OLD_KEY, online: false, seen: Date.now() - 26 * 3_600_000 },
-  owned: 6,
-  guest: 3,
+  ...carried(),
+  // made for this look and kept in memory only: written and announced at the yes, thrown away if the move is left
+  newKey: NEW_KEY,
+  code: NEW_CODE,
   people: ['jeffrey', 'amir', 'sam'],
   devices: DEVICES.filter((d) => d.name !== LOST_MAC).map((d) => ({ name: d.name, online: d.online, here: d.here, agents: d.here ? AGENTS_HERE : d.agents })),
   agents: { here: AGENTS_HERE, wait: ['kimi-mini', 'claude-zorin', 'kimi-zorin'], fresh: ['claude-macbook'] },

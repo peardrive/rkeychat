@@ -76,6 +76,13 @@ would be way faster ... piecemeal, like one button at a time, one little element
   the phone install. A piece that works on the dev page is then a test build, a ship or a release, as always.
 - The fake daemon grows with the interface: a new route the shell calls gets its mock the same day, so the page
   always opens.
+- **A process, or a way things go wrong, is drawn as a practice scene before it is built** (Guy, 2026-12-11: "a
+  super clever way to do this ... i like that as a build for walkthrough of when we are trying to do something or
+  when things go wrong"). Account › Practice scenes (`app/src/mock/scene.ts`, `?scene=<id>`): the page as one device
+  of the story, each side of it a scene, walked through on the phone and answered with a debug note. Its screens are
+  made of the shared pieces (`StepsDialog`, `Dialog`, `KeyChangeCard`, `TypeToConfirm`, `NumberedLines`, `StatusRow`,
+  in `app/src/kit.ts`), never written out by hand: "fixing them once ought to fix them everywhere they are applied".
+  A note about one screen is answered in the piece, then every scene is walked again.
 
 # Ask the graph first
 

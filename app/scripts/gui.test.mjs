@@ -32,14 +32,21 @@ after(async () => {
   await server?.close();
 });
 
-async function open({ phone = true, query = '' } = {}) {
+async function open({ phone = true, query = '', init } = {}) {
   const ctx = await browser.newContext(phone ? { viewport: PHONE, isMobile: true, hasTouch: true, colorScheme: 'dark' } : { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+  if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${PORT}/app/${query}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   return { page, ctx, errors };
+}
+
+// what can be done with a row of the account tree is behind its three dots (2026-12-11)
+async function rowMenu(page, row, item) {
+  await page.getByRole('button', { name: `More for ${row}` }).click();
+  await page.getByRole('menuitem', { name: item }).click();
 }
 
 const box = async (loc) => {
@@ -1131,7 +1138,7 @@ for (const phone of [true, false]) {
     const { page, ctx, errors } = await open({ phone });
     try {
       await toAccount(page, phone);
-      await page.getByTestId('account-remove-zorin').click();
+      await rowMenu(page, 'zorin', 'Remove from the account…');
       await page.getByTestId('remove-device-confirm').waitFor({ timeout: 4000 });
       const dialog = await page.getByRole('dialog').innerText();
       assert.match(dialog, /sign it in again at any time, with no wait/);
@@ -1166,7 +1173,7 @@ for (const phone of [true, false]) {
     const { page, ctx, errors } = await open({ phone, query: '?signin=member' });
     try {
       await toAccount(page, phone);
-      assert.equal(await page.getByTestId('account-remove-zorin').count(), 0, 'a device that does not hold the key removes nobody');
+      assert.equal(await page.getByRole('button', { name: 'More for zorin' }).count(), 0, 'a device that does not hold the key removes nobody');
       const out = page.getByTestId('account-sign-out');
       await out.scrollIntoViewIfNeeded();
       await out.click();
@@ -1231,7 +1238,7 @@ for (const phone of [true, false]) {
     const { page, ctx, errors } = await open({ phone });
     try {
       await toAccount(page, phone);
-      await page.getByTestId('account-remove-zorin').click();
+      await rowMenu(page, 'zorin', 'Remove from the account…');
       const sw = page.getByTestId('remove-device-agents').getByRole('switch');
       await sw.waitFor({ timeout: 4000 });
       await sw.click();
@@ -1283,6 +1290,8 @@ test('the account is a tree: the device that holds the account key at the top, t
     assert.match(await page.getByTestId('tree-root').innerText(), /studio[\s\S]*adds and removes everything below/);
     assert.match(await page.getByTestId('tree-device-macbook').innerText(), /signed in by the account key/);
     assert.equal(await page.getByTestId('account-key-lost').count(), 0, 'the device that holds the key is not offered "the key is lost"');
+    assert.equal(await page.getByRole('button', { name: 'More for the account key' }).count(), 0, 'nor in the menu of its own row');
+    assert.equal(await page.getByRole('button', { name: 'More for zorin' }).count(), 1, 'what it can do with a device is behind that row\'s three dots');
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -1294,8 +1303,10 @@ test('the key is lost: the move asks four things, waits, wants the name typed, a
   try {
     await account(page);
     assert.match(await page.getByTestId('tree-root').innerText(), /MacBook Pro 6/, 'before: the key is on the MacBook');
-    await page.getByTestId('account-key-lost').tap();
+    // from the three dots of the key's own row (the Emergency block further down opens the same thing)
+    await rowMenu(page, 'the account key', 'This key is lost…');
     await page.getByTestId('move-step-0').waitFor();
+    assert.match(await page.getByTestId('dialog-step').innerText(), /step 1 of 4/i);
     assert.ok(await page.getByTestId('move-next').isDisabled(), 'nothing goes on until the words are answered');
     await page.getByText("I don't have them").tap();
     await page.getByTestId('move-next').tap();
@@ -1303,20 +1314,46 @@ test('the key is lost: the move asks four things, waits, wants the name typed, a
     await page.getByTestId('move-next').tap();
     await page.getByTestId('move-step-2').waitFor();
     assert.match(await page.getByTestId('move-after').innerText(), /Guy phone/, 'after: this device at the top');
+    // the numbers are counted, not written: the fake daemon holds 4 projects of this account and 2 of other people
+    assert.match(await page.getByTestId('move-carried').innerText(), /4\s+projects you own\s+With \d+ conversations and \d+ files[\s\S]*2\s+projects of other people/);
     await page.getByTestId('move-next').tap();
     await page.getByTestId('move-step-3').waitFor();
     assert.match(await page.getByTestId('move-alarm').innerText(), /Nobody ever needs you to do this/);
+    // the yes shows both keys before anything is typed: the old one with its device, the new one with "this device"
+    const keys = await page.getByTestId('key-change').innerText();
+    assert.match(keys, /OLD ACCOUNT KEY\s+MacBook Pro 6\s+9c41d0…c3e81f/i, 'the old key, start and end, with the device it is on');
+    assert.match(keys, /NEW ACCOUNT KEY\s+Guy phone\s+this device\s+e27a05…5c2d08/i, 'the new key, start and end, on this device');
     const yes = page.getByTestId('move-yes');
     assert.ok(await yes.isDisabled(), 'no yes at once');
-    await page.getByPlaceholder('MacBook Pro 6').fill('some other name');
+    const typed = page.getByTestId('move-typed');
+    // the field is empty: a grey example in it read as something the phone had filled in
+    assert.equal(await typed.getAttribute('placeholder'), null, 'no example text in the field');
+    assert.equal(await typed.getAttribute('autocomplete'), 'off');
+    await typed.fill('some other name');
+    assert.match(await page.getByTestId('move-typed-says').innerText(), /Not that name/);
     await page.waitForTimeout(5600);
     assert.ok(await yes.isDisabled(), 'the wait is over and the wrong name still does not move anything');
-    await page.getByPlaceholder('MacBook Pro 6').fill('MacBook Pro 6');
+    await typed.fill('macbook pro 6');
+    assert.match(await page.getByTestId('move-typed-says').innerText(), /That is the one/, 'capitals do not matter');
     await yes.tap();
     await page.getByTestId('move-status').waitFor({ timeout: 6000 });
     assert.match(await page.getByTestId('account-tree').innerText(), /^\s*ACCOUNT KEY · NEW\s+Guy phone/i, 'the phone is the top of the tree');
     assert.match(await page.getByTestId('tree-retired').innerText(), /MacBook Pro 6[\s\S]*old key retired/, 'the old key is shown as retired, not gone');
-    assert.match(await page.getByTestId('move-people').innerText(), /holds you back/, 'every other person holds the new key back');
+    assert.match(await page.getByTestId('move-status').innerText(), /OLD ACCOUNT KEY\s+MacBook Pro 6[\s\S]*NEW ACCOUNT KEY\s+Guy phone\s+this device/i);
+    assert.match(await page.getByTestId('move-people').innerText(), /@jeffrey\s+waiting for verification/, 'every other person waits to verify the new key');
+    // a waiting line is a button: behind it, what to do with that person, in the words their own screen uses
+    await page.getByTestId('move-person-jeffrey').tap();
+    await page.getByTestId('prove').waitFor({ timeout: 3000 });
+    const prove = await page.getByTestId('prove').innerText();
+    assert.match(prove, /Prove to @jeffrey that this is you/);
+    assert.match(prove, /Read them the six digits above/);
+    assert.match(await page.getByTestId('prove-their-side').innerText(), /@guy is changing their account key\s+You need to approve this\. Are you certain this is still guy\?/);
+    await page.getByTestId('prove-done').tap();
+    await page.getByTestId('prove').waitFor({ state: 'detached', timeout: 3000 });
+    // the fake daemon has @jeffrey verify a little later: the same line turns to verified, and says what was checked
+    await page.getByText('verified · strong').waitFor({ timeout: 20000 });
+    await page.getByTestId('move-person-jeffrey').tap();
+    assert.match(await page.getByTestId('prove').innerText(), /@jeffrey approved your new key[\s\S]*What they checked: code, call/);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -1340,10 +1377,15 @@ test('your other device is asked "was this you?": no yes before the digits are c
   }
 });
 
-test("a friend's side: the moved account is held back; only the compared code makes the verification strong", async () => {
+test("a friend's side: the moved account waits for their approval; only the compared code makes the verification strong", async () => {
   const { page, ctx, errors } = await open({ query: '?scene=friend' });
   try {
     await page.getByTestId('verify-key').waitFor({ timeout: 6000 });
+    assert.match(await page.getByRole('dialog', { name: /is changing their account key/ }).innerText(), /@jeffrey is changing their account key\s+You need to approve this\. Are you certain this is still jeffrey\?/);
+    assert.match(await page.getByTestId('verify-steps').innerText(), /Reach @jeffrey a way you used before today[\s\S]*read the six digits[\s\S]*Tick what you did/);
+    // the three answers do not scroll away with the boxes: they are pinned under the body
+    const answers = await box(page.getByTestId('verify-allow'));
+    assert.ok(answers.y + answers.height <= PHONE.height, 'the approve button is on screen before any scrolling');
     const meter = page.getByTestId('verify-strength');
     assert.match(await meter.innerText(), /not verified/i);
     // nothing ticked: the first press only warns
@@ -1357,8 +1399,94 @@ test("a friend's side: the moved account is held back; only the compared code ma
     await page.getByTestId('verify-allow').tap();
     await page.getByTestId('verify-key').waitFor({ state: 'detached', timeout: 4000 });
     await account(page);
-    assert.match(await page.getByTestId('key-changes').innerText(), /let the new key in[\s\S]*strong/i);
+    assert.match(await page.getByTestId('key-changes').innerText(), /approved the new key[\s\S]*strong \(c/i);
     assert.equal(await page.getByTestId('key-change-undo-jeffrey').count(), 1, 'the yes can be taken back');
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+// ---- every window inside the screen (2026-12-11: "I can't actually see the X and the title"; "the keyboard is
+// covering up where I'm typing"). Fixed once, in the Dialog every dialog is; tried here on the longest one. ----
+const TOP_ZONE = 62; // an iPhone's status bar and island
+const HOME_BAR = 34;
+const edgesOf = (page) =>
+  page.evaluate(() => {
+    const d = [...document.querySelectorAll('[role="dialog"]')].pop();
+    const at = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
+    const body = d?.querySelector('[data-testid="dialog-body"]');
+    return { title: at(d?.querySelector('[role="heading"]')), x: at(d?.querySelector('[aria-label="Close"]')), actions: at(d?.querySelector('[data-testid="dialog-actions"]')), body: at(body), more: body ? body.scrollHeight - body.clientHeight : 0 };
+  });
+const toTheYes = async (page) => {
+  await account(page);
+  await rowMenu(page, 'the account key', 'This key is lost…');
+  await page.getByText("I don't have them").tap();
+  for (const n of [1, 2, 3]) {
+    await page.getByTestId('move-next').tap();
+    await page.getByTestId(`move-step-${n}`).waitFor();
+  }
+};
+
+test("a dialog taller than the phone keeps its title, its X and its buttons on screen, under the top zone and above the home bar", async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=lost' });
+  try {
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: TOP_ZONE, bottom: HOME_BAR } });
+    await account(page);
+    await rowMenu(page, 'the account key', 'This key is lost…');
+    await page.getByText("I don't have them").tap();
+    for (const n of [1, 2]) {
+      await page.getByTestId('move-next').tap();
+      await page.getByTestId(`move-step-${n}`).waitFor();
+    }
+    await page.waitForTimeout(400);
+    const e = await edgesOf(page);
+    assert.ok(e.more > 40, `this step is longer than the screen (${e.more}px more to scroll)`);
+    assert.ok(e.title.top >= TOP_ZONE && e.x.top >= TOP_ZONE, `the title (${e.title.top}) and the X (${e.x.top}) are under the top zone`);
+    assert.ok(e.actions.bottom <= PHONE.height - HOME_BAR, `the buttons (${e.actions.bottom}) are above the home bar`);
+    // the body scrolls between them; the title and the buttons do not move
+    await page.getByTestId('dialog-body').last().evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const after = await edgesOf(page);
+    assert.equal(after.title.top, e.title.top);
+    assert.equal(after.actions.bottom, e.actions.bottom);
+    // a new step starts at its top
+    await page.getByTestId('move-next').tap();
+    await page.getByTestId('move-step-3').waitFor();
+    assert.equal(await page.getByTestId('dialog-body').last().evaluate((el) => el.scrollTop), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('the field being typed in stays above the keyboard, with the title and the buttons still on screen (a phone covers the page, it does not shrink it)', async () => {
+  // an iPhone's keyboard: the page keeps its height, only the visible part gets shorter, and may be left shifted
+  const init = () => {
+    const t = new EventTarget();
+    const vv = { kb: 0, off: 0, get height() { return window.innerHeight - this.kb - this.off; }, get width() { return window.innerWidth; }, get offsetTop() { return this.off; }, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1,
+      addEventListener: (...a) => t.addEventListener(...a), removeEventListener: (...a) => t.removeEventListener(...a), dispatchEvent: (e) => t.dispatchEvent(e) };
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    window.__keyboard = (kb, off = 0) => { vv.kb = kb; vv.off = off; t.dispatchEvent(new Event('resize')); t.dispatchEvent(new Event('scroll')); };
+  };
+  const { page, ctx, errors } = await open({ query: '?scene=lost', init });
+  try {
+    await toTheYes(page);
+    const field = page.getByTestId('move-typed');
+    for (const [kb, off] of [[KEYBOARD, 0], [300, 56]]) {
+      await field.focus();
+      await page.evaluate(([kb, off]) => window.__keyboard(kb, off), [kb, off]);
+      await page.waitForTimeout(600);
+      const top = off, bottom = PHONE.height - kb;
+      const e = await edgesOf(page);
+      const f = await box(field);
+      assert.ok(f.y >= e.body.top && f.y + f.height <= e.body.bottom, `the field (${f.y}) is inside the part that scrolls (${e.body.top}–${e.body.bottom})`);
+      assert.ok(f.y + f.height <= bottom, `the field is above the keyboard (${f.y + f.height} of ${bottom})`);
+      assert.ok(e.title.top >= top && e.x.top >= top, 'the title and the X are still on screen');
+      assert.ok(e.actions.bottom <= bottom, `the buttons are above the keyboard (${e.actions.bottom} of ${bottom})`);
+    }
+    await field.fill('MacBook Pro 6');
+    assert.match(await page.getByTestId('move-typed-says').innerText(), /That is the one/);
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

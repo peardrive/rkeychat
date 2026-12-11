@@ -219,13 +219,24 @@ export type KeyMove = {
   here: 'made' | 'asked' | 'followed' | 'refused';
   devices: MoveDevice[];
   people: { name: string; state: 'waiting' | 'allowed' | 'refused'; proofs?: KeyProof[] }[];
-  projects: { owned: number; guest: number };
+  projects: { owned: number; guest: number; conversations?: number; files?: number };
 };
 /** `GET /api/account/move/plan`: what a move would carry, read before anything is written. */
 export type MovePlan = {
   holder: { name: string; key: string; online: boolean; seen: number | null };
+  /** Projects this account owns, and the conversations and files in them: all carried, none copied or lost. */
   owned: number;
+  conversations: number;
+  files: number;
+  /** Projects other people own that this account is in. */
   guest: number;
+  /**
+   * The new key as this device would hold it, and its short code. It is made for this look and kept in memory
+   * only, so the person sees the key before they say yes to it; it is written and announced at the yes, and thrown
+   * away if the move is left. Empty when the key will be made on another device.
+   */
+  newKey: string;
+  code: string;
   people: string[];
   devices: { name: string; online: boolean; here?: boolean; agents?: string[] }[];
   /** The agents: `here` come at once, `wait` come with their device's yes, `fresh` had their key in the lost file. */
