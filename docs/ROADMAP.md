@@ -7,6 +7,63 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Moving an account to a new key, and seeing the account as a tree** (2026-12-11, Guy's spoken memo after the
+  MacBook's config was lost: "we have all the data. The keys don't really matter in this scenario. What does matter
+  is the setup of the agents and the connection to the projects and the recovery of the conversations. However, on
+  my phone, I have all of those things ... figure out what the process is for migrating an account ... kicking out
+  the MacBook key as a part of this account, having my phone become the new root key for the account, and then
+  signing back in with my MacBook, having my MacBook sync to my phone ... and reconnect to those folders. So just
+  like if I reconnect to a space, like a movie space, and I have 20 of the 50 movies already on disk, then it should
+  just immediately recognize those hashes and point straight to the ones on disk, because we didn't lose our index
+  or the space information. We just lost the keys."). Today: an account key that is lost is lost; the projects it
+  owns go on among whoever is in them and nobody can be added or removed again; rKey v0 has no succession. The
+  plan, the cases and the attacks: `docs/moving-the-account-key.md`. Drawn on the live dev page first (Guy: "mock
+  first, go through the whole process, and let me walk through it"): Account, "Practice scenes". His order after
+  the walk-through: the test build on this Mac, then a real run, "and whatever we do, just be really certain about
+  the guards so that I don't lose all of my keys and rooms and spaces and everything on the phone itself, because
+  that's our record to restore from".
+  1. **The account as a tree** (drawn on the dev page; Guy: "when I look at the keys on my phone, there's no
+     indentation and there's no indication of which one the root is ... it is a hierarchy. It is a clear root and
+     then sub keys that are signed ... The authority is only downward ... my MacBook Pro is actually the root key.
+     It's the one at the top, and that's my account. And then my Guy phone is indented just a little bit because
+     it's underneath it"). Wanted in the daemon: which device holds the account key is not written anywhere the
+     other devices can read, so the real page cannot draw the top of the tree on a device that is not the holder.
+     A signed "the account key is held on this device" note, said among the account's devices.
+  2. **"The account key is lost"** (drawn; Guy: "in settings or ... the danger zone ... a whole modal comes up and it
+     says, so you've lost this key. You sure you don't have your 12 words or your 24 words? ... do you want to
+     migrate your key? ... which one do you want your root key to be, or do you wish to create a new root? ... do you
+     want to keep all of your spaces and projects?"; the key received by another device is "basically just a
+     backwards ask", the side without a camera shows the code). Shown in the real app only when the daemon says it
+     can do it (`account.canMove`).
+  3. **The member list that takes over in a project the lost key owned.** Not drawn, not built: the design question
+     of the whole thing. Every device accepts a list signed by the account key it was told at the invitation and no
+     other, so a new list reaches a device only by that device's own yes. Open: whether the same pearcore space can
+     carry it when the space was made by the lost device.
+  4. **Your other devices: "was this you?"** (drawn; Guy: "making sure that their own devices can't trick their other
+     devices to push them to a new root key, and then soak up all of their conversations and agents into some
+     malicious device").
+  5. **The other person: alert, held back, verification** (drawn; Guy: "my brother ... will see my new root as an
+     imposter ... he would need some sort of security alert that a root key has been changed, and I would go into
+     quarantine on his side ... 3 or 4 blocks of like, I verified this way, and you can check the boxes ... it says
+     you have very strong verification, allow migration"; a weak yes allowed "like when you punch in a password
+     that says 123 ... big red alert, but it might let you"; "you have to manually verify with the other people,
+     even if that means you're in 20 different rooms").
+  6. **The MacBook back: its folders and files found, nothing downloaded twice** (drawn). The folder each project
+     is bound to was in the lost file; each project folder still holds its agent's key file, whose public half the
+     project's list names, so the code can find the pairs again. The old database is moved aside by the app and
+     kept.
+  7. **The agents** (Guy: "maybe each of our agents need a new key. And that's a potential pain point ... maybe it
+     should just be a fresh key with context. So the ACP ... agent is just brand new. But it can simply see the
+     history and see the files"). Proposed: an agent on a device that confirms keeps its key; a project's agent
+     keeps the key in its folder; only an agent whose key was in the lost file gets a new one.
+  8. **The words** (12 or 24; decided 2026-12-09, not built) are the first question of the flow and the only answer
+     to "the key is lost and one of my devices is hostile".
+  Open, for Guy (the five questions at the end of the document): a waiting time before a move counts; whether any
+  device may start one; whether a friend may allow with nothing verified; once per person or per project; how long
+  the retired key is shown. Guy's steer on tone: "explicitly putting in friction and adding a little anxiety to the
+  user is not actually a bad thing ... We don't want the user to have to read 15 paragraphs ... We want them to be
+  able to see the relationship."
+
 - **The MacBook's config was overwritten by a test, and the account key with it** (2026-12-11; Guy, on opening the
   test build: "TypeError: Cannot destructure property 'username' of 'cfg.pearcore' as it is undefined ... i couldn't
   open the latest beta version"). What happened: at 10:03 an agent ran one test file by itself
@@ -22,14 +79,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   1. **A test cannot use the real data folder, however it is started** (built e4a64cc): the rule is where the folder
      is chosen (`dataDir` in `src/config.js`): under node's test runner, or in a `*.test.js` file, with no folder
      named, it throws.
-  2. **The config is never lost in one write.** Today `saveConfig` writes the one file in place. Wanted: written
-     beside and renamed over, the previous one kept next to it, and a config whose device is another one refused.
-     It changes what is kept on disk: the practice profile first.
+  2. **The config is never lost in one write** (built 51735d3, the same day; Guy: "before writing anything anywhere,
+     there needs to be a small gate that says, is a file here? Does this file contain information? Do we have a
+     config.json at this location? If we do, dear God, do not overwrite it"). `saveConfig` reads what is there,
+     refuses another device's config, writes beside and renames, and keeps what it replaces in `config-kept/` (the
+     one before, the first of each day, seven days). Tried on the practice profile and under the phone's runtime.
+     Not in any shipped build yet. The lesson: `a-test-run-by-itself-overwrote-the-real-config`; the table of which
+     way of running opens which data is in `AGENTS.md`.
   3. **The account key kept outside the device** (Guy, 2026-12-09: 12 or 24 words). Decided, not built; today is
      what it is for.
-  4. **Bringing the MacBook back.** Guy's to choose, nothing done by hand: a copy of the old config if he has one
-     anywhere; otherwise a new account key, and how the projects the old key owned go on (the other devices are
-     still in them and hold everything said in them; nobody can add or remove a member of them any more).
+  4. **Bringing the MacBook back.** Guy chose, 2026-12-11: the phone takes the account, the MacBook signs in again
+     as a new device. It is the entry above, "Moving an account to a new key".
 
 - **Links in a conversation: a tap opens them, and a space's link is a block that says what it is** (2026-12-11,
   phone memo `2026-12-11T14-37-46`, recorded in a conversation of "Pearkit & Design Standards"; Guy: "if there's a
