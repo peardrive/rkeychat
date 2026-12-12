@@ -21,7 +21,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   one, is our antagonist ... a fun, intuitive, safe, and visually welcoming experience". Deferred by him in the same
   message: managing tools and permissions ("a major harness structure that we haven't sorted out yet") and the joint
   context of a project or organization ("the wiki that we haven't setup quite yet").
-  **This is a plan. Nothing is built; it waits for Guy's answers.**
+  **Guy answered the four questions the same day (below, "Guy's answers"). Piece 0 is built; the rest is not.**
   Today, read on the MacBook the same day (names and counts only):
   - The agents are not lost. An agent's key, its own account and its place in every conversation are one file in
     the project's folder (`<folder>/.rkeychat/agent.json`), and 13 of those folders are still on the disk (4 under
@@ -50,15 +50,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Pieces, each one could ship alone:
   0. **An agent's key file is never written over.** A folder that holds one is taken as that agent (its key, its
      conversations), or refused with the reason; never replaced. A test.
+     **Built 2026-12-12** (see Done): not in the test build that is running, which is older source.
   1. **What the device found, for agents.** The "found on this disk" step (`#found`) also looks for the folders:
      the workspace, the organizations' places, and a folder Guy points at. A folder is matched to its project by the
      key inside it against the project's list from before the move, so it is certain, not a guess by name. One
      button, "Bring them back": the folder is bound to its project again and the agent is on this device again,
      under its own key.
-  2. **An owner's device asks, the account key answers.** A signed "let this agent in" from one of the owner's own
-     devices, kept in the project like a message, so the phone has it the next time it opens. The device with the
-     account key lets the agent in by itself and says so in Activity, with the way back. Until then the conversation
-     says "waiting for guy-phone to let @house-manager in". (Open: a tap on the phone, or none.)
+  2. **A signed-in device signs its own agents in; the account key is told, and can undo.** (Rewritten after
+     Guy's answers (b) and (c); before them it read "an owner's device asks, the account key answers".) A device
+     that is in a project signs the agents that live on it into that project with its own key. Nothing waits for
+     the phone. The device with the account key shows a notice, "@house-manager is back in House Manager, signed in
+     by MacBook Pro 6", with **Undo**, and the root can ban an agent or take the right from a device.
+     How it sits on rKey (read 2026-12-12, nothing built): a statement signed by a key that may sign others in
+     (`delegate`) is already honoured by every device the moment it arrives, before the account key writes it into
+     the list (`pending`, `chain.view`); that is how an agent's account signs its own session key in today. A
+     device's key holds no such right yet (`bind`, `host`), and a right cannot be added to a key that is in a list:
+     the account key takes the device out and lets it in again with the wider right, once per project. So:
+     (2a) devices signed in from now on get the right at sign-in; (2b) a device that is in already (the MacBook, in
+     24 projects) gets it from the phone once, by itself, when the phone next sees it; (2c) the device signs its
+     agents in; (2d) the notice with Undo on the account-key device; (2e) ban and override by the root (rKey has
+     both: a banned key cannot be signed in again by anyone but the root lifting the ban; a removed device takes
+     every agent under it out with it, at once). The phone needs a new build for 2b, 2d and 2e. Practice profile
+     first. Open design point: which of a device's two keys signs (the device's own, `device:<name>`, or the
+     person's key on it, `guy@<name>`); drawn for Guy before it is built.
   3. **The conversation says what is wrong and offers the one fix.** A strip above the composer, from one shared
      piece: no agent in this project (Add agent) · its computer is off (which one) · waiting for the account key ·
      Claude is signed out on that computer (Sign in) · it stopped with an error (what it said; Start again).
@@ -69,22 +83,23 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      home first) · which (Claude on that computer's login, Hermes, a provider) · Go. The name is the project's name
      and the folder is the project's folder unless changed under "More". On another device: asked of it by a signed
      control, as "New project on another device" already does.
+     **New project** (Guy's answer (d)): the default agent comes with the project without being asked for, and the
+     flow shows it before the last button (who it is, on which computer, how it runs) with "Change" beside it.
   6. **A computer says what it can run,** signed, to the account's other devices: Claude (signed in), the ACP
      adapter, Hermes, providers by name. No token, no address.
   7. **Settings › Agents, slim:** one row per agent (the dot, the name, the project, the computer), a touch opens
      its profile, and "Add agent" beside "Invite someone".
   Not in this plan, by Guy's word: tools and permissions as a system; the wiki. Also later: one agent in several
   projects by choice (today `agents/add` can), an agent that moves to another computer with its folder.
-  Open questions for Guy:
-  (a) Back under the old key that is still in the folder (the same agent, its conversations go on), or a fresh key
-      with the context, as decided for a lost key? Recommended: the old key when it is there.
-  (b) When one of his own devices adds an agent, does the phone ask for a tap or let it in by itself and tell him?
-      Recommended: by itself for his own signed-in devices; a tap for anything else.
-  (c) The account key is on the phone, and the phone is off the network in a pocket: every agent waits for it once.
-      Later, a signed-in computer could be given the right to let in agents of its own (his "a warm key signs them
-      in", the entry "Agents as a special kind of device of the account"). With the rKey redesign, or before?
-  (d) Should a new project get its agent without being asked, or is the agent always a choice at the end of "New
-      project"?
+  Guy's answers (2026-12-12, in his words; the questions as asked are in the commit 36bd53a):
+  (a) Old key still in the folder, or a fresh key with the context? **"a, bring old key back"**
+  (b) A tap on the phone, or let in by itself and told? **"b, yes agents come back automatically, but notifies
+      with an undo button"**
+  (c) May a signed-in computer let in agents of its own, and when? **"c, lets let the warm keys sign them in if
+      they are part of the project (which they should be by default), with root able to ban or override"**
+  (d) Does a new project get its agent without being asked? **"d, new projects should get the default agent
+      automatically, but i think it should show during the process with the option to change it before hitting
+      accept"**
   First step when he says go: piece 0, then pieces 1 to 3 drawn as practice scenes on the live dev page
   (`?scene=`), walked on the phone, then built on the practice profile.
 - **Moving an account to a new key, and seeing the account as a tree** (2026-12-11, Guy's spoken memo after the
@@ -1211,6 +1226,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **An agent's key file is never written over** (2026-12-12; piece 0 of "Getting an agent back, and adding one in
+  two or three steps" under Next; Guy: "a, bring old key back"; commit 82e1cb9). A folder that holds an agent's
+  key is taken as that agent, under its own key and name, and the file is not touched; another name on that
+  folder, or a file that is not a key, is refused in words. "New project" on such a folder looks before anything
+  is made and gives the project the agent that lives there. The file is written beside and renamed, and a key
+  replaced on purpose (`rkeychat identity new`) keeps the file before in `.rkeychat/agent-kept/`.
+  Seen: `test/agent-key-kept.test.js` (7), 319 daemon tests. Not seen: in the app (no test build was made; the
+  one that is running is older source and still has the fault, so no "New project" on an old folder there).
 
 - **Moving an account to a new key: built, and proven on practice devices** (2026-12-11, Guy: "build 3 virtual
   devices, do a normal account creation with one as root, create a bunch of rooms and projects. then "lose" the
