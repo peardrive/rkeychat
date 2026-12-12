@@ -23,6 +23,26 @@ import { createSpaceHashListMessage } from 'pearcore/src/utils/protocol.utils.js
 export const ASK_STEPS = [4_000, 8_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000]
 export const askDelay = (n) => ASK_STEPS[Math.min(Math.max(n, 0), ASK_STEPS.length - 1)]
 
+/**
+ * Leave a space by what it is now, never by the instance kept from when it was joined or made.
+ *
+ * pearcore's instance carries the number of its row in the database, and `leave` deletes the row with that number.
+ * A joined space starts as a link (one table) and becomes a space (another table) once its rules arrive: the
+ * link's row is deleted then, and its number is given to the next link this device joins. Leaving with the kept
+ * instance afterwards deleted that next link. That is how a guest's project stayed empty for good (2026-12-11):
+ * the invitation's space was left after the project was joined, and the project's link went instead.
+ * @param core the pearcore instance  @param space an instance or a topic hash
+ * @returns {Promise<boolean>} was there something to leave
+ */
+export async function leaveSpace (core, space) {
+  const topic = typeof space === 'string' ? space : space?.topicHash
+  if (!topic) return false
+  const now = (await core.space.list()).find((s) => s.topicHash === topic)
+  if (!now) return false
+  await core.space.leave(now)
+  return true
+}
+
 /** Several rooms waiting at once (a device that just signed in joins them all) share one announcement. */
 const SHARE = 2_000
 const said = new WeakMap() // core → { at, n }: the last announcement and how many connections it went to

@@ -31,6 +31,7 @@ import { joinRequest } from './room.js'
 import { roomCard } from './room-card.js'
 import { oldRoomCode, cardFrom, cardsAnswered } from './old-room-code.js'
 import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
+import { leaveSpace } from './space-ask.js'
 
 // How long an invitation can be USED. Long enough to send someone the link and let them get to it; short enough
 // that one you forgot about dies by itself. It is used-once whatever happens, and the host can cancel any of them
@@ -422,7 +423,7 @@ export class Login {
     if (sh.by && (sh.status === 'confirm' || sh.status === 'asked')) {
       try { await this.app.core.messages.send(sh.space, envelope('device-refused', { to: sh.by, reason })) } catch {}
     }
-    try { await this.app.core.space.leave(sh.space) } catch {}
+    try { await leaveSpace(this.app.core, sh.space) } catch {}
     this.app.emit('device-code', { status: 'none' })
     return { status: 'none' }
   }
@@ -475,7 +476,7 @@ export class Login {
     clearTimeout(sh.expiry)
     this.#setShown({ status: 'failed', reason: `you said no to ${sh.byDevice}` })
     try { await this.app.core.messages.send(sh.space, envelope('device-refused', { to: sh.by, reason })) } catch {}
-    const t = setTimeout(() => this.app.core.space.leave(sh.space).catch(() => {}), 2000)
+    const t = setTimeout(() => leaveSpace(this.app.core, sh.space).catch(() => {}), 2000)
     t.unref?.()
     return this.shownView()
   }
@@ -616,7 +617,7 @@ export class Login {
       clearTimeout(sh.again)
       console.log(`[login] not signed in: ${String(content.reason ?? 'the other device refused')}`)
       this.#setShown({ status: 'failed', reason: String(content.reason ?? 'the other device refused') })
-      app.core.space.leave(sh.space).catch(() => {})
+      leaveSpace(app.core, sh.space).catch(() => {})
       return
     }
     // a yes counts only for a request this device's person let go out
@@ -632,7 +633,7 @@ export class Login {
       clearTimeout(sh.expiry)
       app.emit('rooms-changed')
       // the space has done its job
-      const t = setTimeout(() => app.core.space.leave(sh.space).catch(() => {}), 5000)
+      const t = setTimeout(() => leaveSpace(app.core, sh.space).catch(() => {}), 5000)
       t.unref?.()
     }
   }
@@ -799,7 +800,8 @@ export class Login {
         this.progress = null
         // The handover space has done its job. Leave promptly: the conversation continues inside the real room
         // now, and this link is finished with.
-        app.core.space.leave(space).catch(() => {})
+        // (by its topic: the instance kept from the join names a row that a joined room's link has by now)
+        leaveSpace(app.core, topic).catch(() => {})
       }
     })()
     claim.done = done
@@ -1010,7 +1012,7 @@ export class Login {
     clearTimeout(o.linger); clearTimeout(o.expiry); clearTimeout(o.hail)
     for (const t of o.looks ?? []) clearTimeout(t)
     this.#saveOffers()
-    try { await this.app.core.space.leave(o.space) } catch {}
+    try { await leaveSpace(this.app.core, o.space) } catch {}
   }
 
   claiming () {
