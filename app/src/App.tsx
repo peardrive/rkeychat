@@ -13,6 +13,7 @@ import { DOCK_LIFT, DOCK_SIDE, HomePage, ProjectsPage } from './components/HomeP
 import { AccountPage } from './components/AccountPage';
 import { DeviceCodeWatcher } from './components/DeviceSignIn';
 import { KeyMoveWatcher } from './components/AccountKey';
+import { AgentsBackWatcher } from './components/AccountAgents';
 import { PeersPage } from './components/PeersPage';
 import { getApi } from './api';
 import { NewProjectDialog, type NewProjectSubmit } from './components/NewProjectDialog';
@@ -53,6 +54,7 @@ export function App() {
           <Shell />
           <DeviceCodeWatcher />
           <KeyMoveWatcher />
+          <AgentsBackWatcher />
         </StoreProvider>
       </ToastProvider>
     </ThemeProvider>
@@ -263,7 +265,7 @@ function Shell() {
 
   const pageNode = (dockPage: DockPage) =>
     dockPage === 'home' ? (
-      <HomePage phone={phone} onOpenProjects={openProjects} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} onNewProject={() => newProject()} />
+      <HomePage phone={phone} onOpenProjects={openProjects} onOpenProfile={openProfile} onNavigate={goConversation} onSetup={openSetup} onNewProject={() => newProject()} onOpenAccount={() => setDock('account')} />
     ) : dockPage === 'projects' ? (
       <ProjectsPage phone={phone} orgFilter={orgFilter} onOrgFilter={setOrgFilter} onNewProject={newProject} onNewOrg={() => setOrgDialog(true)} onProjectAction={onProjectAction} onNavigate={goConversation} />
     ) : dockPage === 'peers' ? (
@@ -274,11 +276,11 @@ function Shell() {
       <SettingsPage phone={phone} dock />
     );
 
-  const projectSettings = <ProjectPane phone={phone} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} />;
+  const projectSettings = <ProjectPane phone={phone} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} onSetup={openSetup} />;
 
   const overlayNode =
     overlay.kind === 'conversation' ? (
-      <ConversationPane phone={phone} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} />
+      <ConversationPane phone={phone} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />
     ) : overlay.kind === 'profile' ? (
       <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onMessage={messageIn} onBack={() => setOverlay(state.selected.topic && state.selected.conv && !phone ? { kind: 'conversation' } : { kind: 'none' })} />
     ) : null;
@@ -319,7 +321,7 @@ function Shell() {
     ) : dock === 'peers' ? (
       <PeersPage phone={false} onOpenProfile={openProfile} />
     ) : state.selected.topic && state.selected.conv ? (
-      <ConversationPane phone={false} tab={tab} onTab={setTab} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} />
+      <ConversationPane phone={false} tab={tab} onTab={setTab} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />
     ) : (
       <Pane glow>
         <PaneHeader title="rKeyChat" subtitle={state.ready ? 'Pick a conversation' : 'Connecting…'} dragRegion />

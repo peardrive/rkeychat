@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions } from './newProject';
+import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions, agentNameFor } from './newProject';
 import type { Device, Provider, RoomSummary } from '../types';
 
 const room = (name: string, org: string | null, home: { device: string; name: string } | null, extra: Partial<RoomSummary> = {}): RoomSummary =>
@@ -58,5 +58,15 @@ describe('new project: its peers', () => {
   });
   it('people are the persons from other projects, never their agents', () => {
     expect(peopleOptions([{ name: 'kimi', role: 'agent' }, { name: 'jeffrey', role: 'human' }, { name: 'amir', role: 'human' }]).map((p) => p.name)).toEqual(['amir', 'jeffrey']);
+  });
+});
+
+describe('an agent added to one project is named after it', () => {
+  it('the project\'s name in small letters, with a number when that name is taken there', () => {
+    expect(agentNameFor('House Manager', [])).toBe('house-manager');
+    expect(agentNameFor('  Read 953! ', ['guy'])).toBe('read-953');
+    expect(agentNameFor('PearDrive', ['guy', 'peardrive'])).toBe('peardrive-2');
+    expect(agentNameFor('PearDrive', ['peardrive', 'peardrive-2'])).toBe('peardrive-3');
+    expect(agentNameFor('…', [])).toBe('agent');
   });
 });

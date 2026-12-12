@@ -168,7 +168,7 @@ function Body({ tab, query, setQuery, searchRef, tabs, current, onOrgFilter, onN
   if (tab === 'home' || tab === 'peers') {
     return (
       <SidebarContent className="pb-3">
-        <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenProfile={onOpenProfile} onSetup={onSetup} onNewProject={onNewProject} />
+        <HomeBlocks compact onOpenProjects={(org) => { if (org) onOrgFilter(org); onTabChange('projects'); }} onOpenProfile={onOpenProfile} onSetup={onSetup} onNewProject={onNewProject} onOpenAccount={() => onTabChange('account')} />
       </SidebarContent>
     );
   }

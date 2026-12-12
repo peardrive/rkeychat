@@ -16,7 +16,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { getApi } from '../api';
-import { ALL_ORGS, AgentChip, Avatar, Button, DeviceCarousel, DeviceMark, Dialog, Icon, KeyboardSheet, OrgTabs, PersonChip, SidebarGroupRow, SidebarThreadItem, StepFlow, Text, TextField, type DeviceChoice, type FlowStep } from '../kit';
+import { ALL_ORGS, AgentChip, AgentMark, Avatar, Button, DeviceCarousel, DeviceMark, Dialog, Icon, KeyboardSheet, OrgTabs, PersonChip, SidebarGroupRow, SidebarThreadItem, StepFlow, Text, TextField, type DeviceChoice, type FlowStep } from '../kit';
 import { useStore } from '../store/context';
 import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions } from '../store/newProject';
 import { convTitle, orderDevices, orderedRooms, orgNames } from '../store/selectors';
@@ -239,18 +239,39 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
     {
       key: 'peers',
       title: 'Peers',
+      // the agent the project gets by itself is shown before Create, by name and by where it runs; a tap on the line
+      // changes it (Guy, 2026-12-12: "it should show during the process with the option to change it before hitting accept")
       summary: (
-        <Text variant="body-sm" weight="semibold" numberOfLines={1}>
-          {[chosenAgent?.name, ...people].filter(Boolean).join(', ') || 'Only you'}
-        </Text>
+        <View className="min-w-0 flex-1 flex-row items-center gap-2" testID="new-project-agent-line">
+          <View style={{ opacity: chosenAgent ? 1 : 0.4 }}>
+            <AgentMark size={20} accessibilityLabel={chosenAgent ? chosenAgent.name : 'No agent'} />
+          </View>
+          <Text variant="body-sm" weight="semibold" numberOfLines={1} className="min-w-0 shrink">
+            {chosenAgent ? `${chosenAgent.name} · ${chosenAgent.where}` : 'No agent'}
+            {people.length ? `, ${people.join(', ')}` : ''}
+          </Text>
+          {chosenAgent ? null : (
+            <Text variant="caption" tone="subtle" numberOfLines={1} className="min-w-0 shrink">
+              nobody answers here until one is added
+            </Text>
+          )}
+        </View>
       ),
       content: (
         <View style={{ gap: 12 }}>
+          <Text variant="caption" tone="muted">
+            {chosenAgent ? `Its agent: ${chosenAgent.name}, which this account uses by default. Touch it to start with none, or pick another.` : 'Its agent: none. People can still write here; nothing answers until an agent is added.'}
+          </Text>
           <View className="flex-row flex-wrap" style={{ gap: 6 }}>
             {agents.map((a) => (
               <AgentChip key={a.key} name={a.name} where={a.where} state={a.state} selected={agent === a.key} onPress={() => setAgentPick(agent === a.key ? null : a.key)} testID={`agent-${a.key}`} />
             ))}
           </View>
+          {peopleHere.length ? (
+            <Text variant="caption" tone="muted">
+              People
+            </Text>
+          ) : null}
           {peopleHere.length ? (
             <View className="flex-row flex-wrap" style={{ gap: 6 }}>
               {peopleHere.map((p) => (

@@ -159,6 +159,10 @@ export { sameName, typedSoFar } from './pending-pearkit/confirmName';
 export { NumberedLines } from './pending-pearkit/NumberedLines';
 export type { NumberedLine } from './pending-pearkit/NumberedLines';
 export { StatusRow } from './pending-pearkit/StatusRow';
+// 2026-12-12: a standing notice inside a page, with at most one button (why nobody answers in a conversation, and
+// the one thing to do about it; a project that was closed)
+export { NoticeStrip } from './pending-pearkit/NoticeStrip';
+export type { NoticeStripProps } from './pending-pearkit/NoticeStrip';
 export { Dock, DockButton } from './pending-pearkit/Dock';
 export { Glyph } from './pending-pearkit/DockGlyphs';
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';

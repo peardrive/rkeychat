@@ -75,6 +75,18 @@ export interface Api {
   addToOrg(body: { name: string; org: string }): Promise<{ name: string; org: string; added: string[]; failed: { project: string; why: string }[] }>;
   /** Peers' + for agents: a new agent on this device, in the projects named. */
   addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string }>;
+  /**
+   * Agents coming back, and the account key being told (2026-12-12; drawn on the fake daemon first: the real one
+   * answers "not found" until it is built, and the page asks only for what `account` and a project's `silence` name).
+   * `agentBack`: on the computer an agent lives on, sign it into its project again under the key in its folder, or
+   * (`undo`) take it out again. `agentNotice`: on the device that holds the account key, undo an agent another
+   * device signed in, allow it again, or mark every notice seen. `agentSigner`: whether a computer of the account
+   * may sign its own agents in. `agentStart`: start an agent that stopped, where it stood.
+   */
+  agentBack(body: { agent: string; undo?: boolean }): Promise<AccountInfo>;
+  agentNotice(body: { id?: string; act: 'undo' | 'allow' | 'seen' }): Promise<AccountInfo>;
+  agentSigner(body: { device: string; may: boolean }): Promise<AccountInfo>;
+  agentStart(body: { room: string; agent: string }): Promise<{ started: string }>;
   /** Use an invitation (Join with key): answered at once; the knock then waits, across restarts, for the owner. */
   claimInvitation(code: string): Promise<{ waiting: boolean; action: 'room' | 'login'; knock: Knock | null } | AddDeviceAnswer>;
   /** What a pearcore link in a message is, read without using it: nothing is joined, asked or sent. */
@@ -296,6 +308,10 @@ export const httpApi: Api = {
   invitePeer: (b) => post('peers/invite', b),
   addToOrg: (b) => post('peers/add-to-org', b),
   addAgent: (b) => post('agents/add', b),
+  agentBack: (b) => post('agents/back', b),
+  agentNotice: (b) => post('agents/notice', b),
+  agentSigner: (b) => post('agents/signer', b),
+  agentStart: (b) => post('agents/start', b),
   claimInvitation: (code) => post('login/claim', { code, wait: false }),
   readLink: (link) => post('link/read', { link }),
   knocks: () => get('login/knocks'),

@@ -200,6 +200,55 @@ export type AccountInfo = {
   /** `folders`: null when this device cannot count them (which folder held which project was in the file it lost). */
   before?: { at: number; device: string; folders: number | null; records: number } | null;
   found?: FoundHere | null;
+  /**
+   * Agents (2026-12-12; drawn on the fake daemon's practice scenes, absent on a daemon that does not say).
+   * `agentsFound`: on a computer that forgot its agents, the ones whose keys are still in their folders, and how
+   * each stands on its way back. `agentNotices`: on the device that holds the account key, the agents another
+   * device of the account signed in by itself, each with its undo. `signers`: the account's computers that may
+   * sign their own agents in, which the account key can stop.
+   */
+  agentsFound?: AgentsFound | null;
+  agentNotices?: AgentNotice[];
+  signers?: AgentSigner[];
+};
+/**
+ * An agent whose key is in a folder on this computer. `found`: seen, nothing done yet. `waiting`: this computer may
+ * not sign agents in yet (`AgentsFound.waitsFor` gives it that right once). `signing`: being signed in. `back`: in
+ * its project again, under the key it had. `out`: taken out again here (the undo), until "Bring back". `barred`:
+ * the account key took it out; only that device lets it in again. `unmatched`: no project of this account knows the
+ * key, so nothing is done with it and the file stays as it is.
+ */
+export type FoundAgent = { name: string; folder: string; project: string | null; state: 'found' | 'waiting' | 'signing' | 'back' | 'out' | 'barred' | 'unmatched' };
+/** `waitsFor`: the device that holds the account key, when this computer still waits for the right to sign its agents in. */
+export type AgentsFound = { agents: FoundAgent[]; waitsFor: string | null };
+/**
+ * Told to the device that holds the account key: `by` (a device of the account) signed `agent` into `project`.
+ * `in`: it is in. `out`: this device undid it, and `by` cannot sign it in again until "Allow again".
+ */
+export type AgentNotice = { id: string; agent: string; project: string; by: string; at: number; state: 'in' | 'out'; seen?: boolean };
+/** A computer of the account and whether it may sign its own agents into the projects it is in. */
+export type AgentSigner = { device: string; may: boolean; agents: number };
+/**
+ * Why nobody answers in a project, when nobody does (`RoomSnapshot.silence`; null or absent: an agent answers, or
+ * the daemon does not say). The conversation says it above the field with the one thing to do about it.
+ *   none        no agent in this project
+ *   forgotten   its key is in the project's folder on this computer, which no longer runs it
+ *   away        it runs on `device`, which is off (`seen`: when it was last on)
+ *   waiting     `device` has signed it in and waits, once, for `holder` (the account key) to see that computer
+ *   signed-out  the service it thinks with (`service`: "Claude") is signed out on `device`
+ *   stopped     it stopped on `device` with `error`
+ *   out         the account key took it out (`device`: the device that holds that key); only there is it let in again
+ * `here`: `device` is this one, so the fix is one press away.
+ */
+export type Silence = {
+  why: 'none' | 'forgotten' | 'away' | 'waiting' | 'signed-out' | 'stopped' | 'out';
+  agent?: string;
+  device?: string;
+  here?: boolean;
+  seen?: number | null;
+  holder?: string;
+  service?: string;
+  error?: string;
 };
 /** What a person did to know a new account key is their friend's. Only `code` proves the KEY; the rest prove the person. */
 export type KeyProof = 'code' | 'call' | 'person' | 'channel';
@@ -542,6 +591,8 @@ export type RoomSnapshot = {
   seats: Seat[];
   /** The most Auto any seat gets in this room, or null. */
   autoCap?: AutoLimit | null;
+  /** Why nobody answers here, when nobody does. Absent on a daemon that does not say. */
+  silence?: Silence | null;
 };
 
 export type DeviceInfo = {

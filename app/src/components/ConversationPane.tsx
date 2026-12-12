@@ -11,7 +11,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
-import { ActivityFold, AddFilesSheet, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { SilenceStrip } from './SilenceStrip';
+import { ActivityFold, AddFilesSheet, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, NoticeStrip, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { getApi } from '../api';
 import { failureNote, waitingState } from '../files';
@@ -45,6 +46,8 @@ export interface ConversationPaneProps {
   composerRef: React.RefObject<TextInputRef | null>;
   /** The page of the settings tab: the project. */
   settings?: React.ReactNode;
+  /** Open the sign-in of the service the agents think with (the fix when nobody answers because it is signed out). */
+  onSetup?: () => void;
 }
 
 const STEPS_KEY = 'rkc.app.all-steps';
@@ -52,7 +55,7 @@ const BAR = 56;
 
 type Reply = { id: string; name: string; text: string; quote?: string };
 
-export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, composerRef, settings }: ConversationPaneProps) {
+export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, composerRef, settings, onSetup }: ConversationPaneProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -375,18 +378,15 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         </View>
       )}
       {tab === 'chat' && closed ? (
-        <View className="px-3" style={composerStyle}>
-          <View accessibilityRole="alert" className="flex-row items-center gap-2 rounded-xl border border-overlay/[0.08] bg-overlay/[0.04] px-3 py-2.5" {...({ dataSet: { closed: '' } } as object)}>
-            <Icon name="alert-circle" size={14} tone="muted" />
-            <Text variant="caption" tone="muted" className="min-w-0 flex-1">
-              {closedNotice(closed, state.me?.human)}
-            </Text>
-          </View>
+        <View className="px-3" style={composerStyle} {...({ dataSet: { closed: '' } } as object)}>
+          <NoticeStrip icon="alert-circle" title={closedNotice(closed, state.me?.human)} />
         </View>
       ) : tab === 'chat' ? (
         <View className="gap-1 px-3" style={composerStyle}>
           {/* someone knocking at this conversation: let them in here (Invitations.tsx, KnockCard) */}
           <KnocksAt topic={topic} conv={convId ?? 'main'} />
+          {/* nobody answers here: why, and the one thing to do about it */}
+          <SilenceStrip topic={topic} onSetup={onSetup} />
           {/* a guest the owner has not let use the agents: they talk, the agents wait (room.mayWake) */}
           {state.details[topic ?? '']?.canWake === false ? (
             <Text variant="micro" tone="subtle" className="px-1" testID="guest-no-wake">
