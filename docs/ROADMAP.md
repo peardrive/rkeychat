@@ -1103,6 +1103,28 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Moving an account to a new key: built, and proven on practice devices** (2026-12-11, Guy: "build 3 virtual
+  devices, do a normal account creation with one as root, create a bunch of rooms and projects. then "lose" the
+  root key, and do the migration to get all of the rooms, spaces, agents, and the rest updated and synced to a new
+  set of devices with one of the old keys as the new root. Without losing any data."). Pieces 3 to 6 of "Moving an
+  account to a new key, and seeing the account as a tree" under Next, and 7 for agents on a device that follows
+  (commit 9c327f1; the phone's copy of the daemon on `mobile`). Never run on a real device: that run is Guy's.
+  Seen: `node scripts/proof-account-move.mjs`, three runs in a row with every one of its 123 checks passing, the
+  move made through the Account page on the practice phone; 305 daemon tests, 287 + 55 in the shell.
+  1. **The move**: the key the device already has becomes the account key; each project gets a new member list and
+     a new space beside the old ones, joined by a signed statement. A project that cannot be moved stays whole on
+     the old key, the page says how many are left, and "Move it too" takes them.
+  2. **Another device of the account** is asked "was this you?" with the same six digits, and follows with its
+     agents. **A friend** sees "is changing their account key" and verifies once per person.
+  3. **The lost computer comes back as a new device**: what was in its folder is moved aside and kept, it signs
+     in the normal way and finds the records and files it already had without fetching them again.
+  4. **Six faults the proof found**, each with its test and four with a lesson. Three are older than the move: a
+     guest who joined by an invitation never got the project; two changes to a space's read list at once broke
+     its signature for good; a shared file stayed "Not downloaded" until another device connected. Three are the
+     move's own: a move cut off before it was said; a move that could not be finished from the page; a phone with
+     a key of its own never offered "This key is lost…".
+  Not seen: the real network, the phone's own daemon (Bare), 22 projects in one move, a device on an older version.
+
 - **Links in a conversation: a pasted address is a link, a tap opens the browser, a pearcore link is a block**
   (2026-12-11, phone memo `2026-12-11T14-37-46`; Guy: "if there's a link ... I want to be able to click on it, tap
   on it, and open it in a browser", and of a space's link: "it should show up as a blob, like a block ... if it's a
