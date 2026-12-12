@@ -91,6 +91,48 @@ export function newConfig ({ name = hostname().split('.')[0].toLowerCase(), port
   }
 }
 
+// A config that cannot start a device: it parses, and this device's own keys are not in it. That is what was left
+// on 2026-12-11 when a test's made-up config was saved over a real one: a name, no pearcore login, no rooms.
+export const unusableConfig = (cfg) => !!cfg && typeof cfg === 'object' && !cfg.pearcore?.password
+
+/**
+ * A folder whose config lost its keys goes on as a NEW device (docs/moving-the-account-key.md, step 9). Explicit,
+ * never automatic: the person asked for it (`rkeychat init`, the first-run page). Nothing is deleted:
+ *  - a kept config that still has this device's keys stops it: putting that back is the better answer;
+ *  - pearcore's database (its account is under the lost login, so it can never be opened again) is moved aside,
+ *    beside where it was, under a dated name;
+ *  - the projects' records (rooms/), the settings and every project folder stay exactly where they are: when this
+ *    device is signed in again, each project finds its own records there;
+ *  - the config that was there is kept by the save, like any other.
+ * Comes back with the new config and what was found: { cfg, aside, records }.
+ */
+export function startAsNewDevice ({ name, port } = {}) {
+  const there = loadConfig()
+  if (!unusableConfig(there)) throw new Error('this device is already set up')
+  const dir = dataDir()
+  const kept = join(dir, KEPT)
+  for (const f of existsSync(kept) ? readdirSync(kept).filter((n) => n.endsWith('.json')) : []) {
+    if (!unusableConfig(parseOrNull(readOrNull(join(kept, f))) ?? {})) throw new Error(`a config with this device's keys was kept (${join(kept, f)}). Put it back as config.json instead of starting as a new device: nothing was changed`)
+  }
+  let at = Date.now(); try { at = Math.floor(statSync(path()).mtimeMs) } catch {}
+  let records = 0
+  try { records = readdirSync(join(dir, 'rooms')).filter((n) => existsSync(join(dir, 'rooms', n, 'log.jsonl'))).length } catch {}
+  let aside = null
+  if (existsSync(join(dir, 'pearcore'))) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    aside = join(dir, `pearcore-before-${stamp}`)
+    if (existsSync(aside)) throw new Error(`${aside} is already there: nothing was changed`)
+    renameSync(join(dir, 'pearcore'), aside)
+  }
+  const cfg = newConfig({ name, port })
+  cfg.before = { at, records, aside }
+  try { saveConfig(cfg) } catch (err) {
+    if (aside) { try { renameSync(aside, join(dir, 'pearcore')) } catch {} } // put back: this start did not happen
+    throw err
+  }
+  return { cfg, aside, records }
+}
+
 // v0.0.1 configs had a single `room`; move it into `rooms` in place.
 export function migrate (cfg) {
   if (!cfg.rooms) cfg.rooms = []

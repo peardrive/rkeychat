@@ -20,15 +20,17 @@ import { DOWNLOAD_MODES, downloadRule } from './file-keep.js'
 import { writeManifest } from './app-space.js'
 import { EventEmitter } from 'node:events'
 import { createCore } from 'pearcore/src/core.js'
-import { Chain, generate, consent, enroll } from 'rkey'
-import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, readKeyFile } from './config.js'
+import { Chain, generate, consent, enroll, signerFromSecret } from 'rkey'
+import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, readKeyFile, unusableConfig } from './config.js'
 import { RoomStore } from './store.js'
-import { Room, DEVICE_REMOVED, SIGNED_OUT } from './room.js'
+import { Room, DEVICE_REMOVED, SIGNED_OUT, deviceOf } from './room.js'
 import { AgentRunner, askSettings } from './agents.js'
 import { parseTools, resolveTools, describeTools } from './tools.js'
 import { providerSettings, checkPermissionMode, checkModel, checkProviderName, checkBaseUrl, checkAutoLimit, describeProviders, describeRun, MODE_WORDS, PERMISSION_MODES } from './seat-settings.js'
 import { serve } from './server.js'
 import { roomCard, readCard } from './room-card.js'
+import { leaveSpace } from './space-ask.js'
+import { makeTakeover, chainFileOf, keyCode } from './account-move.js'
 import { cardFrom } from './old-room-code.js'
 import { SCOPES } from './proto.js'
 import { Login } from './login.js'
@@ -63,6 +65,13 @@ async function openCore (cfg) {
   return { core, device: deviceSigner(creds.secretKey) }
 }
 
+// The device a member list was started on: the first device its key let in (createRoom and a move both write the
+// device that holds the key as the list's first entry). { name, ref } or null.
+const holderOf = (chain) => { const op = chain?.entries.map((e) => e.op).find((o) => o?.t === 'enroll' && o.label?.startsWith('device:')); return op ? { name: op.label.slice(7), ref: op.key } : null }
+const signerOf = (k) => signerFromSecret('bip340', k.secretKey)
+// how lately a device must have been heard to count as here
+const HEARD = 5 * 60_000
+
 export class App extends EventEmitter {
   constructor ({ cfg, core, device }) {
     super()
@@ -96,7 +105,8 @@ export class App extends EventEmitter {
   // (Software key for now; a Satochip / Keycard signer drops in here later.)
   root () {
     if (!this.cfg.root) {
-      const k = generate('bip340')
+      const k = this.nextRoot ?? generate('bip340')
+      this.nextRoot = null
       this.cfg.root = { suite: 'bip340', secretKey: k.secretKey }
       saveConfig(this.cfg)
     }
@@ -109,7 +119,7 @@ export class App extends EventEmitter {
     // and a room without a space is deaf: it opens, but hears and sends nothing.
     const list = await this.core.space.list()
     for (const rcfg of this.cfg.rooms) {
-      if (!list.some((s) => s.topicHash === rcfg.topic)) {
+      if (!list.some((s) => s.topicHash === (rcfg.space ?? rcfg.topic))) {
         try { await this.core.space.join(rcfg.sharelink); console.log(`[${rcfg.name}] re-joined its space`) } catch (err) { console.error(`[${rcfg.name}] couldn't join its space:`, err.message) }
       }
       if (rcfg.pendingJoin) { delete rcfg.pendingJoin; saveConfig(this.cfg) }
@@ -175,6 +185,11 @@ export class App extends EventEmitter {
         console.log(`joined "${inv.name}" (invited via "${from}")`)
       } catch (err) { console.error('[invite]', err.message) }
     })
+    // a move of the account (docs/moving-the-account-key.md): asked here, followed here, or heard of on the mover
+    room.on('takeover', () => this.emit('account-changed'))
+    room.on('old-key', () => this.emit('account-changed'))
+    room.on('switch', (sw) => { this.#switchRoom(room, sw).catch((err) => { room.switching = false; console.error(`[account] ${rcfg.name}: could not follow the move:`, err.message) }) })
+    room.on('followed', (f) => this.#followed(room, f))
     await room.start()
     const runners = new Map()
     for (const [name, p] of Object.entries(participants)) {
@@ -194,7 +209,21 @@ export class App extends EventEmitter {
       if (room.closed() && !room.isOwner) { this.#roomClosed(room, 'its owner'); return }
       for (const r of requestsFor(room.projectRequests(), this.device.ref, { done: this.cfg.projectRequests ?? [], inflight: this.inflight })) this.#projectRequested(r.id, room)
     }, 500).unref?.()
+    // a project this device moved to its own key, and the record that tells everybody is not in it (the device
+    // was stopped between the two): it is made now
+    await this.#tellMove(room).catch((err) => console.error(`[account] ${rcfg.name}: the move is made here and could not be said to the others (${err.message}): said at the next start`))
     return room
+  }
+
+  // "This account moved to a new key", said in a project this device moved: the record every other device and
+  // person is asked by. Made once per move. The move is on this device's disk before it is said, so a device that
+  // stops in between would hold a moved project nobody was told about: every opening of the project looks.
+  async #tellMove (room) {
+    const last = room.cfg.before?.at(-1)
+    if (!last?.statement || !room.isOwner || last.statement.to !== room.cfg.root || !this.human) return false
+    if (room.store.ordered.some((r) => r.kind === 'control' && r.action === 'takeover' && r.move?.statement?.sig === last.statement.sig)) return false
+    await room.control(this.human, 'takeover', { move: { statement: last.statement, sharelink: room.cfg.sharelink } })
+    return true
   }
 
   // A project agent: a Claude Code conversation that lives in `dir`, with its own key
@@ -698,7 +727,17 @@ export class App extends EventEmitter {
     // record until the account's device has written the sign-out down: it is out all the same
     const signedIn = theirs.length > 0 && this.cfg.signedOut?.why !== SIGNED_OUT
     const out = signedIn ? null : this.cfg.signedOut ?? null
-    return { holdsKey: [...this.rooms.values()].some(({ room }) => room.isOwner), signedIn, name: this.human, rooms: theirs.length, out, agents: this.#agentsHere() }
+    const before = this.cfg.before ? { at: this.cfg.before.at, device: this.cfg.deviceName, folders: this.cfg.before.folders ?? null, records: this.cfg.before.records ?? 0 } : null
+    return {
+      holdsKey: [...this.rooms.values()].some(({ room }) => room.isOwner), signedIn, name: this.human, rooms: theirs.length, out, agents: this.#agentsHere(),
+      // moving the account to a new key (docs/moving-the-account-key.md)
+      canMove: !!this.human && theirs.some((room) => room.chain && !room.closed()),
+      holder: this.#holder(),
+      move: this.#moveView(),
+      changes: this.#keyChanges(),
+      before: before && !signedIn && !this.rooms.size ? before : null,
+      found: before && this.rooms.size ? this.#found() : null
+    }
   }
 
   /** The agents that run on this device, in the projects of an account another device holds: { here, locked, kept,
@@ -716,6 +755,337 @@ export class App extends EventEmitter {
       l.forEach((n) => locked.add(n)); o.forEach((n) => (left ? kept : here).add(n))
     }
     return { here: [...here].sort(), locked: [...locked].sort(), kept: [...kept].sort(), rooms }
+  }
+
+  // ---------- moving the account to a new key (docs/moving-the-account-key.md) ----------
+  //
+  // Guy, 2026-12-11: "kicking out the MacBook key as a part of this account, having my phone become the new root
+  // key for the account, and then signing back in with my MacBook". The device that held the account key is lost;
+  // a device that is in the account takes the account over with a key of its own. Per project: a new member list
+  // under that key, in a new space (only the device that made a space can let anyone into it, and that device is
+  // the lost one), with a signed statement that says where the new list takes over from the old one. Nothing is
+  // deleted anywhere: the old list, the old space and every record stay, and what was said under the old list is
+  // still read against it (room.trust). Every other device, and every other person, follows only by its own
+  // person's yes (moveAnswer, keyChange).
+
+  /** What a move would carry, read before anything is written: { holder, owned, conversations, files, guest,
+   *  newKey, code, people, devices, agents }. The new key is the one this device already holds (it made a project
+   *  of its own once), or one made now and kept in memory until the yes. */
+  movePlan () {
+    const { rooms, holder } = this.#moveRooms()
+    const key = this.cfg.root ? rootSigner(this.cfg).ref : signerOf(this.nextRoot ??= generate('bip340')).ref
+    const me = this.human
+    const devices = new Map(); const people = new Set(); const here = new Set(); const wait = new Set(); const fresh = new Set()
+    let conversations = 0; let files = 0; let seen = null; let online = false
+    for (const room of rooms) {
+      conversations += room.conversations().length
+      files += room.files().length
+      const p = room.presence.get(holder.ref)
+      if (p) { seen = Math.max(seen ?? 0, p.ts); online ||= Date.now() - p.ts < HEARD }
+      for (const m of room.members()) {
+        if (m.status !== 'active') continue
+        if (m.label?.startsWith('device:')) {
+          const name = m.label.slice(7)
+          if (name === holder.name || !room.ownDevices().some((d) => d.ref === m.ref)) continue
+          const d = devices.get(name) ?? { name, online: false, here: m.ref === this.device.ref, agents: new Set() }
+          const hp = room.presence.get(m.ref)
+          d.online ||= d.here || !!(hp && Date.now() - hp.ts < HEARD)
+          devices.set(name, d)
+        } else if (m.name !== me && m.scope.includes(SCOPES.admin)) people.add(m.name)
+        else if (m.name !== me && m.device) (m.device === holder.name ? fresh : m.device === this.cfg.deviceName ? here : wait).add(m.name)
+      }
+      for (const d of devices.values()) for (const n of room.othersOn(room.members().find((m) => m.label === `device:${d.name}`)?.ref)) d.agents.add(n)
+    }
+    const guest = [...this.rooms.values()].filter(({ room }) => !room.isOwner && !rooms.includes(room)).length
+    return {
+      holder: { name: holder.name, key: rooms[0].cfg.root, online, seen },
+      owned: rooms.length, conversations, files, guest,
+      newKey: key, code: keyCode(key),
+      people: [...people].sort(),
+      devices: [...devices.values()].map((d) => ({ name: d.name, online: d.online, ...(d.here ? { here: true } : {}), agents: [...d.agents].sort() })).sort((a, b) => (!!b.here - !!a.here) || a.name.localeCompare(b.name)),
+      agents: { here: [...here].sort(), wait: [...wait].filter((n) => !here.has(n)).sort(), fresh: [...fresh].filter((n) => !here.has(n) && !wait.has(n)).sort() }
+    }
+  }
+
+  // The projects of the account this device is in without holding its key, and the device that key is on: the one
+  // the list was started on (createRoom writes that device as the list's first entry). `retire`: that device's name.
+  #moveRooms (retire = null) {
+    const all = this.#accountRooms().filter((room) => room.chain && !room.closed())
+    if (!this.human || !all.length) throw new Error([...this.rooms.values()].some(({ room }) => room.isOwner) ? 'this device holds the account key: there is nothing to move' : 'this device is not in an account')
+    const groups = new Map()
+    for (const room of all) { const g = groups.get(room.cfg.root) ?? []; g.push(room); groups.set(room.cfg.root, g) }
+    const found = [...groups.values()].map((rooms) => ({ rooms, holder: holderOf(rooms[0].chain) })).filter((g) => g.holder)
+    const g = retire ? found.find((x) => x.holder.name === retire) : found.sort((a, b) => b.rooms.length - a.rooms.length)[0]
+    if (!g) throw new Error(retire ? `the account key is not on ${retire}` : 'the device that holds the account key is not named in these projects')
+    return g
+  }
+
+  /** Move the account to this device's key. `retire`: the name of the device the old key is on, said by the
+   *  person (typed by hand on the page): the move is refused when the key is not there. Comes back with what moved. */
+  async moveAccount ({ retire, to = null } = {}) {
+    if (to && to !== this.cfg.deviceName) throw new Error('making the new key on another device is not built yet: start the move on the device that is to hold the key')
+    if (!retire) throw new Error('which device is the lost key on? Its name is asked for, so a move is never made by a slip')
+    const { rooms, holder } = this.#moveRooms(String(retire))
+    if (this.moving) throw new Error('a move is being made on this device right now')
+    this.moving = true
+    try {
+      const root = this.root()
+      // the key is read back from the disk before anybody is told (case 12: the save was cut off)
+      if (loadConfig()?.root?.secretKey !== this.cfg.root.secretKey) throw new Error('the new account key could not be read back from this device: nothing was changed, nobody was told')
+      const moved = []; const failed = []
+      for (const room of rooms) {
+        try { moved.push(await this.#moveRoom(room, root, holder)) } catch (err) { failed.push(room.cfg.name); console.error(`[account] ${room.cfg.name}: the move could not be made, the project stays on the old key:`, err.message) }
+      }
+      if (!moved.length) throw new Error(`no project could be moved (${failed.join(', ')}): nothing was changed`)
+      console.log(`[account] this device now holds the account key: ${moved.length} project${moved.length === 1 ? '' : 's'} moved from the key on ${holder.name}${failed.length ? `; not moved: ${failed.join(', ')}` : ''}`)
+      this.emit('account-changed'); this.emit('rooms-changed')
+      return { moved, failed, from: holder.name, key: root.ref, code: keyCode(root.ref) }
+    } finally { this.moving = false }
+  }
+
+  // One project: the new space, the statement, the new list with this device and what runs on it, the files on
+  // disk, then the room opened again on them, and the record that tells everybody else.
+  async #moveRoom (room, root, holder) {
+    const topic = room.topic
+    const rcfg = this.cfg.rooms.find((x) => x.topic === topic)
+    const old = room.chain
+    const r = root.ref
+    if (old.root === r) throw new Error('already on this key')
+    const all = old.state.members()
+    // what does not come along: the old key, the lost device, everything that ran on it, and an account (an
+    // agent's own) whose every key was there
+    const retire = new Set([old.root, holder.ref])
+    for (const m of all) if (m.depth > 0 && deviceOf(m.label) === holder.name) retire.add(m.ref)
+    for (const m of all) {
+      if (m.depth === 0 || retire.has(m.ref)) continue
+      const under = all.filter((k) => k.parent === m.ref)
+      if (under.length && under.every((k) => retire.has(k.ref))) retire.add(m.ref)
+    }
+    const me = this.device.ref.slice(8)
+    const space = await this.core.space.create({ spaceName: `rkeychat:${rcfg.name}`, permissionRead: false, readWhitelist: [me], permissionBroadcast: false, broadcastWhitelist: [me] })
+    const info = room.appInfo()
+    const was = { ...rcfg }
+    try {
+      const statement = await makeTakeover(root, { room: topic, from: { root: old.root, seq: old.seq, head: old.head }, space: space.topicHash, retire: [...retire] })
+      const chain = await Chain.create(root, { label: 'root' })
+      await chain.append(await enroll(root, { root: r, key: this.device.ref, consent: await consent(this.device, r), scope: ['bind', SCOPES.host], label: `device:${this.cfg.deviceName}` }), root)
+      for (const [pname, p] of Object.entries(this.participants)) {
+        if (!old.state.isActive(p.signer.ref)) continue // in the new list: who was in the old one, nobody else
+        const role = p.role === 'human' ? SCOPES.admin : SCOPES.agent
+        if (p.account && p.account.ref !== r) {
+          await chain.append(await enroll(root, { root: r, key: p.account.ref, consent: await consent(p.account, r), scope: ['bind', SCOPES.chat, role, 'delegate'], label: pname }), root)
+          await chain.append(await enroll(p.account, { root: r, key: p.signer.ref, consent: await consent(p.signer, r), scope: ['bind', SCOPES.chat, role], label: `${pname}@${this.cfg.deviceName}` }), root)
+        } else {
+          await chain.append(await enroll(root, { root: r, key: p.signer.ref, consent: await consent(p.signer, r), scope: ['bind', SCOPES.chat, role], label: p.role === 'human' ? `${pname}@${this.cfg.deviceName}` : pname }), root)
+        }
+      }
+      const next = { ...rcfg, sharelink: space.sharelink, root: r, space: space.topicHash, before: [...(rcfg.before ?? []), { root: rcfg.root, space: rcfg.space ?? rcfg.topic, sharelink: rcfg.sharelink, statement }] }
+      // on disk first: the new list in a file of its own (the old one is never written over), what waited for the
+      // old key set aside, then the config. A stop between two of these leaves the project on the old key, whole.
+      room.store.writeJSON(chainFileOf(next, r), chain.toJSON())
+      this.#pendingAside(room.store)
+      Object.assign(rcfg, next)
+      saveConfig(this.cfg)
+    } catch (err) {
+      // the project stays on the old key, whole. The space made for the move is empty and nobody was told of it:
+      // it is left again, so that a second try does not leave one behind each time
+      for (const k of Object.keys(rcfg)) delete rcfg[k]
+      Object.assign(rcfg, was)
+      await leaveSpace(this.core, space).catch(() => {})
+      throw err
+    }
+    const now = await this.#reopen(topic) // opening it says the move to everybody else (#tellMove)
+    const kind = rcfg.folder || info?.role === 'project' ? 'project' : 'chat'
+    now.space().then((sp) => sp && writeManifest(this.core, sp, { kind, name: rcfg.name, home: rcfg.folder ? { device: this.device.ref, name: this.cfg.deviceName } : info?.home ?? null })).catch((err) => console.error(`[${rcfg.name}] manifest:`, err.message))
+    console.log(`[account] ${rcfg.name}: moved to the key on this device (${retire.size} key${retire.size === 1 ? '' : 's'} of ${holder.name} left behind)`)
+    return rcfg.name
+  }
+
+  // What waited for the old key's signature (a member's own leaving, not yet written down) belongs to the old
+  // list: kept beside it, never dropped.
+  #pendingAside (store) {
+    const pend = store.readJSON('pending.json', [])
+    if (pend.length) store.writeJSON('pending-before.json', [...store.readJSON('pending-before.json', []), ...pend])
+    store.writeJSON('pending.json', [])
+  }
+
+  // Close a room and open it again from what is on disk (its list or its space changed under it).
+  async #reopen (topic) {
+    const r = this.rooms.get(topic)
+    if (r) { for (const runner of r.runners.values()) runner.stop?.(); r.room.stop(); this.rooms.delete(topic) }
+    const room = await this.#open(this.cfg.rooms.find((x) => x.topic === topic))
+    this.emit('rooms-changed')
+    return room
+  }
+
+  // This device's person said yes to a move, and the new list arrived with this device in it: the project goes
+  // over to it here. Checked first: the link opens the space the signed statement names, nothing else.
+  async #switchRoom (room, { wish, entries }) {
+    const topic = room.topic
+    const rcfg = this.cfg.rooms.find((x) => x.topic === topic)
+    const st = wish.statement
+    if (!rcfg || this.rooms.get(topic)?.room !== room || rcfg.root !== st.from.root) { room.switching = false; return }
+    const has = async () => (await this.core.space.list()).some((s) => s.topicHash === st.space)
+    if (!(await has())) await this.core.space.join(wish.sharelink)
+    if (!(await has())) throw new Error('the link that came with the move does not open the space its statement names')
+    const next = { ...rcfg, sharelink: wish.sharelink, root: st.to, space: st.space, before: [...(rcfg.before ?? []), { root: rcfg.root, space: rcfg.space ?? rcfg.topic, sharelink: rcfg.sharelink, statement: st }] }
+    room.store.writeJSON(chainFileOf(next, st.to), entries)
+    this.#pendingAside(room.store)
+    Object.assign(rcfg, next)
+    saveConfig(this.cfg)
+    room.markMoved(st.sig)
+    await this.#reopen(topic)
+    console.log(`[account] ${rcfg.name}: this device followed the move to the key on ${wish.device || 'another device'}`)
+    this.emit('account-changed')
+  }
+
+  // On the device that made the move: a device or a person followed in one project. What it said it checked is
+  // kept with the project. One of the account's own devices is then let into the projects this device owned
+  // before the move too (it follows the moved ones by itself, one by one).
+  #followed (room, f) {
+    try { room.store.writeJSON('followed.json', [...room.store.readJSON('followed.json', []).filter((x) => x.device !== f.device), { device: f.device, name: f.name, owner: !!f.owner, proofs: f.proofs ?? [], at: Date.now() }]) } catch {}
+    this.emit('account-changed')
+    if (!f.owner) return
+    ;(async () => {
+      for (const { room: target } of [...this.rooms.values()]) {
+        if (!target.isOwner || target === room || target.movedMembers().some((m) => m.ref === f.device && m.state !== 'retired')) continue
+        await this.enrollOwnDevices(target).catch((err) => console.error(`[${target.cfg.name}] couldn't add your other devices:`, err.message))
+      }
+    })()
+  }
+
+  /** This device's person answers a move another device of the account made: follow it (with what runs here), or
+   *  "it was not me". `to`: the start of the new key, when two moves are waiting. */
+  async moveAnswer ({ follow, to = null } = {}) {
+    const hits = []
+    for (const { room } of this.rooms.values()) for (const w of room.moves) if (!w.done && this.#ownersDevice(room) && (!to || w.statement.to.startsWith(to) || w.statement.to.split(':')[1].startsWith(to))) hits.push({ room, w })
+    if (!hits.length) throw new Error('no move is waiting for an answer on this device')
+    const key = hits.sort((a, b) => b.w.at - a.w.at)[0].w.statement.to
+    if (follow && hits.some(({ room }) => room.isOwner)) throw new Error('the key this move leaves behind is on this device: it cannot follow. If the move was not yours, remove the device that made it; the key here still decides')
+    for (const { room, w } of hits) if (w.statement.to === key) room.answerMove(key, { answer: follow ? 'follow' : 'refused' })
+    console.log(`[account] this device ${follow ? 'follows the move of the account to a new key' : 'refused a move of the account: "it was not me"'}`)
+    this.emit('account-changed')
+    return this.account()
+  }
+
+  /** Another person's account moved to a new key. This device's person lets it in ({ allow, proofs }), refuses it,
+   *  or takes the answer back ({ undo }) while the project has not gone over yet. */
+  async keyChange ({ who, allow = false, refuse = false, undo = false, proofs = [] } = {}) {
+    const hits = []
+    for (const { room } of this.rooms.values()) for (const w of room.moves) if (w.name === who && !room.isOwner && !this.#ownersDevice(room)) hits.push({ room, w })
+    if (!hits.length) throw new Error(`no new key of @${who} is waiting here`)
+    const open = hits.filter(({ w }) => !w.done)
+    if (undo && !open.length) throw new Error(`the projects of @${who} already went over to the new key on this device: taking that back is not built yet`)
+    const answer = undo ? 'asked' : allow ? 'follow' : refuse ? 'refused' : null
+    if (!answer) throw new Error('allow, refuse or undo')
+    for (const { room, w } of open) room.answerMove(w.statement.to, { answer, proofs })
+    console.log(`[account] the new key of @${who}: ${answer === 'follow' ? `let in (${proofs.length ? proofs.join(', ') : 'nothing checked'})` : answer === 'refused' ? 'refused' : 'the answer was taken back'}`)
+    this.emit('account-changed')
+    return this.account()
+  }
+
+  // The move as this device sees it, for the Account page: one it made, or one it was asked about.
+  #moveView () {
+    const rooms = [...this.rooms.values()].map((r) => r.room)
+    const me = this.human
+    const made = rooms.filter((room) => room.isOwner && room.before.length)
+    const asked = rooms.flatMap((room) => (room.isOwner && room.before.length) || !this.#ownersDevice(room) ? [] : room.moves.map((w) => ({ room, w })))
+    if (!made.length && !asked.length) return null
+    let st, here, to, from, mine
+    if (made.length) {
+      st = made.map((room) => room.before.at(-1).statement).sort((a, b) => b.ts - a.ts)[0]
+      mine = made.filter((room) => room.before.at(-1).statement.to === st.to)
+      here = 'made'; to = this.cfg.deviceName; from = holderOf(mine[0].before.at(-1).chain)?.name ?? ''
+    } else {
+      const last = asked.sort((a, b) => b.w.at - a.w.at)[0].w
+      st = last.statement
+      const same = asked.filter(({ w }) => w.statement.to === st.to)
+      mine = same.map(({ room }) => room)
+      here = same.some(({ w }) => w.answer === 'asked') ? 'asked' : same.some(({ w }) => w.answer === 'refused') ? 'refused' : 'followed'
+      to = last.device || ''
+      const room = mine[0]
+      from = holderOf(room.before.at(-1)?.chain ?? room.chain)?.name ?? ''
+    }
+    const devices = new Map(); const people = new Map(); let conversations = 0; let files = 0
+    for (const room of mine) {
+      conversations += room.conversations().length; files += room.files().length
+      if (!room.before.length) continue
+      const moved = room.movedMembers()
+      const told = new Map(room.store.readJSON('followed.json', []).map((x) => [x.name, x]))
+      const own = new Set(moved.filter((m) => !m.isDevice && m.human && m.name === me && m.parent === room.before.at(-1).root).map((m) => m.device))
+      for (const m of moved) {
+        if (m.state === 'retired') continue
+        if (m.isDevice) {
+          if (!own.has(m.device) || m.ref === this.device.ref) continue
+          const p = room.presence.get(m.ref); const online = !!(p && Date.now() - p.ts < HEARD)
+          const d = devices.get(m.device) ?? { name: m.device, online: false, state: 'moved', agents: new Set() }
+          d.online ||= online
+          if (m.state === 'waiting') d.state = 'asked'
+          devices.set(m.device, d)
+        } else if (m.human && m.name !== me) {
+          const row = people.get(m.name) ?? { name: m.name, state: 'allowed' }
+          if (m.state === 'waiting') row.state = 'waiting'
+          const t = [...told.values()].find((x) => !x.owner && moved.some((k) => k.name === m.name && k.device === x.name))
+          if (t?.proofs?.length) row.proofs = t.proofs
+          people.set(m.name, row)
+        }
+      }
+      for (const m of moved) if (!m.isDevice && !m.human && m.state !== 'retired' && devices.has(m.device)) devices.get(m.device).agents.add(m.name)
+    }
+    return {
+      at: st.ts, to, from, oldKey: st.from.root, newKey: st.to, code: keyCode(st.to), here,
+      devices: [...devices.values()].map((d) => ({ name: d.name, online: d.online, state: d.state === 'asked' && !d.online ? 'away' : d.state, agents: [...d.agents].sort() })),
+      people: [...people.values()],
+      // `left`: projects of the account still on the old key on the device that made the move (it was stopped
+      // part way, or a project could not be moved): the same move, made again, takes them
+      projects: { owned: mine.length, guest: 0, conversations, files, ...(here === 'made' ? { left: rooms.filter((room) => !room.isOwner && room.cfg.root === st.from.root && this.#ownersDevice(room) && room.chain && !room.closed()).length } : {}) }
+    }
+  }
+
+  // Other people's accounts that moved to a new key, as they wait here: one line per new key.
+  #keyChanges () {
+    const out = new Map()
+    for (const { room } of this.rooms.values()) {
+      if (room.isOwner || this.#ownersDevice(room)) continue
+      for (const w of room.moves) {
+        const row = out.get(w.statement.to) ?? { who: w.name, at: w.at, device: w.device || '', oldKey: w.statement.from.root, newKey: w.statement.to, code: keyCode(w.statement.to), rooms: 0, state: 'allowed' }
+        row.rooms++
+        if (w.answer === 'refused') row.state = 'refused'
+        else if (w.answer !== 'follow' && row.state !== 'refused') row.state = 'held'
+        if (w.proofs?.length) row.proofs = w.proofs
+        out.set(w.statement.to, row)
+      }
+    }
+    return [...out.values()].sort((a, b) => b.at - a.at)
+  }
+
+  // The device the account key is on, as far as this device can read it: the one each list was started on.
+  #holder () {
+    const acct = this.#accountRooms().find((room) => room.chain)
+    if (acct) {
+      const h = holderOf(acct.chain)
+      if (!h) return null
+      const online = this.#accountRooms().some((room) => { const p = room.presence.get(h.ref); return !!(p && Date.now() - p.ts < HEARD) })
+      return { name: h.name, here: false, online }
+    }
+    return [...this.rooms.values()].some(({ room }) => room.isOwner) ? { name: this.cfg.deviceName, here: true, online: true } : null
+  }
+
+  /** What a device that came back as a new one found on its own disk, once it is signed in again: per project the
+   *  folder, the files of its conversations and how many of them are already here. */
+  #found () {
+    const b = this.cfg.before
+    if (!b) return null
+    const projects = []; let missingBytes = 0
+    for (const { room } of this.rooms.values()) {
+      const rcfg = this.cfg.rooms.find((x) => x.topic === room.topic)
+      if (!rcfg?.foundHere) continue
+      const files = room.files()
+      const here = files.filter((a) => room.localFile(a.hash))
+      for (const a of files) if (!room.localFile(a.hash)) missingBytes += Number(a.size) || 0
+      projects.push({ name: rcfg.name, folder: rcfg.folder ?? null, files: files.length, here: here.length, checked: true })
+    }
+    return { state: 'done', projects, missingBytes, aside: b.aside ?? '' }
   }
 
   /** The projects this device holds as one of the owner's devices, without being the one that holds the key. */
@@ -1294,8 +1664,10 @@ export class App extends EventEmitter {
     const inv = readCard(card)
     if (this.rooms.has(inv.topic)) throw new Error(`already in "${inv.name}"`)
     const rcfg = { ...inv, dir: `rooms/${inv.topic.slice(0, 16)}` }
+    // a device that came back as a new one (config.js startAsNewDevice) still holds this project's records
+    if (this.cfg.before && existsSync(join(dataDir(), rcfg.dir, 'log.jsonl'))) rcfg.foundHere = true
     const list = await this.core.space.list()
-    if (!list.some((s) => s.topicHash === rcfg.topic)) await this.core.space.join(rcfg.sharelink)
+    if (!list.some((s) => s.topicHash === (rcfg.space ?? rcfg.topic))) await this.core.space.join(rcfg.sharelink)
     this.cfg.rooms.push(rcfg)
     saveConfig(this.cfg)
     const room = await this.#open(rcfg)
@@ -1310,6 +1682,7 @@ export class App extends EventEmitter {
 export async function bootDaemon ({ createRoomName } = {}) {
   const loaded = loadConfig()
   if (!loaded) throw new Error('no config — run `rkeychat init` first')
+  if (unusableConfig(loaded)) throw new Error(`the config in ${dataDir()} cannot start this device: its keys are not in it. Nothing was changed. To go on as a new device (the projects' records and folders here are kept, the old database is moved aside): rkeychat init --name NAME --human YOU, then sign in from a device of the account`)
   const cfg = migrate(loaded)
   const { core, device } = await openCore(cfg)
   const app = new App({ cfg, core, device })
