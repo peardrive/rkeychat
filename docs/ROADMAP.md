@@ -447,6 +447,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      Guy's shows "Update to X". Open for Guy: whether the installers reach the Linux machine and the Mini through
      the channel Space itself (public: anyone with the link reads it, which is the case today) or through a private
      Space of his three machines; and (b) to (d) need the PearDrive session and his other two machines.
+  6. **The key that signs releases is not one device's key** (found 2026-12-11, when Guy answered "release" for
+     the version that carries the account move). Today: the publisher every installed copy accepts
+     (`DEFAULT_CHANNEL.publisher`, src/updates.js) is the MacBook's device key, and the channel Space is owned by
+     that key. Both were in the MacBook's config, overwritten on 2026-12-11 (lesson
+     `a-test-run-by-itself-overwrote-the-real-config`). So no release can reach a copy already out, by any means:
+     a record from another key is refused, and the Space cannot be made again without its owner's key (piece 2
+     above no longer holds). `npm run release` was not run. Wanted: (a) a signing key for releases that is kept
+     where the other keys that cannot be made again are kept, outside any device's data folder, with the same three
+     rules (read first, beside and rename, keep the one before); (b) a new channel under it, baked into the next
+     version; (c) every copy out takes that version by hand, once, and the page of an older copy can never say so:
+     each person has to be told. Open for Guy: which key signs (a key of its own in the keys folder, the account
+     key, or the new device key again); and whether the copies should accept a second key from now on, so that
+     losing one does not end the channel a second time.
 
 - **A quit that cannot get stuck** (2026-12-09, found while shipping 0.3.22). Today: on quit the desktop app gives
   its daemon three seconds to stop and then quits; after that Node waits, with no limit, for every open handle to
