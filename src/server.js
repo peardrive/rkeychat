@@ -486,8 +486,9 @@ export function serve ({ app }) {
     'POST /api/claude/logout': () => claude.logout(),
     // first-run setup: what is done, and the device's choices (which agent new seats run on; the flow is finished)
     // in-app updates (docs/updates.md): the channel's state, the versions on it, one release in full; check, download,
-    // install (the desktop app swaps itself), the channel's link/publisher/folder; the publisher's record signing and
-    // the folder registered in the Space (scripts/release.mjs)
+    // install (the desktop app swaps itself), the channel's link/publisher/folder; a record signed with this device's
+    // key (a channel of one's own), the folder registered in the Space (scripts/release.mjs), and the channel's Space
+    // alone, made before the first ship under a new channel (scripts/release-key.mjs channel)
     'GET /api/updates': () => updates.state(),
     'GET /api/updates/release': (req, res, url) => { const r = updates.release(url.searchParams.get('id')); need(r, 'no such release', 404); return r },
     'POST /api/updates/check': () => updates.check(),
@@ -496,6 +497,7 @@ export function serve ({ app }) {
     'POST /api/updates/channel': async (req) => updates.setChannel(await body(req)),
     'POST /api/updates/record': async (req) => { const { record } = await body(req); need(record && typeof record === 'object', 'record required'); return updates.record(record) },
     'POST /api/updates/publish': async (req) => updates.publish(await body(req)),
+    'POST /api/updates/space': () => updates.makeSpace(),
     'GET /api/setup': () => setupInfo(),
     'POST /api/setup': async (req) => {
       const { agent, done } = await body(req)
