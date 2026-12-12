@@ -102,6 +102,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
       accept"**
   First step when he says go: piece 0, then pieces 1 to 3 drawn as practice scenes on the live dev page
   (`?scene=`), walked on the phone, then built on the practice profile.
+  **Drawn 2026-12-12, on the fake daemon only (nothing of it is in the daemon yet):** three practice scenes,
+  Account › Practice scenes, for Guy to walk on the phone and answer with a debug note.
+  - **5, "The agents come back"** (`?scene=agents`, this page is the MacBook): Account shows "Agents found on this
+    computer", each with its project and the folder its key is in, waiting for the phone; after twelve seconds the
+    phone has seen the computer and each agent is signed in, in turn, with a toast and an **Undo**; a key no project
+    knows is listed and left alone. Its conversations say "@peardrive is coming back" above the field meanwhile.
+  - **6, "The phone is told"** (`?scene=told`, this page is the phone): Home says "3 agents are back in their
+    projects", with Review; Account › "Agents your computers signed in" has an Undo per agent (then "Allow again")
+    and a switch per computer, "may sign its agents in".
+  - **7, "Nobody answers"** (`?scene=silent`): five projects, each silent for another reason, each saying why above
+    the field and under Seats in the project's settings, with the one thing to do: no agent (Add agent: the flow
+    opens at its last step, named after the project, in the project's folder, and the button says **Go**) ·
+    stopped, with what it said (Start again) · Claude signed out on this computer (Sign in) · forgotten by this
+    computer (Bring it back) · its computer is off (which one, since when; nothing to press).
+  - New project (answer (d)): the review line names the agent the project starts with and where it runs, before
+    the people; the step under it says it is the account's default and how to change it or start with none.
+  The pieces: `NoticeStrip` (staged for PearKit; the "closed" line of a conversation is drawn with it too),
+  `SilenceStrip`, `AccountAgents`, the words in `app/src/store/silence.ts`. What the daemon will have to say for
+  them is typed in `app/src/types.ts` (`Silence`, `FoundAgent`, `AgentNotice`, `AgentSigner`) and routed in
+  `app/src/api.ts` (`agentBack`, `agentNotice`, `agentSigner`, `agentStart`); a daemon that says nothing of them
+  shows none of it. Found on the way, for PearKit: `Toggle` says on or off by colour only on the web (no
+  `aria-checked`). Next: Guy's walk and note; then pieces 1 to 3 on the practice profile; the picture of (c) is
+  given to him before any code for it.
 - **Moving an account to a new key, and seeing the account as a tree** (2026-12-11, Guy's spoken memo after the
   MacBook's config was lost: "we have all the data. The keys don't really matter in this scenario. What does matter
   is the setup of the agents and the connection to the projects and the recovery of the conversations. However, on
