@@ -21,7 +21,7 @@ import { writeManifest } from './app-space.js'
 import { EventEmitter } from 'node:events'
 import { createCore } from 'pearcore/src/core.js'
 import { Chain, generate, consent, enroll, signerFromSecret } from 'rkey'
-import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, readKeyFile, unusableConfig } from './config.js'
+import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, agentKeyAt, agentKeyFileIn, agentLivingIn, readKeyFile, unusableConfig } from './config.js'
 import { RoomStore } from './store.js'
 import { Room, DEVICE_REMOVED, SIGNED_OUT, deviceOf } from './room.js'
 import { AgentRunner, askSettings } from './agents.js'
@@ -240,7 +240,7 @@ export class App extends EventEmitter {
     if (this.cfg.participants[name]) throw new Error(`there is already a participant called ${name} on this device`)
     dir = resolve(String(dir ?? '').trim() || process.cwd())
     if (!existsSync(dir)) throw new Error(`no such folder: ${dir}`)
-    const keyFile = join(dir, '.rkeychat', 'agent.json')
+    const keyFile = agentKeyFileIn(dir)
     // `tools` is what it may do without asking (src/tools.js): a preset name, or a list.
     // Unset means the lab preset; `none` is the old behaviour (ask, so headless: refuse).
     tools = parseTools(tools)
@@ -253,6 +253,8 @@ export class App extends EventEmitter {
     // nothing leaves the seat on this computer's login
     const chosen = loadSettings().agent
     if (chosen && chosen !== 'claude' && this.cfg.providers?.[chosen]) bridge.provider = chosen
+    // the agent that already lives in this folder comes back under its own key (src/config.js, addParticipant)
+    const kept = !!agentKeyAt(keyFile)
     addParticipant(this.cfg, name, { role: 'agent', bridge, keyFile })
     saveConfig(this.cfg)
     // the key is a secret: keep it out of the project's git history
@@ -276,7 +278,7 @@ export class App extends EventEmitter {
       }
     }
     this.emit('agents-changed')
-    return { name, dir, keyFile, ref: p.signer.ref, account: p.account?.ref ?? null, enrolled, tools: describeTools(tools), via, engine, ...(cleanProfile ? { profile: cleanProfile } : {}) }
+    return { name, dir, keyFile, ref: p.signer.ref, account: p.account?.ref ?? null, enrolled, kept, tools: describeTools(tools), via, engine, ...(cleanProfile ? { profile: cleanProfile } : {}) }
   }
 
   // How long an agent's ask waits for a person: per seat (its bridge), else the device default (config.json
@@ -564,6 +566,9 @@ export class App extends EventEmitter {
     const base = basename(folder)
     name = String(name ?? '').trim() || base
     if (this.cfg.rooms.some((r) => r.folder === folder)) throw new Error(`${folder} is already a project ("${this.cfg.rooms.find((r) => r.folder === folder).name}")`)
+    // The agent that already lives in this folder (its key is there) is this project's agent, under its own name and
+    // key. Looked at before anything is made: a folder whose agent cannot be taken leaves no half-made project.
+    const lives = agentLivingIn(this.cfg, folder)
     const room = await this.createRoom(name)
     const rcfg = this.cfg.rooms.find((r) => r.topic === room.topic)
     rcfg.folder = folder
@@ -573,10 +578,10 @@ export class App extends EventEmitter {
     // `request`: the 'project' control this answers, so the device that asked matches the room by id, not by name
     if (human) await room.setApp(human, { role: 'project', title: name, home: { device: this.device.ref, name: this.cfg.deviceName }, org: org ?? undefined, request: request ?? undefined }).catch((err) => console.error(`[${name}] app note:`, err.message))
     // the seat: named after the folder unless taken, in the folder, in this room only
-    let seat = String(agent ?? '').trim() || slug(name)
+    let seat = lives?.name || String(agent ?? '').trim() || slug(name)
     const isPerson = (n) => this.cfg.participants[n]?.role === 'human'
-    if (isPerson(seat)) seat = `${seat}-bot`
-    if (this.cfg.participants[seat] && this.cfg.participants[seat].bridge?.dir !== folder) {
+    if (!lives?.name && isPerson(seat)) seat = `${seat}-bot`
+    if (!lives?.name && this.cfg.participants[seat] && this.cfg.participants[seat].bridge?.dir !== folder) {
       let i = 2; while (this.cfg.participants[`${seat}${i}`] || isPerson(`${seat}${i}`)) i++
       seat = `${seat}${i}`
     }
