@@ -344,6 +344,27 @@ export function serve ({ app }) {
     // done at the device itself, never through a page opened from somewhere else.
     'GET /api/account': () => accountView(),
     'GET /api/devices/out': () => ({ devices: app.devicesOut() }),
+    // moving the account to a new key (docs/moving-the-account-key.md). On this device only: never over the network.
+    'GET /api/account/move/plan': (req) => { need(!isRemote(req), 'a move of the account is made on the device itself', 403); return app.movePlan() },
+    'POST /api/account/move': async (req) => {
+      need(!isRemote(req), 'a move of the account is made on the device itself', 403)
+      const { retire, to } = await body(req)
+      await app.moveAccount({ retire, to })
+      return accountView()
+    },
+    'POST /api/account/move/answer': async (req) => {
+      need(!isRemote(req), 'a move is answered on the device itself', 403)
+      const { follow } = await body(req)
+      await app.moveAnswer({ follow: !!follow })
+      return accountView()
+    },
+    'POST /api/account/key-change': async (req) => {
+      need(!isRemote(req), 'a new key is let in on the device itself', 403)
+      const { who, allow, refuse, undo, proofs } = await body(req)
+      const PROOFS = ['code', 'call', 'person', 'channel']
+      await app.keyChange({ who: String(who ?? ''), allow: !!allow, refuse: !!refuse, undo: !!undo, proofs: Array.isArray(proofs) ? proofs.filter((x) => PROOFS.includes(x)) : [] })
+      return accountView()
+    },
     //
     // Everything that runs on a device leaves with it (its agents are locked out at once). `keepAgents` is the
     // owner's own word that they stay; at a sign-out it is only asked, and answered on the account's device.

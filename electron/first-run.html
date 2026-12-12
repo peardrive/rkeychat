@@ -68,6 +68,11 @@
   const f = document.getElementById('f'), name = document.getElementById('name'), err = document.getElementById('err'), go = document.getElementById('go')
   const clean = (s) => s.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '')
   name.addEventListener('input', () => { err.textContent = '' })
+  // This computer was set up before and the file that held its keys no longer does (main.js firstRun): said as it is.
+  if (new URLSearchParams(location.search).get('again')) {
+    document.querySelector('h1').textContent = 'This computer starts again as a new device'
+    document.querySelector('h1 + p').textContent = 'The file that held its keys no longer holds them, so it cannot prove which device it was. Nothing is deleted: the old database is moved aside and kept, and the records of your projects and their folders stay where they are. Afterwards, sign in from a device of your account and each project finds its own again. First: the name your messages carry.'
+  }
   f.addEventListener('submit', async (e) => {
     e.preventDefault()
     const n = clean(name.value)

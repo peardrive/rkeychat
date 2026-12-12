@@ -4,7 +4,7 @@ import { spawn, execFile } from 'node:child_process'
 import { openSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadConfig, saveConfig, newConfig, addParticipant, migrate, dataDir, newIdentity, accountSigner } from '../src/config.js'
+import { loadConfig, saveConfig, newConfig, addParticipant, migrate, dataDir, newIdentity, accountSigner, unusableConfig, startAsNewDevice } from '../src/config.js'
 
 // A CLI whose reader walked away (`| head`, bin/wait-once.sh) should stop
 // quietly rather than dump an unhandled EPIPE.
@@ -41,6 +41,18 @@ sign a device in to your account       (the NEW device shows the code; a device 
 
 leave an account                       (from either side; the way back is always a new sign-in, with no wait)
   rkeychat account                     where this device stands: holds the account key, signed in, or left
+  rkeychat account move plan           the device that held the account key is lost: what a move to a key on THIS
+                                       device would carry. Nothing is written.
+  rkeychat account move start --retire NAME
+                                       make the move. NAME: the device the lost key is on, typed by hand. Every
+                                       project of the account gets a new member list under this device's key; the
+                                       old lists and every record stay. Your other devices each ask their person.
+  rkeychat account move answer --follow | --refuse
+                                       on another device of the account: "was this you?" Follow the move (with the
+                                       agents that run here), or "it was not me".
+  rkeychat account key-change WHO --allow [--proofs code,call,person,channel] | --refuse | --undo
+                                       another person's account moved to a new key: let it in, with what you
+                                       checked (the six digits read to you are "code"), or refuse it.
   rkeychat logout [--keep-agents]      on a signed-in device: sign it out. Its projects of that account go from this
                                        device (the folders stay); the device that holds the account key writes it down.
                                        The agents that run here are locked out with it; --keep-agents asks the account
@@ -126,6 +138,12 @@ const { values: opt, positionals: pos } = parseArgs({
     'with-agents': { type: 'boolean' },
     'leave-locked': { type: 'boolean' },
     'keep-agents': { type: 'boolean' },
+    retire: { type: 'string' },
+    follow: { type: 'boolean' },
+    refuse: { type: 'boolean' },
+    allow: { type: 'boolean' },
+    undo: { type: 'boolean' },
+    proofs: { type: 'string' },
     engine: { type: 'string' },
     profile: { type: 'string' },
     conv: { type: 'string' },
@@ -154,6 +172,8 @@ const { values: opt, positionals: pos } = parseArgs({
 
 const cmd = pos.shift()
 const die = (msg) => { console.error(msg); process.exit(1) }
+// a key as a person reads it: its first six and its last six
+const short = (ref) => { const k = String(ref ?? '').split(':').pop(); return k.length > 14 ? `${k.slice(0, 6)}…${k.slice(-6)}` : k }
 // the one way into a room, said the same everywhere (docs/links.md)
 const NOT_AN_INVITATION = 'an invitation is a pearcore:// link; the room\'s owner makes one with: rkeychat invite --room ROOM'
 const NEW_INVITATION = 'the room\'s owner makes an invitation (rkeychat invite --room ROOM) and this device uses it (rkeychat room join LINK)'
@@ -227,8 +247,17 @@ switch (cmd) {
     console.log(USAGE)
     break
   case 'init': {
-    if (loadConfig()) die('already set up. Run rkeychat to see where you are')
-    const cfg = newConfig({ name: opt.name, port: opt.port ? Number(opt.port) : undefined })
+    const there = loadConfig()
+    if (there && !unusableConfig(there)) die('already set up. Run rkeychat to see where you are')
+    let cfg
+    if (there) {
+      // the config here lost its keys: this folder goes on as a new device, and nothing in it is deleted
+      const fresh = startAsNewDevice({ name: opt.name, port: opt.port ? Number(opt.port) : undefined })
+      cfg = fresh.cfg
+      console.log('the config that was here held no keys for this device. It is kept (config-kept/), and this folder starts again as a new device.')
+      if (fresh.aside) console.log(`the old database was moved aside, not deleted: ${fresh.aside}`)
+      console.log(`${fresh.records} project${fresh.records === 1 ? '' : 's'} left ${fresh.records === 1 ? 'its' : 'their'} records here: untouched. Sign in from a device of the account (rkeychat login) and each project finds its own again.`)
+    } else cfg = newConfig({ name: opt.name, port: opt.port ? Number(opt.port) : undefined })
     if (opt.human) addParticipant(cfg, opt.human, { role: 'human' })
     saveConfig(cfg)
     console.log(`set up device "${cfg.deviceName}"${opt.human ? ` with you as @${opt.human}` : ''}.`)
@@ -545,6 +574,48 @@ switch (cmd) {
     break
   }
   case 'account': {
+    if (pos[0] === 'move') {
+      const what = pos[1]
+      if (what === 'plan') {
+        const p = await api('GET', '/api/account/move/plan')
+        console.log(`The account key is on ${p.holder.name} (${p.holder.online ? 'heard just now' : p.holder.seen ? `last heard ${new Date(p.holder.seen).toISOString().slice(0, 16).replace('T', ' ')}` : 'not heard from'}).`)
+        console.log(`A move to a key on this device carries: ${p.owned} project(s), ${p.conversations} conversation(s), ${p.files} file(s).${p.guest ? ` ${p.guest} project(s) of other people are not part of it.` : ''}`)
+        console.log(`  the old key: ${short(p.holder.key)}    the new key: ${short(p.newKey)}    its code: ${p.code}`)
+        for (const d of p.devices) console.log(`  ${d.here ? 'this device' : 'asks its person'}: ${d.name}${d.agents?.length ? `  (agents: ${d.agents.join(', ')})` : ''}${d.here || d.online ? '' : '  not here now: asked when it returns'}`)
+        if (p.people.length) console.log(`  waiting for their verification afterwards: ${p.people.map((n) => '@' + n).join(', ')}`)
+        if (p.agents.fresh.length) console.log(`  agents whose key was on ${p.holder.name}: ${p.agents.fresh.join(', ')} (each comes back with a new key and the history)`)
+        console.log(`Nothing was written. To make the move: rkeychat account move start --retire "${p.holder.name}"`)
+        break
+      }
+      if (what === 'start') {
+        if (!opt.retire) die('usage: rkeychat account move start --retire NAME   (the device the lost key is on; rkeychat account move plan shows it)')
+        const a = await api('POST', '/api/account/move', { retire: opt.retire })
+        const m = a.move
+        console.log(`This device now holds the account key${a.name ? ` of @${a.name}` : ''}: ${m?.projects?.owned ?? 0} project(s) moved from the key on ${m?.from ?? opt.retire}. Nothing was deleted.`)
+        if (m) console.log(`  the new key: ${short(m.newKey)}    its code: ${m.code}   (read it to each device and person that asks)`)
+        for (const d of m?.devices ?? []) console.log(`  ${d.name}: ${d.state === 'moved' ? 'followed' : d.state === 'away' ? 'not here now: asked when it returns' : 'asked, waiting for its person'}`)
+        for (const x of m?.people ?? []) console.log(`  @${x.name}: ${x.state === 'allowed' ? 'verified' : 'waiting for verification'}`)
+        if (m?.projects?.left) console.log(`  ${m.projects.left} project(s) could not be moved and are still on the old key, as they were. The same command again takes them.`)
+        break
+      }
+      if (what === 'answer') {
+        if (!!opt.follow === !!opt.refuse) die('usage: rkeychat account move answer --follow | --refuse')
+        const a = await api('POST', '/api/account/move/answer', { follow: !!opt.follow })
+        console.log(opt.follow ? `This device follows the move${a.move ? ` to the key on ${a.move.to} (code ${a.move.code})` : ''}. Each project goes over as the new list reaches it.` : 'Refused: "it was not me". This device stays on the old key.')
+        break
+      }
+      die('usage: rkeychat account move plan | start --retire NAME | answer --follow|--refuse')
+    }
+    if (pos[0] === 'key-change') {
+      const who = String(pos[1] ?? '').replace(/^@/, '') || die('usage: rkeychat account key-change WHO --allow [--proofs code,call,person,channel] | --refuse | --undo')
+      if ([opt.allow, opt.refuse, opt.undo].filter(Boolean).length !== 1) die('one of --allow, --refuse, --undo')
+      const proofs = String(opt.proofs ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+      const a = await api('POST', '/api/account/key-change', { who, allow: !!opt.allow, refuse: !!opt.refuse, undo: !!opt.undo, proofs })
+      const c = (a.changes ?? []).find((x) => x.who === who)
+      console.log(opt.allow ? `The new key of @${who} is let in${proofs.length ? ` (${proofs.join(', ')})` : ' with nothing checked'}${proofs.includes('code') ? '' : ': without the code compared this is a weak yes'}.` : opt.refuse ? `The new key of @${who} is refused here.` : `The answer about @${who} was taken back: the new key waits again.`)
+      if (c) console.log(`  ${c.rooms} project(s) · ${c.state}`)
+      break
+    }
     const a = await api('GET', '/api/account')
     if (a.holdsKey) console.log(`This device holds the account key${a.name ? ` of @${a.name}` : ''}.`)
     if (a.signedIn) console.log(`Signed in to an account: ${a.rooms} project(s) of it are on this device. To leave: rkeychat logout`)
@@ -553,6 +624,14 @@ switch (cmd) {
     if (a.out && a.agents?.kept?.length) console.log(`  Kept by the account, in their projects: ${a.agents.kept.join(', ')}.`)
     if (a.out && a.agents?.here?.length) console.log(`  Not heard by the account yet; still in their projects until it is: ${a.agents.here.join(', ')}.`)
     else if (!a.holdsKey) console.log('This device is not signed in to an account. To sign in: rkeychat login')
+    if (a.holder && !a.holder.here) console.log(`The account key is on ${a.holder.name}.${a.canMove ? ' If that device or its key is lost: rkeychat account move plan' : ''}`)
+    if (a.move) console.log(`The account moved to a new key (${short(a.move.newKey)}, code ${a.move.code}) on ${a.move.to || 'another device'}: ${{ made: 'made on this device', asked: 'this device is asked "was this you?": rkeychat account move answer --follow | --refuse', followed: 'this device follows it', refused: 'refused on this device' }[a.move.here]}.`)
+    for (const d of a.move?.devices ?? []) console.log(`  ${d.name}: ${d.state === 'moved' ? 'followed' : d.state === 'away' ? 'not here now' : 'asked'}`)
+    if (a.move?.projects?.left) console.log(`  ${a.move.projects.left} project(s) are still on the old key (the move stopped before it reached them): rkeychat account move start --retire "${a.move.from}"`)
+    for (const x of a.move?.people ?? []) console.log(`  @${x.name}: ${x.state === 'allowed' ? 'verified' : 'waiting for verification'}`)
+    for (const c of a.changes ?? []) console.log(`@${c.who} moved to a new key (${short(c.newKey)}, code ${c.code}), ${c.rooms} project(s): ${c.state === 'held' ? `waiting for you: rkeychat account key-change ${c.who} --allow --proofs code | --refuse` : c.state}`)
+    if (a.before) console.log(`This device was in an account before; its keys are gone. The records of ${a.before.records} project(s) are still here. Sign in again: rkeychat login`)
+    if (a.found) for (const f of a.found.projects) console.log(`  found here: ${f.name}  ${f.here} of ${f.files} file(s) already on this device`)
     for (const d of a.left ?? []) console.log(`  left: ${d.name}  ${d.why} ${new Date(d.at).toISOString().slice(0, 10)}${d.locked?.length ? `   agents locked out: ${d.locked.join(', ')}${d.asked ? ' (asks to keep them)' : ''}` : ''}${d.kept?.length ? `   agents kept: ${d.kept.join(', ')}` : ''}`)
     break
   }

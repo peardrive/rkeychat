@@ -136,7 +136,23 @@ const cleanSourceAtt = (att) => {
   return [{ hash: String(a.hash).slice(0, 128), kind: 'file', name: String(a.name ?? 'file').slice(0, 255), path: String(a.path).slice(0, 1024), mime: String(a.mime ?? 'application/octet-stream').slice(0, 120), size: Math.round(Number(a.size) || 0), w: px(a.w), h: px(a.h) }]
 }
 
-export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, ts = Date.now() }) {
+function cleanMove (m) {
+  const st = m?.statement
+  if (!st || typeof st !== 'object' || typeof m.sharelink !== 'string') return undefined
+  const str = (v, n) => String(v ?? '').slice(0, n)
+  return {
+    statement: {
+      v: 0, kind: 'takeover', room: str(st.room, 64),
+      from: { root: str(st.from?.root, 140), seq: Math.round(Number(st.from?.seq)) || 0, head: str(st.from?.head, 140) },
+      to: str(st.to, 140), space: str(st.space, 64), ts: Math.round(Number(st.ts)) || 0,
+      retire: (Array.isArray(st.retire) ? st.retire : []).slice(0, 500).map((r) => str(r, 140)),
+      sig: str(st.sig, 300)
+    },
+    sharelink: m.sharelink.slice(0, 2000)
+  }
+}
+
+export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, move, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
     kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
     // a 'source': the one file a device found in the project's sources folder (its place in the space is its path)
@@ -180,7 +196,10 @@ export async function makeControl (signer, { room, action, att, n, until, agent,
     // a 'device-out' control: the device that signs out of the owner's account (its own key) and a number for
     // this sign-out, which the next sign-in names so that a late note does not put the device out again. `keep`:
     // its person asks the account to keep the agents that run on it (a wish; the account's device answers it)
-    out: out === undefined ? undefined : { device: String(out?.device ?? '').slice(0, 140), id: String(out?.id ?? '').slice(0, 32), ...(out?.keep === true ? { keep: true } : {}) }
+    out: out === undefined ? undefined : { device: String(out?.device ?? '').slice(0, 140), id: String(out?.id ?? '').slice(0, 32), ...(out?.keep === true ? { keep: true } : {}) },
+    // a 'takeover' control: the account moved to a new key (account-move.js). The statement the new key signed
+    // and the link of the project's new space. The room checks the statement before it keeps the record.
+    move: move === undefined ? undefined : cleanMove(move)
   })
 }
 

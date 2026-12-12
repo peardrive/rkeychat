@@ -1,7 +1,7 @@
 /** The account as a tree, and how sure a person is of a new key. */
 import { describe, expect, it } from 'vitest';
 import type { AccountInfo, Device, KeyMove } from '../types';
-import { accountTree, codeWords, deviceLine, keyStrength, sameName } from './keyTree';
+import { accountTree, codeWords, deviceLine, holdsAccountKey, keyStrength, sameName } from './keyTree';
 
 const phone: Device = { ref: 'k:phone', name: 'Guy phone', online: true, here: true };
 const mac: Device = { ref: 'k:mac', name: 'MacBook Pro 6', online: false, here: false };
@@ -73,6 +73,24 @@ describe('the account as a tree', () => {
     expect(deviceLine({ ...mini, state: 'asked' }, 'Guy phone')).toMatch(/waiting for its own yes/);
     expect(deviceLine({ ...mac, state: 'away' }, 'Guy phone')).toMatch(/asked when it comes back/);
     expect(deviceLine({ ...phone }, null)).toBe('This device');
+  });
+});
+
+describe('a key of its own is not the account key', () => {
+  const acct = (a: Partial<AccountInfo>) => ({ holdsKey: false, signedIn: false, name: 'guy', rooms: 0, ...a }) as AccountInfo;
+  it('no key on this device: it holds nothing', () => {
+    expect(holdsAccountKey(null, acct({ signedIn: true, holder: { name: 'MacBook', here: false, online: false } }))).toBe(false);
+  });
+  it('a phone that made one project of its own, signed in to the account on the computer: the computer holds the key', () => {
+    expect(holdsAccountKey('bip340:aa', acct({ holdsKey: true, signedIn: true, holder: { name: 'MacBook', here: false, online: false } }))).toBe(false);
+  });
+  it('the device the account was made on holds it; so does one whose account is not known yet', () => {
+    expect(holdsAccountKey('bip340:aa', acct({ holdsKey: true, holder: { name: 'MacBook', here: true, online: true } }))).toBe(true);
+    expect(holdsAccountKey('bip340:aa', null)).toBe(true);
+  });
+  it('the device that made the move holds it, even while a project is still on the old key', () => {
+    const move = { here: 'made' } as KeyMove;
+    expect(holdsAccountKey('bip340:aa', acct({ holdsKey: true, signedIn: true, move, holder: { name: 'MacBook', here: false, online: false } }))).toBe(true);
   });
 });
 

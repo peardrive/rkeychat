@@ -6,6 +6,7 @@ import * as fs from 'node:fs'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
+import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { RoomStore } from '../src/store.js'
@@ -92,7 +93,8 @@ async function roomWith ({ providers = {}, folder, rule } = {}) {
     },
   })
   const core = {
-    space: { list: async () => [{ topicHash: 'feedcafe', id: 7 }] },
+    emitter: new EventEmitter(),
+    space: { list: async () => [{ topicHash: 'feedcafe', id: 7, isSync: true, readWhitelist: [], broadcastWhitelist: [] }], update: async () => {} },
     messages: { send: async () => {} },
     // indexing a file gives the root of its bytes as they are at that moment, and this device then holds it
     drives: { get: () => ({ getFile: async (path) => entry(path), addFile: async (path, local) => {
@@ -104,11 +106,12 @@ async function roomWith ({ providers = {}, folder, rule } = {}) {
       spaceFileList: { get: () => listing },
       connection: { swarmInstance: null },
       spaceFiles: { localFileRegistry: null },
+      message: {}, sockets: {},
     },
   }
   const room = new Room({ core, store, room: { name: 'space', topic: 'feedcafe', root: r, ...(folder ? { folder } : {}) }, device, root, participants: { guy: { signer: guy, role: 'human' } }, downloads: rule })
   room.chain = new Chain(chain.toJSON())
-  return { room, store, dir, downloads, withdrawn, added, listing, guy, bot, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
+  return { room, core, store, dir, downloads, withdrawn, added, listing, guy, bot, done: () => { room.stop(); rmSync(dir, { recursive: true, force: true }) } }
 }
 const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms))
 
@@ -674,5 +677,31 @@ test('a file taken off this device waits for a touch too, whatever the rule; a r
     await room.removeLocalFile(a)
     assert.equal(room.waits(a), true)
     assert.equal(room.page({}).log.find((r) => r.id === rec.id).att[0].waits, true)
+  } finally { done() }
+})
+
+// Found 2026-12-11, in the practice proof of the account move: a file shared by one device stayed "Not downloaded"
+// on another for 90 seconds, until a third device signed in. Its message had arrived before the word of who holds
+// it; the look the message started found nobody to ask, and nothing looked again until a device connected.
+test('a file whose message came before the word of who holds it comes down when that word comes', async () => {
+  const a = att('f'.repeat(64), 'late.bin')
+  const { room, core, listing, downloads, done } = await roomWith()
+  try {
+    await room.start()
+    clearTimeout(room.keepTimer); room.keepTimer = null // the look every start makes has been made
+    await room.post('guy', 'a file', { att: [a] })
+    assert.deepEqual(room.keepFiles(), [], 'nobody is known to hold it: nothing to ask for yet')
+    clearTimeout(room.keepTimer); room.keepTimer = null
+
+    // the word of another space is not this project's
+    core.emitter.emit('SpaceFileEvent', { message: { topic: 'another-space' } })
+    assert.equal(room.keepTimer, null)
+
+    // the device that shared it says it holds it
+    listing['/chat/late.bin'] = { [a.hash]: { peers: { feed: { timestamp: 1, signature: 's' } } } }
+    core.emitter.emit('SpaceFileEvent', { message: { topic: 'feedcafe' } })
+    await settle(1300)
+    assert.deepEqual(downloads, [a.hash], 'asked for without waiting for a device to connect')
+    assert.ok(room.localFile(a.hash))
   } finally { done() }
 })

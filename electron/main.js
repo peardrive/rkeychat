@@ -33,7 +33,7 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readFileSync, mkdirSync, writeFileSync, createWriteStream, statSync, rmSync } from 'node:fs'
-import { loadConfig, migrate, newConfig, addParticipant, saveConfig, dataDir } from '../src/config.js'
+import { loadConfig, migrate, newConfig, addParticipant, saveConfig, dataDir, unusableConfig, startAsNewDevice } from '../src/config.js'
 // the swap and the way back are pearkit's (pearkit/electron), the same for every Anjou desktop app; WHERE an update
 // may go is asked here (electron/updater.js): the shipped app's bundle, and nowhere in a test build
 import { installUpdate, previousAt, revertUpdate } from 'pearkit/electron'
@@ -123,7 +123,8 @@ function createWindow ({ setup = false } = {}) {
       preload: path.join(HERE, 'preload.cjs')
     }
   })
-  if (setup) win.loadFile(path.join(HERE, 'first-run.html'))
+  // `again`: a config is here and its keys are not (a new device over what this one kept): the page says so
+  if (setup) win.loadFile(path.join(HERE, 'first-run.html'), unusableConfig(loadConfig()) ? { query: { again: '1' } } : undefined)
   else win.loadURL(origin() + (SHELL === 'app' ? '/app/' : ''))
   // sharelinks and web URLs belong in the system browser, not in new rKeyChat windows
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -229,19 +230,26 @@ async function bootChild (cfg) {
 // First run: the name typed into first-run.html becomes this device's config, the same
 // thing `rkeychat init --human NAME` writes. Port from RKEYCHAT_PORT when set (a second
 // copy on one machine, tests), else the default.
+//
+// A config that lost its keys (config.js unusableConfig) is a first run too, said as what it is on the page: the
+// folder goes on as a new device, the old database is moved aside, the projects' records stay (startAsNewDevice).
 function firstRun (name) {
-  if (loadConfig()) throw new Error('this device is already set up')
-  const cfg = newConfig({ port: Number(process.env.RKEYCHAT_PORT) || undefined })
-  addParticipant(cfg, name, { role: 'human' }) // validates the name
+  const there = loadConfig()
+  if (there && !unusableConfig(there)) throw new Error('this device is already set up')
+  const port = Number(process.env.RKEYCHAT_PORT) || undefined
+  // the name is checked on a config that is not saved, so a bad name leaves the folder as it was
+  addParticipant(newConfig({ port }), name, { role: 'human' })
+  const cfg = there ? startAsNewDevice({ port }).cfg : newConfig({ port })
+  addParticipant(cfg, name, { role: 'human' })
   saveConfig(cfg)
-  console.log(`rkeychat (desktop) set up device "${cfg.deviceName}" with @${name}`)
+  console.log(`rkeychat (desktop) set up device "${cfg.deviceName}" with @${name}${there ? ' (a new device: the config here held no keys; the old database was moved aside, the records stay)' : ''}`)
 }
 
 // true: a daemon is there (attached or started); 'setup': no config yet, show first-run.html;
 // false: could not start, the person has been told and the app is quitting.
 async function ensureDaemon () {
   const loaded = loadConfig()
-  if (!loaded) return 'setup'
+  if (!loaded || unusableConfig(loaded)) return 'setup'
   const cfg = migrate(loaded)
   port = cfg.port || 4455
   if (await daemonUp()) { console.log(`rkeychat (desktop) attached to the running daemon → ${origin()}`); return true }

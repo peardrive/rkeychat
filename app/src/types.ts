@@ -197,7 +197,8 @@ export type AccountInfo = {
   holder?: { name: string; here: boolean; online: boolean } | null;
   move?: KeyMove | null;
   changes?: KeyChange[];
-  before?: { at: number; device: string; folders: number; records: number } | null;
+  /** `folders`: null when this device cannot count them (which folder held which project was in the file it lost). */
+  before?: { at: number; device: string; folders: number | null; records: number } | null;
   found?: FoundHere | null;
 };
 /** What a person did to know a new account key is their friend's. Only `code` proves the KEY; the rest prove the person. */
@@ -219,7 +220,8 @@ export type KeyMove = {
   here: 'made' | 'asked' | 'followed' | 'refused';
   devices: MoveDevice[];
   people: { name: string; state: 'waiting' | 'allowed' | 'refused'; proofs?: KeyProof[] }[];
-  projects: { owned: number; guest: number; conversations?: number; files?: number };
+  /** `left`: on the device that made the move, projects it has not reached (it was stopped part way): made again, the move takes them. */
+  projects: { owned: number; guest: number; conversations?: number; files?: number; left?: number };
 };
 /** `GET /api/account/move/plan`: what a move would carry, read before anything is written. */
 export type MovePlan = {
