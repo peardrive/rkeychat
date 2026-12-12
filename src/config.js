@@ -159,19 +159,70 @@ export function readKeyFile (file) {
   keyCache.set(file, { mtimeMs: st.mtimeMs, data })
   return data
 }
+// Written beside and renamed: a stop half way leaves the file that was there, never half of a key.
 export function writeKeyFile (file, data) {
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, JSON.stringify(data, null, 2) + '\n')
-  chmodSync(file, 0o600)
+  const beside = `${file}.writing`
+  writeFileSync(beside, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 })
+  chmodSync(beside, 0o600)
+  renameSync(beside, file)
   keyCache.delete(file)
+}
+// The file as it is, kept beside it before the key in it is replaced: `<folder>/.rkeychat/agent-kept/<when>.json`.
+// Only for a change of the key itself (newIdentity); where a conversation stands is written often and keeps nothing.
+// Kept files are never removed by this app: a key that cannot be made again is not tidied away.
+function keepKeyFile (file) {
+  const text = readOrNull(file)
+  if (text === null) return null
+  const dir = join(dirname(file), 'agent-kept')
+  mkdirSync(dir, { recursive: true })
+  const kept = join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+  writeFileSync(kept, text, { mode: 0o600, flag: 'wx' })
+  chmodSync(kept, 0o600)
+  return kept
+}
+// The agent that already lives in a folder: `{ name, suite, ref }` of the key file there, or null when there is
+// none. A file that is there and cannot be read as a key is an error, never "nothing there": the one who asked is
+// told, and the file stays as it is. Nothing secret is returned.
+export function agentKeyAt (keyFile) {
+  if (!keyFile || !existsSync(keyFile)) return null
+  let data
+  try { data = readKeyFile(keyFile) } catch { data = null }
+  if (!data || typeof data.secretKey !== 'string' || typeof data.ref !== 'string' || !data.suite) throw new Error(`${keyFile} is there and is not an agent's key this app can read. It is not written over`)
+  return { name: typeof data.name === 'string' ? data.name : null, suite: data.suite, ref: data.ref }
 }
 // The secret-bearing view of a participant, wherever the secrets are kept.
 const secretsOf = (p) => p.keyFile ? { ...p, ...readKeyFile(p.keyFile), bridge: p.bridge, role: p.role, keyFile: p.keyFile } : p
 
+// Where a project agent's key is, by the folder it lives in.
+export const agentKeyFileIn = (folder) => join(folder, '.rkeychat', 'agent.json')
+// The agent that lives in `folder`, for a device about to make a project of that folder: `{ name, ref }`, or null
+// when no agent lives there. It throws, before anything is made, when that agent cannot be taken on this device:
+// the file cannot be read as a key, or this device already has somebody else under that name.
+export function agentLivingIn (cfg, folder) {
+  const keyFile = agentKeyFileIn(folder)
+  const kept = agentKeyAt(keyFile)
+  if (!kept) return null
+  const here = kept.name ? cfg.participants?.[kept.name] : null
+  if (here && here.keyFile !== keyFile) throw new Error(`the agent that lives in ${folder} is @${kept.name}, and this device already has another @${kept.name}. Its key is not written over: choose another folder, or remove the other @${kept.name} from this device first`)
+  return { name: kept.name, ref: kept.ref }
+}
 export function addParticipant (cfg, name, { role = 'agent', bridge = { kind: 'stream' }, keyFile = null } = {}) {
   name = String(name).toLowerCase()
   if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name)) throw new Error('names are lowercase letters, digits, - and _')
   if (cfg.participants[name]) throw new Error(`participant ${name} already exists on this device`)
+  if (keyFile) {
+    // The folder is the agent (its key, its account, its place in every conversation), and that file cannot be made
+    // again. So a key that is already there is the agent that comes back, under its own name; it is never written
+    // over (2026-12-12: the MacBook lost its config, the agents' folders were all still there, and a "New project"
+    // on one of them would have replaced the key).
+    const kept = agentKeyAt(keyFile)
+    if (kept) {
+      if (kept.name && kept.name !== name) throw new Error(`that folder already holds the key of @${kept.name}. It is not written over: add the agent under that name, or choose another folder`)
+      cfg.participants[name] = { suite: kept.suite, ref: kept.ref, role, bridge, keyFile }
+      return cfg.participants[name]
+    }
+  }
   const k = generate('ed25519')
   if (keyFile) {
     // a project agent is an account of its own from day one, so it can be enrolled on
@@ -230,6 +281,7 @@ export function newIdentity (cfg, name) {
   Object.assign(p, { suite: 'ed25519', secretKey: k.secretKey, ref: k.ref })
   if (raw.keyFile) {
     const { bridge, role, keyFile, ...secrets } = p
+    keepKeyFile(raw.keyFile) // the account key in it is replaced and is nowhere else: the file before stays
     writeKeyFile(raw.keyFile, secrets)
     raw.ref = k.ref
   } else Object.assign(raw, p)
