@@ -31,6 +31,7 @@ import { SAFE_TOP } from '../hooks';
 import { AgentMark, Avatar, Button, DeviceMark, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, Text, deviceKind, useToast } from '../kit';
 import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
+import { holdsAccountKey } from '../store/keyTree';
 import { whenWords } from '../store/people';
 import { AccountTree, FoundHere, KeyChanges, LostKeys, MoveKeyDialog, MoveStatus, PracticeScenes } from './AccountKey';
 import { DebugButton } from './DebugButton';
@@ -46,7 +47,6 @@ export function AccountPage({ phone }: { phone: boolean }) {
   const { toast } = useToast();
   const me = state.me;
   const name = me?.human ?? 'you';
-  const holdsRoot = !!me?.root;
   const [adding, setAdding] = useState(false);
   const [showing, setShowing] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -55,6 +55,8 @@ export function AccountPage({ phone }: { phone: boolean }) {
   const [leaving, setLeaving] = useState(false);
   const [moving, setMoving] = useState(false);
   const account = state.account;
+  // (a key of its own is not the account key: a phone that made one project is still under the key on the computer)
+  const holdsRoot = holdsAccountKey(me?.root, account);
   // a device under a key held elsewhere, with no move under way: it can say "the account key is lost" (the row's
   // own menu in the tree, and the Emergency block)
   const canMove = !!account?.canMove && account.signedIn && !holdsRoot && !account.move;

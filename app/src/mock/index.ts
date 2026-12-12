@@ -52,8 +52,10 @@ const ME = 'guy';
  * a friend, the computer that lost the key.
  */
 const SCENE = currentScene();
+// the key is lost and this device (the phone) moves the account; 'cut': the same, and the move stops part way
+const LOST_SCENE = SCENE === 'lost' || SCENE === 'cut';
 const LOST_MAC = 'MacBook Pro 6';
-const DEVICE = SCENE === 'lost' ? 'Guy phone' : SCENE === 'sibling' ? 'mac-mini' : SCENE === 'macbook' ? LOST_MAC : 'studio';
+const DEVICE = LOST_SCENE ? 'Guy phone' : SCENE === 'sibling' ? 'mac-mini' : SCENE === 'macbook' ? LOST_MAC : 'studio';
 const HERE = 'rkey:studio';
 // A touch device plays the phone: it cannot hold a project folder.
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -63,7 +65,7 @@ const theMini: Device = { ref: 'ed25519:0d93e1b7a6c25f08', name: 'mac-mini', onl
 // the computer called zorin runs two agents that are in a project in their own right
 const theZorin: Device = { ref: 'rkey:zorin', name: 'zorin', online: false, here: false, agents: ['claude-zorin', 'kimi-zorin'] };
 const DEVICES: Device[] =
-  SCENE === 'lost'
+  LOST_SCENE
     ? [{ ...thePhone, ref: HERE, here: true, canHost: false }, lostMac, theMini, theZorin]
     : SCENE === 'sibling'
       ? [{ ...theMini, ref: HERE, here: true, canHost: true }, lostMac, thePhone, theZorin]
@@ -450,9 +452,9 @@ const SIGNIN_WAITING = QUERY.get('signin') === 'waiting';
  * The agent that runs on this device is "rkeychat": in while the device is in, locked out when it leaves.
  */
 const SIGNIN = QUERY.get('signin');
-const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept' || SCENE === 'lost' || SCENE === 'sibling' || SCENE === 'macbook';
+const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept' || LOST_SCENE || SCENE === 'sibling' || SCENE === 'macbook';
 // a device of an account whose key is elsewhere: the two scenes that start signed in
-const SCENE_MEMBER = SCENE === 'lost' || SCENE === 'sibling';
+const SCENE_MEMBER = LOST_SCENE || SCENE === 'sibling';
 // whole keys (64 characters), so the page can show a key by its two ends as it will with real ones
 const OLD_KEY = 'bip340:9c41d07be25a11f04b7d3e9a60c85f12d7a94e03b6c1587fe2a0d4396bc3e81f';
 const NEW_KEY = 'bip340:e27a05b3c8d944127f60a1d5938b2ce4401fd96a7c35e8b21d0f64a97b5c2d08';
@@ -488,7 +490,7 @@ let mockAccount: AccountInfo = {
   rooms: SIGNIN === 'member' || SCENE_MEMBER ? 6 : 0,
   out: SIGNIN === 'out' ? { at: Date.now() - 2 * 3_600_000, why: 'signed out', account: 'guy' } : SIGNIN === 'removed' || SIGNIN === 'kept' ? { at: Date.now() - 26 * 3_600_000, why: 'removed', account: 'guy' } : null,
   agents:
-    SIGNIN === 'member' || SCENE === 'lost'
+    SIGNIN === 'member' || LOST_SCENE
       ? { here: AGENTS_HERE, locked: [], kept: [], rooms: 1 }
       : SCENE === 'sibling'
         ? { here: ['kimi-mini'], locked: [], kept: [], rooms: 2 }
@@ -634,7 +636,7 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     const r = key ? find(key) : null;
     return {
-      device: { name: DEVICE, ref: HERE, root: mockAccount.holdsKey ? 'rkey:guy' : null, canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
+      device: { name: DEVICE, ref: HERE, root: LOST_SCENE ? NEW_KEY : mockAccount.holdsKey ? 'rkey:guy' : null, canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
       rooms: [...rooms.values()].map(summary),
       canTranscribe: false,
       current: r ? snapshot(r, conv ?? 'main') : null,
@@ -809,6 +811,13 @@ export const mockApi: Api = {
   // here one device and one person answer by themselves after a while, so the page is seen moving.
   async moveAccount({ to, retire }) {
     await sleep(1400);
+    // the move was made on this device and cut off before it reached every project: asked again, it takes the rest
+    if (mockAccount.move?.here === 'made' && mockAccount.move.projects.left) {
+      const m = mockAccount.move;
+      mockAccount = { ...mockAccount, signedIn: false, holder: { name: m.to, here: true, online: true }, move: { ...m, projects: { ...m.projects, owned: m.projects.owned + (m.projects.left ?? 0), left: 0 } } };
+      tellAccount();
+      return { ...mockAccount, left: [...mockAccount.left] };
+    }
     if (mockAccount.holdsKey) throw new ApiError(400, 'this device holds the account key: there is nothing to move');
     if (retire !== LOST_MAC) throw new ApiError(400, `the account key is not on ${retire}`);
     const target = DEVICES.find((d) => (to ? d.name === to : d.here));
@@ -825,6 +834,11 @@ export const mockApi: Api = {
       holder: { name: target.name, here: target.here, online: true },
       move: { ...moveMade(target.here ? 'made' : 'followed'), at: Date.now(), to: target.name, devices: others.map((d) => ({ name: d.name, online: d.online, state: d.online ? ('asked' as const) : ('away' as const), agents: d.agents })) },
     };
+    // 'cut': one project could not be moved. It is still under the old key, so this device is still in that account
+    if (SCENE === 'cut' && mockAccount.move) {
+      const c = carried();
+      mockAccount = { ...mockAccount, signedIn: true, holder: { name: LOST_MAC, here: false, online: false }, move: { ...mockAccount.move, projects: { ...c, owned: c.owned - 1, left: 1 } } };
+    }
     tellAccount();
     const patch = (fn: (m: KeyMove) => KeyMove) => { if (mockAccount.move) { mockAccount = { ...mockAccount, move: fn(mockAccount.move) }; tellAccount(); } };
     later(9000, () => patch((m) => ({ ...m, devices: m.devices.map((d) => (d.state === 'asked' ? { ...d, state: 'moved' as const } : d)) })));

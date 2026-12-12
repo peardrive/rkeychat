@@ -20,7 +20,8 @@
  *   A person's line in `MoveStatus` opens what to do with them (`ProveDialog`), in the words their own screen uses.
  * - `PracticeScenes`: the live dev page only. Which side of the story this page plays.
  *
- * Only the fake daemon answers these routes today. The real one says nothing of `canMove`, `move`, `changes`,
+ * The daemon answers these routes since 2026-12-11 (src/daemon.js, "moving the account to a new key"), and the fake
+ * one draws the same. A daemon from before that says nothing of `canMove`, `move`, `changes`,
  * `before` or `found`, and every block here stays away when its part is absent. The tree is drawn on both.
  *
  * Heard 2026-12-11, after the first walk through it: the dialogs sat under the phone's top and under its keyboard,
@@ -369,7 +370,7 @@ export function MoveKeyDialog({ open, onClose }: { open: boolean; onClose: () =>
               then={carry ? `With ${plural(plan.conversations, 'conversation')} and ${plural(plan.files, 'file')}: all stay where they are, under the new key.` : 'Left as they are, under the old key: nobody can change who is in them.'}
             />
             <Carried n={String(plan.guest)} what={`${plan.guest === 1 ? 'project' : 'projects'} of other people`} then="Each owner is asked to let your new key in." />
-            <Carried n={String(people.length)} what={people.length === 1 ? 'person verifies you' : 'people verify you'} tone="warning" then={`${people.map((p) => `@${p}`).join(', ')}: once each, their own way. Until then they see nothing new from you.`} />
+            <Carried n={String(people.length)} what={people.length === 1 ? 'person verifies you' : 'people verify you'} tone="warning" then={`${people.map((p) => `@${p}`).join(', ')}: once each, their own way. Until then they hear the devices they knew, and nothing the new key adds.`} />
             <Carried
               n={String(agents)}
               what={agents === 1 ? 'agent' : 'agents'}
@@ -705,8 +706,26 @@ function ProveDialog({ move, person, me, onClose }: { move: KeyMove; person: Key
 /** After a move, on a device that made or followed it; and the question itself, on one that has not answered. */
 export function MoveStatus({ account }: { account: AccountInfo | null }) {
   const move = account?.move ?? null;
+  const { actions } = useStore();
+  const { toast } = useToast();
   const [asking, setAsking] = useState(false);
   const [person, setPerson] = useState<string | null>(null);
+  const [again, setAgain] = useState(false);
+  // the move stopped before it reached every project (the app was closed, a project could not be written): the
+  // same move, made again, takes the ones that are left. Nothing that moved is touched.
+  const moveRest = async () => {
+    if (!move) return;
+    setAgain(true);
+    try {
+      await getApi().moveAccount({ retire: move.from });
+      await actions.reload().catch(() => {});
+      await Promise.all([actions.loadAccount().catch(() => {}), actions.loadDevices().catch(() => {})]);
+    } catch (e) {
+      toast({ title: 'Those projects were not moved', description: `${(e as Error).message}. Nothing was changed.`, tone: 'danger' });
+    } finally {
+      setAgain(false);
+    }
+  };
   // (a computer that has just signed in again shows what it found on its disk first: that block is the one brought up)
   const top = useShownWhen(!!move && (move.here === 'made' || move.here === 'followed') && !account?.found);
   if (!move) return <View ref={top} />;
@@ -743,6 +762,16 @@ export function MoveStatus({ account }: { account: AccountInfo | null }) {
           code={move.code}
           codeLine={move.here === 'followed' ? `This device follows it. The same six digits are on ${move.to}'s screen.` : 'Your other devices and the people you share with compare these six digits with this screen.'}
         />
+        {move.here === 'made' && move.projects.left ? (
+          <View testID="move-left" className="gap-2">
+            <AlarmBlock
+              title={`${plural(move.projects.left, 'project')} still on the old key`}
+              description={`The move stopped before it reached ${move.projects.left === 1 ? 'it' : 'them'}. Nothing is lost: ${move.projects.left === 1 ? 'it is' : 'they are'} as ${move.projects.left === 1 ? 'it was' : 'they were'}, under the key on ${move.from}.`}
+              tone="warning"
+            />
+            <Button label={again ? 'Moving…' : move.projects.left === 1 ? 'Move it too' : 'Move them too'} variant="primary" disabled={again} onPress={moveRest} testID="move-left-go" />
+          </View>
+        ) : null}
         {move.devices.length ? (
           <Text variant="caption" tone="muted">
             {followed} of {plural(move.devices.length, 'other device')} {followed === 1 ? 'follows' : 'follow'} the new key. Each is asked on its own screen; see the tree below.
@@ -770,12 +799,12 @@ export function MoveStatus({ account }: { account: AccountInfo | null }) {
               );
             })}
             <Text variant="micro" tone="subtle" className="pt-1">
-              {waiting ? 'Touch a name for what to do. Until a person verifies, they see nothing new from you.' : 'Touch a name for what they checked.'}
+              {waiting ? 'Touch a name for what to do. Until a person verifies, they hear the devices they already knew, and nothing the new key adds.' : 'Touch a name for what they checked.'}
             </Text>
           </View>
         ) : null}
         <Text variant="micro" tone="subtle">
-          {plural(move.projects.owned, 'project')} you own{move.projects.conversations ? `, with ${plural(move.projects.conversations, 'conversation')},` : ''} {move.projects.owned === 1 ? 'is' : 'are'} under the new key. {plural(move.projects.guest, 'owner')} of other projects {move.projects.guest === 1 ? 'was' : 'were'} asked to let it in.
+          {plural(move.projects.owned, 'project')} you own{move.projects.conversations ? `, with ${plural(move.projects.conversations, 'conversation')},` : ''} {move.projects.owned === 1 ? 'is' : 'are'} under the new key.{move.projects.guest ? ` ${plural(move.projects.guest, 'owner')} of other projects ${move.projects.guest === 1 ? 'was' : 'were'} asked to let it in.` : ''}
         </Text>
       </View>
     </SettingsBlock>
@@ -834,11 +863,11 @@ export function LostKeys({ account, onShowCode }: { account: AccountInfo | null;
     <SettingsBlock icon="alert-circle" title="This computer was in an account before" description="its keys are gone; what it kept is not">
       <View testID="lost-keys">
         <SettingsRow label="The keys are gone" hint={`The file that says who this device is was replaced ${whenWords(before.at)} at ${at}. This computer can no longer prove it is ${before.device}.`} icon={<Icon name={'key-solid' as IconName} size={22} tone="danger" />} />
-        <SettingsRow label={`${plural(before.folders, 'project folder')} still here`} hint="Untouched. Nothing in them was changed or removed." icon={<Icon name={'folder-solid' as IconName} size={22} tone="success" />} />
+        <SettingsRow label={before.folders == null ? 'The project folders are still here' : `${plural(before.folders, 'project folder')} still here`} hint="Untouched. Nothing in them was changed or removed." icon={<Icon name={'folder-solid' as IconName} size={22} tone="success" />} />
         <SettingsRow label={`The records of ${plural(before.records, 'project')} still here`} hint="Every conversation, as this computer last had it. Kept, and never deleted." icon={<Icon name={'files-solid' as IconName} size={22} tone="success" />} />
         <SettingsRow
           label="Sign it in again, as a new device"
-          hint="It shows a code. The device that holds your account key scans it, and both say yes. Then this computer finds its own folders and files again."
+          hint="It shows a code. The device that holds your account key scans it, and both say yes. Then this computer finds its own records and files again."
           control={<Button label="Show code" size="sm" variant="primary" onPress={onShowCode} testID="lost-keys-show-code" />}
           divider={false}
         />

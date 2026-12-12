@@ -9,11 +9,12 @@
  * gone; the account is moved to a new key on the phone; the other devices and the other people each decide; the
  * computer comes back.
  */
-export type Scene = '' | 'lost' | 'sibling' | 'friend' | 'macbook';
+export type Scene = '' | 'lost' | 'cut' | 'sibling' | 'friend' | 'macbook';
 
 export const SCENES: { id: Scene; title: string; what: string; device: string }[] = [
   { id: '', title: 'As it was', device: 'studio', what: 'On studio, which holds the account key. The tree, with nothing wrong.' },
   { id: 'lost', title: '1. The key is lost', device: 'Guy phone', what: 'You are on the phone. The key was on MacBook Pro 6, which lost it. Move the account to a new key: Account, at the bottom.' },
+  { id: 'cut', title: '1b. The move is cut off', device: 'Guy phone', what: 'You are on the phone, as in 1. This time the move stops before it reaches every project: one stays on the old key until you say "Move it too".' },
   { id: 'sibling', title: '2. Your other device', device: 'mac-mini', what: 'You are on the Mac mini. The phone has just moved the account. This device asks: was this you?' },
   { id: 'friend', title: "3. A friend's side", device: 'studio', what: "You are the friend. @jeffrey's account moved to a new key: held back until you verify." },
   { id: 'macbook', title: '4. The MacBook comes back', device: 'MacBook Pro 6', what: 'You are on the MacBook, its keys gone, its folders intact. Sign it in again and see what it finds on its own disk.' },

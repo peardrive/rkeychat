@@ -1,7 +1,9 @@
 # Moving an account to a new key
 
-A proposal, 2026-12-11. Nothing here is built except where it says so. It is drawn on the live dev page
-(Account, "Practice scenes") so it can be walked through before a line of the real thing is written.
+A proposal, 2026-12-11, drawn on the live dev page first (Account, "Practice scenes"). **Since the evening of
+2026-12-11 the move is built in the daemon and the page**, and proven on practice devices: see "What is built, and
+what the practice proof showed" below, which also says where the built thing differs from the drawing. It has not
+been run on a real device. That run is Guy's.
 
 Guy, 2026-12-11: "figure out what the process is for migrating an account ... kicking out the MacBook key as a part
 of this account, having my phone become the new root key for the account, and then signing back in with my
@@ -142,6 +144,91 @@ until they decide otherwise.
 | 13 | An agent on a device that has not confirmed acts in a project | Held back with its device, on the devices that moved; unchanged on those that did not |
 | 14 | An owner lets the new key in, and the old key was not lost but stolen | The owner's yes also cuts the old key in their project, as "removed" (undoable). If you say stolen, that is the separate "this device is stolen" cut, which cannot be undone |
 
+## What is built, and what the practice proof showed (2026-12-11)
+
+Guy, 2026-12-11: "build 3 virtual devices, do a normal account creation with one as root, create a bunch of rooms
+and projects. then "lose" the root key, and do the migration to get all of the rooms, spaces, agents, and the rest
+updated and synced to a new set of devices with one of the old keys as the new root. Without losing any data."
+
+**The proof.** Five daemons on a network of their own (`scripts/practice-network.mjs`), never the real one: the
+account made on `mac`; `phone` and `zorin` signed in the normal way; four projects with conversations, messages
+from every device, files and three agents; a friend, `bob`, on a device of his own in one of them; a project the
+phone made by itself, so the phone already held a key of its own. The mac's config was then overwritten the way it
+really happened. The move was made **through the Account page on the phone**, with zorin switched off, and was cut
+off twice on purpose. Zorin answered "was this you?" on its page, bob verified on his, a tablet was signed in under
+the new key, and the mac came back as a new device. Every device ended with the same conversations, messages and
+files; nothing was fetched twice; no file under any data folder was smaller or gone.
+
+It is kept and can be run again: `node scripts/proof-account-move.mjs` (about two and a half minutes, 123 checks,
+its own temporary folder and network; `UI=0` uses the terminal tool instead of the page). Not part of `npm test`.
+
+**How it is built** (`src/account-move.js`, and "moving the account to a new key" in `src/daemon.js`):
+
+- **The new key is the key the device already has**, when it has one (a device makes a key of its own with the
+  first project it creates). Otherwise one is made. It is saved and read back from disk before anything is said.
+- **Each project gets a new member list and a new pearcore space**, and keeps its identity, name, conversations,
+  records and files. A new space is not a choice: only the device that made a space can change who reads it, and
+  that device is the lost one. The old list and the old space are kept, beside the new ones, for ever.
+- **A signed statement** joins the two: "list <new key> takes over this project from list <old key> at entry N",
+  with the keys that do not come along (the lost key and what was on the lost device). It is said in the project
+  as a record every device already in it can hear.
+- **Another device of the account** hears the statement and does nothing but ask its person. Yes: it follows in
+  every project, with its agents, and the mover lets it into the new spaces. No: it stays, and says so on its page.
+- **A friend's device** shows "is changing their account key" and waits. Approving is one answer per person and
+  covers every project the two share. It can be approved with nothing ticked (red, asked twice); the six digits
+  are the gate to "strong".
+- **The lost computer** starts as a new device (`rkeychat init`, or the first-run page): what was in its data
+  folder is moved aside by the app and kept, it is signed in like any device, and it takes in the records it
+  already had without fetching them again.
+
+**Where the built thing differs from the drawing. To decide, not hidden:**
+
+- **"Waiting for verification" withholds less than the drawing said.** Until a friend approves, their device
+  takes nothing that only the new key vouches for: the new member list, a device signed in after the move, an add
+  or a removal. It goes on hearing the devices it already knew, the mover's phone among them, because the old list
+  still names them. The drawing (and the section above) says nothing from the mover is shown at all. Silencing a
+  device the friend already trusted would cut a conversation in the middle for a move that takes nothing from
+  them; the full quarantine is one rule away if Guy wants it. The page says what is built ("they hear the devices
+  they already knew, and nothing the new key adds"), not what was drawn.
+- **There is no separate dry run.** The plan step (step 4 of the flow; `rkeychat account move plan`) reads
+  everything, shows what would be carried and both keys, and writes nothing. Nothing is written before the yes.
+- **No waiting time; any device of the account may start a move; one verification per person; the retired key
+  stays in the tree.** The five open questions below were taken as drawn.
+
+**Faults the proof found, all fixed, each with its test** (the first two and the last are older than the move;
+the first two explain projects that stayed empty before today, the last a file that stayed "Not downloaded"):
+
+1. A guest who joined by an invitation never got the project: leaving the invitation's space deleted the
+   project's link (lesson `leaving-one-space-deleted-the-link-of-the-next`).
+2. Two changes to a space's read list at the same moment left every reader in it twice, and no device accepted
+   that space again (lesson `two-changes-to-a-space-at-once-broke-its-signature`).
+3. A device stopped between writing the move and saying it would have held a moved project nobody was told
+   about. Every opening of a project now looks, and says it.
+4. A move that could not reach every project left the rest with no way to finish from the page. The page now
+   says how many are still on the old key, and "Move them too" takes them. A project that fails stays whole on the
+   old key.
+5. The page took any device with a key of its own for the holder of the account key, so a phone that had ever
+   made a project was never offered "This key is lost…" (lesson `a-key-of-its-own-was-taken-for-the-account-key`).
+6. A file shared while the move was going on stayed "Not downloaded" on one device until another device connected:
+   its message had come before the word of who holds it, and nothing looked again when that word came. Older than
+   the move too (lesson `a-shared-file-waited-for-the-next-device-to-connect`).
+
+**What the proof does not show, and what is not built:**
+
+- The real network, the real phone (the daemon there runs in Bare, not Node), and 22 projects instead of 4.
+- Every device has to run this version to follow. An older one hears a record it does not know and stays put.
+- The mover is not told when a sibling answers "it was not me". The alarm for the old key signing after the
+  takeover is raised in the daemon and has no screen yet.
+- Projects somebody else owns (the guest case): the owner is not asked yet. The mover is still in them under its
+  device's old standing.
+- A second move, a host-only device as the mover, the key made on another device, the 12 or 24 words, a waiting
+  time, taking back an approval after the switch, and removing a member who never followed: not built.
+- The lost key stays on the read list of the old spaces until everyone has followed. If it was stolen and not
+  lost, it reads what is still said there.
+- Records only the lost device held and never sent are not taken in. On a returned computer, each project is
+  bound to its folder again by hand, and an agent whose key was in the lost file is added again by name.
+- A project's seat with a coding agent on the lost device was not part of the proof.
+
 ## Guards for the real run
 
 The phone is the record everything is restored from. So, in order:
@@ -149,11 +236,16 @@ The phone is the record everything is restored from. So, in order:
 1. The whole move is proven on the practice profile and with two practice devices on the practice network, with
    the "lost config" made the way it really happened, before any real device runs it.
 2. A dry run on the phone: the same screens, ending in a list of exactly what would be written, and nothing written.
+   (As built: the steps before the yes are that. The plan reads everything and writes nothing; leaving the window
+   at any step before the yes leaves the phone exactly as it was.)
 3. The phone's config is kept before the first write (built today: every save keeps the one before, and one a day).
 4. Add only. The move has no delete in it. A test fails if any file under the data folder is smaller or gone after it.
 5. The MacBook is not touched until the phone's move is confirmed by a second device.
 
 ## Open questions for Guy
+
+(Not answered before the build. Each was taken the way it is drawn: 1 no wait, 2 any device of the account, 3 a
+friend may approve with nothing ticked, 4 per person, 5 shown for good. Each is a small change to turn.)
 
 1. **A waiting time?** Should a move take effect on your own devices only after, say, a day, during which the old
    key can cancel it with one press? It costs an honest person a day and takes case 1 from "each device must be
@@ -173,9 +265,11 @@ The phone is the record everything is restored from. So, in order:
    2026-12-11, after the first walk-through)
 1. The tree on the Account page, and each device saying who signed it in. (drawn)
 2. "The account key is lost": the flow on the device that takes the key. (drawn)
-3. The new member list that takes over from the old one in a project you own.
-4. Your other devices' "was this you?". (drawn)
-5. The other person's alert, hold and verification. (drawn)
-6. The MacBook back: sign in, find its folders and files, download only what is missing. (drawn)
+3. The new member list that takes over from the old one in a project you own. (built 2026-12-11, with a new
+   space beside it; pieces 1, 2, 4, 5 and 6 built the same day, on practice devices only so far)
+4. Your other devices' "was this you?". (drawn, built)
+5. The other person's alert, hold and verification. (drawn, built: see what "waiting" withholds, above)
+6. The MacBook back: sign in, find its folders and files, download only what is missing. (drawn; built except
+   binding the folders again, which is by hand)
 7. The 12 or 24 words.
 8. The config never written blind. (built 2026-12-11)

@@ -38,7 +38,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   3. **The member list that takes over in a project the lost key owned.** Not drawn, not built: the design question
      of the whole thing. Every device accepts a list signed by the account key it was told at the invitation and no
      other, so a new list reaches a device only by that device's own yes. Open: whether the same pearcore space can
-     carry it when the space was made by the lost device.
+     carry it when the space was made by the lost device. (Answered and built 2026-12-11, see "Built and proven on
+     practice devices" below: it cannot. Only the device that made a space can change who reads it, so each project
+     gets a new space beside the old one, and a signed statement joins the two lists.)
   4. **Your other devices: "was this you?"** (drawn; Guy: "making sure that their own devices can't trick their other
      devices to push them to a new root key, and then soak up all of their conversations and agents into some
      malicious device").
@@ -58,7 +60,31 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      keeps the key in its folder; only an agent whose key was in the lost file gets a new one.
   8. **The words** (12 or 24; decided 2026-12-09, not built) are the first question of the flow and the only answer
      to "the key is lost and one of my devices is hostile".
-  Open, for Guy (the five questions at the end of the document): a waiting time before a move counts; whether any
+  **Built and proven on practice devices** (2026-12-11, Guy: "build 3 virtual devices, do a normal account creation
+  with one as root, create a bunch of rooms and projects. then "lose" the root key, and do the migration to get all
+  of the rooms, spaces, agents, and the rest updated and synced to a new set of devices with one of the old keys as
+  the new root. Without losing any data. Then when/if that test passes, lets commit and push a new version and I'll
+  go ahead and do the scary and reckless thing of trying to migrate my own to a new root with my phone"). Pieces 1
+  to 6 are in the daemon and the page (Done, below); 7 is built for agents on a device that follows, by hand for
+  an agent whose key was in the lost file; 8 (the words) is not built. Never run on a real device: that run is
+  his. What the proof shows and does not, and where the built thing differs from the drawing:
+  `docs/moving-the-account-key.md`, "What is built, and what the practice proof showed". Still wanted, each a piece
+  that could ship alone:
+  1. **The guest case**: the owner of a project the moved account is a guest in is asked, as a friend is.
+  2. **The mover hears "it was not me"** from a sibling, and the alarm for the old key signing after the takeover
+     gets its screen (both are in the daemon, neither is shown).
+  3. **The full quarantine, if Guy wants it**: as built, a friend's device that has not approved takes nothing only
+     the new key vouches for and goes on hearing the devices it already knew. The drawing said nothing from the
+     mover at all. Open: which of the two.
+  4. **Removing a member who never followed**, taking back an approval after the switch, a second move, a
+     host-only device as the mover, the key made on another device.
+  5. **A returned computer binds its projects to their folders by itself** (by hand today), and an agent whose key
+     was in the lost file comes back by name without `rkeychat add`.
+  6. **The old spaces closed** once every device and person has followed, so a key that was stolen and not lost
+     reads nothing more.
+  Open, for Guy (the five questions at the end of the document; not answered before the build, each taken as
+  drawn: no wait, any device, a friend may approve with nothing ticked, per person, shown for good): a waiting time
+  before a move counts; whether any
   device may start one; whether a friend may allow with nothing verified; once per person or per project; how long
   the retired key is shown. Guy's steer on tone: "explicitly putting in friction and adding a little anxiety to the
   user is not actually a bad thing ... We don't want the user to have to read 15 paragraphs ... We want them to be

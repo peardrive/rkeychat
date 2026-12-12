@@ -35,6 +35,21 @@ export type AccountTreeShape = {
   alone: boolean;
 };
 
+/**
+ * Does this device hold the account key? Not the same as "has a key of its own": a device gets one with the first
+ * project made on it, and stays signed in to an account whose key is on another device all the same (a phone with
+ * a notes space of its own). It holds the account key when it has a key and the account it is in is not held
+ * elsewhere, or when it made the move that brought the account to it (some projects may still be on the old key).
+ *
+ * Found 2026-12-11, in the first run of the page on a real daemon: the phone had a project of its own, so the page
+ * took it for the holder and never offered "This key is lost…".
+ */
+export function holdsAccountKey(ownKey: string | null | undefined, account: AccountInfo | null): boolean {
+  if (!ownKey) return false;
+  if (account?.move?.here === 'made') return true;
+  return !(account?.signedIn && account.holder && !account.holder.here);
+}
+
 export function accountTree(devices: Device[], account: AccountInfo | null, holdsRoot: boolean): AccountTreeShape {
   const move = account?.move ?? null;
   const states = new Map((move?.devices ?? []).map((d) => [d.name, d]));

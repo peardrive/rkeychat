@@ -1360,6 +1360,34 @@ test('the key is lost: the move asks four things, waits, wants the name typed, a
   }
 });
 
+test('the move is cut off before it reaches every project: the page says how many are left, and "Move it too" takes them', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=cut' });
+  try {
+    await account(page);
+    // this phone has a key of its own (it made a project once): the account key is still the one on the MacBook
+    assert.match(await page.getByTestId('tree-root').innerText(), /MacBook Pro 6/);
+    await rowMenu(page, 'the account key', 'This key is lost…');
+    await page.getByTestId('move-step-0').waitFor();
+    await page.getByText("I don't have them").tap();
+    for (const step of [1, 2, 3]) {
+      await page.getByTestId('move-next').tap();
+      await page.getByTestId(`move-step-${step}`).waitFor();
+    }
+    await page.getByTestId('move-typed').fill('macbook pro 6');
+    await page.waitForTimeout(5600);
+    await page.getByTestId('move-yes').tap();
+    await page.getByTestId('move-left').waitFor({ timeout: 6000 });
+    assert.match(await page.getByTestId('move-left').innerText(), /1 project still on the old key[\s\S]*Nothing is lost[\s\S]*Move it too/);
+    assert.match(await page.getByTestId('account-tree').innerText(), /^\s*ACCOUNT KEY · NEW\s+Guy phone/i, 'the phone is the top of the tree all the same');
+    await page.getByTestId('move-left-go').tap();
+    await page.getByTestId('move-left').waitFor({ state: 'detached', timeout: 6000 });
+    await page.getByTestId('move-status').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('your other device is asked "was this you?": no yes before the digits are compared, and "not me" keeps the old key', async () => {
   const { page, ctx, errors } = await open({ query: '?scene=sibling' });
   try {

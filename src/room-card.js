@@ -12,10 +12,18 @@
 //
 // A card holds the space's sharelink, so it opens the room's traffic to whoever holds it: never log one.
 
+import { readBefore } from './account-move.js'
+
 const HEX64 = /^[0-9a-f]{64}$/
 
+// A project whose account moved to a new key (account-move.js) has two more lines: `space`, the topic of the
+// space it lives in now (`topic` stays the project's own id for good), and `before`, the lists it took over from,
+// each with the statement the new key signed. A device that joins from such a card can read the whole history.
 export function roomCard (room) {
-  return { name: room.name, sharelink: room.sharelink, root: room.root, topic: room.topic }
+  const card = { name: room.name, sharelink: room.sharelink, root: room.root, topic: room.topic }
+  if (room.space) card.space = room.space
+  if (room.before?.length) card.before = room.before.map((b) => ({ root: b.root, space: b.space, statement: b.statement }))
+  return card
 }
 
 /** A card from another device, checked before anything is done with it. Throws on anything else. */
@@ -26,5 +34,16 @@ export function readCard (card) {
   if (typeof sharelink !== 'string' || !sharelink.includes('://') || sharelink.length > 2000) throw new Error('a room\'s card needs the room\'s link')
   if (typeof root !== 'string' || !root || root.length > 200) throw new Error('a room\'s card needs the owner\'s key')
   if (typeof topic !== 'string' || !HEX64.test(topic)) throw new Error('a room\'s card needs the room\'s topic')
-  return { name, sharelink, root, topic }
+  const out = { name, sharelink, root, topic }
+  if (card.space !== undefined) {
+    if (typeof card.space !== 'string' || !HEX64.test(card.space)) throw new Error('that is not a room\'s card')
+    out.space = card.space
+  }
+  if (card.before !== undefined) {
+    if (!Array.isArray(card.before) || card.before.length > 20) throw new Error('that is not a room\'s card')
+    // each list was taken over by the next one, the last by the card's own key; every statement is about this room
+    out.before = card.before.map((b, i) => readBefore(b, card.before[i + 1]?.root ?? root))
+    if (out.before.some((b) => b.statement.room !== topic)) throw new Error('the statement of a moved project does not hold')
+  }
+  return out
 }
