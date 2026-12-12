@@ -7,6 +7,86 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Getting an agent back, and adding one in two or three steps** (2026-12-12; Guy, after the MacBook came back to
+  the account as a new device: "none of the agents came back to the conversations/projects. i tried typing in the
+  house manager project and there was no response from the agent. how do we spin these back up or start them in the
+  chat? We don't seem to have any UX for that. if the default one dies or craps out, there's no fix in the app ...
+  Lets setup a plan for creating an agent in a project if one doesn't get spun up automatically or if we lose it
+  somehow. The simple settings and agent option in the chat inside of pearkit studio is actually a really simple and
+  quick-to-access user experience. that's probably the place to start. And just like there is a 'invite someone'
+  button, i think the agents list and view in the settings should be cleaned up, slimmed down, and have a 'add
+  agent' button that can spin one up on any device with an available ACP ... Being able to spin that up and
+  connecting to multiple devices at the same time in a mere 2-3 steps and pressing a 'go' button is the unbelievable
+  power of this. So whatever is standing in the way of that, or making it hard to get an agent back or start a new
+  one, is our antagonist ... a fun, intuitive, safe, and visually welcoming experience". Deferred by him in the same
+  message: managing tools and permissions ("a major harness structure that we haven't sorted out yet") and the joint
+  context of a project or organization ("the wiki that we haven't setup quite yet").
+  **This is a plan. Nothing is built; it waits for Guy's answers.**
+  Today, read on the MacBook the same day (names and counts only):
+  - The agents are not lost. An agent's key, its own account and its place in every conversation are one file in
+    the project's folder (`<folder>/.rkeychat/agent.json`), and 13 of those folders are still on the disk (4 under
+    `~/rKeyChat`, 9 under `~/Anjou`). What was lost with the old config is the device's memory of them: which
+    folder belongs to which project (`rooms[].folder`: none of the 24 has one now) and which agents run here
+    (`GET /api/agents`: none).
+  - After the move of the account, the list of each project holds the phone, the MacBook and Guy on each, and no
+    agent: an agent's key came along only with a device that followed the move, and the MacBook could not follow
+    (its device key was the lost one). The project still shows the seat's name, from its history.
+  - A new key enters a project only by the hand of the device that holds the account key (`room.approve`: "only the
+    room owner can approve"). That is the phone now. `addAgent` on the MacBook makes the agent and enrols it in
+    nothing; it says so nowhere. Nothing carries the question to the phone: a device brings its agents only at the
+    moment it signs in (`#letIn`).
+  - The page has one way to add an agent: Peers, +, Agent (`AddPeerFlow`, four steps, `POST /api/agents/add`). It
+    makes the agent in its own folder under the workspace (not in the project's folder), refuses another device
+    ("add this agent from that device for now"), and on a device without the account key ends with "In 2 projects"
+    (it counts what was chosen, not what was let in: nothing was). The project's page says "No agent seat in this project." with no button. A conversation with no agent says
+    nothing at all, and neither does one whose agent stopped.
+  - Settings › "Agents on this device" is a list to read: name, bridge, folder, a count. No button.
+  - A device does not say what it can run (Claude signed in or not, the ACP adapter, Hermes, a provider), so no
+    list of "devices that can hold an agent" can be drawn truthfully.
+  - **A hazard, to close first:** `addParticipant` (src/config.js) writes a new key file without looking. "New
+    project" on one of the old folders, or `rkeychat agent init` there, would write over the agent's kept key and its
+    place in every conversation. It is a file that cannot be made again, and the rule of 2026-12-11 (read first,
+    beside and rename, keep the one before) is not kept for it yet.
+  Pieces, each one could ship alone:
+  0. **An agent's key file is never written over.** A folder that holds one is taken as that agent (its key, its
+     conversations), or refused with the reason; never replaced. A test.
+  1. **What the device found, for agents.** The "found on this disk" step (`#found`) also looks for the folders:
+     the workspace, the organizations' places, and a folder Guy points at. A folder is matched to its project by the
+     key inside it against the project's list from before the move, so it is certain, not a guess by name. One
+     button, "Bring them back": the folder is bound to its project again and the agent is on this device again,
+     under its own key.
+  2. **An owner's device asks, the account key answers.** A signed "let this agent in" from one of the owner's own
+     devices, kept in the project like a message, so the phone has it the next time it opens. The device with the
+     account key lets the agent in by itself and says so in Activity, with the way back. Until then the conversation
+     says "waiting for guy-phone to let @house-manager in". (Open: a tap on the phone, or none.)
+  3. **The conversation says what is wrong and offers the one fix.** A strip above the composer, from one shared
+     piece: no agent in this project (Add agent) · its computer is off (which one) · waiting for the account key ·
+     Claude is signed out on that computer (Sign in) · it stopped with an error (what it said; Start again).
+  4. **The agent card under the conversation's menu,** as in Pearkit Studio's chat: who answers here, on which
+     computer, how it runs, one press to change it, "Add an agent".
+  5. **Add agent, three steps and Go,** from that card, from the project's page, from Settings and from Peers, one
+     flow (`StepFlow`): where (a carousel of the account's computers, each saying what it can run, the project's
+     home first) · which (Claude on that computer's login, Hermes, a provider) · Go. The name is the project's name
+     and the folder is the project's folder unless changed under "More". On another device: asked of it by a signed
+     control, as "New project on another device" already does.
+  6. **A computer says what it can run,** signed, to the account's other devices: Claude (signed in), the ACP
+     adapter, Hermes, providers by name. No token, no address.
+  7. **Settings › Agents, slim:** one row per agent (the dot, the name, the project, the computer), a touch opens
+     its profile, and "Add agent" beside "Invite someone".
+  Not in this plan, by Guy's word: tools and permissions as a system; the wiki. Also later: one agent in several
+  projects by choice (today `agents/add` can), an agent that moves to another computer with its folder.
+  Open questions for Guy:
+  (a) Back under the old key that is still in the folder (the same agent, its conversations go on), or a fresh key
+      with the context, as decided for a lost key? Recommended: the old key when it is there.
+  (b) When one of his own devices adds an agent, does the phone ask for a tap or let it in by itself and tell him?
+      Recommended: by itself for his own signed-in devices; a tap for anything else.
+  (c) The account key is on the phone, and the phone is off the network in a pocket: every agent waits for it once.
+      Later, a signed-in computer could be given the right to let in agents of its own (his "a warm key signs them
+      in", the entry "Agents as a special kind of device of the account"). With the rKey redesign, or before?
+  (d) Should a new project get its agent without being asked, or is the agent always a choice at the end of "New
+      project"?
+  First step when he says go: piece 0, then pieces 1 to 3 drawn as practice scenes on the live dev page
+  (`?scene=`), walked on the phone, then built on the practice profile.
 - **Moving an account to a new key, and seeing the account as a tree** (2026-12-11, Guy's spoken memo after the
   MacBook's config was lost: "we have all the data. The keys don't really matter in this scenario. What does matter
   is the setup of the agents and the connection to the projects and the recovery of the conversations. However, on
