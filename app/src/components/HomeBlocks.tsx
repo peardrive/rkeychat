@@ -7,6 +7,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
 import { ActivityFeed, Avatar, CalloutBlock, HomeBlock, HomeGrid, PresenceRow, StartTiles, Text, cn, useToast, type ActivityItem } from '../kit';
 import { needsAgent } from '../store/setup';
+import { AgentsBackNotice } from './AccountAgents';
 import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
 import { needsYou, onlineNow, orgSummaries, recentConversations } from '../store/home';
@@ -26,6 +27,8 @@ export interface HomeBlocksProps {
   onSetup?: () => void;
   /** "Create new": the new project dialog. */
   onNewProject?: () => void;
+  /** Open the Account page (where the agents a computer signed in are listed, each with its undo). */
+  onOpenAccount?: () => void;
 }
 
 /** HomeGrid lays a child out by its `size`: the start tiles and the knocks take a whole row. */
@@ -38,7 +41,7 @@ function SetupCallout({ size: _size, ...props }: React.ComponentProps<typeof Cal
   return <CalloutBlock {...props} />;
 }
 
-export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact, onSetup, onNewProject }: HomeBlocksProps) {
+export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact, onSetup, onNewProject, onOpenAccount }: HomeBlocksProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const [joining, setJoining] = useState(false);
@@ -82,6 +85,8 @@ export function HomeBlocks({ onOpenProjects, onOpenProfile, onNavigate, compact,
         />
         <WaitingKnocks onOpen={openJoined} />
       </Row>
+      {/* the account key is told what its computers did by themselves, with the undo (Guy, 2026-12-12) */}
+      <AgentsBackNotice size="wide" onReview={onOpenAccount} />
       {needsAgent(state.setup) && onSetup ? <SetupCallout size="wide" icon="robot" title="Connect your AI" description="Projects need an agent. Log in with Claude, or add PPQ, OpenRouter or llama.cpp." action={compact ? undefined : { label: 'Set up', onPress: onSetup }} onPress={onSetup} /> : null}
       {/* Notifications are what needs you: asks, knocks, mentions (Guy, 2026-12-07, a dev-page note: "the recents and
           the notifications should be the same thing ... the needs you probably ought to be the notifications. They're

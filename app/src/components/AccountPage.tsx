@@ -33,6 +33,7 @@ import { useStore } from '../store/context';
 import type { FeedItem } from '../store/feed';
 import { holdsAccountKey } from '../store/keyTree';
 import { whenWords } from '../store/people';
+import { AgentsFoundHere, AgentsSignedIn } from './AccountAgents';
 import { AccountTree, FoundHere, KeyChanges, LostKeys, MoveKeyDialog, MoveStatus, PracticeScenes } from './AccountKey';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
@@ -176,6 +177,8 @@ export function AccountPage({ phone }: { phone: boolean }) {
 
           <LostKeys account={account} onShowCode={() => setShowing(true)} />
           <FoundHere account={account} />
+          <AgentsFoundHere account={account} />
+          <AgentsSignedIn account={account} />
           <MoveStatus account={account} />
           <KeyChanges account={account} />
 

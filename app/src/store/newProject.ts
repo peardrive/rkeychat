@@ -78,3 +78,12 @@ export function defaultAgent(options: AgentOption[], setupAgent: string | null):
 export function peopleOptions(known: Person[]): Person[] {
   return known.filter((p) => p.role === 'human').sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** A project's agent is named after its project ("House Manager" → house-manager), with a number when that name is taken there. */
+export function agentNameFor(projectName: string, taken: string[]): string {
+  const base = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+  if (!taken.includes(base)) return base;
+  let n = 2;
+  while (taken.includes(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}

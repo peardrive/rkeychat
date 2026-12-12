@@ -5,7 +5,7 @@
 import { ApiError, type Api } from '../api';
 import { currentScene } from './scene';
 import type { EventHandlers, EventSink } from '../events';
-import type { AccountInfo, KeyMove, MovePlan, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
+import type { AccountInfo, KeyMove, MovePlan, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, FoundAgent, Silence, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
 
 const LATENCY = 180;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -34,6 +34,8 @@ type MockRoom = {
   mine?: boolean;
   /** Its owner deleted it: this copy is read-only. */
   closed?: ClosedBy | null;
+  /** Why nobody answers here (the agents scenes): said in the snapshot, and nothing answers while it stands. */
+  silence?: Silence | null;
 };
 
 const QUERY = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
@@ -55,7 +57,9 @@ const SCENE = currentScene();
 // the key is lost and this device (the phone) moves the account; 'cut': the same, and the move stops part way
 const LOST_SCENE = SCENE === 'lost' || SCENE === 'cut';
 const LOST_MAC = 'MacBook Pro 6';
-const DEVICE = LOST_SCENE ? 'Guy phone' : SCENE === 'sibling' ? 'mac-mini' : SCENE === 'macbook' ? LOST_MAC : 'studio';
+// the agents (scenes 5 to 7): the computer that came back signs its agents in; the phone is told; nobody answers
+const AGENT_SCENE = SCENE === 'agents' || SCENE === 'told' || SCENE === 'silent';
+const DEVICE = LOST_SCENE || SCENE === 'told' ? 'Guy phone' : SCENE === 'sibling' ? 'mac-mini' : SCENE === 'macbook' || SCENE === 'agents' ? LOST_MAC : 'studio';
 const HERE = 'rkey:studio';
 // A touch device plays the phone: it cannot hold a project folder.
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -72,6 +76,11 @@ const DEVICES: Device[] =
       : SCENE === 'macbook'
         ? // alone until it is signed in again; the rest of the account comes with the yes
           [{ ref: HERE, name: LOST_MAC, online: true, here: true, canHost: true }]
+        : SCENE === 'agents'
+          ? // signed in again, under a new key of its own; the phone holds the account key
+            [{ ref: HERE, name: LOST_MAC, online: true, here: true, canHost: true }, { ...thePhone, key: true }, theMini, theZorin]
+          : SCENE === 'told'
+            ? [{ ...thePhone, ref: HERE, here: true, canHost: false, key: true }, { ref: lostMac.ref, name: LOST_MAC, online: true, here: false, agents: ['peardrive', 'pearcast', 'house-manager'] }, theMini, theZorin]
         : [
             { ref: HERE, name: DEVICE, online: true, here: true, canHost: !TOUCH, key: true },
             { ref: 'rkey:macbook', name: 'macbook', online: true, here: false },
@@ -98,8 +107,10 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const now = Date.now();
 const min = (n: number) => now - n * 60_000;
 
+/** Who writes as an agent. The agents scenes name each project's agent after its project; an agent added on the page joins. */
+const AGENT_NAMES = new Set(['rkeychat', 'claude', 'hermes', 'pearcast-agent', 'peardrive', 'pearcast', 'house-manager', 'lessons']);
 function msg(name: string, text: string, ts: number, conv: string, extra: Partial<Rec> = {}): Rec {
-  return { id: id(), kind: 'msg', ts, name, human: !['rkeychat', 'claude', 'hermes', 'pearcast-agent'].includes(name), text, conv, re: [], ...extra };
+  return { id: id(), kind: 'msg', ts, name, human: !AGENT_NAMES.has(name), text, conv, re: [], ...extra };
 }
 function act(name: string, text: string, ts: number, conv: string): Rec {
   return { id: id(), kind: 'activity', ts, name, human: false, text, conv };
@@ -268,6 +279,35 @@ cabin.participants = cabin.participants.filter((p) => p.role === 'human');
 cabin.mine = false;
 cabin.closed = { by: 'jeffrey', device: 'jeffreys-macbook', ts: min(1500) };
 
+// The agents scenes: the project Guy typed into and heard nothing ("i tried typing in the house manager project"),
+// and one whose agent lives on a computer that is off.
+const house = room({
+  name: 'House Manager',
+  folder: '/Users/guy/rKeyChat/house-manager',
+  seats: [{ name: 'house-manager', bridge: 'claude', via: 'acp', dir: '/Users/guy/rKeyChat/house-manager' }],
+  charter: 'The house: repairs, bills, who to call. Keep the list of what is due.',
+  convs: [
+    { conv: 'main', title: 'General', created: min(30000) },
+    { conv: 'boiler', title: 'The boiler', created: min(9000) },
+  ],
+  log: [
+    msg(ME, 'The boiler man comes Thursday. Put it on the list.', min(8990), 'boiler'),
+    msg('house-manager', 'On the list: Thursday, between 9 and 12. Last service was in March; the invoice is in `bills/2026-03-boiler.pdf`.', min(8985), 'boiler'),
+    msg(ME, 'What is due this month?', min(4000), 'main'),
+    msg('house-manager', 'Three things: the water bill on the 14th, the chimney sweep (not booked yet), the car inspection on the 28th.', min(3995), 'main'),
+  ],
+});
+const lessons = room({
+  name: 'Lessons',
+  org: 'Anjou',
+  folder: null,
+  home: { device: theZorin.ref, name: theZorin.name },
+  seats: [{ name: 'lessons', bridge: 'claude', via: 'acp', dir: null }],
+  charter: 'What went wrong and what we learned, one entry each.',
+  convs: [{ conv: 'main', title: 'General', created: min(40000) }],
+  log: [msg(ME, 'Add the one about the config that was written over.', min(3100), 'main'), msg('lessons', 'Added: "a test run by itself overwrote the real config", with the check.', min(3090), 'main')],
+});
+
 const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: number; where?: Record<string, unknown>; audio?: string | null }[] = [
   { id: '2026-11-18T21-04-12', startedAt: new Date(min(1300)).toISOString(), seconds: 41, steps: 12, where: { page: 'conversation', project: 'PearDrive', conversation: 'Redesign the share row' }, audio: 'note.webm' },
   { id: '2026-11-19T09-40-03', startedAt: new Date(min(60)).toISOString(), seconds: 9, steps: 4, where: { page: 'home' }, audio: null },
@@ -275,7 +315,7 @@ const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: num
 const noteSavedAt = new Map<string, number>(); // when a note was saved here (the sync bubble's clock); older notes count as long fetched
 const MAC_KEY = '0431eed5ea51a96bb00eb76482a30f0a050c5625fd98bc6fc73fa15f61bfa3da';
 const following: string[] = [];
-const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, withJeffrey, cabin].map((r) => [r.topic, r]));
+const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])].map((r) => [r.topic, r]));
 // (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
 const roomsBefore = [...rooms.values()];
 if (currentScene() === 'macbook') rooms.clear();
@@ -431,6 +471,8 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
     seats: r.seats,
     autoCap: r.autoCap ?? null,
     budget: r.budget ?? (r.budget = freshBudget()),
+    // said only in the agents scenes: a daemon that says nothing of it leaves the page as it was
+    ...(AGENT_SCENE ? { silence: r.silence ?? null } : {}),
   };
 }
 
@@ -452,9 +494,11 @@ const SIGNIN_WAITING = QUERY.get('signin') === 'waiting';
  * The agent that runs on this device is "rkeychat": in while the device is in, locked out when it leaves.
  */
 const SIGNIN = QUERY.get('signin');
-const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept' || LOST_SCENE || SCENE === 'sibling' || SCENE === 'macbook';
+const NOT_KEY_HOLDER = SIGNIN_WAITING || SIGNIN === 'member' || SIGNIN === 'out' || SIGNIN === 'removed' || SIGNIN === 'kept' || LOST_SCENE || SCENE === 'sibling' || SCENE === 'macbook' || SCENE === 'agents';
 // a device of an account whose key is elsewhere: the two scenes that start signed in
 const SCENE_MEMBER = LOST_SCENE || SCENE === 'sibling';
+// the computer that came back, signed in again: the phone holds the key now
+const BACK_MEMBER = SCENE === 'agents';
 // whole keys (64 characters), so the page can show a key by its two ends as it will with real ones
 const OLD_KEY = 'bip340:9c41d07be25a11f04b7d3e9a60c85f12d7a94e03b6c1587fe2a0d4396bc3e81f';
 const NEW_KEY = 'bip340:e27a05b3c8d944127f60a1d5938b2ce4401fd96a7c35e8b21d0f64a97b5c2d08';
@@ -485,9 +529,9 @@ const moveMade = (here: KeyMove['here']): KeyMove => ({
 const AGENTS_HERE = ['rkeychat'];
 let mockAccount: AccountInfo = {
   holdsKey: !NOT_KEY_HOLDER,
-  signedIn: SIGNIN === 'member' || SCENE_MEMBER,
+  signedIn: SIGNIN === 'member' || SCENE_MEMBER || BACK_MEMBER,
   name: 'guy',
-  rooms: SIGNIN === 'member' || SCENE_MEMBER ? 6 : 0,
+  rooms: SIGNIN === 'member' || SCENE_MEMBER ? 6 : BACK_MEMBER ? 7 : 0,
   out: SIGNIN === 'out' ? { at: Date.now() - 2 * 3_600_000, why: 'signed out', account: 'guy' } : SIGNIN === 'removed' || SIGNIN === 'kept' ? { at: Date.now() - 26 * 3_600_000, why: 'removed', account: 'guy' } : null,
   agents:
     SIGNIN === 'member' || LOST_SCENE
@@ -499,10 +543,10 @@ let mockAccount: AccountInfo = {
         : SIGNIN === 'kept'
           ? { here: [], locked: [], kept: AGENTS_HERE, rooms: 1 }
           : { here: [], locked: [], kept: [], rooms: 0 },
-  left: NOT_KEY_HOLDER ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out', locked: ['hermes-mini'], kept: [], asked: true }],
+  left: NOT_KEY_HOLDER || SCENE === 'told' ? [] : [{ name: 'mac-mini', at: Date.now() - 3 * 86_400_000, why: 'signed out', locked: ['hermes-mini'], kept: [], asked: true }],
   // moving the account to a new key: the fake daemon can, the real one cannot yet
   canMove: true,
-  holder: SCENE_MEMBER ? { name: LOST_MAC, here: false, online: false } : SCENE === 'macbook' || NOT_KEY_HOLDER ? null : { name: DEVICE, here: true, online: true },
+  holder: SCENE_MEMBER ? { name: LOST_MAC, here: false, online: false } : BACK_MEMBER ? { name: 'Guy phone', here: false, online: true } : SCENE === 'macbook' || NOT_KEY_HOLDER ? null : { name: DEVICE, here: true, online: true },
   move: SCENE === 'sibling' ? moveMade('asked') : null,
   changes: SCENE === 'friend' ? [{ who: 'jeffrey', at: Date.now() - 25 * 60_000, device: "Jeffrey's iPhone", oldKey: 'bip340:3aa0c94e17b2d0556e08c1f4a2975bd3c06e81fa4d27b9350a8e6c1f92d47be6', newKey: 'bip340:b81f6d20a4e37c195d02e7f8361ac4b9e0752d1c8f64a30b97e5d2c14f6a83d5', code: '582146', rooms: 2, state: 'held' }] : [],
   // the computer whose key file is gone: what is still on it
@@ -511,7 +555,9 @@ let mockAccount: AccountInfo = {
 };
 // the timers of a scene that plays by itself (another device answering, a friend verifying, the disk being read)
 const sceneTimers: ReturnType<typeof setTimeout>[] = [];
-const later = (ms: number, fn: () => void) => void sceneTimers.push(setTimeout(fn, ms));
+// ?pace=0.5: a scene's own waiting, at half its length (the tests do not sit through twelve seconds)
+const PACE = Math.min(1, Math.max(0.05, Number(QUERY.get('pace')) || 1));
+const later = (ms: number, fn: () => void) => void sceneTimers.push(setTimeout(fn, ms * PACE));
 /** What a move would carry, as the phone reads it before anything is written. */
 const movePlan = (): MovePlan => ({
   holder: { name: LOST_MAC, key: OLD_KEY, online: false, seen: Date.now() - 26 * 3_600_000 },
@@ -543,6 +589,133 @@ function readDisk() {
   );
 }
 const tellAccount = () => setTimeout(() => emit('account', { ...mockAccount, left: [...mockAccount.left] }), 30);
+
+// ── the agents (scenes 5 to 7) ──────────────────────────────────────────────────────────────────────────────────
+/** An agent taken off its project, kept to be seated again as it was: the key in the folder, in the fake daemon. */
+const benched = new Map<string, { r: MockRoom; seat: Seat }>();
+/**
+ * A project goes silent. With `keep` its agent stays on the list (stopped, signed out, its computer off); without,
+ * the agent is off the project (forgotten, waiting, taken out) until it is seated again.
+ */
+function bench(r: MockRoom, silence: Silence, keep = false) {
+  const seat = r.seats.find((x) => x.name === silence.agent) ?? r.seats[0];
+  if (seat && keep) r.participants = r.participants.map((x) => (x.name === seat.name ? { ...x, online: false } : x));
+  else if (seat) {
+    benched.set(seat.name, { r, seat });
+    r.seats = r.seats.filter((x) => x !== seat);
+    r.participants = r.participants.filter((x) => x.name !== seat.name);
+  }
+  r.silence = silence;
+  if (listeners.size) emit('room', snapshot(r));
+}
+function seatAgain(name: string): MockRoom | null {
+  const b = benched.get(name);
+  if (!b) return null;
+  benched.delete(name);
+  b.r.seats = [b.seat, ...b.r.seats];
+  b.r.participants = [...b.r.participants.filter((x) => x.name !== name), { name, role: 'agent', online: true, local: true }];
+  b.r.silence = null;
+  emit('room', snapshot(b.r));
+  return b.r;
+}
+const setFound = (name: string, state: FoundAgent['state']) => {
+  const f = mockAccount.agentsFound;
+  if (!f) return;
+  const agents = f.agents.map((a) => (a.name === name ? { ...a, state } : a));
+  const here = agents.filter((a) => a.state === 'back').map((a) => a.name);
+  mockAccount = { ...mockAccount, agentsFound: { ...f, agents }, agents: { here, locked: [], kept: [], rooms: here.length } };
+  tellAccount();
+};
+/** This computer signs one of its agents in again, under the key in its folder: a moment of signing, then it is back. */
+function signAgentIn(name: string, ms: number) {
+  setFound(name, 'signing');
+  later(ms, () => {
+    seatAgain(name);
+    setFound(name, 'back');
+  });
+}
+/** A project's agent, named after its project (as the real ones are), wherever the fake daemon wrote its name. */
+function renameAgent(r: MockRoom, to: string) {
+  const from = r.seats[0]?.name;
+  if (!from || from === to) return;
+  r.seats = r.seats.map((x) => (x.name === from ? { ...x, name: to } : x));
+  r.charter = { ...r.charter, order: r.charter.order.map((n) => (n === from ? to : n)), agents: Object.fromEntries(Object.entries(r.charter.agents).map(([k, v]) => [k === from ? to : k, v])) };
+  r.participants = r.participants.map((x) => (x.name === from ? { ...x, name: to } : x));
+  for (const x of r.log) {
+    if (x.name === from) x.name = to;
+    if (typeof x.text === 'string') x.text = x.text.split(`@${from}`).join(`@${to}`);
+  }
+  refreshConvs(r);
+}
+/** The service an agent thinks with was signed in on this computer: every agent that waited for it answers again. */
+function serviceSignedIn() {
+  for (const r of rooms.values()) {
+    if (r.silence?.why !== 'signed-out') continue;
+    const agent = r.silence.agent;
+    r.silence = null;
+    r.participants = r.participants.map((x) => (x.name === agent ? { ...x, online: true } : x));
+    emit('room', snapshot(r));
+  }
+}
+if (AGENT_SCENE) {
+  renameAgent(peardrive, 'peardrive');
+  renameAgent(pearcast, 'pearcast');
+}
+if (SCENE === 'agents') {
+  // Scene 5. The keys are in the folders. The computer waits, once, for the phone to see it; then each agent is
+  // signed in by this computer and is back, as itself, with an undo.
+  const mine: [MockRoom, string][] = [[peardrive, 'peardrive'], [pearcast, 'pearcast'], [house, 'house-manager']];
+  for (const [r, agent] of mine) bench(r, { why: 'waiting', agent, device: LOST_MAC, here: true, holder: 'Guy phone' });
+  mockAccount = {
+    ...mockAccount,
+    agentsFound: {
+      waitsFor: 'Guy phone',
+      agents: [
+        ...mine.map(([r, agent]): FoundAgent => ({ name: agent, folder: r.folder ?? '', project: r.name, state: 'waiting' })),
+        // a key no project of this account knows: nothing is done with it, and the file stays
+        { name: 'old-experiment', folder: '/Users/guy/rKeyChat/old-experiment', project: null, state: 'unmatched' },
+      ],
+    },
+  };
+  later(12_000, () => {
+    const f = mockAccount.agentsFound;
+    if (!f) return;
+    mockAccount = { ...mockAccount, agentsFound: { ...f, waitsFor: null } };
+    tellAccount();
+    mine.forEach(([, agent], i) => later(900 + i * 2600, () => benched.has(agent) && signAgentIn(agent, 1500)));
+  });
+}
+if (SCENE === 'told') {
+  // Scene 6. The phone holds the key and no folder; the MacBook signed its three agents in two minutes ago.
+  for (const r of [peardrive, pearcast, house]) {
+    r.app = r.app ? { ...r.app, home: { device: lostMac.ref, name: LOST_MAC } } : r.app;
+    r.folder = null;
+    r.seats = r.seats.map((x) => ({ ...x, dir: null }));
+    r.participants = r.participants.map((x) => (x.role === 'agent' ? { ...x, local: false } : x));
+  }
+  mockAccount = {
+    ...mockAccount,
+    agentNotices: [
+      { id: 'n1', agent: 'peardrive', project: peardrive.name, by: LOST_MAC, at: Date.now() - 150_000, state: 'in' },
+      { id: 'n2', agent: 'pearcast', project: pearcast.name, by: LOST_MAC, at: Date.now() - 140_000, state: 'in' },
+      { id: 'n3', agent: 'house-manager', project: house.name, by: LOST_MAC, at: Date.now() - 130_000, state: 'in' },
+    ],
+    signers: [
+      { device: LOST_MAC, may: true, agents: 3 },
+      { device: 'mac-mini', may: true, agents: 1 },
+      { device: 'zorin', may: true, agents: 2 },
+    ],
+  };
+}
+if (SCENE === 'silent') {
+  // Scene 7. Five projects, each silent for another reason.
+  bench(peardrive, { why: 'stopped', agent: 'peardrive', device: DEVICE, here: true, error: 'Claude Code process exited with code 1' }, true);
+  bench(pearcast, { why: 'signed-out', agent: 'pearcast', device: DEVICE, here: true, service: 'Claude' }, true);
+  bench(notes, { why: 'none' });
+  benched.delete('rkeychat'); // Notes has no agent at all: there is none to bring back
+  bench(house, { why: 'forgotten', agent: 'house-manager', device: DEVICE, here: true });
+  bench(lessons, { why: 'away', agent: 'lessons', device: 'zorin', here: false, seen: Date.now() - 2 * 86_400_000 }, true);
+}
 // which knock each used invitation link started, so the block under its message says how it stands
 const mockKnockLinks = new Map<string, string>();
 let mockKnocks: Knock[] = SIGNIN_WAITING ? [{ topic: 'knock-login-1', action: 'login', status: 'waiting', reason: null, at: Date.now() - 36 * 3_600_000, roomName: null, org: null, convTitle: null, from: null, joined: [] }] : [];
@@ -716,7 +889,7 @@ export const mockApi: Api = {
       emit('record', { topic: r.topic, rec: m });
       pushConvs(r);
     }, 60);
-    if (/@\w+/.test(text) || r.seats.length) void reply(r, conv || 'main', `On it. (mock reply to: "${text.slice(0, 60)}")\n\nThis is **Markdown**: a list,\n\n- one\n- two\n\nand \`code\`.`);
+    if (!r.silence && (/@\w+/.test(text) || r.seats.length)) void reply(r, conv || 'main', `On it. (mock reply to: "${text.slice(0, 60)}")\n\nThis is **Markdown**: a list,\n\n- one\n- two\n\nand \`code\`.`);
     return m;
   },
   // the add-files window: a picked file becomes a shared file at once; a picture keeps its look (an object URL)
@@ -1080,9 +1253,69 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { name, org, added: [`${org} projects`], failed: [] };
   },
-  async addAgent({ name }) {
-    await sleep(LATENCY);
+  async addAgent({ name, projects }) {
+    await sleep(LATENCY + 500);
+    AGENT_NAMES.add(name);
+    // the agent is in each project it was given, and answers there
+    for (const topic of projects) {
+      const r = rooms.get(topic);
+      if (!r || r.seats.some((x) => x.name === name)) continue;
+      r.seats = [...r.seats, { name, bridge: 'claude', via: 'acp', dir: r.folder }];
+      r.participants = [...r.participants.filter((x) => x.name !== name), { name, role: 'agent', online: true, local: true }];
+      r.charter = { ...r.charter, order: [...r.charter.order.filter((n) => n !== name), name], agents: { ...r.charter.agents, [name]: { wake: 'order' } } };
+      r.silence = null;
+      setTimeout(() => emit('room', snapshot(r)), 40);
+    }
     return { name };
+  },
+  async agentBack({ agent, undo }) {
+    await sleep(LATENCY);
+    if (undo) {
+      const r = [...rooms.values()].find((x) => x.seats.some((seat) => seat.name === agent));
+      if (!r) throw new ApiError(404, `@${agent} is in no project on this computer`);
+      bench(r, { why: 'forgotten', agent, device: DEVICE, here: true });
+      setFound(agent, 'out');
+      return mockAccount;
+    }
+    if (!benched.has(agent)) throw new ApiError(404, `no key of @${agent} was found on this computer`);
+    signAgentIn(agent, 1500);
+    return mockAccount;
+  },
+  async agentNotice({ id: noticeId, act: what }) {
+    await sleep(LATENCY);
+    const notices = mockAccount.agentNotices ?? [];
+    if (what === 'seen') {
+      mockAccount = { ...mockAccount, agentNotices: notices.map((n) => ({ ...n, seen: true })) };
+      tellAccount();
+      return mockAccount;
+    }
+    const n = notices.find((x) => x.id === noticeId);
+    if (!n) throw new ApiError(404, 'no such notice');
+    const r = [...rooms.values()].find((x) => x.name === n.project);
+    if (what === 'undo') {
+      // the account key takes it out, and the computer that signed it in cannot do so again until it is allowed
+      if (r) bench(r, { why: 'out', agent: n.agent, device: DEVICE, here: true });
+    } else {
+      seatAgain(n.agent);
+    }
+    mockAccount = { ...mockAccount, agentNotices: notices.map((x) => (x.id === n.id ? { ...x, state: what === 'undo' ? 'out' : 'in', seen: true } : x)) };
+    tellAccount();
+    return mockAccount;
+  },
+  async agentSigner({ device, may }) {
+    await sleep(LATENCY);
+    mockAccount = { ...mockAccount, signers: (mockAccount.signers ?? []).map((x) => (x.device === device ? { ...x, may } : x)) };
+    tellAccount();
+    return mockAccount;
+  },
+  async agentStart({ room: key, agent }) {
+    await sleep(LATENCY + 900);
+    const r = find(key);
+    if (r.silence?.why !== 'stopped' || r.silence.agent !== agent) throw new ApiError(400, `@${agent} is not stopped here`);
+    r.silence = null;
+    r.participants = r.participants.map((x) => (x.name === agent ? { ...x, online: true } : x));
+    emit('room', snapshot(r));
+    return { started: agent };
   },
   async bringDevices(key) {
     await sleep(LATENCY);
@@ -1507,6 +1740,7 @@ export const mockApi: Api = {
     const ok = code.trim().length >= 4;
     claudeLogin = { running: false, url: null, waitingForCode: false, error: ok ? null : 'Error: invalid code', done: ok };
     if (ok) claudeStatus = { loggedIn: true, method: 'claude.ai', email: 'ben@example.com', plan: 'pro' };
+    if (ok) serviceSignedIn();
     setTimeout(() => { emit('claude', { ...claudeLogin }); emit('setup', setupInfo()); }, 10);
     return { ...claudeLogin };
   },
@@ -1608,7 +1842,7 @@ const PRESETS: Record<string, ProviderPreset> = {
 // `?setup=fresh` (or localStorage rkc.mock.setup=fresh): a computer that was just installed, nothing connected yet
 const FRESH = typeof window !== 'undefined' && (new URLSearchParams(window.location.search).get('setup') === 'fresh' || localStorage.getItem('rkc.mock.setup') === 'fresh');
 const mockProviders: Provider[] = FRESH ? [] : [{ name: 'ppq', baseUrl: 'https://api.ppq.ai', hasToken: true, preset: 'ppq', label: 'PPQ', ready: true }];
-let claudeStatus: ClaudeStatus = FRESH ? { loggedIn: false, method: 'none' } : { loggedIn: true, method: 'claude.ai', email: 'guy@example.com', plan: 'max' };
+let claudeStatus: ClaudeStatus = FRESH || currentScene() === 'silent' ? { loggedIn: false, method: 'none' } : { loggedIn: true, method: 'claude.ai', email: 'guy@example.com', plan: 'max' };
 let claudeLogin: ClaudeLoginState = { running: false, url: null, waitingForCode: false, error: null, done: false };
 const setup = { agent: FRESH ? null : ('claude' as string | null), done: !FRESH };
 function setupInfo(): SetupInfo {

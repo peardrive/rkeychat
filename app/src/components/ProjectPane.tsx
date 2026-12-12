@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { rkc } from '../hooks';
-import { Avatar, Button, Chip, DangerZone, Divider, EmptyState, Icon, IconButton, Pane, PaneBody, SectionLabel, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type StatusTone } from '../kit';
+import { Avatar, Button, Chip, DangerZone, Divider, EmptyState, Icon, IconButton, NoticeStrip, Pane, PaneBody, SectionLabel, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type StatusTone } from '../kit';
 import { useStore } from '../store/context';
 import { archivedConvs, convTitle, homeOf, orgOf, removalRole, selectedRoom, thinkingIn } from '../store/selectors';
 import { closedNotice } from '../store/removing';
@@ -17,17 +17,20 @@ import type { ProjectAction } from './ProjectList';
 import { ProjectAccess } from './ProjectAccess';
 import { ProjectMembers } from './ProjectMembers';
 import { InviteButton, KnocksAt } from './Invitations';
+import { SilenceStrip } from './SilenceStrip';
 
 export interface ProjectPaneProps {
   phone: boolean;
   onChangeFolder: () => void;
   onProjectAction: (action: ProjectAction, topic: string) => void;
   onOpenProfile: (name: string) => void;
+  /** Open the sign-in of the service the agents think with. */
+  onSetup?: () => void;
 }
 
 const seatTone: Record<AgentState, StatusTone> = { idle: 'success', thinking: 'primary', waiting: 'warning', error: 'danger', offline: 'neutral' };
 
-export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProfile }: ProjectPaneProps) {
+export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProfile, onSetup }: ProjectPaneProps) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -166,12 +169,7 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
 
         {/* A space its owner deleted is a copy to read: nothing to set up, only who was in it and what was archived */}
         {closed ? (
-          <View accessibilityRole="alert" className="mt-2 flex-row items-start gap-2 rounded-xl border border-overlay/[0.08] bg-overlay/[0.04] px-3 py-2.5">
-            <Icon name="alert-circle" size={14} tone="muted" />
-            <Text variant="caption" tone="muted" className="min-w-0 flex-1">
-              {closedNotice(closed, state.me?.human)}
-            </Text>
-          </View>
+          <NoticeStrip icon="alert-circle" title={closedNotice(closed, state.me?.human)} className="mt-2" />
         ) : (
         <>
         <SectionLabel label="Prompt" inset="none" className="pb-1.5 pt-2" />
@@ -214,6 +212,8 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
 
         {/* Seats */}
         <SectionLabel label="Seats" count={seats.length || undefined} inset="none" className="pb-1 pt-4" />
+        {/* nobody answers here: why, and the one thing to do about it (the same line as above the conversation's field) */}
+        <SilenceStrip topic={room.topic} onSetup={onSetup} className="mb-1.5" />
         {seats.length ? (
           seats.map((s) => {
             const st = seatState(s);
@@ -245,7 +245,7 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
               </Pressable>
             );
           })
-        ) : (
+        ) : state.details[room.topic]?.silence ? null : (
           <Text variant="caption" tone="subtle" className="py-1">
             No agent seat in this project.
           </Text>

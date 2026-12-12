@@ -665,7 +665,9 @@ test('new project on the phone: one step open at a time, the field and its tick 
     await sheet.getByTestId('agent-home').waitFor();
     await sheet.getByTestId('step-peers-done').tap();
     // the review: every answer on its line, Create bottom right
-    for (const t of ['Anjou', 'Episode Notes', 'macbook', 'Claude']) assert.ok(await sheet.getByText(t, { exact: true }).first().isVisible(), `the review shows ${t}`);
+    for (const t of ['Anjou', 'Episode Notes', 'macbook']) assert.ok(await sheet.getByText(t, { exact: true }).first().isVisible(), `the review shows ${t}`);
+    // the agent the project starts with, and where it runs, shown before Create (2026-12-12)
+    assert.equal(await sheet.getByTestId('new-project-agent-line').innerText(), 'Claude · macbook');
     const create = await box(sheet.getByTestId('new-project-create'));
     const card = await box(sheet);
     assert.ok(create.x + create.width > card.x + card.width - 40, 'Create sits at the right');
@@ -719,7 +721,8 @@ test('new project on the desktop: a name already in the organization is caught; 
     assert.equal(await sheet.getByTestId('agent-claude').getAttribute('aria-checked'), 'false', 'one agent per conversation');
     await sheet.getByTestId('person-jeffrey').click();
     await sheet.getByTestId('step-peers-done').click();
-    await sheet.getByText('PPQ, jeffrey').waitFor();
+    // the project's agent is shown by name, with where it runs, before the people (2026-12-12)
+    assert.match(await sheet.getByTestId('new-project-agent-line').innerText(), /^PPQ · any device, jeffrey$/);
     await sheet.getByTestId('new-project-create').click();
     await page.getByText('Project ready.').waitFor({ timeout: 6000 });
     assert.equal(await page.getByText(/Could not add/).count(), 0, 'the agent and the person were both applied');
@@ -1518,5 +1521,229 @@ test('the field being typed in stays above the keyboard, with the title and the 
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
+  }
+});
+
+// ---- nobody answers, the agents come back, the account key is told (2026-12-12; practice scenes 5, 6 and 7) ----
+// the first conversation of a project, by the project's name
+const openFirstOf = async (page, project, phone = true) => {
+  if (phone) await page.getByRole('tab', { name: 'Chats' }).tap();
+  else await page.getByRole('radio', { name: 'Projects' }).click();
+  await page.waitForTimeout(400);
+  const row = page.locator(`[data-project="${project}"]`).locator('xpath=following::*[@data-conversation][1]');
+  await row.scrollIntoViewIfNeeded();
+  if (phone) await row.tap({ position: { x: 60, y: 14 } });
+  else await row.click({ position: { x: 60, y: 14 } });
+  await page.getByLabel(`Message ${project}`).waitFor();
+  await page.waitForTimeout(500);
+};
+const say = async (page, project, text) => {
+  const field = page.getByLabel(`Message ${project}`);
+  await field.tap();
+  await field.fill(text);
+  await page.getByRole('button', { name: 'Send', exact: true }).tap();
+  await page.getByLabel('Messages').getByText(text).last().waitFor();
+};
+const backToList = async (page) => {
+  await page.getByRole('button', { name: 'Back' }).first().tap();
+  await page.waitForTimeout(400);
+};
+
+test('the agents found on this computer: they wait for the device with the key, come back by themselves, and each has an Undo (scene 5)', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=agents&pace=0.5' });
+  try {
+    await page.getByRole('tab', { name: 'Account' }).tap();
+    const found = page.getByTestId('agents-found');
+    await found.waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('agents-found-line').innerText(), '3 waiting for Guy phone · 1 left as found');
+    assert.match(await found.innerText(), /@peardrive\s+PearDrive · its key is in peardrive\s+waits for Guy phone/);
+    assert.match(await page.getByTestId('agents-found-note').innerText(), /under the key it had[\s\S]*once Guy phone has seen it/);
+    assert.equal(await found.getByRole('button').count(), 0, 'nothing to press while they wait');
+
+    // the phone sees this computer; each agent is signed in, in turn, and the page says so once with its Undo
+    await page.getByText('@peardrive is back in PearDrive').waitFor({ timeout: 15_000 });
+    await page.getByTestId('agent-undo-house-manager').waitFor({ timeout: 15_000 });
+    assert.equal(await page.getByTestId('agents-found-line').innerText(), '3 back · 1 left as found');
+    assert.match(await found.innerText(), /@old-experiment[\s\S]*no project of this account is bound to that folder; its key stays where it is\s+no project/);
+    assert.equal(await page.getByTestId('agent-undo-old-experiment').count(), 0, 'a key no project knows is left alone');
+
+    // Undo takes one out again; nothing is lost, it comes back the same way
+    await page.getByTestId('agent-undo-pearcast').tap();
+    await page.getByTestId('agent-back-pearcast').waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('agents-found-line').innerText(), '2 back · 1 taken out · 1 left as found');
+    await page.getByTestId('agent-back-pearcast').tap();
+    await page.getByTestId('agent-undo-pearcast').waitFor({ timeout: 6000 });
+    assert.equal(await page.getByTestId('agents-found-line').innerText(), '3 back · 1 left as found');
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('a conversation whose agent is on its way back says so above the field, asks nothing, and answers again once it is back (scene 5)', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=agents&pace=0.6' });
+  try {
+    await openThread(page);
+    const strip = page.getByTestId('silence');
+    await strip.waitFor({ timeout: 3000 });
+    assert.match(await strip.innerText(), /@peardrive is coming back\s+This computer signs it in by itself, once Guy phone has seen this computer\. Nothing to do here\./);
+    assert.equal(await page.getByTestId('silence-fix').count(), 0);
+    const [s, f] = [await box(strip), await box(page.getByLabel('Message PearDrive'))];
+    assert.ok(s.y + s.height <= f.y, 'the notice stands above the field');
+    assert.ok(s.x >= 0 && s.x + s.width <= PHONE.width, 'and inside the phone');
+    await strip.waitFor({ state: 'detached', timeout: 20_000 });
+    await say(page, 'PearDrive', 'Are you back?');
+    await page.getByText('mock reply to').first().waitFor({ timeout: 8000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('the device with the account key is told: Home counts the agents its computers signed in; Account undoes one, allows it again, and forbids a computer (scene 6)', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=told' });
+  try {
+    const notice = page.getByTestId('agents-back');
+    await notice.waitFor({ timeout: 3000 });
+    assert.match(await notice.innerText(), /3 agents are back in their projects\s+Signed in by MacBook Pro 6, \d minutes ago\. Each one can be undone\.\s+Review/);
+    const n = await box(notice);
+    assert.ok(n.x >= 0 && n.x + n.width <= PHONE.width, 'the notice is inside the phone');
+    await page.getByTestId('agents-back-review').tap();
+    const list = page.getByTestId('agent-notices');
+    await list.waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('agent-notices-line').innerText(), '3 in · each can be undone');
+    assert.match(await list.innerText(), /@pearcast\s+pearcast · signed in by MacBook Pro 6, \d minutes ago\s+Undo/);
+
+    await page.getByTestId('notice-undo-pearcast').tap();
+    await page.getByTestId('notice-allow-pearcast').waitFor({ timeout: 4000 });
+    assert.equal(await page.getByTestId('agent-notices-line').innerText(), '2 in · each can be undone');
+
+    // a computer that may not sign its agents in any more: the switch is off, the agents already in stay
+    const signers = page.getByTestId('agent-signers');
+    const zorin = signers.getByRole('switch', { name: 'zorin may sign its agents in' });
+    // PearKit's Toggle says on or off by its colour only on the web (no aria-checked): read the track
+    const isOn = (sw) => sw.evaluate((el) => /\bbg-primary(\s|$)/.test(el.firstElementChild?.className ?? ''));
+    assert.equal(await isOn(zorin), true);
+    await zorin.tap();
+    await page.waitForTimeout(600);
+    assert.equal(await isOn(zorin), false);
+    assert.equal(await isOn(signers.getByRole('switch', { name: 'MacBook Pro 6 may sign its agents in' })), true);
+
+    // the project it was taken out of says so, and this device lets it in again from there
+    await openFirstOf(page, 'pearcast');
+    const strip = page.getByTestId('silence');
+    assert.match(await strip.innerText(), /@pearcast was taken out\s+You undid it\. Its computer cannot sign it in again until you allow it\.\s+Allow again/);
+    await say(page, 'pearcast', 'Anyone?');
+    await page.waitForTimeout(2500);
+    assert.equal(await page.getByText('mock reply to').count(), 0, 'nobody answers while it is out');
+    await page.getByTestId('silence-fix').tap();
+    await strip.waitFor({ state: 'detached', timeout: 5000 });
+    await backToList(page);
+
+    // looked at: Home asks nothing more
+    await page.getByRole('tab', { name: 'Home' }).tap();
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByTestId('agents-back').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('nobody answers: each project says why above the field, with the one thing to do, or none when there is nothing to do here (scene 7)', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=silent' });
+  try {
+    const strip = page.getByTestId('silence');
+    const fix = page.getByTestId('silence-fix');
+
+    // stopped: what it said, Start again, and it answers
+    await openFirstOf(page, 'PearDrive');
+    assert.match(await strip.innerText(), /@peardrive stopped\s+It said: Claude Code process exited with code 1\. Starting it again keeps its place in this conversation\.\s+Start again/);
+    await say(page, 'PearDrive', 'Hello?');
+    await page.waitForTimeout(2500);
+    assert.equal(await page.getByText('mock reply to').count(), 0, 'a stopped agent says nothing');
+    await fix.tap();
+    await strip.waitFor({ state: 'detached', timeout: 6000 });
+    await say(page, 'PearDrive', 'And now?');
+    await page.getByText('mock reply to').first().waitFor({ timeout: 8000 });
+    await backToList(page);
+
+    // its computer is off: who, where, since when; nothing to press
+    await openFirstOf(page, 'Lessons');
+    assert.match(await strip.innerText(), /@lessons runs on zorin, which is off\s+Last seen 2 days ago\. It reads what you write and answers when that computer is on again\./);
+    assert.equal(await fix.count(), 0);
+    await backToList(page);
+
+    // forgotten by this computer, the key still in the folder: it comes back as itself
+    await openFirstOf(page, 'House Manager');
+    assert.match(await strip.innerText(), /@house-manager is not running[\s\S]*It comes back as itself\.\s+Bring it back/);
+    await fix.tap();
+    await strip.waitFor({ state: 'detached', timeout: 6000 });
+    await backToList(page);
+
+    // the service is signed out: Sign in opens the place where that is done
+    await openFirstOf(page, 'pearcast');
+    assert.match(await strip.innerText(), /Claude is signed out on this computer\s+@pearcast thinks with Claude\. It answers again as soon as this computer is signed in\.\s+Sign in/);
+    await fix.tap();
+    await page.getByText('Connect your AI').first().waitFor({ timeout: 4000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('a project with no agent: Add agent opens at the last step, named after the project, in its folder, and Go puts it there (scene 7)', async () => {
+  const { page, ctx, errors } = await open({ query: '?scene=silent' });
+  try {
+    await openFirstOf(page, 'Notes');
+    const strip = page.getByTestId('silence');
+    assert.match(await strip.innerText(), /No agent in this project\s+People here can read and answer you\. Nothing else will\.\s+Add agent/);
+    await page.getByTestId('silence-fix').tap();
+    const sheet = page.getByTestId('add-agent');
+    await sheet.waitFor({ timeout: 4000 });
+    await page.waitForTimeout(600);
+    assert.match(await sheet.innerText(), /Add an agent to Notes[\s\S]*Where it lives\s+macbook[\s\S]*Which agent\s+Claude[\s\S]*Name\s+notes[\s\S]*Go/);
+    assert.equal(await sheet.getByText('Which projects').count(), 0, 'the project is not asked: it is this one');
+    assert.equal(await page.getByTestId('add-agent-where').innerText(), "It works in this project's folder on macbook and reads every conversation here.");
+    const [go, sh] = [await box(page.getByTestId('add-agent-done')), await box(sheet)];
+    assert.ok(go.y + go.height <= PHONE.height && go.x + go.width <= sh.x + sh.width, 'Go is on screen, inside the window');
+    await page.getByTestId('add-agent-done').tap();
+    await page.getByText('@notes is in Notes').waitFor({ timeout: 6000 });
+    await strip.waitFor({ state: 'detached', timeout: 4000 });
+    await say(page, 'Notes', 'Welcome.');
+    await page.getByText('mock reply to').first().waitFor({ timeout: 8000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('on the desktop: the same notice above the field and in the project\'s settings; Home in the sidebar tells the account key and Review opens the account (scenes 6 and 7)', async () => {
+  const silent = await open({ phone: false, query: '?scene=silent' });
+  try {
+    const { page } = silent;
+    await openFirstOf(page, 'House Manager', false);
+    const strips = page.getByTestId('silence');
+    await strips.first().waitFor({ timeout: 3000 });
+    assert.match(await strips.first().innerText(), /@house-manager is not running/);
+    const [s, f] = [await box(strips.first()), await box(page.getByLabel('Message House Manager'))];
+    assert.ok(s.y + s.height <= f.y, 'above the field');
+    await page.getByTestId('silence-fix').first().click();
+    await strips.first().waitFor({ state: 'detached', timeout: 6000 });
+    assert.deepEqual(silent.errors, []);
+  } finally {
+    await silent.ctx.close();
+  }
+  const told = await open({ phone: false, query: '?scene=told' });
+  try {
+    const { page } = told;
+    const notice = page.getByTestId('agents-back').first();
+    await notice.waitFor({ timeout: 3000 });
+    assert.match(await notice.innerText(), /3 agents are back in their projects/);
+    await page.getByTestId('agents-back-review').first().click();
+    await page.getByTestId('agent-notices').waitFor({ timeout: 4000 });
+    assert.deepEqual(told.errors, []);
+  } finally {
+    await told.ctx.close();
   }
 });

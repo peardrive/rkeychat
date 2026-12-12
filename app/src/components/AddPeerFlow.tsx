@@ -13,14 +13,19 @@ import { getApi } from '../api';
 import { ALL_ORGS, AgentChip, Button, Chip, DeviceCarousel, DeviceMark, Icon, KeyboardSheet, OrgTabs, PersonChip, ShareLinkCard, StepFlow, Text, TextField, cn, useToast, type DeviceChoice, type FlowStep } from '../kit';
 import { useStore } from '../store/context';
 import { readInvitation } from '../store/invitation';
-import { agentOptions, defaultAgent, deviceChoices } from '../store/newProject';
+import { agentOptions, defaultAgent, deviceChoices, agentNameFor } from '../store/newProject';
 import { convTitle, orderDevices, orderedRooms, orgNames, orgOf } from '../store/selectors';
 import type { Invitation, Provider } from '../types';
 
 export type AddPeerKind = 'person' | 'agent';
 
-export function AddPeerFlow({ kind, open, org: startOrg, onClose }: { kind: AddPeerKind; open: boolean; org?: string | null; onClose: () => void }) {
-  return kind === 'person' ? <InvitePerson open={open} startOrg={startOrg ?? null} onClose={onClose} /> : <AddAgent open={open} startOrg={startOrg ?? null} onClose={onClose} />;
+/**
+ * `project` (a topic), with `kind="agent"`: an agent for that one project (Guy, 2026-12-12: "in a mere 2-3 steps and
+ * pressing a 'go' button"). The sheet opens on its answers already given (the computer the project lives on, this
+ * account's usual agent, the project's own name) with Go under them; a tap on a line changes it.
+ */
+export function AddPeerFlow({ kind, open, org: startOrg, project, onClose }: { kind: AddPeerKind; open: boolean; org?: string | null; project?: string | null; onClose: () => void }) {
+  return kind === 'person' ? <InvitePerson open={open} startOrg={startOrg ?? null} onClose={onClose} /> : <AddAgent open={open} startOrg={startOrg ?? null} project={project ?? null} onClose={onClose} />;
 }
 
 /** Open steps in order: `reached` is the furthest one opened, so going back and on again keeps the answers. */
@@ -164,24 +169,27 @@ function InvitePerson({ open, startOrg, onClose }: { open: boolean; startOrg: st
   );
 }
 
-function AddAgent({ open, startOrg, onClose }: { open: boolean; startOrg: string | null; onClose: () => void }) {
+function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOrg: string | null; project: string | null; onClose: () => void }) {
   const { state, actions } = useStore();
   const { toast } = useToast();
   const rooms = orderedRooms(state).filter((r) => !r.closed && r.owner);
+  // one project: the agent is for it, whoever holds the account key (its computer signs it in)
+  const forRoom = project ? (state.rooms[project] ?? null) : null;
   const [setup, setSetup] = useState<{ claude: boolean; providers: Provider[]; agent: string | null } | null>(null);
   const [homePick, setHomePick] = useState<string | null>(null);
   const [agentPick, setAgentPick] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [projects, setProjects] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const { step, setStep, next } = useSteps(open);
+  // for one project every answer is given already: the sheet opens on the review, with Go
+  const { step, setStep, next } = useSteps(open, forRoom ? 3 : 0);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (!open) return;
     setHomePick(null);
     setAgentPick(null);
     setName('');
-    setProjects(startOrg ? rooms.filter((r) => orgOf(r) === startOrg).map((r) => r.topic) : []);
+    setProjects(project ? [project] : startOrg ? rooms.filter((r) => orgOf(r) === startOrg).map((r) => r.topic) : []);
     setBusy(false);
     actions.loadDevices().catch(() => {});
     getApi()
@@ -189,18 +197,21 @@ function AddAgent({ open, startOrg, onClose }: { open: boolean; startOrg: string
       .then((s) => setSetup({ claude: !!s.claude?.loggedIn, providers: s.providers ?? [], agent: s.agent ?? null }))
       .catch(() => setSetup({ claude: true, providers: [], agent: null }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, startOrg]);
+  }, [open, startOrg, project]);
 
   const devices = orderDevices(state.devices);
   const hereDev = devices.find((d) => d.here) ?? null;
   const canHostHere = hereDev ? hereDev.canHost !== false && state.me?.canHost !== false : state.me?.canHost !== false;
   const choices = useMemo(() => deviceChoices(devices, canHostHere), [devices, canHostHere]);
-  const home = homePick && choices.some((c) => c.key === homePick) ? homePick : (choices.find((c) => c.online !== false)?.key ?? choices[0]?.key ?? null);
+  // the computer the project's folder is on comes first: an agent there works in the folder itself
+  const folderHome = forRoom ? (forRoom.app?.home?.device ?? (forRoom.folder ? (hereDev?.ref ?? null) : null)) : null;
+  const usualHome = folderHome && choices.some((c) => c.key === folderHome) ? folderHome : (choices.find((c) => c.online !== false)?.key ?? choices[0]?.key ?? null);
+  const home = homePick && choices.some((c) => c.key === homePick) ? homePick : usualHome;
   const homeChoice: DeviceChoice | null = choices.find((c) => c.key === home) ?? null;
   const agents = useMemo(() => agentOptions({ home: homeChoice, claude: setup?.claude ?? true, providers: setup?.providers ?? [] }), [homeChoice, setup]);
   const agent = agentPick && agents.some((a) => a.key === agentPick) ? agentPick : defaultAgent(agents, setup?.agent ?? null);
   const chosen = agents.find((a) => a.key === agent);
-  const suggested = `${(chosen?.name ?? 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${(homeChoice?.name ?? 'here').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const suggested = forRoom ? agentNameFor(forRoom.name, state.details[forRoom.topic]?.participants?.map((x) => x.name) ?? []) : `${(chosen?.name ?? 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${(homeChoice?.name ?? 'here').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const finalName = name.trim() || suggested;
 
   const add = async () => {
@@ -208,7 +219,7 @@ function AddAgent({ open, startOrg, onClose }: { open: boolean; startOrg: string
     setBusy(true);
     try {
       const res = await getApi().addAgent({ home, agent, name: finalName, projects });
-      toast({ title: `${res.name} added`, description: projects.length ? `In ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}` : 'In no project yet', tone: 'success' });
+      toast({ title: forRoom ? `@${res.name} is in ${forRoom.name}` : `${res.name} added`, description: forRoom ? 'It answers there now.' : projects.length ? `In ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}` : 'In no project yet', tone: 'success' });
       onClose();
     } catch (e) {
       toast({ title: 'Could not add the agent', description: (e as Error).message, tone: 'danger' });
@@ -265,7 +276,8 @@ function AddAgent({ open, startOrg, onClose }: { open: boolean; startOrg: string
       ),
       content: <TextField value={name} onChangeText={setName} placeholder={suggested} autoFocus onSubmitEditing={() => next(2)} testID="add-agent-name" />,
     },
-    {
+    // for one project there is nothing to choose here
+    ...(forRoom ? [] : [{
       key: 'projects',
       title: 'Projects',
       summary: (
@@ -284,18 +296,29 @@ function AddAgent({ open, startOrg, onClose }: { open: boolean; startOrg: string
           You own no project yet; it can join one later.
         </Text>
       ),
-    },
+    }]),
   ];
+  // where it will work, said before Go: in the project's folder, or beside it
+  const inFolder = !!forRoom && !!folderHome && home === folderHome;
 
   return (
-    <KeyboardSheet open={open} onClose={onClose} title="Add an agent" scrollRef={scroll} testID="add-agent">
+    <KeyboardSheet open={open} onClose={onClose} title={forRoom ? `Add an agent to ${forRoom.name}` : 'Add an agent'} scrollRef={scroll} testID="add-agent">
       <StepFlow
         steps={steps}
         active={step}
         onOpen={setStep}
         onNext={() => next(step)}
-        final={<Button label="Add agent" variant="primary" loading={busy} disabled={!homeChoice || !chosen} onPress={() => void add()} testID="add-agent-done" />}
+        final={<Button label={forRoom ? 'Go' : 'Add agent'} variant="primary" loading={busy} disabled={!homeChoice || !chosen} onPress={() => void add()} testID="add-agent-done" />}
       />
+      {forRoom && homeChoice ? (
+        <Text variant="micro" tone="subtle" className="px-3 pt-2" testID="add-agent-where">
+          {inFolder
+            ? `It works in this project's folder on ${homeChoice.name} and reads every conversation here.`
+            : folderHome
+              ? "It reads every conversation here. This project's folder is on another computer, so it does not see the files in it."
+              : 'It reads every conversation here. This project has no folder yet.'}
+        </Text>
+      ) : null}
     </KeyboardSheet>
   );
 }
