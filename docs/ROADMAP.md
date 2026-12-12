@@ -460,6 +460,22 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      each person has to be told. Open for Guy: which key signs (a key of its own in the keys folder, the account
      key, or the new device key again); and whether the copies should accept a second key from now on, so that
      losing one does not end the channel a second time.
+     **Guy, 2026-12-12: "yes a new global key of its own for rkeychat releases kept away from all of the internal
+     app accounts and keys. i think its fair to make a backup key as well."** Both answered: a key of its own, and
+     a second one. Built the same day (docs/updates.md, "The release key"): `scripts/release-key.mjs` (make,
+     make --backup, channel, status; never writes over a key, prints public halves only), `src/release-channel.js`
+     (the two public halves and the channel's link, with the channel that ended kept as retired),
+     `scripts/release.mjs` signs with the key by its path and the daemon signs no release, a copy takes either
+     key and no other, a default is no longer written into settings.json. What is left, in order, each one Guy's:
+     (1) `node scripts/release-key.mjs make`; (2) `make --backup`, and that file moved off this Mac; (3) the test
+     build opened again on this source and `node scripts/release-key.mjs channel`; (4) `src/release-channel.js`
+     committed; (5) "ship" (30 GB free are needed); (6) "release"; (7) each other computer (the Linux machine, the
+     Mini, his brother's, Amir's, Jeffrey's) takes that version by hand, once.
+     Still open: (d) the channel's ADDRESS is a Space owned by the device key of the Mac that carries it. The
+     records are safe from the loss of that Mac now; the address is not. Two ways out, neither built: a "the
+     channel moved" record signed by the release key, which a copy follows to the new Space (proposed to Guy
+     2026-12-12, not answered); or the deliveries folder held by PearDrive (piece 5), which has no address of this
+     kind and is checked by the same two keys.
 
 - **A quit that cannot get stuck** (2026-12-09, found while shipping 0.3.22). Today: on quit the desktop app gives
   its daemon three seconds to stop and then quits; after that Node waits, with no limit, for every open handle to

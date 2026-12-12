@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { generate } from 'rkey'
 import { APP_ID, buildInfo, runningInfo, versionInfo } from '../src/version.js'
-import { Updates, readRecords, checkInstaller, publisherRef, loadKit, DEFAULT_CHANNEL } from '../src/updates.js'
+import { Updates, readRecords, checkInstaller, publisherRef, loadKit } from '../src/updates.js'
 
 const kit = await loadKit()
 const sha = (s) => createHash('sha256').update(s).digest('hex')
@@ -33,6 +33,10 @@ test('the running copy: package.json version, a source tree without a ship says 
 
 // a device, as the daemon has one: { ref: 'ed25519:<hex>', sign(bytes) }
 const device = () => { const k = generate('ed25519'); return { ref: k.ref, sign: (m) => k.sign(m) } }
+// what a version has baked in (src/release-channel.js), with keys of this test's own: the tests do not depend on
+// which keys and which Space the real channel has
+const RELEASE = device(), BACKUP = device()
+const BAKED = Object.freeze({ name: 'rKeyChat', link: 'pearcore://thechannelofthistest', publisher: RELEASE.ref, publishers: Object.freeze([RELEASE.ref, BACKUP.ref]) })
 const record = (over = {}) => ({ app: 'rkeychat-desktop', channel: 'release', version: '0.3.1', build: '2026-11-25.1', commit: 'abc1234', os: 'mac', arch: 'arm64', ext: 'zip', file: 'rkeychat-desktop-0.3.1-mac-arm64.zip', size: 5, sha256: sha('hello'), notes: 'n', publishedAt: '2026-11-25T20:00:00.000Z', ...over })
 
 // a device as the daemon has one, and just enough of pearcore for a channel Space nobody is on
@@ -49,7 +53,7 @@ function fakeApp (dev = device()) {
 
 test('a record signed by the device verifies with rkey under the channel publisher, and under nobody else', async () => {
   const dev = device()
-  const u = new Updates(fakeApp(dev), { kit })
+  const u = new Updates(fakeApp(dev), { kit, channel: BAKED })
   const signed = await u.record(record())
   assert.equal(signed.publisher, dev.ref)
   assert.match(signed.sig, /^[0-9a-f]{128}$/)
@@ -70,7 +74,7 @@ test('a deliveries folder is a channel: records read, the stranger dropped, the 
   const folder = mkdtempSync(join(tmpdir(), 'rkc-deliv-'))
   const dev = device()
   const app = fakeApp(dev)
-  const u = new Updates(app, { kit })
+  const u = new Updates(app, { kit, channel: BAKED })
   // what a ship + release leave in the folder: two of ours, one the wrong size, one from a stranger
   writeFileSync(join(folder, 'rkeychat-desktop-0.3.1-mac-arm64.zip'), 'hello')
   writeFileSync(join(folder, 'rkeychat-desktop-0.3.2-mac-arm64.zip'), 'hello2')
@@ -114,7 +118,7 @@ test('a deliveries folder is a channel: records read, the stranger dropped, the 
   // back to the default channel: the baked-in Space is joined; with nobody on it there is nothing posted yet
   const r = await u.setChannel({ reset: true })
   assert.equal(r.channel.isDefault, true)
-  assert.equal(r.channel.link, DEFAULT_CHANNEL.link)
+  assert.equal(r.channel.link, BAKED.link)
   assert.equal(r.status, 'none-posted')
   assert.equal(r.channel.publisherIsMe, false)
   // the publisher's own Mac reads the folder it publishes, never its own Space

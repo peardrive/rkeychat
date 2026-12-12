@@ -3,11 +3,12 @@
 // way to launch it"). The logic is pearkit's (`pearkit/updates`: the release record of ~/Anjou/_deliveries/AGENTS.md
 // and the UpdateChannel), the same module PearDrive's updater grew into; this file is what rKeyChat adds:
 //
-//   the CHANNEL   a pearcore Space that mirrors ~/Anjou/_deliveries/rkeychat-desktop/ (its link and the publisher's
-//                 device key are baked in below, DEFAULT_CHANNEL; Settings can point at another, or at a local folder
-//                 such as the PearDrive-synced deliveries folder itself). The Space holds the installers and, beside
-//                 each, its `.release.json`, signed by the publisher's device key. A record from any other key is
-//                 dropped, however it is worded.
+//   the CHANNEL   a pearcore Space that mirrors ~/Anjou/_deliveries/rkeychat-desktop/ (its link and the release keys'
+//                 public halves are baked in, src/release-channel.js; Settings can point at another, or at a local
+//                 folder such as the PearDrive-synced deliveries folder itself). The Space holds the installers and,
+//                 beside each, its `.release.json`, signed by the release key: a key of its own, kept in the company
+//                 keys folder, that no device and no account of the app holds (or by the backup key, baked in beside
+//                 it). A record from any other key is dropped, however it is worded.
 //   READING       every `*.release.json` the Space lists is fetched (they are tiny), verified with rkey's ed25519 over
 //                 the record's canonical JSON, and handed to the channel; the installer is fetched only when asked,
 //                 then checked against the record's sha256 before anything else happens to it.
@@ -15,13 +16,14 @@
 //                 installUpdate: the new build is asked to load its native modules, the running bundle is kept under
 //                 ~/.rkeychat/updates/previous.noindex/ (out of Spotlight's sight), the new one takes its place and
 //                 opens. From a terminal daemon there is no app to swap: install() says where the file is.
-//   PUBLISHING    on the publisher's Mac, `scripts/release.mjs` asks this daemon to sign each record
-//                 (POST /api/updates/record, with this device's key) and to register the folder's files in the Space
-//                 (POST /api/updates/publish). At start, a publisher registers the folder again, so a Mac that was off
-//                 serves what it holds.
+//   PUBLISHING    `scripts/release.mjs` signs each record itself, with the release key, read by its path. This daemon
+//                 never sees that key. What the daemon does, on the Mac the releases go out from, is carry the files:
+//                 it registers the folder's files in the Space (POST /api/updates/publish) and, at start, registers
+//                 the folder again, so a Mac that was off serves what it holds. (POST /api/updates/record signs with
+//                 this device's key: for a channel of one's own, which only copies told that key will accept.)
 //
 // A phone runs no desktop build: on Bare this module is a stub that says so.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, statSync, createReadStream } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, statSync, createReadStream } from 'node:fs'
 import { join, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
@@ -32,16 +34,16 @@ import { runningInfo, APP_ID, APP_NAME } from './version.js'
 import { writeManifest } from './app-space.js'
 import { addFileOnce } from './debug-notes.js'
 import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
+import { RELEASE_KEYS, CHANNEL_LINK, RETIRED } from './release-channel.js'
 
-/** The channel every build starts on: rKeyChat's own deliveries folder as a Space, published by Guy's Mac. Filled in
- *  when the Space was made (scripts/release.mjs → POST /api/updates/publish prints both); a copy on another channel
- *  changes them in Settings › Updates › Advanced. */
+/** The channel every build starts on (src/release-channel.js): rKeyChat's own deliveries folder as a Space, and the
+ *  two keys whose records count: the release key (`publisher`, the one shown) and the backup. A copy on another
+ *  channel changes them in Settings › Updates › Advanced. */
 export const DEFAULT_CHANNEL = Object.freeze({
   name: APP_NAME,
-  // the Space made on 2026-11-25 by `POST /api/updates/publish` on Guy's MacBook for ~/Anjou/_deliveries/rkeychat-desktop
-  link: 'pearcore://GPBeywxrVHxmpDAsgdjui5Tt8KoU44jccnTAkvNoA8sWj7RTaGauspenCvtVR1QGsM9YekTGwWJ9ZVjfknr9AaRZkjgzsXK4rMAnNnYNhrcCg6tbDVadNMCEV1tMgUGgB2t3YHpz9jo1pXCPXKWaEA',
-  // the MacBook's device key: the only key whose records count (the offline release key replaces it here one day)
-  publisher: 'ed25519:8b3d42af0e97e9d7f054af4ab04e1f5981f10d9c7fa7d632f499b957b6c1cd7e'
+  link: CHANNEL_LINK,
+  publisher: RELEASE_KEYS[0] ?? null,
+  publishers: RELEASE_KEYS
 })
 
 export const SPACE_NAME = APP_ID // the Space is named after the folder it mirrors
@@ -50,7 +52,7 @@ export const SPACE_NAME = APP_ID // the Space is named after the folder it mirro
  * The Space a publisher puts the channel in. A link is three things and nothing else: the Space's name, its owner's
  * key and its nonce. So a Space made again with the same three has the same link.
  *
- * When this device is the publisher of `channel` (the one every copy already out reads) that Space comes first: found
+ * When this device owns the Space of `channel` (the one every copy already out reads) that Space comes first: found
  * by its link, or, when this device no longer holds it, made again with the link's nonce. It was lost that way on
  * 2026-12-08: the sign-in clean-up left it, the next release made a new Space under a new link, and no copy but the
  * publisher's was ever offered an update. The Spaces made in its place (same name, this device's, another link) were
@@ -89,6 +91,8 @@ export const loadKit = () => import(KIT)
 
 const HEX64 = /^[0-9a-f]{64}$/
 export const publisherRef = (p) => { const h = String(p || '').replace(/^ed25519:/, '').toLowerCase(); return HEX64.test(h) ? `ed25519:${h}` : null }
+/** The key that owns the Space a link names (64 hex), or null for anything that is not a Space link. */
+export const linkOwner = (link) => { try { const k = String(decodeShareLink(link).publicKey ?? '').toLowerCase(); return HEX64.test(k) ? k : null } catch { return null } }
 
 /** Every record in a folder (the deliveries folder, or a Space's copy of it), parsed; files that are not JSON are skipped. */
 export function readRecords (dir) {
@@ -120,10 +124,11 @@ export async function checkInstaller (file, record) {
 }
 
 export class Updates extends EventEmitter {
-  constructor (app, { kit = null } = {}) {
+  constructor (app, { kit = null, channel = DEFAULT_CHANNEL } = {}) {
     super()
     this.app = app
     this.kit = kit
+    this.base = channel // what is baked in: { name, link, publisher, publishers } (a test passes its own)
     this.channel = null
     this.space = null
     this.dir = join(dataDir(), 'updates')
@@ -131,16 +136,51 @@ export class Updates extends EventEmitter {
     this.attaching = null
   }
 
-  /** The channel this copy reads, from settings.json over the baked-in default. */
+  /**
+   * The channel this copy reads, from settings.json over the baked-in default. A channel that ended (RETIRED) is not
+   * a setting any more: a copy that remembered its link or its key reads the default again.
+   */
   get cfg () {
-    const s = loadSettings().updates ?? {}
-    return { link: DEFAULT_CHANNEL.link, publisher: DEFAULT_CHANNEL.publisher, name: DEFAULT_CHANNEL.name, folder: null, publishFolder: null, publishTopic: null, ...s }
+    const s = { ...(loadSettings().updates ?? {}) }
+    for (const old of RETIRED) {
+      if (s.link === old.link) delete s.link
+      if (s.publisher && publisherRef(s.publisher) === old.publisher) delete s.publisher
+    }
+    return { link: this.base.link, publisher: this.base.publisher, name: this.base.name, folder: null, publishFolder: null, publishTopic: null, ...s }
   }
 
-  save (patch) { saveSettings({ updates: { ...this.cfg, ...patch } }) }
+  /** Only what differs from the default is remembered: a default written into the settings would outlive the version it came with. */
+  save (patch) {
+    const next = { ...this.cfg, ...patch }
+    if (next.link === this.base.link) delete next.link
+    if (!next.publisher || this.base.publishers.includes(publisherRef(next.publisher))) delete next.publisher
+    if (next.name === this.base.name) delete next.name
+    saveSettings({ updates: next })
+  }
 
-  /** rkey verifies the publisher's ed25519 signature over the record's canonical bytes. */
-  verify = (record) => this.kit.verifyRelease(record, (bytes, sigHex, keyHex) => verifySig(`ed25519:${keyHex}`, sigHex, bytes), this.cfg.publisher || undefined)
+  /**
+   * The keys whose records this copy takes. On the default channel: the release key and the backup, either one.
+   * A person who named a key of their own (Settings › Updates › Advanced) takes that key's records and nobody else's.
+   * Never a key that was retired, and never "anybody": with no key there is no release.
+   */
+  accepts () {
+    const own = publisherRef(this.cfg.publisher)
+    const keys = own && !this.base.publishers.includes(own) ? [own] : [...this.base.publishers]
+    return keys.filter((k) => !RETIRED.some((old) => old.publisher === k))
+  }
+
+  /** rkey verifies the ed25519 signature over the record's canonical bytes, under a key this copy takes records from. */
+  verify = async (record) => {
+    const by = publisherRef(record?.publisher)
+    if (!by || !this.accepts().includes(by)) return false
+    return this.kit.verifyRelease(record, (bytes, sigHex, keyHex) => verifySig(`ed25519:${keyHex}`, sigHex, bytes), by)
+  }
+
+  /** Is this the device the channel goes out from: it owns the channel's Space, or the channel's key is its own? */
+  #mine (cfg = this.cfg) {
+    const me = this.app.device.ref
+    return (!!cfg.publisher && publisherRef(cfg.publisher) === me) || (!!cfg.link && linkOwner(cfg.link) === me.slice(8))
+  }
 
   async start () {
     if (onPhone) return
@@ -179,8 +219,8 @@ export class Updates extends EventEmitter {
       if (cfg.folder) source = this.#folderSource(cfg.folder)
       // the publisher reads the folder it publishes: its own Space lists its own files, and fetching them from
       // itself waits for ever (2026-11-25, the first check on the publishing Mac hung on its own record)
-      else if (cfg.publishFolder && existsSync(cfg.publishFolder) && publisherRef(cfg.publisher) === this.app.device.ref) source = this.#folderSource(cfg.publishFolder)
-      else if (cfg.link && cfg.publisher) source = await this.#spaceSource(cfg.link)
+      else if (cfg.publishFolder && existsSync(cfg.publishFolder) && this.#mine(cfg)) source = this.#folderSource(cfg.publishFolder)
+      else if (cfg.link && this.accepts().length) source = await this.#spaceSource(cfg.link)
       this.channel.setSource(source)
       return source
     })().finally(() => { this.attaching = null })
@@ -188,7 +228,7 @@ export class Updates extends EventEmitter {
   }
 
   // ── sources ───────────────────────────────────────────────────────────────────────────────────────────────────
-  #describe (where) { const c = this.cfg; return { name: c.name || DEFAULT_CHANNEL.name, publisher: c.publisher || '', link: where } }
+  #describe (where) { const c = this.cfg; return { name: c.name || this.base.name, publisher: c.publisher || '', link: where } }
 
   // a folder on this disk (the PearDrive-synced ~/Anjou/_deliveries/rkeychat-desktop on an agent box)
   #folderSource (dir) {
@@ -306,7 +346,7 @@ export class Updates extends EventEmitter {
   state () {
     const running = runningInfo()
     if (!this.channel) {
-      return { app: APP_ID, appName: APP_NAME, running, platform: null, status: 'no-channel', latest: null, available: false, behind: 0, progress: null, error: null, canInstall: false, versions: [], pending: [], job: { state: 'idle' }, channel: { name: DEFAULT_CHANNEL.name, publisher: '', link: '', connected: false, isDefault: true, publisherIsMe: false }, rejected: 0, checkedAt: null, refused: null, phone: onPhone }
+      return { app: APP_ID, appName: APP_NAME, running, platform: null, status: 'no-channel', latest: null, available: false, behind: 0, progress: null, error: null, canInstall: false, versions: [], pending: [], job: { state: 'idle' }, channel: { name: this.base.name, publisher: '', link: '', connected: false, isDefault: true, publisherIsMe: false }, rejected: 0, checkedAt: null, refused: null, phone: onPhone }
     }
     const s = this.channel.state()
     const cfg = this.cfg
@@ -319,8 +359,8 @@ export class Updates extends EventEmitter {
         link: cfg.folder || cfg.link || '',
         folder: cfg.folder || null,
         publisher: cfg.publisher || '',
-        isDefault: !cfg.folder && cfg.link === DEFAULT_CHANNEL.link && cfg.publisher === DEFAULT_CHANNEL.publisher,
-        publisherIsMe: !!cfg.publisher && publisherRef(cfg.publisher) === this.app.device.ref,
+        isDefault: !cfg.folder && cfg.link === this.base.link && (!cfg.publisher || this.base.publishers.includes(publisherRef(cfg.publisher))),
+        publisherIsMe: this.#mine(cfg),
         peers: this.space ? this.#peersOn(this.space.topicHash) : null
       },
       phone: false
@@ -335,7 +375,7 @@ export class Updates extends EventEmitter {
 
   /** The person changes where updates come from: a Space link + publisher, a local folder, or back to the default. */
   async setChannel ({ link, publisher, folder, reset = false } = {}) {
-    if (reset) this.save({ link: DEFAULT_CHANNEL.link, publisher: DEFAULT_CHANNEL.publisher, folder: null, name: DEFAULT_CHANNEL.name })
+    if (reset) this.save({ link: this.base.link, publisher: this.base.publisher, folder: null, name: this.base.name })
     else {
       const patch = {}
       if (folder !== undefined) { if (folder && !existsSync(String(folder))) throw new Error(`no folder at ${folder}`); patch.folder = folder ? String(folder) : null }
@@ -347,8 +387,11 @@ export class Updates extends EventEmitter {
     return this.state()
   }
 
-  // ── publishing (the publisher's Mac) ──────────────────────────────────────────────────────────────────────────
-  /** Sign a release record with this device's key: the record comes back with `publisher` and `sig`. */
+  // ── publishing (the Mac the releases go out from) ─────────────────────────────────────────────────────────────
+  /**
+   * Sign a release record with this device's key: the record comes back with `publisher` and `sig`. For a channel of
+   * one's own. rKeyChat's releases are not signed here: scripts/release.mjs signs them with the release key.
+   */
   async record (record) {
     this.kit ??= await loadKit()
     const { sig, publisher, ...rest } = record ?? {}
@@ -358,7 +401,7 @@ export class Updates extends EventEmitter {
   /** The channel Space this device publishes (channelSpace, above): readable by anyone with the link, written by this device. */
   async #publishSpace () {
     const core = this.app.core
-    const { space, made, again, left } = await channelSpace(core, { me: this.app.device.ref.slice(8), publishTopic: this.cfg.publishTopic })
+    const { space, made, again, left } = await channelSpace(core, { me: this.app.device.ref.slice(8), publishTopic: this.cfg.publishTopic, channel: this.base })
     if (again) console.log('[updates] the channel Space was not on this device: made again under the link every copy reads')
     if (left.length) console.log(`[updates] left ${left.length} Space(s) made in the channel's place (${left.map((t) => t.slice(0, 8)).join(', ')})`)
     if (made) { try { await writeManifest(core, space, { kind: 'updates', name: `${APP_NAME} updates` }) } catch (err) { console.error('[updates] manifest:', err.message) } }
@@ -380,20 +423,47 @@ export class Updates extends EventEmitter {
   }
 
   /**
-   * Make this device the channel's publisher of `folder`: the Space exists, the settings remember it, CHANNEL.json
-   * sits in the folder for people and check.mjs, and every installer and record in the folder is in the Space.
+   * The channel's Space alone, on the device the releases go out from: found, or made when there is none. Nothing is
+   * registered in it. This is the step before the first ship under a new channel: its link is baked into that
+   * version (`node scripts/release-key.mjs channel`).
+   */
+  async makeSpace () {
+    const space = await this.#publishSpace()
+    this.save({ publishTopic: space.topicHash, link: space.sharelink })
+    return { app: APP_ID, link: space.sharelink, topic: space.topicHash, baked: space.sharelink === this.base.link }
+  }
+
+  /**
+   * This device carries the channel for `folder`: the Space exists, the settings remember it, CHANNEL.json sits in
+   * the folder for people and check.mjs, and every installer and record in the folder is in the Space. The records
+   * were signed before this, by the release key (scripts/release.mjs): this device's key signs nothing here.
    */
   async publish ({ folder } = {}) {
     folder = folder || this.cfg.publishFolder || join(process.env.HOME || '', 'Anjou', '_deliveries', APP_ID)
     if (!existsSync(folder)) throw new Error(`no deliveries folder at ${folder}`)
     const space = await this.#publishSpace()
-    const publisher = this.app.device.ref
-    this.save({ publishFolder: folder, publishTopic: space.topicHash, link: space.sharelink, publisher })
-    const channelFile = join(folder, 'CHANNEL.json')
-    if (!existsSync(channelFile)) writeFileSync(channelFile, JSON.stringify({ app: APP_ID, channel: 'release', name: APP_NAME, space: space.sharelink, publisher }, null, 2) + '\n')
+    this.save({ publishFolder: folder, publishTopic: space.topicHash, link: space.sharelink })
+    const publisher = this.cfg.publisher || ''
+    writeChannelFile(folder, { app: APP_ID, channel: 'release', name: APP_NAME, space: space.sharelink, publisher })
     const r = await this.registerFolder(folder)
     if (this.channel && !this.channel.source) await this.attach()
     this.channel?.check().catch(() => {})
-    return { app: APP_ID, folder, link: space.sharelink, publisher, topic: space.topicHash, registered: r.registered, peers: this.#peersOn(space.topicHash) }
+    return { app: APP_ID, folder, link: space.sharelink, publisher, publishers: this.accepts(), topic: space.topicHash, registered: r.registered, peers: this.#peersOn(space.topicHash) }
   }
+}
+
+/**
+ * CHANNEL.json in a deliveries folder says which Space and which key that folder's releases go out under. Written
+ * when there is none. One that names a channel that ended (RETIRED: its link and key are kept in
+ * src/release-channel.js, so nothing is lost with it) is replaced, beside and renamed. Any other is left as it is:
+ * scripts/release.mjs refuses a release whose Space is not the one it names.
+ */
+export function writeChannelFile (folder, channel) {
+  const file = join(folder, 'CHANNEL.json')
+  let there = null
+  try { there = JSON.parse(readFileSync(file, 'utf8')) } catch {}
+  if (existsSync(file) && !(there && RETIRED.some((old) => old.link === there.space))) return false
+  writeFileSync(`${file}.writing`, JSON.stringify(channel, null, 2) + '\n')
+  renameSync(`${file}.writing`, file)
+  return true
 }
