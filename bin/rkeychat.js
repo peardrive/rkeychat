@@ -285,7 +285,7 @@ switch (cmd) {
       const dir = resolve(opt.dir ?? process.cwd())
       if (!(await running())) die('the daemon isn\'t running. Start it: rkeychat start --background')
       const r = await api('POST', '/api/agents', { name, dir, permissionMode: opt.permission, tools: opt.tools, model: opt.model, via: opt.acp ? 'acp' : undefined, engine: opt.engine, profile: opt.profile })
-      console.log(`@${r.name} lives in ${r.dir}\n  key: ${r.keyFile}\n  session key ${r.ref.slice(0, 24)}… · account ${r.account?.slice(0, 24) ?? '—'}…`)
+      console.log(`@${r.name} lives in ${r.dir}${r.kept ? '\n  it was there already: it is back under the key it had, where it stood in every conversation' : ''}\n  key: ${r.keyFile}\n  session key ${r.ref.slice(0, 24)}… · account ${r.account?.slice(0, 24) ?? '—'}…`)
       console.log(`  ${r.tools}   (change it: rkeychat agent tools ${r.name} lab|none|RULE,RULE…)`)
       console.log(`  engine ${r.engine ?? 'claude'}${r.profile ? ` (profile ${r.profile})` : ''} · driven via ${r.via}${r.via === 'acp' ? ' (Agent Client Protocol: permissions answered from the tool list, a person\'s message interrupts a turn)' : ' (claude -p; switch: rkeychat agent via ' + r.name + ' acp)'}`)
       console.log(r.enrolled.length ? `  signed into: ${r.enrolled.join(', ')}` : `  no rooms owned on this device; for others: ${NEW_INVITATION}`)
