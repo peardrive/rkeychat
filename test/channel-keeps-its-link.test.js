@@ -64,9 +64,13 @@ test('a device that is not the channel\'s publisher never makes or takes that Sp
   assert.equal(core.made.length, 1)
 })
 
-test('the link baked into every copy is a Space with this name, owned by the publisher key beside it', () => {
+// Since 2026-12-12 the key that signs is not the device that carries: the link's owner is the Mac the files go out
+// from, the records are signed by the release key (src/release-channel.js, test/release-key.test.js).
+test('the link baked into every copy, when there is one, is a Space with this name, and its owner signs no release', () => {
+  if (DEFAULT_CHANNEL.link === null) return // between the end of the first channel and the first ship of the next
   const d = decodeShareLink(DEFAULT_CHANNEL.link)
   assert.equal(d.spaceName, SPACE_NAME)
-  assert.equal(`ed25519:${String(d.publicKey).toLowerCase()}`, DEFAULT_CHANNEL.publisher)
+  assert.match(String(d.publicKey).toLowerCase(), /^[0-9a-f]{64}$/)
+  assert.ok(!DEFAULT_CHANNEL.publishers.includes(`ed25519:${String(d.publicKey).toLowerCase()}`), 'a device key is not a release key')
   assert.match(d.nonce, /^[0-9a-f]{24}$/)
 })

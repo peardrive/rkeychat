@@ -12,11 +12,13 @@ And the updater "should be available in PearKit as a main module that we want ev
   and the hand-over to the swap. `pearkit/electron`'s `installUpdate` does the swap; `UpdatesPanel` and `UpdateNotice`
   are the block in Settings and the notice in the sidebar. PearDrive's updater is where it all came from; every app
   now runs the same code.
-- **The channel** is a pearcore Space that mirrors `~/Anjou/_deliveries/rkeychat-desktop/`, published by Guy's Mac.
-  Its link and the publisher's device key are baked into `src/updates.js` (`DEFAULT_CHANNEL`); Settings › Updates ›
+- **The channel** is a pearcore Space that mirrors `~/Anjou/_deliveries/rkeychat-desktop/`, carried by Guy's Mac.
+  Its link and the two keys whose records count are baked into `src/release-channel.js`; Settings › Updates ›
   Advanced shows them. The Space carries the installers and, beside each, its signed record; a record from any other
   key is dropped, however it is worded. A machine that already has the deliveries folder (an agent box, through
   PearDrive) can read the folder directly instead: `POST /api/updates/channel { folder }`.
+- **The key that signs** is a key of its own (see "The release key" below). The Mac that carries the files does not
+  sign them, and no device, account or project key of the app does.
 - **On a device**: the daemon joins the channel Space at start (`src/updates.js`), fetches every `*.release.json`
   it lists (they are tiny), verifies each with rkey's ed25519 and hands the publisher's to the channel. When a
   newer version for this platform is there, the sidebar shows **Update to X** and Settings › Updates says
@@ -37,8 +39,11 @@ And the updater "should be available in PearKit as a main module that we want ev
 
 `GET /api/updates` (the channel's state, also pushed as `updates` events), `GET /api/updates/release?id=`,
 `POST /api/updates/check`, `/download { id? }`, `/install { id? }`, `/channel { link, publisher } | { folder } |
-{ reset: true }`; for the publisher `POST /api/updates/record { record }` (signed with this device's key) and
-`POST /api/updates/publish { folder? }` (the Space made once, the folder's installers and records registered).
+{ reset: true }`; on the Mac the releases go out from, `POST /api/updates/publish { folder? }` (the channel's Space
+found, the folder's installers and records registered) and `POST /api/updates/space` (the Space alone, made when
+there is none: the step before the first ship under a new channel). `POST /api/updates/record { record }` signs with
+this device's key: for a channel of one's own, which only copies told that key accept. No route signs a release of
+rKeyChat.
 `GET /api/state` carries `device.version`: the running version, build counter, commit and where the copy runs from.
 
 ## Shipping
@@ -57,7 +62,43 @@ committed (a file git does not know counts), so every shipped version is a commi
 stops any daemon running from a source tree on the device's port before opening the new app (an installed app
 attaches to a daemon already on the port and would show the old code with the new icon), leaves nothing beside the
 app in /Applications, and records the install in `~/.anjou/versions.json` under `rkeychat-desktop`.
-`scripts/release.mjs` needs the running rKeyChat on this Mac: it holds the key.
+`scripts/release.mjs` signs with the release key, read by its path, and needs the running rKeyChat on this Mac only
+to carry the files: the channel's Space is in its database.
+
+## The release key (2026-12-12)
+
+Guy: "a new global key of its own for rkeychat releases kept away from all of the internal app accounts and keys. i
+think its fair to make a backup key as well."
+
+Until 2026-12-11 the one key whose records every copy took was the MacBook's device key, in the MacBook's config.
+A test wrote over that config and the channel ended: no copy out could be offered an update by any means
+(lesson `the-key-that-signs-releases-lived-in-one-config`). Now:
+
+| What | Where | Who holds it |
+|---|---|---|
+| the release key, private half | `~/Anjou/_keys/rkeychat-release.pem` | Guy, in the company keys folder with the other signing keys |
+| the backup key, private half | made as `~/Anjou/_keys/rkeychat-release-backup.pem`, then moved off this Mac | Guy, somewhere that is not this Mac |
+| both public halves, and the channel's link | `src/release-channel.js` | every copy (this repo is public: public halves only) |
+| the channel that ended | `RETIRED` in the same file | kept so a copy that remembered it drops it, and so its key signs nothing |
+
+- **A copy takes a record signed by either key**, and by no other (`Updates.accepts()`, `verify`). A person who
+  named a key of their own in Settings takes that key's records instead. With no key there is no release: never
+  "any key".
+- **The running app never reads the release key.** `scripts/release.mjs` opens the file at the moment of a release,
+  refuses a key the copies do not accept, and refuses when the Space on this Mac is not the one the version names.
+- **The tool**: `node scripts/release-key.mjs make` (the key; refuses to write over one), `make --backup`,
+  `channel` (asks the running rKeyChat for the channel's Space and writes its link), `status`, `public`. It prints
+  and stores public halves only. Making a key is Guy's act; an agent does not run `make`.
+- **Losing the first key** costs nothing but a flag: `npm run release -- --key /where/the/backup/is`. The version
+  after that names a new first key (`make --replace`) while the copies out still take the backup's records.
+- **A default is never written into `settings.json`**: only what a person changed is remembered, so a new version's
+  channel reaches a copy that had saved the old one. A saved link or key of a channel that ended is not read at all.
+- **What a copy from before 2026-12-12 does**: nothing. It reads the channel that ended and takes that key only.
+  Each such computer gets the first version under the new channel by hand, once.
+- **Still one place** (open, on the roadmap): the channel's address is a Space owned by the device key of the Mac
+  that carries it. If that device starts again as a new one, releases signed by the release key are still good, but
+  the copies out look at the old address. The folder channel (`{ folder }`, the PearDrive-held deliveries folder)
+  has no such address and is verified by the same two keys.
 
 ## Verified (2026-11-25)
 
