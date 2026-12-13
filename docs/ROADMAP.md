@@ -21,7 +21,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   one, is our antagonist ... a fun, intuitive, safe, and visually welcoming experience". Deferred by him in the same
   message: managing tools and permissions ("a major harness structure that we haven't sorted out yet") and the joint
   context of a project or organization ("the wiki that we haven't setup quite yet").
-  **Guy answered the four questions the same day (below, "Guy's answers"). Piece 0 is built; the rest is not.**
+  **Guy answered the four questions the same day (below, "Guy's answers"). Pieces 0 to 3 are built (see Done);
+  4 to 7 are not.** On which key signs, the same day: "Let's do it. This all sounds pretty solid for the base case.
+  And I agree the devices own key is the signer. Otherwise the chain of approvals becomes harder to easily check.
   Today, read on the MacBook the same day (names and counts only):
   - The agents are not lost. An agent's key, its own account and its place in every conversation are one file in
     the project's folder (`<folder>/.rkeychat/agent.json`), and 13 of those folders are still on the disk (4 under
@@ -51,7 +53,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   0. **An agent's key file is never written over.** A folder that holds one is taken as that agent (its key, its
      conversations), or refused with the reason; never replaced. A test.
      **Built 2026-12-12** (see Done): not in the test build that is running, which is older source.
-  1. **What the device found, for agents.** The "found on this disk" step (`#found`) also looks for the folders:
+  1. **What the device found, for agents.** **Built 2026-12-12** (see Done): it comes back by itself, no button. The "found on this disk" step (`#found`) also looks for the folders:
      the workspace, the organizations' places, and a folder Guy points at. A folder is matched to its project by the
      key inside it against the project's list from before the move, so it is certain, not a guess by name. One
      button, "Bring them back": the folder is bound to its project again and the agent is on this device again,
@@ -71,9 +73,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      agents in; (2d) the notice with Undo on the account-key device; (2e) ban and override by the root (rKey has
      both: a banned key cannot be signed in again by anyone but the root lifting the ban; a removed device takes
      every agent under it out with it, at once). The phone needs a new build for 2b, 2d and 2e. Practice profile
-     first. Open design point: which of a device's two keys signs (the device's own, `device:<name>`, or the
-     person's key on it, `guy@<name>`); drawn for Guy before it is built.
-  3. **The conversation says what is wrong and offers the one fix.** A strip above the composer, from one shared
+     first. Which key signs: the device's own (`device:<name>`), Guy's word of 2026-12-12.
+     **Built 2026-12-12** (see Done), with these limits, said to Guy: the switch does not take the right from the
+     computer's key in the record (what it signs while off is banned on sight; Remove device is the hard stop; other
+     devices honour its sign-in until the account's ban arrives); a device on an older build shows the computer as a
+     row of its own until it updates; only agents whose file shows a conversation come back by themselves.
+  3. **The conversation says what is wrong and offers the one fix.** **Built 2026-12-12** (the daemon's half; the
+     strip was drawn the same day). A strip above the composer, from one shared
      piece: no agent in this project (Add agent) · its computer is off (which one) · waiting for the account key ·
      Claude is signed out on that computer (Sign in) · it stopped with an error (what it said; Start again).
   4. **The agent card under the conversation's menu,** as in Pearkit Studio's chat: who answers here, on which
@@ -1249,6 +1255,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **Agents come back by themselves, signed in by their computer's own key** (2026-12-12; pieces 1 to 3 of "Getting
+  an agent back, and adding one in two or three steps" under Next; Guy: "agents come back automatically, but
+  notifies with an undo button", "let the warm keys sign them in ... with root able to ban or override", "I agree
+  the devices own key is the signer"; commit 6842125). A computer finds the agents it forgot in their folders, takes
+  back under their own keys the ones whose file shows a conversation of a project here, and signs them in with its
+  device key, which may give an agent what it needs and nothing more (checked on every device). A computer signed in
+  before asks once for that right; the account's device gives it. The account's device lists each one with Undo (a
+  ban) and Allow again, and has a switch per computer. The project's snapshot says why nobody answers. How it works:
+  `docs/agents-coming-back.md`. Proven by `test/agents-come-back.test.js` and `node scripts/proof-agents-back.mjs`
+  (two practice devices, 28 checks). Not yet on Guy's devices: the Mac needs a test build of this source, the phone
+  a new build.
 
 - **An agent's key file is never written over** (2026-12-12; piece 0 of "Getting an agent back, and adding one in
   two or three steps" under Next; Guy: "a, bring old key back"; commit 82e1cb9). A folder that holds an agent's
