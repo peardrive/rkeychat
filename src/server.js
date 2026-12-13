@@ -570,7 +570,16 @@ export function serve ({ app }) {
     'POST /api/agents/add': async (req) => {
       const { home, agent = 'claude', name, projects = [] } = await body(req)
       need(String(name ?? '').trim(), 'the agent needs a name')
-      if (home && home !== device.ref && home !== cfg.deviceName) throw Object.assign(new Error('add this agent from that device for now (rKeyChat there, Peers, +)'), { status: 400 })
+      // an agent on another computer of the account: that computer is asked, in each project, and starts it when it
+      // reads the request (now, or when it is next on)
+      if (home && home !== device.ref && home !== cfg.deviceName) {
+        const topics = (Array.isArray(projects) ? projects : []).map((k) => app.find(k)?.room?.topic).filter(Boolean)
+        if (!topics.length) throw Object.assign(new Error('an agent on another device joins a project: choose one'), { status: 400 })
+        const engine = agent === 'hermes' ? 'hermes' : 'claude'
+        let out = null
+        for (const topic of topics) out = await app.askAgent({ topic, device: home, name, engine })
+        return { name: out.name, asked: out.device, online: out.online }
+      }
       const clean = String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
       const dir = join(app.placeFor({}), 'agents', clean) // the workspace rules (src/places.js), as projects
       mkdirSync(dir, { recursive: true })

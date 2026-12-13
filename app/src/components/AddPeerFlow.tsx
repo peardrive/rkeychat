@@ -219,7 +219,8 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
     setBusy(true);
     try {
       const res = await getApi().addAgent({ home, agent, name: finalName, projects });
-      toast({ title: forRoom ? `@${res.name} is in ${forRoom.name}` : `${res.name} added`, description: forRoom ? 'It answers there now.' : projects.length ? `In ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}` : 'In no project yet', tone: 'success' });
+      if (res.asked) toast({ title: `${res.asked} is starting @${res.name}`, description: res.online ? 'It joins in a moment.' : `It joins when ${res.asked} is on.`, tone: 'success' });
+      else toast({ title: forRoom ? `@${res.name} is in ${forRoom.name}` : `${res.name} added`, description: forRoom ? 'It answers there now.' : projects.length ? `In ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}` : 'In no project yet', tone: 'success' });
       onClose();
     } catch (e) {
       toast({ title: 'Could not add the agent', description: (e as Error).message, tone: 'danger' });

@@ -1253,8 +1253,14 @@ export const mockApi: Api = {
     await sleep(LATENCY);
     return { name, org, added: [`${org} projects`], failed: [] };
   },
-  async addAgent({ name, projects }) {
+  async addAgent({ name, projects, home }) {
     await sleep(LATENCY + 500);
+    // another computer: asked, and its agent comes a moment later (the daemon's 'agent-ask')
+    const dev = home && home !== 'here' ? DEVICES.find((d) => (d.ref === home || d.name === home) && !d.here) : null;
+    if (dev) {
+      setTimeout(() => void this.addAgent({ name, projects, home: 'here', agent: 'claude' }), 3000);
+      return { name, asked: dev.name, online: dev.online !== false };
+    }
     AGENT_NAMES.add(name);
     // the agent is in each project it was given, and answers there
     for (const topic of projects) {
