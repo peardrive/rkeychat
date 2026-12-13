@@ -29,6 +29,7 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { folderFor } from './grants.js'
 import { DOWNLOAD_MODES, isSource, latestSources, sourceRel } from './file-keep.js'
+import { isTopKey } from './device-signs.js'
 
 // A bundled app has no src/ui on disk: it writes the UI out at boot and points here.
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
@@ -78,7 +79,8 @@ const seatsOf = (room, cfg) => {
 }
 
 // `conv`: the conversation whose feed page the snapshot carries (default: the room's main one).
-export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
+// `silence`: why nobody answers here (App.silenceOf), when the caller can say; a snapshot without it says nothing of it.
+export function roomSnapshot (room, { conv = MAIN, cfg, silence = null } = {}) {
   const participants = room.participantsList()
   const newest = room.page({ limit: FEED_PAGE, conv }) ?? { log: [], hasOlder: false }
   return {
@@ -121,13 +123,17 @@ export function roomSnapshot (room, { conv = MAIN, cfg } = {}) {
     hasOlder: newest.hasOlder,
     // the steps of this conversation over that page (the newest 300): a page that opens it mid-turn, or after being
     // away, sees what the agent is doing instead of nothing until the answer comes
-    activity: (() => { const from = newest.log[0]?.ts ?? 0; return room.activityFor(null, 2000).filter((r) => r.conv === conv && r.ts >= from).slice(-300) })()
+    activity: (() => { const from = newest.log[0]?.ts ?? 0; return room.activityFor(null, 2000).filter((r) => r.conv === conv && r.ts >= from).slice(-300) })(),
+    ...(silence ? { silence: silence(room.topic) } : {})
   }
 }
 
 export function serve ({ app }) {
   const { cfg, device } = app
-  const snapshot = (room, conv = MAIN) => roomSnapshot(room, { conv, cfg })
+  // why nobody answers in a project (piece 3): this computer's Claude login is one of the reasons, as last heard
+  let claudeHeld = null
+  const silence = (topic) => { try { return app.silenceOf?.(topic, { signedOut: () => claudeHeld?.available !== false && claudeHeld?.loggedIn === false }) ?? null } catch { return null } }
+  const snapshot = (room, conv = MAIN) => roomSnapshot(room, { conv, cfg, silence })
   const sse = new Set()
   // Long-lived responses (event stream, agent wait): a write after the client has
   // gone must never throw. On Bare's HTTP server it surfaces as an 'error' event
@@ -216,6 +222,7 @@ export function serve ({ app }) {
   }
   app.on('knocks', () => push('knocks', { knocks: app.login?.knocks() ?? [], asking: app.login?.asking() ?? [] }))
   // where this device stands with an account, and the devices that left it (names and dates, nothing else)
+  const accountOf = () => accountView()
   const accountView = () => { const a = app.account(); return { ...a, out: a.out ? { at: a.out.at, why: a.out.why, account: a.out.account } : null, left: a.holdsKey ? app.devicesOut() : [] } }
   app.on('account-changed', () => push('account', accountView()))
 
@@ -237,8 +244,8 @@ export function serve ({ app }) {
   // the Claude subscription login, driven from the app (src/claude-login.js); a phone runs no agent, so none there
   const onPhone = typeof Bare !== 'undefined'
   const claude = new ClaudeLogin({ disabled: onPhone })
-  claude.on('change', (s) => push('claude', s))
-  claude.status().catch(() => {}) // warm: the shell asks on its first page, and the CLI takes a moment to answer
+  claude.on('change', (s) => { claudeHeld = s; push('claude', s) })
+  claude.status().then((s) => { claudeHeld = s }).catch(() => {}) // warm: the shell asks on its first page, and the CLI takes a moment to answer
   // in-app updates (src/updates.js, pearkit/updates): the channel Space is joined, records read, the desktop app swaps
   const updates = new Updates(app)
   app.updates = updates
@@ -530,6 +537,34 @@ export function serve ({ app }) {
     // Peers' + for agents (2026-12-08): a new agent on this device, in its own folder under the workspace, joining
     // only the projects chosen. `agent`: 'claude' (this computer's login), 'hermes' (Hermes over ACP) or a provider's
     // name from setup. Another device's agent is added on that device for now.
+    // the agents this computer brought back (piece 1): its own Undo, and Bring it back
+    'POST /api/agents/back': async (req) => {
+      need(!isRemote(req), 'from this computer only', 403)
+      const { agent, undo = false } = await body(req)
+      need(typeof agent === 'string' && agent, 'which agent?')
+      return accountOf(await app.agentBack(agent, { undo: !!undo }))
+    },
+    // the account's answer to an agent a computer signed in (piece 2): undo (ban), allow (again), seen
+    'POST /api/agents/notice': async (req) => {
+      need(!isRemote(req), 'from this computer only', 403)
+      const { id = null, act } = await body(req)
+      need(['undo', 'allow', 'seen'].includes(act), 'act is undo, allow or seen')
+      return accountOf(await app.agentNotice(id, act))
+    },
+    // the switch per computer: may it sign its agents in
+    'POST /api/agents/signer': async (req) => {
+      need(!isRemote(req), 'from this computer only', 403)
+      const { device: name, may } = await body(req)
+      need(typeof name === 'string' && name && typeof may === 'boolean', 'say which computer, and may: true or false')
+      return accountOf(await app.agentSigner(name, may))
+    },
+    // start an agent again in one project (piece 3: "Start again")
+    'POST /api/agents/start': async (req) => {
+      const { room: key, agent } = await body(req)
+      const topic = app.find(key)?.room?.topic
+      need(topic, 'no such project')
+      return app.agentStart(topic, String(agent ?? ''))
+    },
     'POST /api/agents/add': async (req) => {
       const { home, agent = 'claude', name, projects = [] } = await body(req)
       need(String(name ?? '').trim(), 'the agent needs a name')
@@ -801,7 +836,8 @@ export function serve ({ app }) {
         const devices = await room.pruneDevices(reason)
         return { ok: true, revoked: [m.ref], devices }
       }
-      need(active.some((x) => x.name === name && x.depth === 1 && !x.label?.startsWith('device:')), `nobody called ${name} in this room`)
+      const byRef = (ref) => active.find((x) => x.ref === ref) ?? room.state?.get(ref)
+      need(active.some((x) => x.name === name && isTopKey(x, byRef) && !x.label?.startsWith('device:')), `nobody called ${name} in this room`)
       if (cfg.participants[name] && !room.isOwner) { await room.leave(name); return { ok: true } }
       const r = await room.removePerson(name, reason)
       return { ok: true, revoked: r.revoked, devices: r.devices.length }
