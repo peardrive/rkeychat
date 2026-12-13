@@ -7,6 +7,23 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A project is a space any device makes; only agents wait on a computer** (2026-12-13; Guy: "why on earth is my
+  phone having to ask the MacBook to create a project? It should just be created and then synced to the MacBook as
+  soon as it comes online, which WILL create a project folder and download the files etc if the device is set to do
+  and host those things ... no device ever waits for another except for if they want agents from one another", and
+  "move the focus around having my MacBook automatically spin up an agent for every project and add it to the chat").
+  Today: a phone cannot make a project (`createProject`: "this device cannot hold a project"); it signs a `project`
+  request and waits for a computer (docs/projects-home-and-sync.md §1). Found the same day: since the account key moved
+  to the phone, a computer that makes a room has no account key, and `root()` (src/daemon.js) makes a NEW one without a
+  word; "The Flea Problem" and "Library" (2026-12-13, asked from the phone) were made on the MacBook under that stray
+  key, so no other device was let in and the phone never saw them. Also wanted: a project as one space that several
+  apps open (rKeyChat, PearCast Studio, Leaf Note), each reading only what it works with, the same agents and files.
+  Options written to Guy the same day; waiting on his choice.
+- **One row for a project with one conversation** (2026-12-13; Guy: "I have a couple dozen projects and they all
+  basically take 2 vertical slots in my list because all of them have 1 convo under them ... half of our screen space
+  is totally wasted. But I CAN see how EVENTUALLY it may be useful to have multiple conversations around the same
+  focus"). Options written to Guy the same day.
+
 - **A project asked of a computer that came back as a new device** (2026-12-12; Guy, phone memo 2026-12-13T03-10-32:
   "the home library project is supposed to start up and get its agent. But it didn't uh register or sync again", and
   after: "home Library was created but never finished. it was waiting on the macbook when we discovered the key
