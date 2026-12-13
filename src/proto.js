@@ -152,7 +152,7 @@ function cleanMove (m) {
   }
 }
 
-export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, move, ts = Date.now() }) {
+export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, move, follow, starts, to, card, device, person, chain, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
     kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
     // a 'source': the one file a device found in the project's sources folder (its place in the space is its path)
@@ -199,8 +199,26 @@ export async function makeControl (signer, { room, action, att, n, until, agent,
     out: out === undefined ? undefined : { device: String(out?.device ?? '').slice(0, 140), id: String(out?.id ?? '').slice(0, 32), ...(out?.keep === true ? { keep: true } : {}) },
     // a 'takeover' control: the account moved to a new key (account-move.js). The statement the new key signed
     // and the link of the project's new space. The room checks the statement before it keeps the record.
-    move: move === undefined ? undefined : cleanMove(move)
+    move: move === undefined ? undefined : cleanMove(move),
+    // an 'app' note (2026-12-13, a project made anywhere): every computer of the account holds a folder of its own
+    // (`follow`), and the device whose agent it starts with, chosen when it was made (`starts`)
+    follow: follow === undefined ? undefined : !!follow,
+    starts: starts === undefined ? undefined : starts === null ? null : { device: String(starts.device ?? '').slice(0, 140), name: String(starts.name ?? '').slice(0, 80), ...(starts.engine ? { engine: String(starts.engine).slice(0, 40) } : {}) },
+    // an 'adopt' (a project a device made while the account's key was elsewhere) and its 'adopted' answer: the device
+    // it is for, the project's card, the device and its person with their yes to the account's key, and the answer's
+    // member list (account-gated: only the account's own keys write either)
+    to: to === undefined ? undefined : String(to).slice(0, 140),
+    card: card === undefined ? undefined : cleanCard(card),
+    device: device === undefined ? undefined : { ref: String(device?.ref ?? '').slice(0, 140), name: String(device?.name ?? '').slice(0, 80), consent: String(device?.consent ?? '').slice(0, 400) },
+    person: person === undefined ? undefined : { ref: String(person?.ref ?? '').slice(0, 140), name: String(person?.name ?? '').slice(0, 80), consent: String(person?.consent ?? '').slice(0, 400) },
+    chain: chain === undefined ? undefined : (Array.isArray(chain) ? chain.slice(0, 200) : undefined)
   })
+}
+
+// A project's card inside a record: its name, link, key and topic, nothing else
+function cleanCard (c) {
+  if (!c || typeof c !== 'object') return undefined
+  return { name: String(c.name ?? '').slice(0, 200), sharelink: String(c.sharelink ?? '').slice(0, 2000), root: String(c.root ?? '').slice(0, 200), topic: String(c.topic ?? '').slice(0, 64), ...(c.space ? { space: String(c.space).slice(0, 64) } : {}) }
 }
 
 // An agent asks a person for a permission its seat's tool list does not settle (src/acp.js): which tool, what it
