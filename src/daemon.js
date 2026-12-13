@@ -1,7 +1,7 @@
 // Boots pearcore for this device and runs every room it's in. Rooms can be
 // created or joined while the daemon runs (GUI or CLI); no restart needed.
 
-import { join, resolve, basename } from 'node:path'
+import { join, resolve, basename, dirname } from 'node:path'
 import { cleanPlaces, learnedPlaces, placeFor } from './places.js'
 import { trashFolder, trashRefusal } from './trash.js'
 
@@ -33,6 +33,8 @@ import { leaveSpace } from './space-ask.js'
 import { makeTakeover, chainFileOf, keyCode } from './account-move.js'
 import { cardFrom } from './old-room-code.js'
 import { SCOPES } from './proto.js'
+import { DEVICE_WIDE, isTopKey } from './device-signs.js'
+import { agentKeyFacts, findAgentFolders, isAgentHome, roomsOfAgent, standingOf } from './agents-back.js'
 import { Login } from './login.js'
 
 const VIAS = ['cli', 'acp']
@@ -83,6 +85,8 @@ export class App extends EventEmitter {
     if (Number(this.cfg.askMinutes) >= 1) askSettings.minutes = Number(this.cfg.askMinutes) // how long an agent's ask waits (docs/project-agents.md) // project request ids being made right now
     providerSettings.providers = this.cfg.providers ??= {} // where a seat's model is bought from (seat-settings.js)
     this.closing = new Set() // rooms this device is closing itself (their own 'close' must not re-enter removeRoom)
+    this.agentErrors = new Map() // `${topic}/${name}` -> { error, at }: an agent that stopped, and why
+    this.foundAgents = [] // the agents found in their folders, and where each stands (agentsComeBack)
   }
 
   // the local person who signs controls here, if any
@@ -125,6 +129,8 @@ export class App extends EventEmitter {
       if (rcfg.pendingJoin) { delete rcfg.pendingJoin; saveConfig(this.cfg) }
       await this.#open(rcfg)
     }
+    // the agents this computer forgot come back by themselves, once the projects are open (src/agents-back.js)
+    setTimeout(() => this.agentsComeBack().catch((err) => console.error('[agents]', err.message)), 4000).unref?.()
   }
 
   async #open (rcfg) {
@@ -137,7 +143,9 @@ export class App extends EventEmitter {
       device: this.device,
       root: root && root.ref === rcfg.root ? root : null,
       participants,
-      downloads: () => this.downloads()
+      downloads: () => this.downloads(),
+      // the account's switch, per computer: whether it may sign its agents in (cfg.signersOff, on this device only)
+      signers: (ref) => !(this.cfg.signersOff ?? []).some((x) => x.ref === ref)
     })
     room.on('error', (err) => console.error(`[room ${rcfg.name}]`, err?.stack ?? err))
     room.on('agent-error', (e) => console.error(`[${rcfg.name} · ${e.name}]`, e.error))
@@ -175,6 +183,13 @@ export class App extends EventEmitter {
     room.on('record', (rec) => { if (rec.kind === 'control' && rec.action === 'device-out') this.#deviceOutSaid(rec, room).catch((err) => console.error('[account]', err.message)) })
     // this device was taken out of the account (the record the root signed says so): the project goes from here
     room.on('chain', () => this.#leftAccount(room))
+    // a member list that changed may let one of this computer's agents in (or the account's notices change)
+    room.on('chain', () => this.#agentsSoon())
+    room.on('presence', (e) => { if (e?.remote) this.#agentsSoon(15_000) })
+    room.on('sign-no', () => this.#agentsSoon())
+    // why an agent stopped, for the line above the field (piece 3): kept until it is started again or answers
+    room.on('agent-error', ({ name, error }) => { this.agentErrors.set(`${rcfg.topic}/${name}`, { error, at: Date.now() }); room.emit('changed') })
+    room.on('agent-state', ({ name, state }) => { if (state && state !== 'error' && state !== 'offline') this.agentErrors.delete(`${rcfg.topic}/${name}`) })
     room.on('invite', async ({ card, code, from }) => {
       try {
         const inv = cardFrom({ card, code })
@@ -726,6 +741,249 @@ export class App extends EventEmitter {
 
   /** Where this device stands: { holdsKey, signedIn, name, rooms, out, agents } (`out`: it left, { at, why,
    *  account }; `agents`: the agents that run here in the projects of that account, see #agentsHere). */
+  // ---------- the agents this computer forgot, back by themselves (src/agents-back.js, docs/agents-coming-back.md) ----------
+
+  // Where agents' folders are looked for: the projects' own folders and the places new ones go, and, on the real
+  // device, the person's home (three folders down). A practice profile or a test looks in its own folders only.
+  #agentRoots () {
+    const roots = new Set([this.workspace()])
+    for (const p of this.places().places) roots.add(p.path)
+    for (const p of this.learnedPlaces()) roots.add(p.path)
+    for (const r of this.cfg.rooms) if (r.folder) { roots.add(r.folder); roots.add(dirname(r.folder)) }
+    if (resolve(dataDir()) === resolve(join(homedir(), '.rkeychat'))) roots.add(homedir())
+    return [...roots]
+  }
+
+  #agentsSoon (ms = 1500) {
+    if (this.agentsTimer || !canHost()) return
+    this.agentsTimer = setTimeout(() => { this.agentsTimer = null; this.agentsComeBack().catch((err) => console.error('[agents]', err.message)) }, ms)
+    this.agentsTimer.unref?.()
+  }
+
+  /**
+   * Find the agents this computer forgot, take them back under their own keys, and sign each into its projects
+   * (Guy, 2026-12-12: "agents come back automatically, but notifies with an undo button"). Only an agent whose file
+   * shows it has been in a conversation comes back by itself, as a Claude agent in its folder, run the way this
+   * computer runs new ones; any other (a listener in a terminal, one that never spoke) is listed as found and left as
+   * it is. No agent is started by surprise and no token is spent to do this. No key file is changed; the config
+   * learns the agent again (and, as for any agent, a git folder's .gitignore keeps `.rkeychat/` out of its history).
+   * One run at a time; a run asked for while one goes runs once more after it.
+   */
+  agentsComeBack ({ rescan = false } = {}) {
+    if (!canHost()) return Promise.resolve(this.foundAgents)
+    if (this.agentsRun) { this.agentsAgain = true; return this.agentsRun }
+    this.agentsRun = this.#agentsComeBack({ rescan }).finally(() => {
+      this.agentsRun = null
+      if (this.agentsAgain) { this.agentsAgain = false; this.#agentsSoon() }
+    })
+    return this.agentsRun
+  }
+
+  async #agentsComeBack ({ rescan }) {
+    const rooms = [...this.rooms.values()].map(({ room }) => room).filter((r) => r.chain && !r.closed())
+    const views = rooms.map((r) => ({ topic: r.topic, folder: r.cfg.folder ?? null, knows: (ref) => r.membersAll().some((m) => m.ref === ref) }))
+    if (rescan || !this.agentScan || Date.now() - this.agentScan.at > 10 * 60_000) {
+      const rows = []
+      for (const folder of findAgentFolders(this.#agentRoots())) {
+        let facts
+        try { facts = agentKeyFacts(agentKeyFileIn(folder)) } catch { continue }
+        if (facts?.name) rows.push({ folder, facts })
+      }
+      this.agentScan = { at: Date.now(), rows }
+    }
+    const found = this.cfg.agentsFound ??= [] // { name, folder, topics, at }: the ones this brought back
+    let changed = false
+    const out = []
+    for (const { folder, facts } of this.agentScan.rows) {
+      const keyFile = agentKeyFileIn(folder)
+      const known = Object.entries(this.cfg.participants).find(([, p]) => p.keyFile === keyFile)?.[0] ?? null
+      const topics = roomsOfAgent(facts, folder, views)
+      if (known) {
+        // already here; one this brought back keeps its row, and learns of a project that came later
+        const f = found.find((x) => x.name === known)
+        if (f) { const more = topics.filter((t) => !f.topics.includes(t)); if (more.length) { f.topics.push(...more); changed = true } }
+        continue
+      }
+      const taken = !!this.cfg.participants[facts.name]
+      if (!facts.talked || !topics.length || taken) { out.push({ name: facts.name, folder, project: null, state: 'unmatched' }); continue }
+      try {
+        await this.addAgent({ name: facts.name, dir: folder, via: 'acp', rooms: topics })
+      } catch (err) { console.error(`[agents] @${facts.name} in ${folder} could not be taken back (${err.message})`); out.push({ name: facts.name, folder, project: null, state: 'unmatched' }); continue }
+      found.push({ name: facts.name, folder, topics, at: Date.now() })
+      changed = true
+      console.log(`[agents] @${facts.name} is back on this computer, under its own key, from ${folder}`)
+      // its folder is its project's folder, when that is the one way to read it
+      const room = topics.length === 1 ? this.rooms.get(topics[0])?.room : null
+      if (room && !room.cfg.folder && !this.cfg.rooms.some((r) => r.folder === folder) && !isAgentHome(folder, facts.name)) {
+        await this.setRoomFolder(room.topic, folder).catch((err) => console.error(`[agents] ${room.cfg.name}: its folder was not set (${err.message})`))
+      }
+    }
+    // each one brought back, signed into its projects by this computer's own key
+    for (const f of found) {
+      const p = this.cfg.participants[f.name]
+      if (!p) continue
+      const states = []
+      for (const topic of f.topics) {
+        const r = this.rooms.get(topic)
+        if (!r?.room.chain || !r.room.local[f.name]) continue
+        if (p.back?.out) { states.push('out'); continue }
+        states.push(await r.room.signAgentIn(f.name).catch((err) => { console.error(`[${r.room.cfg.name}] @${f.name}: ${err.message}`); return 'waiting' }))
+      }
+      const names = f.topics.map((t) => this.rooms.get(t)?.room.cfg.name).filter(Boolean)
+      out.unshift({ name: f.name, folder: f.folder, project: names.length ? names[0] + (names.length > 1 ? ` and ${names.length - 1} more` : '') : null, state: standingOf(states) })
+    }
+    if (changed) saveConfig(this.cfg)
+    const before = JSON.stringify(this.foundAgents)
+    this.foundAgents = out
+    if (before !== JSON.stringify(out)) this.emit('account-changed')
+    return out
+  }
+
+  /**
+   * This computer's own Undo for an agent it brought back (`undo`), and "Bring it back". The Undo takes it out of
+   * its projects with this computer's key and stops it here; its key file stays as it is. Bring it back undoes that.
+   */
+  async agentBack (name, { undo = false } = {}) {
+    const p = this.cfg.participants[name]
+    if (!p || p.role !== 'agent') throw new Error(`no agent @${name} on this computer`)
+    const f = (this.cfg.agentsFound ?? []).find((x) => x.name === name)
+    const topics = f?.topics ?? [...this.rooms.values()].filter(({ room }) => room.state?.isActive(this.participants[name]?.signer.ref)).map(({ room }) => room.topic)
+    if (undo) {
+      for (const t of topics) {
+        const r = this.rooms.get(t)
+        if (!r) continue
+        await r.room.takeAgentOut(name).catch((err) => console.error(`[${r.room.cfg.name}] @${name}: ${err.message}`))
+        r.runners.get(name)?.stop(); r.runners.delete(name)
+      }
+      p.back = { at: Date.now(), out: true }
+      saveConfig(this.cfg)
+      console.log(`[agents] @${name} was taken out by this computer (its key stays in its folder)`)
+    } else {
+      delete p.back
+      saveConfig(this.cfg)
+      const signers = this.participants
+      for (const t of topics) {
+        const r = this.rooms.get(t)
+        if (!r) continue
+        r.room.local[name] = signers[name]
+        if (!r.runners.has(name)) r.runners.set(name, new AgentRunner(r.room, name, p.bridge ?? { kind: 'stream' }))
+        await r.room.signAgentIn(name, { again: true }).catch((err) => console.error(`[${r.room.cfg.name}] @${name}: ${err.message}`))
+      }
+    }
+    this.emit('agents-changed')
+    await this.agentsComeBack()
+    return this.account()
+  }
+
+  /** Start an agent again in one project, after it stopped (piece 3: "Start again"). */
+  agentStart (topic, name) {
+    const r = this.rooms.get(topic)
+    const p = this.cfg.participants[name]
+    if (!r || !p || p.role !== 'agent') throw new Error(`no agent @${name} in that project on this computer`)
+    r.runners.get(name)?.stop()
+    r.runners.set(name, new AgentRunner(r.room, name, p.bridge ?? { kind: 'stream' }))
+    this.agentErrors.delete(`${topic}/${name}`)
+    r.room.setAgentState(name, 'idle')
+    return { started: true }
+  }
+
+  #ownsAny () { return [...this.rooms.values()].some(({ room }) => room.isOwner) }
+
+  // On the device with the account's key: the agents its computers signed in, every project at once.
+  #notices () {
+    const out = []
+    for (const { room } of this.rooms.values()) if (room.isOwner) out.push(...room.agentNotices())
+    return out.sort((a, b) => b.at - a.at)
+  }
+
+  /** The account answers a notice ('undo', 'allow', 'seen'); 'seen' without an id marks every new one seen. */
+  async agentNotice (id, act) {
+    const all = this.#notices()
+    const which = id ? all.filter((n) => n.id === id) : act === 'seen' ? all.filter((n) => !n.seen) : []
+    if (id && !which.length) throw new Error('no such notice')
+    for (const n of which) {
+      const room = [...this.rooms.values()].map((x) => x.room).find((r) => r.isOwner && r.cfg.name === n.project && r.topic.startsWith(n.id.split('.')[0]))
+      await room?.agentNoticeAct(n.ref, act)
+    }
+    this.emit('account-changed')
+    return this.account()
+  }
+
+  // The account's own computers, other than this one, by name: whether each may sign its agents in, and how many it has.
+  #signers () {
+    const byName = new Map()
+    const notices = this.#notices()
+    for (const { room } of this.rooms.values()) {
+      if (!room.isOwner) continue
+      for (const d of room.ownDevices()) if (!d.here && !byName.has(d.name)) byName.set(d.name, { device: d.name, ref: d.ref, may: room.maySign(d.ref, d.name) })
+    }
+    return [...byName.values()].map((d) => ({ device: d.device, may: d.may, agents: new Set(notices.filter((n) => n.by === d.device && n.state === 'in').map((n) => n.agent)).size }))
+  }
+
+  /** The switch for one of the account's computers (Guy: "with root able to ban or override"). */
+  async agentSigner (device, may) {
+    const rooms = [...this.rooms.values()].map((x) => x.room).filter((r) => r.isOwner)
+    if (!rooms.length) throw new Error('only the device with the account key decides which computers sign their agents in')
+    const ref = rooms.flatMap((r) => r.ownDevices()).find((d) => d.name === device && !d.here)?.ref
+    if (!ref) throw new Error(`${device} is not one of your computers here`)
+    const off = (this.cfg.signersOff ?? []).filter((x) => x.ref !== ref)
+    if (!may) off.push({ ref, name: device, at: Date.now() })
+    this.cfg.signersOff = off
+    saveConfig(this.cfg)
+    let n = 0
+    for (const r of rooms) n += await r.signerTurned(ref).catch((err) => { console.error(`[${r.cfg.name}] ${device}: ${err.message}`); return 0 })
+    console.log(`[agents] ${device} ${may ? 'may' : 'may not'} sign its agents in${n ? ` (${n} agent${n === 1 ? '' : 's'} ${may ? 'let in again' : 'taken out'})` : ''}`)
+    this.emit('account-changed')
+    return this.account()
+  }
+
+  /**
+   * Why nobody answers in this project, for the line above the field (piece 3, app/src/store/silence.ts), or null
+   * when an agent can answer. `signedOut()`: whether this computer's Claude is signed out.
+   */
+  silenceOf (topic, { signedOut = () => false } = {}) {
+    const r = this.rooms.get(topic)
+    if (!r?.room.state) return null
+    const room = r.room
+    const s = room.state
+    const now = Date.now()
+    const local = Object.entries(this.cfg.participants).filter(([name, p]) => p.role === 'agent' && room.local[name])
+    const activeHere = local.filter(([name]) => { const ref = room.local[name]?.signer?.ref; return ref && s.isActive(ref) && s.can(ref, SCOPES.chat) })
+    for (const [name, p] of activeHere) {
+      const err = this.agentErrors.get(`${topic}/${name}`)
+      if (p.bridge?.kind === 'claude' && !p.bridge.provider && p.bridge.engine !== 'hermes' && signedOut()) return { why: 'signed-out', agent: name, here: true, service: 'Claude' }
+      if (err) return { why: 'stopped', agent: name, here: true, error: err.error }
+    }
+    if (activeHere.length) return null
+    // an agent of another computer: there when its computer was heard lately
+    const mine = new Set(local.map(([name]) => name))
+    const others = room.participantsList().filter((x) => x.role === 'agent' && x.status === 'active' && !mine.has(x.name))
+    if (others.length) {
+      const devices = room.members().filter((m) => m.label?.startsWith('device:') && m.status === 'active')
+      for (const a of others) {
+        const on = devices.filter((d) => a.devices.includes(d.label.slice(7)))
+        if (!on.length || on.some((d) => d.ref === this.device.ref || now - (room.presence.get(d.ref)?.ts ?? 0) < HEARD)) return null
+      }
+      const a = others[0]
+      const d = devices.find((x) => a.devices.includes(x.label.slice(7)))
+      return { why: 'away', agent: a.name, here: false, device: d?.label.slice(7) ?? null, seen: d ? room.presence.get(d.ref)?.ts ?? null : null }
+    }
+    // one of this computer's own, on its way back or taken out
+    const f = this.foundAgents.find((x) => (this.cfg.agentsFound ?? []).some((y) => y.name === x.name && y.topics.includes(topic)))
+    if (f) {
+      const holder = this.#holder()?.name ?? null
+      if (f.state === 'waiting' || f.state === 'signing' || f.state === 'found') return { why: 'waiting', agent: f.name, here: true, holder }
+      if (f.state === 'out') return { why: 'forgotten', agent: f.name, here: true }
+      if (f.state === 'barred') return { why: 'out', agent: f.name, here: false, device: holder }
+    }
+    // on the device with the account's key: one the account took out here
+    if (room.isOwner) {
+      const n = room.agentNotices().find((x) => x.state === 'out')
+      if (n) return { why: 'out', agent: n.agent, here: true }
+    }
+    return { why: 'none' }
+  }
+
   account () {
     const theirs = this.#accountRooms()
     // a device that signed out by itself may still hold a project for an agent of its own, with its person in the
@@ -741,7 +999,11 @@ export class App extends EventEmitter {
       move: this.#moveView(),
       changes: this.#keyChanges(),
       before: before && !signedIn && !this.rooms.size ? before : null,
-      found: before && this.rooms.size ? this.#found() : null
+      found: before && this.rooms.size ? this.#found() : null,
+      // the agents found in their folders and where each stands (piece 1); a block of the page only when there are some
+      ...(this.foundAgents.length ? { agentsFound: { agents: this.foundAgents.map(({ name, folder, project, state }) => ({ name, folder, project, state })), waitsFor: this.foundAgents.some((a) => a.state === 'waiting') ? this.#holder()?.name ?? null : null } } : {}),
+      // on the device with the account's key: what its computers signed in (piece 2), and the switch per computer
+      ...(this.#ownsAny() ? { agentNotices: this.#notices().map(({ id, agent, project, by, at, state, seen }) => ({ id, agent, project, by, at, state, seen })), signers: this.#signers() } : {})
     }
   }
 
@@ -873,7 +1135,7 @@ export class App extends EventEmitter {
     try {
       const statement = await makeTakeover(root, { room: topic, from: { root: old.root, seq: old.seq, head: old.head }, space: space.topicHash, retire: [...retire] })
       const chain = await Chain.create(root, { label: 'root' })
-      await chain.append(await enroll(root, { root: r, key: this.device.ref, consent: await consent(this.device, r), scope: ['bind', SCOPES.host], label: `device:${this.cfg.deviceName}` }), root)
+      await chain.append(await enroll(root, { root: r, key: this.device.ref, consent: await consent(this.device, r), scope: DEVICE_WIDE, label: `device:${this.cfg.deviceName}` }), root)
       for (const [pname, p] of Object.entries(this.participants)) {
         if (!old.state.isActive(p.signer.ref)) continue // in the new list: who was in the old one, nobody else
         const role = p.role === 'human' ? SCOPES.admin : SCOPES.agent
@@ -1475,7 +1737,7 @@ export class App extends EventEmitter {
     const rcfg = { name, topic: space.topicHash, sharelink: space.sharelink, root: r, dir: `rooms/${space.topicHash.slice(0, 16)}` }
 
     const chain = await Chain.create(root, { label: 'root' })
-    await chain.append(await enroll(root, { root: r, key: this.device.ref, consent: await consent(this.device, r), scope: ['bind', SCOPES.host], label: `device:${this.cfg.deviceName}` }), root)
+    await chain.append(await enroll(root, { root: r, key: this.device.ref, consent: await consent(this.device, r), scope: DEVICE_WIDE, label: `device:${this.cfg.deviceName}` }), root)
     for (const [pname, p] of Object.entries(this.participants)) {
       if (p.role !== 'human' && !members.includes(pname)) continue
       const role = p.role === 'human' ? SCOPES.admin : SCOPES.agent
@@ -1516,13 +1778,16 @@ export class App extends EventEmitter {
       if (!source.isOwner || source === target || source.cfg.root !== target.cfg.root || !source.chain) continue
       const st = source.state
       const active = (op) => op && st.isActive(op.key)
-      const devices = source.chain.entries.map((x) => x.op).filter((op) => op?.t === 'enroll' && op.label?.startsWith('device:') && active(op) && op.key !== this.device.ref && !mine.has(op.key))
+      // the last enrollment of each device: a computer given the right to sign its agents in was let in again
+      const last = new Map()
+      for (const op of source.chain.entries.map((x) => x.op)) if (op?.t === 'enroll' && op.label?.startsWith('device:')) last.set(op.key, op)
+      const devices = [...last.values()].filter((op) => active(op) && op.key !== this.device.ref && !mine.has(op.key))
       for (const d of devices) {
         const devName = d.label.replace(/^device:/, '')
         const session = source.chain.entries.map((x) => x.op).findLast((op) => op?.t === 'enroll' && op.label === `${human}@${devName}` && active(op) && op.parent === source.cfg.root)
         if (!session) continue
         try {
-          await target.approve({ device: { ref: d.key, name: devName, consent: d.consent }, participants: [{ ref: session.key, name: human, role: 'human', consent: session.consent }] }, { asOwner: true })
+          await target.approve({ device: { ref: d.key, name: devName, consent: d.consent, after: d.consentAfter }, participants: [{ ref: session.key, name: human, role: 'human', consent: session.consent }] }, { asOwner: true })
           await source.sendInvite(d.key, roomCard(target.cfg))
           mine.add(d.key); added.push(devName)
         } catch (err) { console.error(`[${target.cfg.name}] ${devName}:`, err.message) }
@@ -1557,7 +1822,8 @@ export class App extends EventEmitter {
     const set = new Set(keys); const out = []
     for (const { room } of this.rooms.values()) {
       if (!room.isOwner || !room.chain) continue
-      const m = room.members().find((x) => set.has(x.ref) && !x.label?.startsWith('device:') && (gone ? room.putOut(x.ref) : x.status === 'active' && x.depth === 1))
+      const all = room.members(); const byRef = (ref) => all.find((x) => x.ref === ref)
+      const m = all.find((x) => set.has(x.ref) && !x.label?.startsWith('device:') && (gone ? room.putOut(x.ref) : x.status === 'active' && isTopKey(x, byRef)))
       if (m) out.push({ room, name: m.name })
     }
     return out

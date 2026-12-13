@@ -21,6 +21,9 @@ import { oldRoomCode } from './old-room-code.js'
 import { askUntilArrived, announceToAll } from './space-ask.js'
 import { recordUpTo, sendToOne } from './space-tell.js'
 import { MovedState, chainFileOf, readBefore, verifyTakeover } from './account-move.js'
+import { DEVICE_PLAIN, DEVICE_SIGNS, DEVICE_WIDE, deviceChildRefusal, isDeviceLabel, isTopKey, signsAgents } from './device-signs.js'
+
+export { DEVICE_PLAIN, DEVICE_WIDE }
 
 // record kinds the chat feed never shows as lines of their own (reactions and removals are applied to the
 // messages they point at; invites are addressed to one device)
@@ -67,10 +70,19 @@ const FILE_LIST_WAIT = 20_000 // how long a fetch waits for the space's listing 
 const RECENT = 48 * 3600_000 // history sync compares ids within this window
 const ACT_RECENT = 6 * 3600_000 // ...and steps within this one
 const ACT_BATCH = 400 // the newest steps a catch-up carries
+const SIGN_ASK_EVERY = 30_000 // a computer asks for the right to sign its agents in at most this often
+const SIGN_OFFER_LIFE = 60_000 // the account's half of that, kept for so long and never sent
+const SIGN_NO_LASTS = 5 * 60_000 // a no from the account stands for so long before the computer asks again
 
 export class Room extends EventEmitter {
-  constructor ({ core, store, room, device, root = null, participants = {}, downloads = null }) {
+  constructor ({ core, store, room, device, root = null, participants = {}, downloads = null, signers = null }) {
     super()
+    // on the device with the account's key: whether a computer of the account may sign its agents in (Guy's switch,
+    // per computer, in Settings). (ref, name) => boolean; none: every computer may
+    this.maySign = typeof signers === 'function' ? signers : () => true
+    this.signOffers = new Map() // device ref -> { rev, at }: the owner's half of giving a computer the right to sign
+    this.signAsked = 0 // when this device last asked for that right
+    this.signNo = 0 // when the account's device last said no
     // this device's rule for what comes down by itself (file-keep.js downloadRule); none: everything
     this.downloadRule = typeof downloads === 'function' ? downloads : () => null
     this.core = core
@@ -114,6 +126,7 @@ export class Room extends EventEmitter {
     })
     const entries = store.readJSON(chainFileOf(room, room.root), null)
     this.chain = entries ? new Chain(entries) : null
+    this.#tidyPending()
     // what this device was told about a move of the account, and what its person answered. Kept, never deleted.
     this.moves = store.readJSON('move.json', [])
   }
@@ -412,7 +425,8 @@ export class Room extends EventEmitter {
     // one row per account: its root and its device/session keys share a name
     const byName = new Map()
     for (const m of this.membersAll()) {
-      if (!m.scope.includes(SCOPES.chat)) continue
+      // a device key that signs its agents in carries `chat` to give it; it is a computer, never a row of its own
+      if (!m.scope.includes(SCOPES.chat) || isDeviceLabel(m.label)) continue
       const row = byName.get(m.name) ?? { name: m.name, ref: m.ref, status: 'revoked', role: m.scope.includes(SCOPES.admin) ? 'human' : 'agent', keys: [], devices: [], local: !!this.local[m.name], online: online.has(m.name), state: this.#stateOf(m.name), busy: this.#recentActivity(m.name) }
       row.keys.push({ ref: m.ref, device: m.device, status: m.status, reason: m.reason, parent: m.parent, account: !m.device && m.scope.includes('delegate'), revokedBy: m.revokedBy, revokedAt: m.revokedAt, ...(m.waiting ? { waiting: true } : {}), ...(m.retired ? { retired: true } : {}) })
       if (m.status === 'active') { row.status = 'active'; if (m.device && !row.devices.includes(m.device)) row.devices.push(m.device) }
@@ -716,6 +730,8 @@ export class Room extends EventEmitter {
     // in a project that moved, what was signed under the list of before is judged by that list (account-move.js)
     const s = this.trust
     if (!s.trustedAt(rec.author, rec.ts)) return false
+    // a computer's key signs agents in; it never writes in a conversation itself
+    if (isDeviceLabel(s.get?.(rec.author)?.label)) return false
     // a file of the sources folder is anyone's to add who may write here, like a file in a message (the owner,
     // 2026-12-09: "they can all work from the same source and if there isn't one any can add it")
     const source = isSource(rec)
@@ -809,7 +825,17 @@ export class Room extends EventEmitter {
       case 'chain':
         return this.#onChain(content.entries, content.pending)
       case 'op':
-        return this.#onPending([content.op])
+        // a device's agent comes as two statements (its account under the device's key, its key under the account)
+        return this.#onPending(Array.isArray(content.ops) ? content.ops.slice(0, 20) : [content.op])
+      case 'sign-ask':
+        return this.#onSignAsk(fromDevice)
+      case 'sign-offer':
+        return this.#onSignOffer(content, fromDevice)
+      case 'sign-yes':
+        return this.#onSignYes(content, fromDevice)
+      case 'sign-no':
+        if (content.to === this.device.ref && fromDevice === this.#holderRef()) { this.signNo = Date.now(); this.emit('sign-no') }
+        return
       case 'follow':
         return this.#onFollow(content, { on, from: fromDevice })
       case 'presence':
@@ -825,7 +851,7 @@ export class Room extends EventEmitter {
   // A step from another device, live or in a catch-up batch: kept when it is signed by a member of this room.
   #ingestActivity (rec) {
     const s = this.trust
-    return !!(rec?.kind === 'activity' && rec.room === this.topic && s?.can(rec.author, SCOPES.chat) && verifyRecord(rec) && this.store.addActivity(rec))
+    return !!(rec?.kind === 'activity' && rec.room === this.topic && s?.can(rec.author, SCOPES.chat) && !isDeviceLabel(s.get?.(rec.author)?.label) && verifyRecord(rec) && this.store.addActivity(rec))
   }
 
   #ingest (rec, { quiet = false } = {}) {
@@ -886,8 +912,27 @@ export class Room extends EventEmitter {
       if (r.result !== 'advanced') return this.#onPending(pending)
     }
     this.store.writeJSON(chainFileOf(this.cfg, this.cfg.root), this.chain.toJSON())
+    this.#tidyPending()
     this.#onPending(pending)
     this.emit('chain')
+  }
+
+  // The signatures of the statements in the record, kept until the record changes.
+  #chainSigs () {
+    const c = this.chain
+    if (this.sigsOf?.chain !== c || this.sigsOf.n !== (c?.entries.length ?? 0)) this.sigsOf = { chain: c, n: c?.entries.length ?? 0, set: new Set((c?.entries ?? []).map((e) => e.op?.sig).filter(Boolean)) }
+    return this.sigsOf.set
+  }
+
+  // What is pending and is in the record now, or no longer holds on it, goes: a statement is honoured once.
+  #tidyPending () {
+    if (!this.chain || !this.pending.length) return false
+    const inChain = this.#chainSigs()
+    const keep = this.chain.view(this.pending.filter((p) => !inChain.has(p?.sig))).applied
+    if (keep.length === this.pending.length) return false
+    this.pending = keep
+    this.store.writeJSON('pending.json', this.pending)
+    return true
   }
 
   // A list this project moved from, arriving again. It is taken up to the entry the takeover names and no further.
@@ -1056,10 +1101,17 @@ export class Room extends EventEmitter {
 
   #onPending (ops) {
     let changed = false
+    if (!this.chain) return
+    const inChain = this.#chainSigs()
     for (const op of ops ?? []) {
-      if (!op?.sig || this.pending.some((p) => p.sig === op.sig)) continue
-      const { applied } = this.chain?.view([op]) ?? { applied: [] }
-      if (!applied.length) continue
+      // a statement already in the record is never played again: rKey keeps no count, so a computer's old "out"
+      // would take an agent out once more after it was let in again
+      if (!op?.sig || inChain.has(op.sig) || this.pending.some((p) => p.sig === op.sig)) continue
+      // on top of what is pending already: an agent's key comes right after its account, signed by it
+      const { applied } = this.chain.view([...this.pending, op])
+      if (!applied.includes(op)) continue
+      const why = deviceChildRefusal(op, this.chain.view(this.pending).state)
+      if (why) { console.error(`[${this.cfg.name}] a computer's sign-in was not honoured: ${why}`); continue }
       this.pending.push(op)
       changed = true
     }
@@ -1074,7 +1126,16 @@ export class Room extends EventEmitter {
   async #foldPending () {
     const ops = this.pending
     for (const op of ops) {
-      try { await this.chain.append(op, this.rootSigner) } catch {}
+      try { await this.chain.append(op, this.rootSigner) } catch { continue }
+      // an agent a computer signed in while the account switched that computer off: written, and banned at once,
+      // so the record says who let it in and who took it out (Guy: "root able to ban or override")
+      const dev = op.t === 'enroll' ? this.state.get(op.parent) : null
+      if (isDeviceLabel(dev?.label) && !this.maySign(dev.ref, dev.label.slice(7))) {
+        try {
+          await this.chain.append(await revoke(this.rootSigner, { root: this.chain.root, key: op.key, reason: 'banned' }), this.rootSigner)
+          this.#noticeMark(op.key, { bySwitch: true })
+        } catch {}
+      }
     }
     this.pending = this.pending.filter((p) => !ops.includes(p))
     this.#chainChanged()
@@ -1145,7 +1206,9 @@ export class Room extends EventEmitter {
     const held = new Set(d && this.state.isActive(d.ref) ? this.members().filter((m) => m.status !== 'revoked' && m.device === d.name).map((m) => m.name) : [])
     const rolling = (name) => held.has(name)
     if (d && !this.state.isActive(d.ref) && !this.#burned(d.ref) && !out.has(d.ref)) {
-      ops.push(await enroll(this.rootSigner, { root, key: d.ref, consent: d.consent, consentAfter: d.after, scope: ['bind', SCOPES.host], label: `device:${d.name}` }))
+      // one of the owner's own computers signs its agents in itself (device-signs.js), unless the account says no
+      const scope = asOwner && this.maySign(d.ref, d.name) ? DEVICE_WIDE : DEVICE_PLAIN
+      ops.push(await enroll(this.rootSigner, { root, key: d.ref, consent: d.consent, consentAfter: d.after, scope, label: `device:${d.name}` }))
     }
     for (const p of request.participants ?? []) {
       if (this.state.isActive(p.ref)) continue
@@ -1224,7 +1287,9 @@ export class Room extends EventEmitter {
   // that are left with nobody in the room. By name after a key roll means the old keys, unless it is a ban.
   async removePerson (name, reason = 'removed') {
     if (!this.isOwner) throw new Error('only the room owner can remove others')
-    let tops = this.members().filter((x) => x.status === 'active' && x.name === name && x.depth === 1 && !x.label?.startsWith('device:'))
+    const all = this.members(); const byRef = (ref) => all.find((x) => x.ref === ref)
+    // a top key: under the root, or an agent's account a computer of the account signed in under its own key
+    let tops = all.filter((x) => x.status === 'active' && x.name === name && isTopKey(x, byRef) && !isDeviceLabel(x.label))
     if (!tops.length) throw new Error(`nobody called ${name} in this room`)
     if (reason !== 'banned' && tops.some((x) => x.scope.includes('delegate')) && tops.some((x) => !x.scope.includes('delegate'))) tops = tops.filter((x) => !x.scope.includes('delegate'))
     const before = new Set(this.members().filter((m) => m.status === 'active' && m.label?.startsWith('device:')).map((m) => m.ref))
@@ -1319,6 +1384,239 @@ export class Room extends EventEmitter {
       n++
     }
     if (n) this.#chainChanged()
+    return n
+  }
+
+  // ---------- a computer signs its own agents in (device-signs.js; docs/agents-coming-back.md) ----------
+
+  // The device the account's key is on: the first device its root let in.
+  #holderRef () {
+    return this.chain?.entries.map((e) => e.op).find((o) => o?.t === 'enroll' && isDeviceLabel(o.label))?.key ?? null
+  }
+
+  /** This computer's name in the record, as its key is labelled. */
+  #deviceName () { const l = this.state?.get(this.device.ref)?.label; return isDeviceLabel(l) ? l.slice(7) : null }
+
+  /** Whether this computer's key may sign its agents in, in this project. */
+  canSignAgents () { const s = this.state; return !!s?.isActive(this.device.ref) && signsAgents(s.scopeOf(this.device.ref)) }
+
+  /** Ask the device with the account's key for the right to sign agents in: at most once in a while. */
+  askSignRight () {
+    const now = Date.now()
+    if (this.isOwner || now - this.signAsked < SIGN_ASK_EVERY) return
+    this.signAsked = now
+    this.#send('sign-ask', {}).catch(() => {})
+  }
+
+  // The owner's side. The right is a wider key: rKey changes what a key may do only by taking it out and letting it
+  // in again with the key's own fresh yes, anchored to that very taking-out. So the owner signs the "out" first and
+  // keeps it to itself, asks the computer for its yes to it, and writes both together, or neither.
+  async #onSignAsk (from) {
+    if (!this.isOwner || !this.chain) return
+    const s = this.state
+    const d = s.get(from)
+    if (!d || !s.isActive(from) || !isDeviceLabel(d.label)) return
+    // only the owner's own computers sign agents in; a member's device is let in for its person, nothing more
+    if (!this.ownDevices().some((x) => x.ref === from && !x.here)) return
+    if (!this.maySign(from, d.label.slice(7))) return this.#send('sign-no', { to: from })
+    if (signsAgents(s.scopeOf(from))) return this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending })
+    const now = Date.now()
+    let held = this.signOffers.get(from)
+    if (!held || now - held.at > SIGN_OFFER_LIFE) {
+      held = { rev: await revoke(this.rootSigner, { root: this.chain.root, key: from, reason: 'removed' }), at: now }
+      this.signOffers.set(from, held)
+    }
+    await this.#send('sign-offer', { to: from, after: held.rev.sig })
+  }
+
+  // The computer's side: its yes, anchored to the "out" it was shown. Only when it asked, and only to the device
+  // with the account's key. Nothing else is signed: the yes says "I belong to this account, after that statement".
+  async #onSignOffer (content, from) {
+    if (this.isOwner || content?.to !== this.device.ref || typeof content.after !== 'string' || !this.chain) return
+    if (from !== this.#holderRef() || Date.now() - this.signAsked > 2 * SIGN_OFFER_LIFE) return
+    await this.#send('sign-yes', { to: from, after: content.after, consent: await consent(this.device, this.chain.root, { after: content.after }) })
+  }
+
+  async #onSignYes (content, from) {
+    if (!this.isOwner || !this.chain) return
+    const held = this.signOffers.get(from)
+    if (!held || held.rev.sig !== content?.after || Date.now() - held.at > SIGN_OFFER_LIFE || typeof content.consent !== 'string') return
+    this.signOffers.delete(from)
+    const s = this.state
+    const d = s.get(from)
+    if (!d || !s.isActive(from) || signsAgents(s.scopeOf(from))) return
+    if (!this.maySign(from, d.label.slice(7))) return this.#send('sign-no', { to: from })
+    const root = this.chain.root
+    const enr = await enroll(this.rootSigner, { root, key: from, consent: content.consent, consentAfter: held.rev.sig, scope: DEVICE_WIDE, label: d.label, ts: Math.max(Date.now(), held.rev.ts + 1) })
+    if (this.chain.view([held.rev, enr]).applied.length !== 2) return
+    const kept = this.chain.toJSON()
+    try {
+      await this.chain.append(held.rev, this.rootSigner)
+      await this.chain.append(enr, this.rootSigner)
+    } catch (err) {
+      this.chain = new Chain(kept) // both or neither: the record is put back as it was
+      console.error(`[${this.cfg.name}] ${d.label.slice(7)} was not given the right to sign its agents in (${err.message})`)
+      return
+    }
+    console.log(`[${this.cfg.name}] ${d.label.slice(7)} may sign its agents in`)
+    this.#chainChanged()
+  }
+
+  /**
+   * Sign this computer's agent `name` into this project, as itself (its key, its account). Returns where it stands:
+   * 'back' (it is in), 'signing' (said, not honoured yet), 'waiting' (this computer has not got the right yet, or the
+   * project's record is not here), 'out' (this computer took it out: `again` brings it back), 'barred' (the account
+   * took it out, or said no to this computer), 'unmatched' (no such agent here).
+   */
+  async signAgentIn (name, { again = false } = {}) {
+    const p = this.local[name]
+    if (!p?.signer || p.role !== 'agent') return 'unmatched'
+    const s = this.state
+    if (!this.chain || !s) return 'waiting'
+    const root = this.chain.root
+    if (s.isActive(p.signer.ref) && s.can(p.signer.ref, SCOPES.chat)) return 'back'
+    const account = p.account && p.account.ref !== p.signer.ref ? p.account : null
+    const lead = account ?? p.signer // the key that hangs under a computer, or under the root
+    const n = s.get(lead.ref)
+    const ops = []
+    if (n?.revoked) {
+      const r = n.revoked
+      if (r.reason === 'compromised' || r.reason === 'banned' || r.by === root) return 'barred'
+      if (r.by === this.device.ref) {
+        if (!again) return 'out'
+        if (!this.canSignAgents()) return this.#waitForRight()
+        ops.push(await reinstate(this.device, { root, key: lead.ref, after: r.sig }))
+      } else if (r.by !== lead.ref) return 'barred' // taken out by some other key above it
+    }
+    if (!ops.length && (!n || n.revoked)) {
+      // in for the first time, or after it left by itself: under this computer's key, with its own yes
+      if (this.isOwner) return this.#ownerSignsIn(name, p)
+      if (!this.canSignAgents()) return this.#waitForRight()
+      const dn = this.#deviceName()
+      const after = n?.revoked?.sig
+      const c = await consent(lead, root, after ? { after } : {})
+      ops.push(await enroll(this.device, { root, key: lead.ref, consent: c, consentAfter: after, scope: account ? [...DEVICE_SIGNS] : ['bind', SCOPES.chat, SCOPES.agent], label: account ? name : `${name}@${dn}` }))
+    }
+    if (account) {
+      // the agent's own key, under its account: signed by the account, as always
+      const sn = s.get(p.signer.ref)
+      if (sn?.revoked && (sn.revoked.reason === 'compromised' || sn.revoked.reason === 'banned')) return 'barred'
+      if (!sn || sn.revoked) {
+        if (sn?.revoked && sn.revoked.by !== p.signer.ref) return 'barred'
+        const after = sn?.revoked?.sig
+        const dn = this.#deviceName() ?? 'device'
+        const c = await consent(p.signer, root, after ? { after } : {})
+        ops.push(await enroll(account, { root, key: p.signer.ref, consent: c, consentAfter: after, scope: ['bind', SCOPES.chat, SCOPES.agent], label: `${name}@${dn}` }))
+      }
+    }
+    if (!ops.length) return this.isOwner ? this.#ownerSignsIn(name, p) : 'waiting'
+    this.#onPending(ops)
+    await this.#send('op', { op: ops[0], ops }).catch(() => {})
+    return this.state?.isActive(p.signer.ref) ? 'back' : 'signing'
+  }
+
+  #waitForRight () {
+    this.askSignRight()
+    return Date.now() - this.signNo < SIGN_NO_LASTS ? 'barred' : 'waiting'
+  }
+
+  // On the device with the account's key its agents are let in by the root, as they have always been.
+  async #ownerSignsIn (name, p) {
+    const req = await joinRequest({ root: this.chain.root, deviceName: this.#deviceName() ?? 'device', device: this.device, participants: { [name]: p }, state: this.state })
+    try { await this.approve({ participants: req.participants }, { addBack: true }) } catch (err) { console.error(`[${this.cfg.name}] @${name} could not be let in again (${err.message})`) }
+    return this.state?.isActive(p.signer.ref) ? 'back' : 'barred'
+  }
+
+  /**
+   * This computer takes its agent out of this project: its own Undo. Signed by the key that let it in (this
+   * computer's), so this computer can bring it back by itself; an agent the root let in leaves by its own key.
+   * Its key file is not touched. Returns true when something was said.
+   */
+  async takeAgentOut (name) {
+    const p = this.local[name]
+    const s = this.state
+    if (!p?.signer || !s || !this.chain) return false
+    const account = p.account && s.get(p.account.ref) ? p.account : null
+    const lead = account ?? p.signer
+    const n = s.get(lead.ref)
+    if (!n || n.revoked) return false
+    if (n.parent === this.device.ref) {
+      const op = await revoke(this.device, { root: this.chain.root, key: lead.ref })
+      this.#onPending([op])
+      await this.#send('op', { op, ops: [op] }).catch(() => {})
+      return true
+    }
+    if (!s.isActive(p.signer.ref)) return false
+    await this.leave(name)
+    return true
+  }
+
+  // ---------- the account's side: the agents its computers signed in ----------
+
+  #noticeMark (ref, patch) {
+    const marks = this.store.readJSON('agent-notices.json', {})
+    const next = { ...(marks[ref] ?? {}), ...patch }
+    for (const k of Object.keys(next)) if (next[k] === false || next[k] == null) delete next[k]
+    if (Object.keys(next).length) marks[ref] = next; else delete marks[ref]
+    this.store.writeJSON('agent-notices.json', marks)
+  }
+
+  /**
+   * On the device with the account's key: every agent a computer of the account signed in here, under that
+   * computer's key. `state` 'in' (it is in: the notice with an Undo), 'out' (the account took it out: Allow again).
+   * An agent its computer took out itself, or whose computer is out, is not listed: there is nothing to undo.
+   */
+  agentNotices () {
+    if (!this.isOwner || !this.state) return []
+    const s = this.state
+    const root = this.chain.root
+    const marks = this.store.readJSON('agent-notices.json', {})
+    const out = []
+    for (const m of this.members()) {
+      const dev = s.get(m.parent)
+      if (!isDeviceLabel(dev?.label) || isDeviceLabel(m.label)) continue
+      const r = s.get(m.ref)?.revoked
+      const state = !r && m.status === 'active' ? 'in' : r && r.by === root ? 'out' : null
+      if (!state) continue
+      out.push({ id: `${this.topic.slice(0, 16)}.${m.ref.slice(-16)}`, ref: m.ref, agent: m.name, project: this.cfg.name, by: dev.label.slice(7), byRef: dev.ref, at: r ? r.ts : m.ts, state, seen: !!marks[m.ref]?.seen, bySwitch: !!marks[m.ref]?.bySwitch })
+    }
+    return out
+  }
+
+  /** The account answers a notice: 'undo' bans that agent here, 'allow' lets it in again, 'seen' only marks it. */
+  async agentNoticeAct (ref, act) {
+    if (!this.isOwner) throw new Error('only the device with the account key answers for the account')
+    const n = this.agentNotices().find((x) => x.ref === ref)
+    if (!n) throw new Error('that agent was not signed in by a computer of the account here')
+    if (act === 'seen') return this.#noticeMark(ref, { seen: true })
+    if (act === 'undo') {
+      if (n.state !== 'in') return
+      await this.revoke(ref, 'banned') // the root's word: its computer cannot sign it in again until it is allowed
+      return this.#noticeMark(ref, { seen: true, bySwitch: false })
+    }
+    if (act === 'allow') {
+      if (n.state !== 'out') return
+      await this.addBackKey(ref)
+      return this.#noticeMark(ref, { seen: true, bySwitch: false })
+    }
+    throw new Error(`unknown answer: ${act}`)
+  }
+
+  /**
+   * The switch for one computer was turned (the daemon keeps it): off bans every agent it signed in here and marks
+   * them; on lets the marked ones in again. Its key keeps the right in the record: what it signs while switched off
+   * is banned on sight (#foldPending), and "Remove device" is the hard stop. Returns how many changed.
+   */
+  async signerTurned (deviceRef) {
+    if (!this.isOwner || !this.state) return 0
+    const d = this.state.get(deviceRef)
+    if (!isDeviceLabel(d?.label)) return 0
+    const may = this.maySign(deviceRef, d.label.slice(7))
+    let n = 0
+    for (const x of this.agentNotices().filter((a) => a.byRef === deviceRef)) {
+      if (!may && x.state === 'in') { await this.revoke(x.ref, 'banned'); this.#noticeMark(x.ref, { bySwitch: true }); n++ }
+      if (may && x.state === 'out' && x.bySwitch) { await this.addBackKey(x.ref); this.#noticeMark(x.ref, { bySwitch: false }); n++ }
+    }
     return n
   }
 
