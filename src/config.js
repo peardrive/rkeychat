@@ -50,7 +50,10 @@ const writePrivate = (file, text) => { writeFileSync(file, text, { mode: 0o600 }
 export function configRefusal (there, next) {
   const a = identityOf(there); const b = identityOf(next)
   if (a.core && a.core !== b.core) return `the config in ${dataDir()} belongs to another device (${there.deviceName ?? 'unnamed'}; what was to be saved is ${next?.deviceName ?? 'unnamed'}${b.core ? '' : ', with no device account at all'})`
-  if (a.root && a.root !== b.root) return `the config in ${dataDir()} holds an account key and what was to be saved ${b.root ? 'holds another one' : 'holds none'}`
+  // the one way a key leaves the account's slot: kept in the same file as this device's draft key, the key it made
+  // for itself while another device holds the account's (daemon.js #draftSigner, 2026-12-13). Never lost.
+  const keptAsDraft = !b.root && a.root && next?.draftKey?.secretKey === a.root
+  if (a.root && a.root !== b.root && !keptAsDraft) return `the config in ${dataDir()} holds an account key and what was to be saved ${b.root ? 'holds another one' : 'holds none'}`
   return null
 }
 

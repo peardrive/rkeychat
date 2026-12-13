@@ -23,7 +23,8 @@ export interface Api {
   search(q: { q: string; room?: string; conv?: string; limit?: number }): Promise<{ results: SearchHit[] }>;
   activity(q: { room: string; conv?: string }): Promise<unknown>;
   /** `home` (a device ref or name) elsewhere → the daemon asks that device and answers `{ pending: true, … }`. */
-  createProject(body: { folder?: string; inside?: boolean; name?: string; home?: string; prompt?: string; org?: string; place?: string; agent?: string; via?: 'acp' | 'cli' }): Promise<{ room: RoomSummary; seat: Seat | string } | PendingProject>;
+  /** `home` another device: the project is made here at once and that device starts its agent when online (`starts`). */
+  createProject(body: { folder?: string; inside?: boolean; name?: string; home?: string; prompt?: string; org?: string; place?: string; agent?: string; via?: 'acp' | 'cli' }): Promise<{ room: RoomSummary; seat: Seat | string | null; starts?: { name: string; online: boolean } | null } | PendingProject>;
   /** The projects this device asked other devices for that no room has answered yet (the "waiting on …" rows). */
   pendingProjects(): Promise<PendingRequest[]>;
   renameRoom(body: { room: string; name: string }): Promise<unknown>;

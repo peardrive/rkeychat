@@ -323,8 +323,10 @@ export function serve ({ app }) {
     // ---- projects: a room bound to a folder, with its own seat ----
     'POST /api/projects': async (req) => {
       const { folder, name, agent, via, engine, profile, home, prompt, org, place, inside = false } = await body(req)
-      // on another of the owner's devices: ask it (a signed, account-gated control); here: make it now
-      if (home && home !== device.ref && home !== cfg.deviceName) return { pending: true, ...(await app.requestProject({ name, home, prompt, org })) }
+      // its agent on another of the owner's devices, or made on a device that holds no folder (the phone): the
+      // project is made here now, and that device starts its agent when it is online (2026-12-13; nobody waits)
+      const elsewhere = home && home !== device.ref && home !== cfg.deviceName
+      if (elsewhere || typeof Bare !== 'undefined') return app.newProject({ name, org, prompt, starts: elsewhere ? home : null, engine })
       const sub = (base) => join(base, String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project')
       if (!String(folder ?? '').trim()) {
         need(String(name ?? '').trim(), 'a project needs a folder or a name')

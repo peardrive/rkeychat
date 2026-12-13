@@ -638,7 +638,7 @@ async function startNewProject(page, phone) {
   return sheet;
 }
 
-test('new project on the phone: one step open at a time, the field and its tick above the keyboard, a request to the home base (2026-12-07)', async () => {
+test('new project on the phone: one step open at a time, the field and its tick above the keyboard, made at once with its agent on a computer (2026-12-07, 2026-12-13)', async () => {
   const { page, ctx, errors } = await open();
   try {
     const sheet = await startNewProject(page, true);
@@ -672,14 +672,16 @@ test('new project on the phone: one step open at a time, the field and its tick 
     const card = await box(sheet);
     assert.ok(create.x + create.width > card.x + card.width - 40, 'Create sits at the right');
     await sheet.getByTestId('new-project-create').tap();
-    await page.getByText('Asked macbook to create it.').waitFor({ timeout: 6000 });
+    // made here at once (2026-12-13: nobody waits on the macbook); its agent there joins
+    await page.getByText('Project ready.').waitFor({ timeout: 6000 });
+    await page.getByText('The agent on macbook joins in a moment.').waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
   }
 });
 
-test('new project: an offline home base says so in one line and the request goes anyway (2026-12-07)', async () => {
+test('new project: an agent on an offline device stops nothing: made at once, its agent joins when that device is on (2026-12-07, 2026-12-13)', async () => {
   const { page, ctx, errors } = await open();
   try {
     const sheet = await startNewProject(page, true);
@@ -693,10 +695,8 @@ test('new project: an offline home base says so in one line and the request goes
     await sheet.getByTestId('step-home-done').tap();
     await sheet.getByTestId('step-peers-done').tap();
     await sheet.getByTestId('new-project-create').tap();
-    await page.getByText('zorin is offline').waitFor();
-    await page.getByText('It makes the project and syncs everything when it reconnects.').waitFor();
-    await page.getByTestId('offline-ok').tap();
-    await page.getByText('Asked zorin to create it.').waitFor({ timeout: 6000 });
+    await page.getByText('Project ready.').waitFor({ timeout: 6000 });
+    await page.getByText('The agent on zorin joins when zorin is online.').waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();
@@ -1530,11 +1530,21 @@ const openFirstOf = async (page, project, phone = true) => {
   if (phone) await page.getByRole('tab', { name: 'Chats' }).tap();
   else await page.getByRole('radio', { name: 'Projects' }).click();
   await page.waitForTimeout(400);
-  const row = page.locator(`[data-project="${project}"]`).locator('xpath=following::*[@data-conversation][1]');
+  // a project with one conversation is one row, and a tap opens it (2026-12-13); one with more shows its
+  // conversations under it (expanded): the first of them is tapped, as before
+  const field = page.getByLabel(`Message ${project}`);
+  const nextIsConv = await page.evaluate((name) => {
+    const all = [...document.querySelectorAll('[data-project], [data-conversation]')].filter((e) => e.offsetParent !== null);
+    const at = all.findIndex((e) => e.getAttribute('data-project') === name);
+    return at >= 0 && !!all[at + 1]?.hasAttribute('data-conversation');
+  }, project);
+  const row = nextIsConv
+    ? page.locator(`[data-project="${project}"]:visible`).first().locator('xpath=following::*[@data-conversation][1]')
+    : page.locator(`[data-project="${project}"]:visible`).first();
   await row.scrollIntoViewIfNeeded();
   if (phone) await row.tap({ position: { x: 60, y: 14 } });
   else await row.click({ position: { x: 60, y: 14 } });
-  await page.getByLabel(`Message ${project}`).waitFor();
+  await field.waitFor();
   await page.waitForTimeout(500);
 };
 const say = async (page, project, text) => {

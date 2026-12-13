@@ -6,17 +6,19 @@
  *  2. Name: the projects already in that organization, as the sidebar draws them (closed; a chevron opens one), with
  *     an empty first row to type the new name into. So it is plain where it goes and how the others are named
  *     ("crap, I already did read 952").
- *  3. Home base: the device its folder and its agent live on, one wide card to flip through. The organization's
- *     usual device first.
+ *  3. Agent on: the device whose agent the project starts with, one wide card to flip through. The organization's
+ *     usual device first. The project itself is made on this device at once, whatever it is (Guy, 2026-12-13: "why on
+ *     earth is my phone having to ask the MacBook to create a project?"); every computer of the account holds a
+ *     folder for it when it is online, and the device chosen here starts its agent then.
  *  4. Peers: who is in it. The agents (one per conversation today), then people from your other projects.
  *  Then the review: one bright line per answer, and Create in the bottom-right corner.
  *
- * An offline home base does not stop anything: Create says so in one line, and the request waits for it.
+ * An offline device does not stop anything: the project is here at once, and its agent joins when that device is on.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { getApi } from '../api';
-import { ALL_ORGS, AgentChip, AgentMark, Avatar, Button, DeviceCarousel, DeviceMark, Dialog, Icon, KeyboardSheet, OrgTabs, PersonChip, SidebarGroupRow, SidebarThreadItem, StepFlow, Text, TextField, type DeviceChoice, type FlowStep } from '../kit';
+import { ALL_ORGS, AgentChip, AgentMark, Avatar, Button, DeviceCarousel, DeviceMark, Icon, KeyboardSheet, OrgTabs, PersonChip, SidebarGroupRow, SidebarThreadItem, StepFlow, Text, TextField, type DeviceChoice, type FlowStep } from '../kit';
 import { useStore } from '../store/context';
 import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions } from '../store/newProject';
 import { convTitle, orderDevices, orderedRooms, orgNames } from '../store/selectors';
@@ -47,7 +49,6 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
   const [people, setPeople] = useState<string[]>([]);
   const [setup, setSetup] = useState<{ claude: boolean; providers: Provider[]; agent: string | null } | null>(null);
   const [known, setKnown] = useState<Person[]>([]);
-  const [offlineAsk, setOfflineAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -122,10 +123,8 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
     next(1);
   };
 
-  const create = async (confirmed = false) => {
-    if (!homeChoice || !name.trim() || taken) return;
-    if (remote && homeChoice.online === false && !confirmed) return setOfflineAsk(true);
-    setOfflineAsk(false);
+  const create = async () => {
+    if ((!homeChoice && choices.length) || !name.trim() || taken) return;
     setBusy(true);
     setError(null);
     const a = agents.find((x) => x.key === agent) ?? null;
@@ -133,9 +132,10 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
       await onCreate({
         name: name.trim(),
         org: org ?? undefined,
-        home: remote ? homeChoice.key : undefined,
+        home: remote && homeChoice ? homeChoice.key : undefined,
         provider: !remote && a ? a.provider : undefined,
-        people: !remote && people.length ? people : undefined,
+        // the project is made here, so its people are added here, wherever its agent runs
+        people: people.length ? people : undefined,
       });
       onClose();
     } catch (e) {
@@ -213,8 +213,8 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
     },
     {
       key: 'home',
-      title: 'Home base',
-      canFinish: !!homeChoice,
+      title: 'Agent on',
+      canFinish: !!homeChoice || !choices.length,
       summary: homeChoice ? (
         <>
           <DeviceMark kind={homeChoice.kind} online={homeChoice.online} here={homeChoice.here} size={22} />
@@ -232,7 +232,7 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
         />
       ) : (
         <Text variant="caption" tone="subtle">
-          No device of yours can hold a project yet: open rKeyChat on one of your computers.
+          No computer of yours runs agents yet: the project is made all the same, and an agent can be added later.
         </Text>
       ),
     },
@@ -298,7 +298,7 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
           onOpen={setStep}
           onNext={() => (step === 0 && addingOrg ? pickOrg(newOrg.trim()) : next(step))}
           onStepLayout={(i, y) => (tops.current[i] = y)}
-          final={<Button label="Create" variant="primary" loading={busy} disabled={!name.trim() || !!taken || !homeChoice} onPress={() => void create()} testID="new-project-create" />}
+          final={<Button label="Create" variant="primary" loading={busy} disabled={!name.trim() || !!taken || (!homeChoice && choices.length > 0)} onPress={() => void create()} testID="new-project-create" />}
         />
         {error ? (
           <Text variant="caption" tone="danger" className="px-1 pt-2">
@@ -306,18 +306,6 @@ export function NewProjectFlow({ open, prefill, onClose, onCreate }: NewProjectF
           </Text>
         ) : null}
       </KeyboardSheet>
-      <Dialog
-        open={offlineAsk}
-        onClose={() => setOfflineAsk(false)}
-        title={`${homeChoice?.name ?? 'That device'} is offline`}
-        description="It makes the project and syncs everything when it reconnects."
-        actions={
-          <>
-            <Button label="Cancel" variant="ghost" onPress={() => setOfflineAsk(false)} />
-            <Button label="OK" variant="primary" onPress={() => void create(true)} testID="offline-ok" />
-          </>
-        }
-      />
     </>
   );
 }

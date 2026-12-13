@@ -30,7 +30,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   to certain things. And I kind of have a map of everything that has access and what it has access to"; "We're not
   going there yet. I don't want piecemeal permissions for each device yet"). Question: an encryption tree from one key
   (each folder its own key) or spaces inside an account space, each shared only with the devices given it.
-  Brainstorm written to Guy the same day.
+  Brainstorm written to Guy the same day. His answer (2026-12-13): "private spaces inside an account space is the
+  answer. And you can only get those private spaces inside the account space. They don't exist globally. Almost like
+  the account devices are another little private DHT that only the account devices can access, and then the same
+  public/private style dynamic exists WITHIN that little private DHT". Not now; nothing built today may stand in its
+  way: keys never in a space, rKeyChat a directory in the space, room for a project to hold more than one space.
+- **An agent on the phone, with nothing else on** (2026-12-13; Guy: "I really just want to be able to have a PPQ
+  agent running when I'm on my phone and nothing else is connected so I can keep context and continue working, then
+  other agents can catch up when they return", and "Can the agent just live in the project?"). Today every agent is a
+  Claude program run on a computer (a provider like PPQ only changes the service behind it), so the phone runs none.
+  The agent's name, key and memory (the conversation and the project's files) can live in the project; what calls PPQ
+  has to run on a device that is on. Wanted: a small engine that calls a provider directly (no program, no tools at
+  first: it reads the conversation and the project's text and answers), which the phone can run; when a computer comes
+  back, its own agent reads the conversation and catches up.
 - **Block on this device only, and "go to X to ban it"** (2026-12-13; Guy: "I should be able to locally ban that
   device, or just block, I guess, so that my phone refuses to download or access any messages from them ... I can
   only do that on the actual device itself ... if you're clicking on that user or that bot ... one of the options is

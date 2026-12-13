@@ -163,11 +163,15 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
   const renderGroup = (r: RoomSummary) => {
     const convs = visibleConvs(state, r.topic).filter((c) => !q || convTitle(c).toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
     const selectedHere = state.selected.topic === r.topic;
-    const expanded = isOpen(r.topic) || !!q;
+    // one conversation (its own): the project is one row, and a tap opens it. A second conversation makes it a group
+    // again (Guy, 2026-12-13: "until you have multiple conversations, it looks like one")
+    const single = !q && !r.closed && convs.length <= 1 && (convs[0]?.conv ?? 'main') === 'main';
+    const only = single ? convs[0] ?? null : null;
+    const expanded = !single && (isOpen(r.topic) || !!q);
     const home = homeOf(r, state.me?.ref);
     const place = r.folder ? (home.here || !home.name ? folderName(r.folder) : `${folderName(r.folder)} · on ${home.name}`) : home.name && !home.here ? `on ${home.name}` : undefined;
     // a space its owner deleted: what is here can be read, nothing more
-    const subtitle = r.closed ? `Deleted by ${r.closed.by === state.me?.human ? 'you' : `@${r.closed.by}`}` : place;
+    const subtitle = r.closed ? `Deleted by ${r.closed.by === state.me?.human ? 'you' : `@${r.closed.by}`}` : only?.last ? `${only.last.name}: ${previewWords(only.last.text ?? '')}` : place;
     const openMenu = (e?: unknown) => setRowMenu({ topic: r.topic, at: rowAnchor(e, `${r.name} actions`) });
     const role = removalRole(r);
     const projectSwipe: SwipeAction[] = [
@@ -186,9 +190,10 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
           selected={selectedHere && !expanded}
           open={expanded}
           live={roomIsThinking(state, r.topic)}
-          onToggle={() => toggle(r.topic)}
+          onToggle={single ? undefined : () => toggle(r.topic)}
           onPress={() => {
-            if (phone || !expanded || selectedHere) toggle(r.topic);
+            if (single) select(r.topic, 'main');
+            else if (phone || !expanded || selectedHere) toggle(r.topic);
             else select(r.topic, 'main');
           }}
           onLongPress={openMenu}
