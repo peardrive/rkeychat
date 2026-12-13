@@ -40,7 +40,7 @@ async function account ({ wide = false } = {}) {
   // the computer as a sign-in has always left it: its key carries the project, nothing more
   await add({ key: linux.ref, consent: await consent(linux, r), scope: wide ? DEVICE_WIDE : ['bind', SCOPES.host], label: 'device:zorin' })
   await add({ key: guyLinux.ref, consent: await consent(guyLinux, r), scope: ['bind', SCOPES.chat, SCOPES.admin], label: 'guy@zorin' })
-  const dirs = []; const ends = []; const off = new Set()
+  const dirs = []; const ends = []; const off = new Set(); const stalled = new Set()
   const make = (name, device, participants, rootSigner) => {
     const dir = mkdtempSync(join(tmpdir(), 'rkc-agents-back-')); dirs.push(dir)
     const store = new RoomStore(dir)
@@ -52,6 +52,7 @@ async function account ({ wide = false } = {}) {
       space: { list: async () => [space], update: async (s, o) => { Object.assign(space, o) } },
       messages: {
         send: async (s, content) => {
+          if (stalled.has(name)) return new Promise(() => {}) // a peer that stopped reading: the send never ends
           const reads = (e) => !space.readWhitelist.length || space.readWhitelist.includes(e.key)
           for (const e of ends) if (e.emitter !== emitter && reads(e)) setImmediate(() => e.emitter.emit('SpaceMessage', { message: { topic: TOPIC, publicKey: device.ref.slice(8) }, content }))
         }
@@ -69,7 +70,7 @@ async function account ({ wide = false } = {}) {
   for (const room of [macRoom, linuxRoom]) await room.start()
   const status = (room, ref) => room.members().find((m) => m.ref === ref)?.status ?? null
   return {
-    root, r, mac, linux, guyLinux, kimi, kimiAccount, macRoom, linuxRoom, status, off,
+    root, r, mac, linux, guyLinux, kimi, kimiAccount, macRoom, linuxRoom, status, off, stalled,
     done: async () => { macRoom.stop(); linuxRoom.stop(); await soon(450); for (const d of dirs) rmSync(d, { recursive: true, force: true }) }
   }
 }
@@ -110,6 +111,20 @@ test('the computer signs its agent in under its own key, and every device honour
     // and it may speak
     const rec = await makeMessage(a.kimi, { room: TOPIC, text: 'back' })
     assert.equal(a.macRoom.receive(rec), 'ok', 'and it may speak')
+  } finally { await a.done() }
+})
+
+test('a send that never ends holds up no sign-in: the next agent is not kept waiting behind it', async () => {
+  // 2026-12-12: the MacBook signed some of its agents in, then a send to the phone (put away, its connection still
+  // open) never ended, and every agent after it stayed "waiting" although the phone had said yes
+  const a = await account({ wide: true })
+  try {
+    a.stalled.add('linux')
+    const timeout = new Promise((resolve) => setTimeout(() => resolve('still waiting on the network'), 1000))
+    const st = await Promise.race([a.linuxRoom.signAgentIn('kimi'), timeout])
+    assert.ok(['back', 'signing'].includes(st), st)
+    assert.equal(a.status(a.linuxRoom, a.kimi.ref), 'active', 'in on the computer itself, whatever the network does')
+    assert.equal(await Promise.race([a.linuxRoom.takeAgentOut('kimi'), timeout]), true, 'its own Undo does not wait either')
   } finally { await a.done() }
 })
 

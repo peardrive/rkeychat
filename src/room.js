@@ -1511,7 +1511,10 @@ export class Room extends EventEmitter {
     }
     if (!ops.length) return this.isOwner ? this.#ownerSignsIn(name, p) : 'waiting'
     this.#onPending(ops)
-    await this.#send('op', { op: ops[0], ops }).catch(() => {})
+    // said without waiting on the network: a peer that stopped reading (a phone put away mid-send) holds a send until
+    // its connection drops, and the next agent's sign-in waited behind it (2026-12-12, the MacBook's agents stayed
+    // "waiting" after the phone said yes). What is pending goes out again with every 'chain' this room sends.
+    this.#send('op', { op: ops[0], ops }).catch(() => {})
     return this.state?.isActive(p.signer.ref) ? 'back' : 'signing'
   }
 
@@ -1543,7 +1546,7 @@ export class Room extends EventEmitter {
     if (n.parent === this.device.ref) {
       const op = await revoke(this.device, { root: this.chain.root, key: lead.ref })
       this.#onPending([op])
-      await this.#send('op', { op, ops: [op] }).catch(() => {})
+      this.#send('op', { op, ops: [op] }).catch(() => {}) // not waited on, as in signAgentIn
       return true
     }
     if (!s.isActive(p.signer.ref)) return false
