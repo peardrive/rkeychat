@@ -47,7 +47,7 @@ export interface Actions {
   deleteConversation(topic: string, conv: string, deleted?: boolean): Promise<void>;
   setRuntime(topic: string, conv: string, runtime: string | null): Promise<void>;
   /** Returns the new room and the name of its project seat. */
-  createProject(opts: { folder?: string; inside?: boolean; name?: string; home?: string; prompt?: string; org?: string; place?: string }): Promise<{ room: RoomSummary; seat: string } | PendingProject>;
+  createProject(opts: { folder?: string; inside?: boolean; name?: string; home?: string; prompt?: string; org?: string; place?: string }): Promise<{ room: RoomSummary; seat: string | null; starts?: { name: string; online: boolean } | null } | PendingProject>;
   renameRoom(topic: string, name: string): Promise<void>;
   setRoomOrg(topic: string, org: string | null): Promise<void>;
   /**
@@ -281,11 +281,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dispatch({ type: 'pendingProject', id: res.id, name: opts.name ?? '', asked: res.asked, online: res.online });
           return res;
         }
-        const { room, seat } = res as { room: RoomSummary; seat: Seat | string };
+        const { room, seat, starts } = res as { room: RoomSummary; seat: Seat | string | null; starts?: { name: string; online: boolean } | null };
         const rooms = await api().rooms();
         dispatch({ type: 'rooms', rooms: rooms.some((r) => r.topic === room.topic) ? rooms : [...rooms, room] });
         await a.select(room.topic, 'main');
-        return { room, seat: typeof seat === 'string' ? seat : seat?.name ?? 'rkeychat' };
+        // made here at once; with no seat here, its agent comes from the device chosen for it (`starts`)
+        return { room, seat: seat == null ? null : typeof seat === 'string' ? seat : seat.name, starts: starts ?? null };
       },
       async bindFolder(topic, folder) {
         await api().bindFolder({ room: topic, folder });

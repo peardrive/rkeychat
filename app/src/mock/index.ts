@@ -939,19 +939,19 @@ export const mockApi: Api = {
         log: [],
       });
     if (!dev.here) {
-      // Another device: a signed request goes out; the room shows up in a later `rooms` push (3 s here),
-      // its app note naming the request. An offline device answers only when it comes back (never, here).
-      const id = hex().slice(0, 24);
-      requests.push({ id, name: name || base, asked: dev.name, home: dev.ref, via: 'Family', ts: Date.now(), online: dev.online });
+      // Its agent on another device (2026-12-13): the project is made here at once; that device's agent joins when it
+      // is online (3 s here; an offline one never, here)
+      const r = make(dev, null);
+      r.seats = [];
+      rooms.set(r.topic, r);
+      setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
       if (dev.online) {
         setTimeout(() => {
-          const r = make(dev, null);
-          r.app = r.app ? { ...r.app, request: id } : r.app;
-          rooms.set(r.topic, r);
+          r.seats = [{ name: slug(name || base), bridge: 'claude', via: 'acp', dir: null }];
           emit('rooms', [...rooms.values()].map(summary));
         }, 3000);
       }
-      return { pending: true as const, asked: dev.name, via: 'Family', id, online: dev.online };
+      return { room: summary(r), seat: null, starts: { name: dev.name, online: dev.online } };
     }
     const forOrg = org ? [...places, ...learned()].find((p) => p.orgs.some((o) => o.toLowerCase() === org.toLowerCase())) : null;
     const baseDir = place ?? forOrg?.path ?? workspace;

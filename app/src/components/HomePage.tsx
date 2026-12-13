@@ -78,7 +78,7 @@ export function ProjectsPage({ phone, orgFilter, onOrgFilter, onNewProject, onNe
     if (!path) return onNewProject({ name: dir.name.replace(/\.[^.]+$/, '') });
     try {
       const res = await actions.createProject({ folder: path, name: folderName(path), org: current !== 'all' && current !== 'none' ? current : undefined });
-      if (!('pending' in res)) toast({ title: 'Project ready.', description: `@${res.seat} is listening.`, tone: 'success' });
+      if (!('pending' in res)) toast({ title: 'Project ready.', description: res.seat ? `@${res.seat} is listening.` : undefined, tone: 'success' });
       onNavigate?.();
     } catch (e) {
       toast({ title: 'Could not create the project', description: (e as Error).message, tone: 'danger' });

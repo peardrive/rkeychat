@@ -20,7 +20,18 @@ that runs the seat (the old one stops it). This is PearDrive's *move* applied to
 index and the history stay, only where the bytes sit on disk changes. A folder path never appears in a record
 (space-directories edge case 12); it stays in that device's config.
 
-**Starting a project from the phone.** "New project" on a device that cannot hold a folder (the phone) asks one
+**Since 2026-12-13: a project is made on the device you are on, whatever it is** (Guy: "why on earth is my phone
+having to ask the MacBook to create a project? It should just be created and then synced to the MacBook as soon as it
+comes online"). New project makes it here at once (`App.newProject`); its app note says `follow` (every computer of
+the account holds a folder of its own for it, made under its workspace by its organization when it is online:
+`#follow`) and `starts` (the device whose agent it starts with, chosen in New project; that device starts it and signs
+it in with its own key). A computer that does not hold the account's key makes the project as a draft under its own
+draft key and asks the account's device to sign it in (`#askAdopt`, `#adopt`, `#adopted`); until then only it has the
+project. No device makes a key of its own any more while another holds the account's (`root()`); the two projects the
+MacBook made that way are drafts, signed in the same way. Proof: `node scripts/proof-drafts.mjs`. What follows in this
+section is how it worked before, kept for the older devices that still send a `project` request.
+
+**Starting a project from the phone (until 2026-12-13).** "New project" on a device that cannot hold a folder (the phone) asks one
 thing: *where should it live?* The list is your own devices, from the chain (the keys under your root) and
 presence (which are online now). Pick the MacBook; the phone signs a `project` request; the MacBook's daemon
 creates the folder under its **workspace root** (a setting, default `~/Projects`), makes the room, the note and

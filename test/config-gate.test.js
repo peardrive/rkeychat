@@ -73,6 +73,18 @@ test('the account key is never dropped or swapped by a save', inFolder((dir) => 
   assert.equal(configRefusal(fresh, withKey(fresh)), null)
 }))
 
+test('a key this device made for itself while another holds the account\'s may move to its draft slot, and nowhere else', inFolder((dir) => {
+  // 2026-12-13: the MacBook held such a key in the account's slot; it is kept, under its right name, in the same file
+  const mine = withKey(newConfig({ name: 'macbook' }))
+  saveConfig(mine)
+  const { root, ...rest } = mine
+  // a draft slot holding some other key is no way out for the account's
+  assert.throws(() => saveConfig({ ...rest, draftKey: { suite: 'bip340', secretKey: 'c'.repeat(64) } }), /holds none/)
+  saveConfig({ ...rest, draftKey: { ...root, was: 'root' } })
+  assert.equal(loadConfig().draftKey.secretKey, root.secretKey, 'the key is still in the file')
+  assert.equal(loadConfig().root ?? null, null)
+}))
+
 test('the refusal never carries a key in its words', inFolder(() => {
   const mine = withKey(newConfig({ name: 'macbook' }))
   saveConfig(mine)

@@ -143,7 +143,10 @@ function Shell() {
       }
       for (const name of people ?? []) await getApi().addMember({ room: res.room.topic, name }).catch(() => left.push(name));
       if (left.length) toast({ title: 'Project ready.', description: `Could not add ${left.join(', ')}: add them from Members.`, tone: 'warning', duration: 8000 });
-      else toast({ title: 'Project ready.', description: `@${res.seat} is listening.`, tone: 'success' });
+      else if (res.seat) toast({ title: 'Project ready.', description: `@${res.seat} is listening.`, tone: 'success' });
+      // made here at once; its agent comes from the device chosen for it (2026-12-13: nobody waits on a computer)
+      else if (res.starts) toast({ title: 'Project ready.', description: res.starts.online ? `The agent on ${res.starts.name} joins in a moment.` : `The agent on ${res.starts.name} joins when ${res.starts.name} is online.`, tone: 'success', duration: 6000 });
+      else toast({ title: 'Project ready.', tone: 'success' });
       goConversation();
     },
     [actions, toast, goConversation],
