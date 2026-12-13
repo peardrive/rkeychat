@@ -12,7 +12,7 @@ const SIGN_IN_GRACE = Number(process.env.RKEYCHAT_SIGN_IN_GRACE_MS) || 5 * 60_00
 const canHost = () => typeof Bare === 'undefined'
 
 import { slug, requestsFor, requestOf, pendingProjectsOf } from './project-requests.js'
-import { existsSync, readFileSync, appendFileSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, appendFileSync, mkdirSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { loadSettings, saveSettings } from './glossary.js'
@@ -204,6 +204,7 @@ export class App extends EventEmitter {
       if (rec.kind !== 'control' || rec.to !== this.device.ref) return
       if (rec.action === 'adopt') this.#adopt(rec.id, room).catch((err) => console.error(`[account] "${rec.name}" could not be signed into the account: ${err.message}; tried again at the next start`))
       if (rec.action === 'adopted') this.#adopted(rec.id, room).catch((err) => console.error(`[account] the account's answer for a draft could not be taken: ${err.message}`))
+      if (rec.action === 'agent-ask') this.#agentAsked(rec.id, room)
     })
     // a project made on another device of the account: this computer holds a folder for it, and starts its agent
     // when it was chosen (#follow)
@@ -281,6 +282,7 @@ export class App extends EventEmitter {
       for (const r of requestsFor(room.projectRequests(), this.device.ref, { done: this.cfg.projectRequests ?? [], inflight: this.inflight })) this.#projectRequested(r.id, room)
       this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`))
       this.#draftsIn(room)
+      if (rcfg.draftWas) this.#draftAgentsOnly(room, rcfg)
     }, 500).unref?.()
     // what came in a catch-up after a reconnect (stored quietly: no 'record' event for each)
     room.on('caught-up', () => { this.#draftsIn(room); this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`)) })
@@ -713,17 +715,7 @@ export class App extends EventEmitter {
     if (this.following.has(room.topic)) return
     this.following.add(room.topic)
     try {
-      if (!rcfg.folder) {
-        let base = this.workspace(); try { base = this.placeFor({ org: info.org ?? undefined }) } catch {}
-        const stem = slug(rcfg.name)
-        let dir = join(base, stem); let i = 2
-        while (this.isProjectFolder(dir)) dir = join(base, `${stem}-${i++}`)
-        mkdirSync(dir, { recursive: true })
-        rcfg.folder = dir
-        saveConfig(this.cfg)
-        console.log(`[project] "${rcfg.name}": its folder on this device is ${dir}`)
-        room.emit('changed'); this.emit('rooms-changed')
-      }
+      this.#projectFolder(room, rcfg, info)
       const made = this.cfg.agentsStarted ??= []
       if (info.starts?.device !== this.device.ref || made.includes(room.topic)) return
       made.push(room.topic); saveConfig(this.cfg)
@@ -742,6 +734,62 @@ export class App extends EventEmitter {
       const st = room.isOwner ? 'back' : await room.signAgentIn(seat)
       console.log(`[project] "${rcfg.name}": @${seat} started here (${st})`)
     } finally { this.following.delete(room.topic) }
+  }
+
+  // The project's folder on this computer, made under its organization's place the first time it is needed.
+  #projectFolder (room, rcfg, info = room.appInfo()) {
+    if (rcfg.folder) return rcfg.folder
+    let base = this.workspace(); try { base = this.placeFor({ org: info?.org ?? undefined }) } catch {}
+    const stem = slug(rcfg.name)
+    let dir = join(base, stem); let i = 2
+    while (this.isProjectFolder(dir)) dir = join(base, `${stem}-${i++}`)
+    mkdirSync(dir, { recursive: true })
+    rcfg.folder = dir
+    saveConfig(this.cfg)
+    console.log(`[project] "${rcfg.name}": its folder on this device is ${dir}`)
+    room.emit('changed'); this.emit('rooms-changed')
+    return dir
+  }
+
+  /** Ask another computer of the account to start an agent in a project (Guy, 2026-12-13: "it pings. And if those
+   *  devices are online ... it boots up the seat and has that agent live"). A signed request in the project, for
+   *  that device only; it starts the agent when it reads it, now or when it is next on. */
+  async askAgent ({ topic, device, name, engine = 'claude' }) {
+    const r = this.find(topic); if (!r) throw new Error(`no project "${topic}"`)
+    const dev = this.devices().find((d) => d.ref === device || d.name === device)
+    if (!dev) throw new Error(`no device of yours called ${device}`)
+    const human = this.human; if (!human) throw new Error('no person on this device to ask')
+    const seat = slug(String(name ?? '').trim()) || slug(r.room.cfg.name)
+    await r.room.control(human, 'agent-ask', { to: dev.ref, name: seat, starts: { device: dev.ref, name: dev.name, engine } })
+    return { name: seat, device: dev.name, online: !!dev.online || !!dev.here }
+  }
+
+  // The computer asked: the agent, in the project's own folder (another one's folder when an agent lives there
+  // already), signed in by this computer's key. Once per request.
+  #agentAsked (id, via) {
+    if (!canHost()) return
+    const rec = via.store.get(id)
+    if (!rec || rec.kind !== 'control' || rec.action !== 'agent-ask' || rec.to !== this.device.ref) return
+    const done = this.cfg.agentAsks ??= []
+    if (done.includes(id) || this.inflight.has(id)) return
+    this.inflight.add(id)
+    const go = async () => {
+      const rcfg = this.cfg.rooms.find((x) => x.topic === via.topic)
+      if (!rcfg) return
+      done.push(id); saveConfig(this.cfg)
+      const folder = this.#projectFolder(via, rcfg)
+      const lives = agentLivingIn(this.cfg, folder)
+      let seat = slug(rec.name || rcfg.name) || 'agent'
+      if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
+      const stem = seat; let i = 2; while (this.cfg.participants[seat]) seat = `${stem}-${i++}`
+      const dir = lives ? join(this.placeFor({}), 'agents', seat) : folder
+      mkdirSync(dir, { recursive: true })
+      const engine = ENGINES.includes(rec.starts?.engine) ? rec.starts.engine : 'claude'
+      await this.addAgent({ name: seat, dir, via: 'acp', engine, rooms: [via.topic] })
+      const st = via.isOwner ? 'back' : await via.signAgentIn(seat)
+      console.log(`[project] "${rcfg.name}": @${seat} started here, as asked (${st})`)
+    }
+    go().catch((err) => console.error(`[${via.cfg.name}] the agent asked for could not start: ${err.message}`)).finally(() => this.inflight.delete(id))
   }
 
   // The space's manifest (.pearmeta/app.json + the icon): what this room is to rKeyChat, for PearDrive's "My Apps".
@@ -899,6 +947,7 @@ export class App extends EventEmitter {
       if (r.kind !== 'control' || r.to !== this.device.ref) continue
       if (r.action === 'adopt' && !(this.cfg.adopted ?? []).includes(r.id)) this.#adopt(r.id, room).catch((err) => console.error(`[account] "${r.name}" could not be signed into the account: ${err.message}`))
       if (r.action === 'adopted' && this.cfg.rooms.some((x) => x.draft?.asked === r.request)) this.#adopted(r.id, room).catch((err) => console.error(`[account] the account's answer for a draft could not be taken: ${err.message}`))
+      if (r.action === 'agent-ask' && !(this.cfg.agentAsks ?? []).includes(r.id)) this.#agentAsked(r.id, room)
     }
   }
 
@@ -963,8 +1012,39 @@ export class App extends EventEmitter {
     saveConfig(this.cfg)
     const room = await this.#reopen(rcfg.topic)
     console.log(`[account] "${rcfg.name}" is in the account now (signed in by ${holderOf(chain)?.name ?? 'the account\'s device'})`)
-    // its agents, signed in by this computer's own key, as any agent of this computer
-    for (const [name, p] of Object.entries(room.local)) if (p.role === 'agent') await room.signAgentIn(name).catch((err) => console.error(`[${rcfg.name}] @${name}: ${err.message}`))
+    // its own agents (the ones in the draft's record, the one living in its folder), signed in by this computer's own
+    // key, as any agent of this computer; never every agent the computer has (2026-12-13: all 18 were, in three projects)
+    const own = this.#draftAgents(rcfg, draftChain ? [draftChain] : [])
+    for (const name of own) if (room.local[name]?.role === 'agent') await room.signAgentIn(name).catch((err) => console.error(`[${rcfg.name}] @${name}: ${err.message}`))
+  }
+
+  // The agents of this computer that belong to a project that was a draft: those its own record held, and the one
+  // that lives in its folder.
+  #draftAgents (rcfg, draftChains) {
+    const names = new Set()
+    for (const entries of draftChains) {
+      for (const e of Array.isArray(entries) ? entries : []) {
+        const op = e?.op
+        const n = op?.t === 'enroll' && typeof op.label === 'string' ? op.label.split('@')[0] : null
+        if (n && this.cfg.participants[n]?.role === 'agent') names.add(n)
+      }
+    }
+    const lives = rcfg.folder ? agentLivingIn(this.cfg, rcfg.folder) : null
+    if (lives?.name && this.cfg.participants[lives.name]?.role === 'agent') names.add(lives.name)
+    return names
+  }
+
+  // A project signed in from a draft before 2026-12-13's fix holds, pending, sign-ins of every agent of this computer:
+  // they were never in its record and never will be. They go; its own agents stay.
+  #draftAgentsOnly (room, rcfg) {
+    let drafts = []
+    try { drafts = readdirSync(room.store.dir).filter((f) => /^chain-draft-.*\.json$/.test(f)).map((f) => room.store.readJSON(f, [])) } catch {}
+    const own = this.#draftAgents(rcfg, drafts)
+    const gone = room.dropPending((op) => {
+      const n = op?.t === 'enroll' && typeof op.label === 'string' ? op.label.split('@')[0] : null
+      return !!n && this.cfg.participants[n]?.role === 'agent' && !own.has(n)
+    })
+    if (gone) console.log(`[account] "${rcfg.name}": ${gone} sign-in${gone === 1 ? '' : 's'} of agents of other projects taken back (never in its record)`)
   }
 
   // Projects this device owns under a key that is not the account's, while it is a device of an account whose key
