@@ -30,7 +30,7 @@ export { DEVICE_PLAIN, DEVICE_WIDE }
 export const FEED_SKIP = ['react', 'redact', 'invite']
 // controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone; 'propose' and
 // 'resolve' are one of the owner's devices asking for something only the device with the room's key may do
-export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out', 'takeover']
+export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out', 'takeover', 'adopt', 'adopted']
 // The two ways a device leaves the owner's account: the owner takes it out, or it signs out by itself (and the
 // device that holds the account key writes that down). In the record both are the root's plain removal of the
 // owner's person on that device, so both are undone by a new sign-in and by nothing else; which of the two it was
@@ -184,7 +184,9 @@ export class Room extends EventEmitter {
     // anti-entropy: even if a live message is lost, everything converges
     this.syncTimer = setInterval(() => this.#hello(), SYNC_EVERY)
     this.syncTimer.unref()
-    if (this.isOwner) await this.#syncWhitelist()
+    // who may read the space follows the record. Only the device that made a space may change it (pearcore): the
+    // owner's, or, for a project that began as a draft on a computer, that computer (2026-12-13)
+    await this.#syncWhitelist().catch((err) => console.error(`[${this.cfg.name}] who may read this project could not be written (${err.message})`))
     this.applyRename()
     this.startedAt = Date.now()
     this.#hello()
@@ -614,7 +616,7 @@ export class Room extends EventEmitter {
     for (const r of this.store.ordered) {
       if (r.kind !== 'control' || r.action !== 'app' || !r.app) continue
       // each note carries what it says; what it leaves out stays as it was (an 'org' change does not forget the home)
-      a = { app: r.app, role: APP_ROLES.includes(r.role) ? r.role : (a?.role ?? 'chat'), name: r.name ?? a?.name ?? this.cfg.name, home: r.home !== undefined ? r.home : (a?.home ?? null), org: r.org !== undefined ? r.org : (a?.org ?? null), request: r.request !== undefined ? r.request : (a?.request ?? null), ...(r.icon ? { icon: r.icon } : a?.icon ? { icon: a.icon } : {}) }
+      a = { app: r.app, role: APP_ROLES.includes(r.role) ? r.role : (a?.role ?? 'chat'), name: r.name ?? a?.name ?? this.cfg.name, home: r.home !== undefined ? r.home : (a?.home ?? null), org: r.org !== undefined ? r.org : (a?.org ?? null), request: r.request !== undefined ? r.request : (a?.request ?? null), follow: r.follow !== undefined ? !!r.follow : (a?.follow ?? false), starts: r.starts !== undefined ? r.starts : (a?.starts ?? null), ...(r.icon ? { icon: r.icon } : a?.icon ? { icon: a.icon } : {}) }
     }
     return a
   }
@@ -914,6 +916,8 @@ export class Room extends EventEmitter {
     this.store.writeJSON(chainFileOf(this.cfg, this.cfg.root), this.chain.toJSON())
     this.#tidyPending()
     this.#onPending(pending)
+    // the device that made the space keeps who may read it, owner of the record or not (a project made as a draft)
+    if (!this.isOwner) this.#syncWhitelist().catch(() => {})
     this.emit('chain')
   }
 
@@ -1167,7 +1171,9 @@ export class Room extends EventEmitter {
 
   async #syncWhitelistNow () {
     const space = await this.space()
-    if (!space) return
+    if (!space || !this.chain) return
+    // a space another device made: that device keeps it (a space that does not say who made it: the owner's rule)
+    if (space.publicKey ? space.publicKey !== this.device.ref.slice(8) : !this.isOwner) return
     const hosts = this.members()
       .filter((m) => m.status === 'active' && m.scope.includes(SCOPES.host) && m.ref.startsWith('ed25519:'))
       .map((m) => m.ref.slice(8))
@@ -2695,9 +2701,11 @@ export class Room extends EventEmitter {
     return !row.keys.some((k) => k.status === 'active' && this.isOwnerKey(k.ref))
   }
 
-  async setApp (name, { app = 'rkeychat', role, title, icon, home, org, request } = {}) {
+  // `follow`: every computer of the account holds a folder of its own for it (a project made anywhere, 2026-12-13);
+  // `starts`: the device whose agent it starts with ({ device, name, engine }), chosen when it was made.
+  async setApp (name, { app = 'rkeychat', role, title, icon, home, org, request, follow, starts } = {}) {
     if (role !== undefined && !APP_ROLES.includes(role)) throw new Error(`role must be one of ${APP_ROLES.join(', ')}`)
-    return this.control(name, 'app', { app, role, name: title, icon, home, org, request })
+    return this.control(name, 'app', { app, role, name: title, icon, home, org, request, follow, starts })
   }
 
   // The owner ends the room: a signed 'close' control. The owner's own devices take the room off themselves; a

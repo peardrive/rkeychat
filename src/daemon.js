@@ -107,7 +107,15 @@ export class App extends EventEmitter {
 
   // The one identity root for this person. Every room they create hangs off it.
   // (Software key for now; a Satochip / Keycard signer drops in here later.)
-  root () {
+  //
+  // A device of an account whose key is on another device never makes one of its own (2026-12-13: the MacBook, back
+  // as a new device of the account the phone holds, made "The Flea Problem" and "Library" under a key it made without
+  // a word, so no other device was let in and the phone never saw them). The one exception is the move of the
+  // account itself, which makes the new key on purpose (`forMove`). A project such a device makes is a draft under
+  // its own draft key, until the account's device signs it in (#askAdopt).
+  root ({ forMove = false } = {}) {
+    const elsewhere = forMove ? null : this.#keyElsewhere()
+    if (elsewhere) throw Object.assign(new Error(`the account's key is on ${elsewhere}: this device does not make a key of its own`), { code: 'KEY_ELSEWHERE', holder: elsewhere })
     if (!this.cfg.root) {
       const k = this.nextRoot ?? generate('bip340')
       this.nextRoot = null
@@ -115,6 +123,39 @@ export class App extends EventEmitter {
       saveConfig(this.cfg)
     }
     return rootSigner(this.cfg)
+  }
+
+  /** The device holding the key of the account this device is in, when that is another device; else null. */
+  #keyElsewhere () {
+    const acct = this.#accountRooms().find((room) => room.chain)
+    if (!acct) return null
+    if (this.cfg.root && rootSigner(this.cfg).ref === acct.chain.root) return null
+    return holderOf(acct.chain)?.name ?? 'another device'
+  }
+
+  /** This device's own key for the projects it makes before the account's device has signed them in: one per
+   *  device, named for what it is (never taken for the account's key). */
+  #draftSigner () {
+    if (!this.cfg.draftKey) {
+      // a key this device made for itself while the account's is elsewhere (the one of 2026-12-13) is that key: kept,
+      // under its right name, and the account's slot left empty, as on any device of the account
+      const root = this.cfg.root
+      if (root && this.#keyElsewhere()) {
+        this.cfg.draftKey = { ...root, at: Date.now(), was: 'root' }
+        delete this.cfg.root
+      } else {
+        const k = generate('bip340')
+        this.cfg.draftKey = { suite: 'bip340', secretKey: k.secretKey, at: Date.now() }
+      }
+      try { saveConfig(this.cfg) } catch (err) {
+        // not saved: the config in memory goes back to what is on the disk, or every later save is refused too
+        delete this.cfg.draftKey
+        if (root) this.cfg.root = root
+        throw err
+      }
+      if (root && !this.cfg.root) console.log('[account] this device held a key of its own while another device holds the account\'s: it is kept as this device\'s draft key')
+    }
+    return signerFromSecret(this.cfg.draftKey.suite, this.cfg.draftKey.secretKey)
   }
 
   async init () {
@@ -131,10 +172,13 @@ export class App extends EventEmitter {
     }
     // the agents this computer forgot come back by themselves, once the projects are open (src/agents-back.js)
     setTimeout(() => this.agentsComeBack().catch((err) => console.error('[agents]', err.message)), 4000).unref?.()
+    // projects made here under a key that is not the account's: asked into the account
+    setTimeout(() => this.#draftsFound().catch((err) => console.error('[account] drafts:', err.message)), 5000).unref?.()
   }
 
   async #open (rcfg) {
-    const root = this.cfg.root && rootSigner(this.cfg)
+    // a draft (made here while the account's key is elsewhere) is owned here by this device's draft key
+    const root = rcfg.draft ? this.#draftSigner() : this.cfg.root && rootSigner(this.cfg)
     const participants = this.participants
     const room = new Room({
       core: this.core,
@@ -154,6 +198,18 @@ export class App extends EventEmitter {
     // an owner we already trust signed this device into another room: join it
     // another of the owner's devices asks this one to hold a project (docs/projects-home-and-sync.md §1):
     // the control is account-gated in #admits, so arriving here means the owner's own key signed it
+    // a project made on another of the account's devices while the key was here elsewhere: signed in here
+    // (#adopt), and the answer taken on the device that made it (#adopted). Account-gated, like 'project'.
+    room.on('record', (rec) => {
+      if (rec.kind !== 'control' || rec.to !== this.device.ref) return
+      if (rec.action === 'adopt') this.#adopt(rec.id, room).catch((err) => console.error(`[account] "${rec.name}" could not be signed into the account: ${err.message}; tried again at the next start`))
+      if (rec.action === 'adopted') this.#adopted(rec.id, room).catch((err) => console.error(`[account] the account's answer for a draft could not be taken: ${err.message}`))
+    })
+    // a project made on another device of the account: this computer holds a folder for it, and starts its agent
+    // when it was chosen (#follow)
+    const follow = () => this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`))
+    room.on('record', (rec) => { if (rec.kind === 'control' && rec.action === 'app') follow() })
+    room.on('chain', follow)
     room.on('record', (rec) => {
       if (rec.kind !== 'control' || rec.action !== 'project' || rec.home?.device !== this.device.ref) return
       // the event carries the viewed record (its `name` is the author); #projectRequested reads the signed one
@@ -223,7 +279,11 @@ export class App extends EventEmitter {
       if (!this.rooms.has(rcfg.topic)) return
       if (room.closed() && !room.isOwner) { this.#roomClosed(room, 'its owner'); return }
       for (const r of requestsFor(room.projectRequests(), this.device.ref, { done: this.cfg.projectRequests ?? [], inflight: this.inflight })) this.#projectRequested(r.id, room)
+      this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`))
+      this.#draftsIn(room)
     }, 500).unref?.()
+    // what came in a catch-up after a reconnect (stored quietly: no 'record' event for each)
+    room.on('caught-up', () => { this.#draftsIn(room); this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`)) })
     // a project this device moved to its own key, and the record that tells everybody is not in it (the device
     // was stopped between the two): it is made now
     await this.#tellMove(room).catch((err) => console.error(`[account] ${rcfg.name}: the move is made here and could not be said to the others (${err.message}): said at the next start`))
@@ -587,11 +647,12 @@ export class App extends EventEmitter {
     const room = await this.createRoom(name)
     const rcfg = this.cfg.rooms.find((r) => r.topic === room.topic)
     rcfg.folder = folder
+    ;(this.cfg.agentsStarted ??= []).push(room.topic) // its seat is made below, not by #follow
     saveConfig(this.cfg)
     this.#manifest(room, 'project').catch((err) => console.error(`[${name}] manifest:`, err.message))
     const human = Object.entries(this.cfg.participants).find(([, p]) => p.role === 'human')?.[0]
     // `request`: the 'project' control this answers, so the device that asked matches the room by id, not by name
-    if (human) await room.setApp(human, { role: 'project', title: name, home: { device: this.device.ref, name: this.cfg.deviceName }, org: org ?? undefined, request: request ?? undefined }).catch((err) => console.error(`[${name}] app note:`, err.message))
+    if (human) await room.setApp(human, { role: 'project', title: name, home: { device: this.device.ref, name: this.cfg.deviceName }, org: org ?? undefined, request: request ?? undefined, follow: true, starts: { device: this.device.ref, name: this.cfg.deviceName } }).catch((err) => console.error(`[${name}] app note:`, err.message))
     // the seat: named after the folder unless taken, in the folder, in this room only
     let seat = lives?.name || String(agent ?? '').trim() || slug(name)
     const isPerson = (n) => this.cfg.participants[n]?.role === 'human'
@@ -613,6 +674,74 @@ export class App extends EventEmitter {
     }
     this.emit('rooms-changed')
     return { room: this.list().find((r) => r.topic === room.topic), seat: seatInfo }
+  }
+
+  // A project made on this device at once, whatever device it is (Guy, 2026-12-13: "why on earth is my phone having
+  // to ask the MacBook to create a project? It should just be created and then synced to the MacBook as soon as it
+  // comes online"). Nobody is waited on: the project is here now, and every computer of the account makes a folder of
+  // its own for it when it is online (#follow). `starts`: the device whose agent it starts with, chosen in New project
+  // ("automatic chosen at creation. That's the point of account devices"); that device starts it and signs it in
+  // with its own key. On a computer that holds the account's key, or a device whose key is elsewhere (a draft), the
+  // same. `home` stays the device that runs its agent, for the pages that read it.
+  async newProject ({ name, org, prompt, starts, engine = 'claude' } = {}) {
+    name = String(name ?? '').trim()
+    if (!name) throw new Error('a project needs a name')
+    const dev = starts ? this.devices().find((d) => d.ref === starts || d.name === starts) : null
+    if (starts && !dev) throw new Error(`no device of yours called ${starts}`)
+    const room = await this.createRoom(name)
+    const human = this.human
+    const s = dev ? { device: dev.ref, name: dev.name, engine } : null
+    if (human) await room.setApp(human, { role: 'project', title: name, org: org ?? undefined, home: dev ? { device: dev.ref, name: dev.name } : null, follow: true, starts: s }).catch((err) => console.error(`[${name}] app note:`, err.message))
+    if (prompt && human) await room.control(human, 'charter', { text: prompt }).catch(() => {})
+    this.#manifest(room, 'project').catch((err) => console.error(`[${name}] manifest:`, err.message))
+    await this.#follow(room).catch((err) => console.error(`[${name}] ${err.message}`))
+    this.emit('rooms-changed')
+    return { room: this.list().find((r) => r.topic === room.topic), seat: null, starts: s ? { name: s.name, online: !!dev.online || !!dev.here } : null }
+  }
+
+  // A project of this account that asks every computer to hold it: a folder here under the workspace (by its
+  // organization, as if made here), once; and its agent, when it named this device, started and signed in here
+  // with this device's own key, once. A phone holds no folder and runs no agent this way.
+  async #follow (room) {
+    if (!canHost() || room.closed()) return
+    const info = room.appInfo()
+    if (!info?.follow || info.role !== 'project') return
+    if (!room.isOwner && !this.#ownersDevice(room)) return
+    const rcfg = this.cfg.rooms.find((x) => x.topic === room.topic)
+    if (!rcfg) return
+    this.following ??= new Set()
+    if (this.following.has(room.topic)) return
+    this.following.add(room.topic)
+    try {
+      if (!rcfg.folder) {
+        let base = this.workspace(); try { base = this.placeFor({ org: info.org ?? undefined }) } catch {}
+        const stem = slug(rcfg.name)
+        let dir = join(base, stem); let i = 2
+        while (this.isProjectFolder(dir)) dir = join(base, `${stem}-${i++}`)
+        mkdirSync(dir, { recursive: true })
+        rcfg.folder = dir
+        saveConfig(this.cfg)
+        console.log(`[project] "${rcfg.name}": its folder on this device is ${dir}`)
+        room.emit('changed'); this.emit('rooms-changed')
+      }
+      const made = this.cfg.agentsStarted ??= []
+      if (info.starts?.device !== this.device.ref || made.includes(room.topic)) return
+      made.push(room.topic); saveConfig(this.cfg)
+      const lives = agentLivingIn(this.cfg, rcfg.folder)
+      let seat = lives?.name || slug(rcfg.name)
+      if (!lives?.name) {
+        const taken = (n) => !!this.cfg.participants[n]
+        if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
+        let i = 2; const stem = seat; while (taken(seat)) seat = `${stem}${i++}`
+        await this.addAgent({ name: seat, dir: rcfg.folder, via: 'acp', engine: info.starts.engine ?? 'claude', rooms: [room.topic] })
+      } else {
+        const p = this.participants[seat]
+        room.local[seat] = p
+        this.rooms.get(room.topic)?.runners.set(seat, new AgentRunner(room, seat, p.bridge))
+      }
+      const st = room.isOwner ? 'back' : await room.signAgentIn(seat)
+      console.log(`[project] "${rcfg.name}": @${seat} started here (${st})`)
+    } finally { this.following.delete(room.topic) }
   }
 
   // The space's manifest (.pearmeta/app.json + the icon): what this room is to rKeyChat, for PearDrive's "My Apps".
@@ -726,6 +855,132 @@ export class App extends EventEmitter {
     if (!carrier) throw new Error(`no room shared with ${dev.name} where you can ask`)
     const rec = await carrier.requestProject(human, { title: name, home: { device: dev.ref, name: dev.name }, prompt, org })
     return { asked: dev.name, via: carrier.cfg.name, id: rec.id, online: dev.online }
+  }
+
+  // ---------- a project made on a computer while the account's key is on another device ----------
+  //
+  // Guy, 2026-12-13: "any account on the device should be able to create a space", and option (a) of that day: the
+  // computer makes the project and works in it at once, under its own draft key; the device with the account's key
+  // signs it into the account the next time it is online, and only then do the other devices see it. Nothing waits
+  // but the others' copy. The answer is the project's member list under the account's key: that device, its person,
+  // the computer (with the right to sign its agents in) and its person; the computer takes it in place of the
+  // draft's, keeps the draft's beside it, and signs its agents in itself. The space, the records and the folder stay.
+
+  /** The account's projects carry the asks: one where this person is in under the account's key. */
+  #carrier () { return this.#accountRooms().find((room) => room.chain && !room.closed()) ?? null }
+
+  async #askAdopt (room) {
+    const rcfg = this.cfg.rooms.find((x) => x.topic === room.topic)
+    if (!rcfg?.draft) return
+    const carrier = this.#carrier()
+    const human = this.human
+    if (!carrier || !human) throw new Error('this device is in no project of the account yet')
+    if (rcfg.draft.asked && carrier.store.get(rcfg.draft.asked)) return // asked already; the answer comes when it comes
+    const holder = holderOf(carrier.chain)
+    if (!holder) throw new Error('the account\'s device is not in the record')
+    const r = carrier.chain.root
+    const me = this.participants[human]
+    const rec = await carrier.control(human, 'adopt', {
+      name: rcfg.name,
+      to: holder.ref,
+      card: roomCard(rcfg),
+      device: { ref: this.device.ref, name: this.cfg.deviceName, consent: await consent(this.device, r) },
+      person: { ref: me.signer.ref, name: human, consent: await consent(me.signer, r) }
+    })
+    rcfg.draft = { ...rcfg.draft, asked: rec.id, holder: holder.name }
+    saveConfig(this.cfg)
+    console.log(`[account] "${rcfg.name}" was made here as a draft: ${holder.name} is asked to sign it into the account`)
+  }
+
+  // A draft to sign in, or the account's answer to one of ours, already in a project's record (it came while this
+  // device was off, or in a catch-up)
+  #draftsIn (room) {
+    for (const r of room.store.ordered) {
+      if (r.kind !== 'control' || r.to !== this.device.ref) continue
+      if (r.action === 'adopt' && !(this.cfg.adopted ?? []).includes(r.id)) this.#adopt(r.id, room).catch((err) => console.error(`[account] "${r.name}" could not be signed into the account: ${err.message}`))
+      if (r.action === 'adopted' && this.cfg.rooms.some((x) => x.draft?.asked === r.request)) this.#adopted(r.id, room).catch((err) => console.error(`[account] the account's answer for a draft could not be taken: ${err.message}`))
+    }
+  }
+
+  // On the device with the account's key: the member list for the draft, under the account's key, and the project
+  // joined here. Only for a device of this account, and its own person on it, as the account's record knows them.
+  async #adopt (id, via) {
+    const rec = via.store.get(id)
+    if (!rec || rec.kind !== 'control' || rec.action !== 'adopt' || rec.to !== this.device.ref || !via.isOwner) return
+    const done = this.cfg.adopted ??= []
+    if (done.includes(id) || this.inflight.has(id)) return
+    const card = readCard(rec.card)
+    const s = via.state
+    const dev = rec.device; const person = rec.person
+    const theirs = via.ownDevices().some((d) => d.ref === dev?.ref && !d.here)
+    if (!theirs || !s.isActive(person?.ref) || s.get(person.ref)?.label !== `${person.name}@${dev.name}`) throw new Error(`${dev?.name ?? 'that device'} is not one of this account's devices`)
+    this.inflight.add(id)
+    try {
+      const root = this.root()
+      const r = root.ref
+      const chain = await Chain.create(root, { label: 'root' })
+      const add = async (o) => chain.append(await enroll(root, { root: r, ...o }), root)
+      await add({ key: this.device.ref, consent: await consent(this.device, r), scope: DEVICE_WIDE, label: `device:${this.cfg.deviceName}` })
+      for (const [pname, p] of Object.entries(this.participants)) {
+        if (p.role !== 'human') continue
+        await add({ key: p.signer.ref, consent: await consent(p.signer, r), scope: ['bind', SCOPES.chat, SCOPES.admin], label: `${pname}@${this.cfg.deviceName}` })
+      }
+      await add({ key: dev.ref, consent: dev.consent, scope: DEVICE_WIDE, label: `device:${dev.name}` })
+      await add({ key: person.ref, consent: person.consent, scope: ['bind', SCOPES.chat, SCOPES.admin], label: `${person.name}@${dev.name}` })
+      const human = this.human
+      await via.control(human, 'adopted', { request: id, to: dev.ref, name: card.name, chain: chain.toJSON() })
+      // the project here: its list first, then the space (this device is let into it by the computer, which owns it)
+      const next = { ...card, root: r }
+      if (!this.rooms.has(next.topic)) {
+        new RoomStore(join(dataDir(), `rooms/${next.topic.slice(0, 16)}`)).writeJSON('chain.json', chain.toJSON())
+        const { room } = await this.joinRoom(next)
+        await this.enrollOwnDevices(room).catch((err) => console.error(`[${next.name}] couldn't add your other devices:`, err.message))
+      }
+      done.push(id); if (done.length > 200) done.splice(0, done.length - 200)
+      saveConfig(this.cfg)
+      console.log(`[account] "${card.name}", made on ${dev.name}, is signed into the account`)
+    } finally { this.inflight.delete(id) }
+  }
+
+  // On the computer that made the draft: the account's list replaces the draft's (kept beside it, never removed).
+  async #adopted (id, via) {
+    const rec = via.store.get(id)
+    if (!rec || rec.kind !== 'control' || rec.action !== 'adopted' || rec.to !== this.device.ref) return
+    const rcfg = this.cfg.rooms.find((x) => x.draft?.asked === rec.request)
+    if (!rcfg) return
+    const chain = new Chain(rec.chain)
+    const r = via.chain?.root
+    if (!r || chain.root !== r) throw new Error('the answer is not under the account\'s key')
+    if (!chain.state.isActive(this.device.ref) || !chain.state.isActive(this.participants[this.human]?.signer.ref)) throw new Error('the answer does not hold this device')
+    const entry = this.rooms.get(rcfg.topic)
+    const store = entry?.room.store ?? new RoomStore(join(dataDir(), rcfg.dir))
+    const draftChain = store.readJSON('chain.json', null)
+    if (draftChain) store.writeJSON(`chain-draft-${String(rcfg.root).split(':')[1]?.slice(0, 16) ?? 'key'}.json`, draftChain)
+    store.writeJSON('chain.json', chain.toJSON())
+    rcfg.draftWas = { ...rcfg.draft, root: rcfg.root, adopted: Date.now() }
+    delete rcfg.draft
+    rcfg.root = r
+    saveConfig(this.cfg)
+    const room = await this.#reopen(rcfg.topic)
+    console.log(`[account] "${rcfg.name}" is in the account now (signed in by ${holderOf(chain)?.name ?? 'the account\'s device'})`)
+    // its agents, signed in by this computer's own key, as any agent of this computer
+    for (const [name, p] of Object.entries(room.local)) if (p.role === 'agent') await room.signAgentIn(name).catch((err) => console.error(`[${rcfg.name}] @${name}: ${err.message}`))
+  }
+
+  // Projects this device owns under a key that is not the account's, while it is a device of an account whose key
+  // is elsewhere (the two of 2026-12-13): drafts, asked into the account like any other. The key they were made
+  // under becomes this device's draft key; the account's key slot is left empty, as on any device of the account.
+  async #draftsFound () {
+    const elsewhere = this.#keyElsewhere()
+    if (!elsewhere) return
+    if (!this.cfg.root && !this.cfg.draftKey) return // nothing was ever made here under a key of its own
+    const draftRef = this.#draftSigner().ref
+    for (const rcfg of this.cfg.rooms) {
+      const room = this.rooms.get(rcfg.topic)?.room
+      if (!room?.chain || rcfg.root !== draftRef || room.chain.root !== draftRef) continue
+      if (!rcfg.draft) { rcfg.draft = { at: Date.now(), holder: elsewhere, found: true }; saveConfig(this.cfg) }
+      await this.#askAdopt(room).catch((err) => console.error(`[${rcfg.name}] could not ask ${elsewhere} to sign it in: ${err.message}`))
+    }
   }
 
   // ---------- leaving an account (docs/how-a-device-signs-in.md, "Leaving an account") ----------
@@ -1096,7 +1351,7 @@ export class App extends EventEmitter {
     if (this.moving) throw new Error('a move is being made on this device right now')
     this.moving = true
     try {
-      const root = this.root()
+      const root = this.root({ forMove: true })
       // the key is read back from the disk before anybody is told (case 12: the save was cut off)
       if (loadConfig()?.root?.secretKey !== this.cfg.root.secretKey) throw new Error('the new account key could not be read back from this device: nothing was changed, nobody was told')
       const moved = []; const failed = []
@@ -1725,7 +1980,8 @@ export class App extends EventEmitter {
     name = String(name ?? '').trim()
     if (!name) throw new Error('a room needs a name')
     if (this.cfg.rooms.some((r) => r.name === name)) throw new Error(`you already have a room called "${name}"`)
-    const root = this.root()
+    const elsewhere = this.#keyElsewhere()
+    const root = elsewhere ? this.#draftSigner() : this.root()
     const r = root.ref
     const space = await this.core.space.create({
       spaceName: `rkeychat:${name}`,
@@ -1735,6 +1991,7 @@ export class App extends EventEmitter {
       broadcastWhitelist: [this.device.ref.slice(8)]
     })
     const rcfg = { name, topic: space.topicHash, sharelink: space.sharelink, root: r, dir: `rooms/${space.topicHash.slice(0, 16)}` }
+    if (elsewhere) rcfg.draft = { at: Date.now(), holder: elsewhere }
 
     const chain = await Chain.create(root, { label: 'root' })
     await chain.append(await enroll(root, { root: r, key: this.device.ref, consent: await consent(this.device, r), scope: DEVICE_WIDE, label: `device:${this.cfg.deviceName}` }), root)
@@ -1760,6 +2017,7 @@ export class App extends EventEmitter {
     }
     // your other devices are you: a room you make here is theirs too
     try { await this.enrollOwnDevices(room) } catch (err) { console.error(`[${name}] couldn't add your other devices:`, err.message) }
+    if (rcfg.draft) this.#askAdopt(room).catch((err) => console.error(`[${name}] could not ask ${elsewhere} to sign it in: ${err.message}; asked again at the next start`))
     return room
   }
 
