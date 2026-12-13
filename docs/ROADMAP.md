@@ -7,6 +7,28 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A project asked of a computer that came back as a new device** (2026-12-12; Guy, phone memo 2026-12-13T03-10-32:
+  "the home library project is supposed to start up and get its agent. But it didn't uh register or sync again", and
+  after: "home Library was created but never finished. it was waiting on the macbook when we discovered the key
+  problem ... i suspect it had something to do with trying to start the project on the macbook while it wasn't
+  connected, and then also the macbook rejoining under a new key possibly?"). Today: New project on the phone writes a
+  signed `project` request naming the host device by its key (`home.device`, src/daemon.js `requestProject`); the
+  host acts on it when it comes online (`requestsFor(..., this.device.ref)`), so being offline is fine. A host that
+  came back as a new device has a new key: the request names a key that no longer exists, nobody ever acts on it, and
+  the phone shows it waiting for up to 30 days (`REQUEST_TTL`). Wanted: the asker sees that the device it waits on is
+  gone ("MacBook was replaced by macbook-pro-6") and moves the request to another computer in one tap (a new request
+  that replaces the old one; the owner's act, never a guess by name). Open question: whether a device that signs in
+  for the same computer should take over the old one's waiting requests by itself.
+- **The computer waiting on the phone says why** (2026-12-12; same memo: "there's a message that says house manager
+  is coming back ... once guy phone has seen this computer. Nothing to do here ... We're clearly connected And yet that
+  message is still there"). The phone's build (Dec 11) predates the sign-ask, receives it and stays silent. Wanted:
+  when the account's device is online and does not answer after a few asks, the computer says "guy-phone needs the
+  newer rKeyChat to let this computer sign its agents in", not "Nothing to do here".
+- **Scanning a sign-in QR code shows nothing on the phone** (2026-12-12; Guy, phone memo 2026-12-12T20-23-40: "it
+  apparently scan the code, but it did not actually register or make any indication that that happened on my phone
+  ... there needs to be a clear response and step to any ... action that occurs with the QR code. It certainly
+  shouldn't just sit there as if nothing happened"). Not looked into yet.
+
 - **Getting an agent back, and adding one in two or three steps** (2026-12-12; Guy, after the MacBook came back to
   the account as a new device: "none of the agents came back to the conversations/projects. i tried typing in the
   house manager project and there was no response from the agent. how do we spin these back up or start them in the
