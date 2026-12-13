@@ -30,7 +30,7 @@ export { DEVICE_PLAIN, DEVICE_WIDE }
 export const FEED_SKIP = ['react', 'redact', 'invite']
 // controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone; 'propose' and
 // 'resolve' are one of the owner's devices asking for something only the device with the room's key may do
-export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out', 'takeover', 'adopt', 'adopted']
+export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out', 'takeover', 'adopt', 'adopted', 'agent-ask']
 // The two ways a device leaves the owner's account: the owner takes it out, or it signs out by itself (and the
 // device that holds the account key writes that down). In the record both are the root's plain removal of the
 // owner's person on that device, so both are undone by a new sign-in and by nothing else; which of the two it was
@@ -394,7 +394,31 @@ export class Room extends EventEmitter {
 
   // ---------- membership ----------
 
-  get state () { return this.chain?.view(this.pending).state ?? null }
+  // The list of now: the record and what is pending on it. Worked out once per change, never per question: every
+  // pending statement is checked again when it is applied, signatures and all, and that is slow in plain JavaScript.
+  // A computer with 36 statements pending in three projects asked this thousands of times a pass and answered nothing
+  // else for half an hour (2026-12-13). Nobody changes the list it hands out; a change makes a new one.
+  get state () {
+    const c = this.chain
+    if (!c) return null
+    const m = this.stateMemo
+    if (m && m.chain === c && m.head === c.head && m.n === c.entries.length && m.pending === this.pending && m.p === this.pending.length) return m.state
+    const state = c.view(this.pending).state
+    this.stateMemo = { chain: c, head: c.head, n: c.entries.length, pending: this.pending, p: this.pending.length, state }
+    return state
+  }
+
+  /** Take back statements this device signed that are still pending and that `wrong(op)` says should never have been
+   *  made (they were never in the record). Returns how many went. */
+  dropPending (wrong) {
+    const keep = this.pending.filter((op) => !wrong(op))
+    const gone = this.pending.length - keep.length
+    if (!gone) return 0
+    this.pending = keep
+    this.store.writeJSON('pending.json', this.pending)
+    this.emit('chain')
+    return gone
+  }
 
   // Whom this device believes when it READS: the list of now, and behind it the lists the project moved from
   // (account-move.js). Everything that writes the list goes on using `state`, the list of now alone.

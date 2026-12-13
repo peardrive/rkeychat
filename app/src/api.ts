@@ -75,7 +75,8 @@ export interface Api {
   /** A contact you already have, into every project of an organization you own, with no new invitation. */
   addToOrg(body: { name: string; org: string }): Promise<{ name: string; org: string; added: string[]; failed: { project: string; why: string }[] }>;
   /** Peers' + for agents: a new agent on this device, in the projects named. */
-  addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string }>;
+  /** On another computer: `asked` names it, and the agent joins when it has read the request (`online`: soon). */
+  addAgent(body: { home: string; agent: string; name: string; projects: string[] }): Promise<{ name: string; asked?: string; online?: boolean }>;
   /**
    * Agents coming back, and the account key being told (2026-12-12; drawn on the fake daemon first: the real one
    * answers "not found" until it is built, and the page asks only for what `account` and a project's `silence` name).
