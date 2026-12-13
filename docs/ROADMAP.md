@@ -18,11 +18,33 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   word; "The Flea Problem" and "Library" (2026-12-13, asked from the phone) were made on the MacBook under that stray
   key, so no other device was let in and the phone never saw them. Also wanted: a project as one space that several
   apps open (rKeyChat, PearCast Studio, Leaf Note), each reading only what it works with, the same agents and files.
-  Options written to Guy the same day; waiting on his choice.
+  Options written to Guy the same day. His answers (2026-12-13): the rule "makes no sense ... all we're trying to
+  do is create a space. And any account on the device should be able to create a space"; the agent is "B. It just
+  should be automatic chosen at creation. That's the point of account devices" (shown in New project, changeable
+  before Go); rKeyChat does not own the space, it "has a directory in the space. Like it owns the chat itself", so
+  another chat app could plug into the same chat; any app on any device starts and joins a project; no separate
+  space per app for sync ("you don't have to sync anything ... access images without caring about the video").
+- **Partial access: what each device or app joined to a project can reach** (2026-12-13; Guy: "I want to be able to
+  add my smart TV and know the stupid thing can't steal my keys if the manufacturer is being naughty ... kind of like
+  the Start9 router ... I can log in accounts to have access to something, but it has very obvious and limited access
+  to certain things. And I kind of have a map of everything that has access and what it has access to"; "We're not
+  going there yet. I don't want piecemeal permissions for each device yet"). Question: an encryption tree from one key
+  (each folder its own key) or spaces inside an account space, each shared only with the devices given it.
+  Brainstorm written to Guy the same day.
+- **Block on this device only, and "go to X to ban it"** (2026-12-13; Guy: "I should be able to locally ban that
+  device, or just block, I guess, so that my phone refuses to download or access any messages from them ... I can
+  only do that on the actual device itself ... if you're clicking on that user or that bot ... one of the options is
+  to just block it, and then you can immediately unblock it ... the record of it is pulled, but the actual message is
+  not, and then it just shows up in the chat as blocked ... it should be able to tell you which thing to go to in
+  order to actually ban the account or ban the client ... go to your MacBook or go to your phone to ban that ... you
+  need to go to the root key to kick the MacBook out"). Only some devices change the account (the root, warm
+  signers); any device blocks locally. Roadmap only for now.
 - **One row for a project with one conversation** (2026-12-13; Guy: "I have a couple dozen projects and they all
   basically take 2 vertical slots in my list because all of them have 1 convo under them ... half of our screen space
   is totally wasted. But I CAN see how EVENTUALLY it may be useful to have multiple conversations around the same
-  focus"). Options written to Guy the same day.
+  focus"). Options written to Guy the same day. His answer: A with C, "until you have multiple conversations, it
+  looks like one. And it also means we change almost nothing": one row per project until it has a second
+  conversation, groups (folders) in the list later.
 
 - **A project asked of a computer that came back as a new device** (2026-12-12; Guy, phone memo 2026-12-13T03-10-32:
   "the home library project is supposed to start up and get its agent. But it didn't uh register or sync again", and
