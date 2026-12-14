@@ -7,6 +7,41 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Project settings, one line each; agents first** (2026-12-13, phone note 2026-12-13T20-30-48, 18 min, from
+  MovieRoom's settings). Guy: "the project should just always have an agent", "crazy minimal ... after the prompt ...
+  two lines worth of stuff", "it literally might not even need to scroll at all". What he asked for, top to bottom:
+  1. **Prompt** at the top (as now). When a project has none and starts "to feel like something real", its agent
+     proposes one, or asks a couple of questions to make it.
+  2. **Organization**: one line.
+  3. **Access** (instead of "Folders this project can see", and no folder line: "that's about where the agent is"):
+     "anybody in this conversation can access these spaces". One line "Add space" (a wiki, references, a PearDrive
+     database, "connect it to things, that it doesn't matter where it is on any computer ... because it's in a space");
+     each one a line with a label, a detail and an options button (rename, remove).
+  4. **Agents** (instead of "Seats"): two lines per agent (name, online, where it comes from), then Add agent. No
+     "No agent in this project" box and no "People here can read and answer you. Nothing else will." ("1,000%
+     useless"): an empty list, perhaps a greyed "no agents", and the button. Add agent: invite an agent from another
+     room ("if I want to connect two projects together"), or a new one: where it lives (a device of the account with
+     an ACP harness online, PPQ, OpenRouter, the Claude subscription where it can run), in a grid like the
+     new-project flow, the project's own choice first; then its name ("the first little bit of the device and then
+     the dash of the project", maybe a number; or the organization; not too long). Two steps, three at most. Per-agent
+     settings (rounds and so on) there, much of it in general settings later.
+  5. **Members**: me, and Invite on the same line ("Invite", not "Invite someone"; no "a link good once ..."). The
+     button shows a QR code "single-use invite"; a knock shows up right there with Let in. Archived: a small button at
+     the far right of the Members header, not a line.
+  6. **Tasks**: removed for now ("I don't know what this is").
+  7. **Danger zone**: "Remove from this device" (are you sure; "only this device ... the space is available for
+     everyone else"; asked what to do with the folder) and "Delete space for everyone" (two bullets of what it does,
+     the name typed). Delete for everyone only from the account's devices; from a device that is not a warm signer it
+     goes "sent to admin devices for approval", approved on one of them. Warm signers may delete by default ("I don't
+     want there to be a ton of friction in creating and removing spaces"), a setting can keep it to the root alone.
+     Less space between the buttons.
+  Also from the note: default settings for a new project; the PPQ choice in Add agent ("Pearkit Studio has ... the
+  best, no obligation ... set up, which is a PPQ API key ... and then bam, it's connected to an agent").
+  Today: Add agent from the phone onto the MacBook was refused outright ("add this agent from that device for now");
+  fixed in bda2236 ('agent-ask', the computer starts it in the project's folder). The MacBook was deaf from 20:28 to
+  the restart: a signed-in draft had every agent of the computer pending in it (bda2236). PPQ needs a key on the
+  device that runs the agent (the MacBook has none) or the provider-direct engine on the phone (below).
+
 - **A project is a space any device makes; only agents wait on a computer** (2026-12-13; Guy: "why on earth is my
   phone having to ask the MacBook to create a project? It should just be created and then synced to the MacBook as
   soon as it comes online, which WILL create a project folder and download the files etc if the device is set to do
