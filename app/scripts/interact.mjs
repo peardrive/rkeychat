@@ -49,7 +49,8 @@ await page.getByRole('button', { name: 'Conversation' }).first().click();
 await page.getByRole('menuitem', { name: 'Archive' }).click();
 await page.waitForTimeout(600);
 console.log('archived toast:', await page.getByText('Conversation archived').count());
-await page.getByText('Archived · 2').click();
+await page.getByRole('tab', { name: 'Project settings' }).click();
+await page.getByRole('button', { name: 'History' }).click();
 await page.waitForTimeout(200);
 console.log('archived list shows it:', await page.getByText('Retry timing').count());
 

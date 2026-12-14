@@ -8,11 +8,12 @@
 import React, { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
-import { Avatar, Button, Chip, Dialog, IconButton, MenuButton, SectionLabel, SegmentedControl, StatusDot, Text, useToast } from '../kit';
+import { Avatar, Button, Chip, Dialog, IconButton, MenuButton, SegmentedControl, StatusDot, Text, useToast } from '../kit';
 import { BEHIND, addedBackToast, canAddBack, canRemove, goneLine, goneRows, membersHere, removeCopy, removedToast } from '../store/people';
 import { useStore } from '../store/context';
 import type { RoomDetail } from '../store/reducer';
 import type { Gone } from '../types';
+import { LineHeader } from './SettingLines';
 
 export interface ProjectMembersProps {
   topic: string;
@@ -21,11 +22,17 @@ export interface ProjectMembersProps {
   /** This device holds the owner's key of the room: it may remove and add back. */
   owner: boolean;
   onOpenProfile: (name: string) => void;
+  /** At the right of the heading (the history button). */
+  trailing?: React.ReactNode;
+  /** Under the people: knocks, then "+ Invite". */
+  footer?: React.ReactNode;
+  /** The people no longer here (behind the heading's history button). Default true. */
+  showGone?: boolean;
 }
 
 type Where = 'here' | 'everywhere';
 
-export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }: ProjectMembersProps) {
+export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile, trailing, footer, showGone = true }: ProjectMembersProps) {
   const { toast } = useToast();
   const { actions } = useStore();
   const failed = (title: string) => (e: unknown) => toast({ title, description: (e as Error).message, tone: 'danger' });
@@ -36,7 +43,8 @@ export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }
       .allowMember(topic, name, wake)
       .then(() => toast({ title: wake ? `${name} can use the agents here` : `${name} no longer wakes the agents here`, description: wake ? 'What the agents do for them still asks you first.' : 'They can still talk here.', tone: 'success' }))
       .catch(failed(wake ? `Could not let ${name} use the agents` : 'Could not change it'));
-  const members = membersHere(detail);
+  // people only: the agents have their own list above (ProjectPane)
+  const members = membersHere(detail).filter((m) => m.role === 'human');
   const { listed, hidden } = goneRows(detail);
   const [removing, setRemoving] = useState<string | null>(null);
   const [backFor, setBackFor] = useState<Gone | null>(null);
@@ -96,7 +104,7 @@ export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }
 
   return (
     <>
-      <SectionLabel label="Members" count={members.length || undefined} inset="none" className="pb-1 pt-4" />
+      <LineHeader label="Members" trailing={trailing} />
       {detail?.newerRules ? (
         <Text variant="caption" tone="warning" className="pb-1" testID="members-behind">
           {BEHIND}
@@ -110,7 +118,13 @@ export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }
               {m.name}
             </Text>
             {m.online ? <StatusDot tone="success" size={6} /> : null}
-            <Chip size="sm" label={m.role === 'human' ? (m.local ? 'you' : guests[m.name] ? (guests[m.name]!.wake ? 'guest · agents' : 'guest') : 'member') : 'agent'} />
+            {m.local ? (
+              <Text variant="caption" tone="subtle">
+                me
+              </Text>
+            ) : guests[m.name] ? (
+              <Chip size="sm" label={guests[m.name]!.wake ? 'guest · agents' : 'guest'} />
+            ) : null}
           </Pressable>
           {canRemove(m, owner) || (owner && guests[m.name]) ? (
             <MenuButton
@@ -133,15 +147,11 @@ export function ProjectMembers({ topic, roomName, detail, owner, onOpenProfile }
           ) : null}
         </View>
       ))}
-      {!members.length ? (
-        <Text variant="caption" tone="subtle" className="py-1">
-          Only you so far.
-        </Text>
-      ) : null}
+      {footer}
 
-      {listed.length || hidden.length ? (
+      {showGone && (listed.length || hidden.length) ? (
         <View testID="members-gone">
-          <SectionLabel label="No longer here" count={listed.length || undefined} inset="none" className="pb-1 pt-4" />
+          <LineHeader label="No longer here" count={listed.length || undefined} />
           {listed.map(goneRow)}
           {hidden.length ? (
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHidden }} onPress={() => setShowHidden((s) => !s)} className={`py-1 ${web ? 'cursor-pointer' : ''}`} testID="members-hidden-toggle">

@@ -198,7 +198,7 @@ export function KnocksAt({ topic, conv }: { topic: string | null | undefined; co
  * "+ Invite": makes an invitation to the project (from a conversation, it names that conversation), and shows the link
  * to copy, with how long it is good for and a way to cancel it. Owner only; the caller decides where it shows.
  */
-export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { topic: string; conv?: string | null; label?: string; hint?: boolean }) {
+export function InviteButton({ topic, conv, label = 'Invite', hint = true, title = 'Invitation', render }: { topic: string; conv?: string | null; label?: string; hint?: boolean; /** The QR's heading. */ title?: string; /** Draw the button yourself (a line in a list). */ render?: (invite: () => void, making: boolean) => React.ReactNode }) {
   const { state } = useStore();
   const { toast } = useToast();
   const [invitation, setInvitation] = useState<Invitation | null>(null);
@@ -270,7 +270,7 @@ export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { t
           <View testID="invitation-qr">
             <ShareLinkCard
               link={invitation.code}
-              title="Invitation"
+              title={title}
               description={invitationLine(invitation, { knocking })}
               layout={width < 640 ? 'vertical' : 'horizontal'}
               qrSize={width < 640 ? 200 : 148}
@@ -282,6 +282,7 @@ export function InviteButton({ topic, conv, label = 'Invite', hint = true }: { t
       </View>
     );
   }
+  if (render) return <>{render(() => void invite(), inviting === 'making')}</>;
   return (
     <View className="flex-row items-center pt-2" style={{ gap: 8 }}>
       <Button label={label} icon="add" variant="secondary" size="sm" loading={inviting === 'making'} onPress={() => void invite()} testID="project-invite" />

@@ -34,8 +34,9 @@ describe('the words of the question', () => {
   it('deleting for everyone says members keep what they have, and offers the folder only where it is', () => {
     const c = removalCopy('delete', room(), ME);
     expect(c.title).toBe('Delete PearDrive for everyone?');
-    expect(c.description).toMatch(/keeps what they already have/);
-    expect(c.description).toMatch(/cannot be undone/);
+    expect(c.points?.join(' ')).toMatch(/keeps what they already have/);
+    expect(c.points?.join(' ')).toMatch(/cannot be undone/);
+    expect(c.typeName).toBe('PearDrive');
     expect(c.files?.label).toBe('Also move the folder to the Trash');
     expect(c.files?.description).toContain('/Users/guy/Anjou/peardrive');
     expect(c.folderNote).toBeNull();
@@ -69,10 +70,10 @@ describe('the words of the question', () => {
   });
   it('a proposal names the device that decides, and may ask for the folder there', () => {
     const c = removalCopy('propose', room({ owner: false, app: { ...onMac!, name: 'PearDrive' } }), 'rkey:phone');
-    expect(c.title).toBe('Propose deleting PearDrive?');
-    expect(c.description).toMatch(/shows on macbook under Activity/);
-    expect(c.description).toMatch(/not before/);
-    expect(c.confirm).toBe('Propose');
+    expect(c.title).toBe('Delete PearDrive for everyone?');
+    expect(c.description).toMatch(/sent to macbook for approval, under Activity/);
+    expect(c.description).toMatch(/Nothing happens before/);
+    expect(c.confirm).toBe('Send for approval');
     expect(c.files?.label).toBe('Also propose moving its folder to the Trash');
     expect(c.files?.description).toMatch(/It is decided there/);
   });

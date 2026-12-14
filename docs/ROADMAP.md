@@ -41,6 +41,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   fixed in bda2236 ('agent-ask', the computer starts it in the project's folder). The MacBook was deaf from 20:28 to
   the restart: a signed-in draft had every agent of the computer pending in it (bda2236). PPQ needs a key on the
   device that runs the agent (the MacBook has none) or the provider-direct engine on the phone (below).
+  **2026-12-14, built on the live dev page** (Guy: "make sure to get it to feel and be as simple as the project
+  creation flow"): 2, 4 (both kinds of Add agent; PPQ and OpenRouter offered with no key yet, the key typed in place;
+  the name `macbook-movieroom`; an agent of yours from another project is brought in under its own key, never a
+  second one: `agent-ask` naming it as its `agent`, proven in `scripts/proof-drafts.mjs`), 5, 6, 7 (the delete
+  for everyone has two points and the name typed; on a device without the key it is the same button, "sent to X for
+  approval"); 3 as one line per folder with Add. Rounds and Auto went behind the sliders at the right of Agents; who
+  left and the archived conversations behind the clock at the right of Members; the folder in the name's menu.
+  Still open: 1 (the agent proposing a prompt), the space link in Access (a wiki, a PearDrive database: needs
+  joining the space for everyone in the project), PPQ when the agent lives on another device (the key would have to
+  reach it; the phone's own needs the provider-direct engine), the root-only setting for delete, default settings
+  for a new project.
 
 - **A project is a space any device makes; only agents wait on a computer** (2026-12-13; Guy: "why on earth is my
   phone having to ask the MacBook to create a project? It should just be created and then synced to the MacBook as
