@@ -154,9 +154,14 @@ try {
   const made3 = await phone.http('POST', '/api/projects', { name: 'Pond', home: 'mac' })
   check(made3.room?.name === 'Pond' && made3.starts?.name === 'mac', 'with the mac off: made all the same, its agent to come from the mac')
   check(!/ERR/.test(await phone.cli('send', '--room', 'Pond', 'started without the mac')), 'and the phone writes in it at once')
+  // and Add agent on the mac for it too, before the mac is back: the two must make one agent (2026-12-13, MovieRoom:
+  // its own agent and the one asked for started at the same moment, one agent that answered twice)
+  const asked2 = await phone.http('POST', '/api/agents/add', { home: 'mac', agent: 'home', name: 'pond', projects: ['Pond'] }).catch((e) => ({ error: e.message }))
+  check(asked2.asked === 'mac', `the phone asks the mac for @pond as well (${asked2.error ?? 'asked'})`)
   await mac.up()
   check(!!await until(async () => (await mac.http('GET', '/api/rooms')).find((r) => r.name === 'Pond' && r.folder), 60000), 'the mac, back, holds "Pond" in a folder')
   check(!!await until(() => active(phone, 'Pond', 'pond'), 60000), 'and @pond is in it')
+  check(!!await until(() => mac.lines(/"Pond": @pond is here already, as asked/).length === 1, 20000) && mac.lines(/"Pond": @pond\d* started here/).length === 1 && !Object.keys(cfgOf(mac).participants).some((n) => /^pond-?\d/.test(n)), '@pond started once, whichever came first: the other found it there')
   check(!!await until(async () => (await heard(mac, 'Pond')).includes('started without the mac')), 'the mac reads what was written while it was off')
 
   console.log('\n— 5. both start again: nothing is asked twice, nothing made twice')
