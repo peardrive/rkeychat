@@ -432,6 +432,8 @@ await shot('desktop-delete-space', {
     await page.getByRole('menuitem', { name: 'Delete space for everyone…' }).click();
     await page.waitForTimeout(300);
     await must(page, page.getByText('Delete PearDrive for everyone?'), 'the delete-for-everyone question');
+    // the name is typed as the yes
+    if (await page.getByTestId('remove-project-confirm').isEnabled()) throw new Error('Delete space works before the name is typed');
     const files = page.getByRole('switch', { name: 'Also move the folder to the Trash' });
     await must(page, files, 'the folder switch, on the device that holds the folder');
     if ((await files.getAttribute('aria-checked')) === 'true') throw new Error('the folder switch starts on: files must only go when asked');
@@ -673,12 +675,15 @@ await shot('phone-project-access', {
     await openRedesign(page, true);
     await page.getByRole('tab', { name: 'Project settings' }).tap();
     await page.waitForTimeout(500);
-    await must(page, page.getByText('Folders this project can see'), 'the folder list');
-    await page.getByRole('textbox', { name: 'Folder to add' }).fill('~/Anjou/pearkit');
-    await page.getByRole('button', { name: 'Add', exact: true }).tap();
+    await must(page, page.getByText('Access', { exact: true }), 'Access');
+    await page.getByTestId('access-add').tap();
+    await page.getByRole('textbox', { name: 'Folder' }).fill('~/Anjou/pearkit');
+    await page.getByTestId('access-add-save').tap();
     await page.waitForTimeout(500);
     await must(page, page.getByText('~/Anjou/pearkit'), 'the added folder in the list');
-    await page.getByText('Folders this project can see').scrollIntoViewIfNeeded();
+    // one line each, agents first (Guy, 2026-12-13): the page fits the phone without scrolling, and has no Tasks
+    for (const gone of ['Tasks', 'Seats', 'Folders this project can see']) if (await page.getByText(gone, { exact: true }).count()) throw new Error(`the settings still show "${gone}"`);
+    await must(page, page.getByTestId('project-add-agent'), 'Add agent');
   },
 });
 await shot('phone-new-project', {
@@ -807,11 +812,11 @@ await shot('phone-propose-delete', {
     await dockTo(page, 'Projects');
     await page.getByRole('button', { name: 'PearDrive actions' }).first().tap();
     await page.waitForTimeout(400);
-    if (await page.getByRole('menuitem', { name: 'Delete space for everyone…' }).count()) throw new Error('a device without the key offers to delete the space itself');
-    await page.getByRole('menuitem', { name: 'Propose deleting the space…' }).tap();
+    // the same words as on the key's device; the dialog says it goes to that device for approval
+    await page.getByRole('menuitem', { name: 'Delete space for everyone…' }).tap();
     await page.waitForTimeout(400);
-    await must(page, page.getByText('Propose deleting PearDrive?'), 'the proposal question');
-    await page.getByRole('button', { name: 'Propose', exact: true }).tap();
+    await must(page, page.getByText(/sent to .* for approval/), 'the approval question');
+    await page.getByRole('button', { name: 'Send for approval', exact: true }).tap();
     await page.waitForTimeout(500);
     await dockTo(page, 'Activity');
     await must(page, page.getByText(/^Waiting for .*deleting PearDrive/), 'the waiting line under Activity');
@@ -825,7 +830,7 @@ await shot('phone-leave-space', {
     await page.getByRole('button', { name: 'Family actions' }).first().tap();
     await page.waitForTimeout(400);
     await must(page, page.getByRole('menuitem', { name: 'Leave this space' }), 'Leave this space, for a member');
-    for (const no of ['Delete space for everyone…', 'Propose deleting the space…', 'Remove from this device']) if (await page.getByRole('menuitem', { name: no }).count()) throw new Error(`a member is offered "${no}"`);
+    for (const no of ['Delete space for everyone…', 'Remove from this device']) if (await page.getByRole('menuitem', { name: no }).count()) throw new Error(`a member is offered "${no}"`);
     await page.getByRole('menuitem', { name: 'Leave this space' }).tap();
     await page.waitForTimeout(400);
     await must(page, page.getByText('Leave Family?'), 'the leave question');

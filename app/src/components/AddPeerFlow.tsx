@@ -13,9 +13,9 @@ import { getApi } from '../api';
 import { ALL_ORGS, AgentChip, Button, Chip, DeviceCarousel, DeviceMark, Icon, KeyboardSheet, OrgTabs, PersonChip, ShareLinkCard, StepFlow, Text, TextField, cn, useToast, type DeviceChoice, type FlowStep } from '../kit';
 import { useStore } from '../store/context';
 import { readInvitation } from '../store/invitation';
-import { agentOptions, defaultAgent, deviceChoices, agentNameFor } from '../store/newProject';
+import { agentOptions, defaultAgent, deviceChoices, deviceAgentName } from '../store/newProject';
 import { convTitle, orderDevices, orderedRooms, orgNames, orgOf } from '../store/selectors';
-import type { Invitation, Provider } from '../types';
+import type { Invitation, Provider, ProviderPreset } from '../types';
 
 export type AddPeerKind = 'person' | 'agent';
 
@@ -169,6 +169,17 @@ function InvitePerson({ open, startOrg, onClose }: { open: boolean; startOrg: st
   );
 }
 
+/**
+ * Add an agent (Guy, 2026-12-13, note 2026-12-13T20-30-48: "where does this agent live ... is it PPQ or open router
+ * ... two-step process maybe, three max"). For one project the sheet opens on its answers already given, with Go:
+ *
+ *  0. What: a new agent, or one of yours from another project ("invite an existing agent ... if I want to connect
+ *     two projects together"). Only when there is one to bring.
+ *  1. Where it lives: the devices of the account that run agents; the project's own computer first.
+ *  2. Which agent: Claude there, and on this computer the keys it holds. PPQ and OpenRouter are offered even with no
+ *     key yet: a tap asks for the key in place (as Pearkit Studio does), and the agent is ready.
+ *  3. Name: the device's first word and the project (macbook-movieroom), a number when taken.
+ */
 function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOrg: string | null; project: string | null; onClose: () => void }) {
   const { state, actions } = useStore();
   const { toast } = useToast();
@@ -176,26 +187,49 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
   // one project: the agent is for it, whoever holds the account key (its computer signs it in)
   const forRoom = project ? (state.rooms[project] ?? null) : null;
   const [setup, setSetup] = useState<{ claude: boolean; providers: Provider[]; agent: string | null } | null>(null);
+  const [presets, setPresets] = useState<Record<string, ProviderPreset>>({});
   const [homePick, setHomePick] = useState<string | null>(null);
   const [agentPick, setAgentPick] = useState<string | null>(null);
+  // an agent of yours from another project, to bring in (null: a new one)
+  const [bring, setBring] = useState<string | null>(null);
+  const [keyFor, setKeyFor] = useState<string | null>(null);
+  const [key, setKey] = useState('');
+  const [savingKey, setSavingKey] = useState(false);
   const [name, setName] = useState('');
   const [projects, setProjects] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const here = forRoom ? (state.details[forRoom.topic]?.participants ?? []).map((x) => x.name) : [];
+  // your agents in other projects, by the device they live on
+  const others = useMemo(
+    () => (forRoom ? orderDevices(state.devices).flatMap((d) => (d.agents ?? []).filter((a) => !here.includes(a)).map((a) => ({ name: a, device: d }))) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [forRoom?.topic, state.devices, here.join(',')],
+  );
+  const hasWhat = !!forRoom && others.length > 0;
   // for one project every answer is given already: the sheet opens on the review, with Go
-  const { step, setStep, next } = useSteps(open, forRoom ? 3 : 0);
+  const { step, setStep, next } = useSteps(open, forRoom ? (hasWhat ? 4 : 3) : 0);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => {
-    if (!open) return;
-    setHomePick(null);
-    setAgentPick(null);
-    setName('');
-    setProjects(project ? [project] : startOrg ? rooms.filter((r) => orgOf(r) === startOrg).map((r) => r.topic) : []);
-    setBusy(false);
-    actions.loadDevices().catch(() => {});
+  const loadSetup = () =>
     getApi()
       .setup()
       .then((s) => setSetup({ claude: !!s.claude?.loggedIn, providers: s.providers ?? [], agent: s.agent ?? null }))
       .catch(() => setSetup({ claude: true, providers: [], agent: null }));
+  useEffect(() => {
+    if (!open) return;
+    setHomePick(null);
+    setAgentPick(null);
+    setBring(null);
+    setKeyFor(null);
+    setKey('');
+    setName('');
+    setProjects(project ? [project] : startOrg ? rooms.filter((r) => orgOf(r) === startOrg).map((r) => r.topic) : []);
+    setBusy(false);
+    actions.loadDevices().catch(() => {});
+    void loadSetup();
+    getApi()
+      .providers()
+      .then((p) => setPresets(p.presets ?? {}))
+      .catch(() => setPresets({}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, startOrg, project]);
 
@@ -209,12 +243,53 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
   const home = homePick && choices.some((c) => c.key === homePick) ? homePick : usualHome;
   const homeChoice: DeviceChoice | null = choices.find((c) => c.key === home) ?? null;
   const agents = useMemo(() => agentOptions({ home: homeChoice, claude: setup?.claude ?? true, providers: setup?.providers ?? [] }), [homeChoice, setup]);
+  // a key this computer does not hold yet: offered all the same, and asked for in place
+  const keyless = homeChoice?.here
+    ? Object.entries(presets).filter(([k, p]) => p.key === 'required' && !(setup?.providers ?? []).some((x) => (x.preset === k || x.name === k) && x.ready))
+    : [];
   const agent = agentPick && agents.some((a) => a.key === agentPick) ? agentPick : defaultAgent(agents, setup?.agent ?? null);
   const chosen = agents.find((a) => a.key === agent);
-  const suggested = forRoom ? agentNameFor(forRoom.name, state.details[forRoom.topic]?.participants?.map((x) => x.name) ?? []) : `${(chosen?.name ?? 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${(homeChoice?.name ?? 'here').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const suggested = forRoom ? deviceAgentName(homeChoice?.name, forRoom.name, here) : `${(chosen?.name ?? 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${(homeChoice?.name ?? 'here').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const finalName = name.trim() || suggested;
+  const brought = others.find((o) => o.name === bring) ?? null;
+
+  const saveKey = async () => {
+    if (!keyFor || !key.trim()) return;
+    setSavingKey(true);
+    try {
+      await getApi().setProvider({ name: keyFor, baseUrl: presets[keyFor]?.baseUrl, token: key.trim() });
+      await loadSetup();
+      setAgentPick(`p:${keyFor}`);
+      setKeyFor(null);
+      setKey('');
+      // the name is proposed already: straight to Go
+      next(hasWhat ? 2 : 1, hasWhat ? 4 : 3);
+    } catch (e) {
+      toast({ title: 'That key did not work', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setSavingKey(false);
+    }
+  };
 
   const add = async () => {
+    if (brought && forRoom) {
+      setBusy(true);
+      try {
+        if (brought.device.here) await getApi().addMember({ room: forRoom.topic, name: brought.name });
+        else {
+          const res = await getApi().addAgent({ home: brought.device.ref, agent: 'claude', name: brought.name, projects: [forRoom.topic], bring: true });
+          toast({ title: `${res.asked ?? brought.device.name} is bringing @${brought.name}`, description: res.online === false ? `It joins when ${brought.device.name} is on.` : 'It joins in a moment.', tone: 'success' });
+          return onClose();
+        }
+        toast({ title: `@${brought.name} is in ${forRoom.name}`, tone: 'success' });
+        onClose();
+      } catch (e) {
+        toast({ title: 'Could not bring the agent', description: (e as Error).message, tone: 'danger' });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!home || !agent) return;
     setBusy(true);
     try {
@@ -229,7 +304,30 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
     }
   };
 
+  const what: FlowStep[] = hasWhat
+    ? [
+        {
+          key: 'what',
+          title: 'Agent',
+          summary: (
+            <Text variant="body-sm" weight="semibold" numberOfLines={1}>
+              {brought ? `@${brought.name} · ${brought.device.name}` : 'A new one'}
+            </Text>
+          ),
+          content: (
+            <View className="flex-row flex-wrap" style={{ gap: 6 }}>
+              <Chip label="New agent" icon="add" selected={!bring} onPress={() => (setBring(null), next(0))} />
+              {others.map((o) => (
+                <AgentChip key={o.name} name={o.name} where={o.device.name} state={o.device.online || o.device.here ? 'online' : 'offline'} selected={bring === o.name} onPress={() => (setBring(o.name), setStep(4))} testID={`add-agent-bring-${o.name}`} />
+              ))}
+            </View>
+          ),
+        },
+      ]
+    : [];
   const steps: FlowStep[] = [
+    ...what,
+    ...(brought ? [] : [
     {
       key: 'home',
       title: 'Where it lives',
@@ -253,17 +351,35 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
     {
       key: 'agent',
       title: 'Which agent',
-      canFinish: !!chosen,
+      canFinish: !!chosen && !keyFor,
       summary: chosen ? (
         <Text variant="body-sm" weight="semibold" numberOfLines={1}>
           {chosen.name}
         </Text>
       ) : null,
       content: (
-        <View className="flex-row flex-wrap" style={{ gap: 6 }}>
-          {agents.map((a) => (
-            <AgentChip key={a.key} name={a.name} where={a.where} state={a.state} selected={agent === a.key} onPress={() => setAgentPick(a.key)} testID={`add-agent-${a.key}`} />
-          ))}
+        <View style={{ gap: 8 }}>
+          <View className="flex-row flex-wrap" style={{ gap: 6 }}>
+            {agents.map((a) => (
+              <AgentChip key={a.key} name={a.name} where={a.where} state={a.state} selected={agent === a.key && !keyFor} onPress={() => (setKeyFor(null), setAgentPick(a.key))} testID={`add-agent-${a.key}`} />
+            ))}
+            {keyless.map(([k, p]) => (
+              <Chip key={k} label={p.label} icon="link" selected={keyFor === k} onPress={() => (setKeyFor(keyFor === k ? null : k), setKey(''))} />
+            ))}
+          </View>
+          {keyFor ? (
+            <TextField
+              value={key}
+              onChangeText={setKey}
+              placeholder={`${presets[keyFor]?.label ?? keyFor} API key`}
+              secureTextEntry
+              autoFocus
+              onSubmitEditing={() => void saveKey()}
+              accessibilityLabel={`${presets[keyFor]?.label ?? keyFor} API key`}
+              trailing={<Button label="Connect" size="sm" variant="primary" disabled={!key.trim()} loading={savingKey} onPress={() => void saveKey()} testID="add-agent-key-save" />}
+              testID="add-agent-key"
+            />
+          ) : null}
         </View>
       ),
     },
@@ -275,8 +391,9 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
           {finalName}
         </Text>
       ),
-      content: <TextField value={name} onChangeText={setName} placeholder={suggested} autoFocus onSubmitEditing={() => next(2)} testID="add-agent-name" />,
+      content: <TextField value={name} onChangeText={setName} placeholder={suggested} autoFocus onSubmitEditing={() => next(hasWhat ? 3 : 2)} testID="add-agent-name" />,
     },
+    ]),
     // for one project there is nothing to choose here
     ...(forRoom ? [] : [{
       key: 'projects',
@@ -299,6 +416,8 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
       ),
     }]),
   ];
+  // the review is the step past the last one
+  const active = Math.min(step, steps.length);
   // where it will work, said before Go: in the project's folder, or beside it
   const inFolder = !!forRoom && !!folderHome && home === folderHome;
 
@@ -306,18 +425,14 @@ function AddAgent({ open, startOrg, project, onClose }: { open: boolean; startOr
     <KeyboardSheet open={open} onClose={onClose} title={forRoom ? `Add an agent to ${forRoom.name}` : 'Add an agent'} scrollRef={scroll} testID="add-agent">
       <StepFlow
         steps={steps}
-        active={step}
+        active={active}
         onOpen={setStep}
-        onNext={() => next(step)}
-        final={<Button label={forRoom ? 'Go' : 'Add agent'} variant="primary" loading={busy} disabled={!homeChoice || !chosen} onPress={() => void add()} testID="add-agent-done" />}
+        onNext={() => next(active)}
+        final={<Button label={brought ? 'Bring in' : forRoom ? 'Go' : 'Add agent'} variant="primary" loading={busy} disabled={brought ? false : !homeChoice || !chosen || !!keyFor} onPress={() => void add()} testID="add-agent-done" />}
       />
-      {forRoom && homeChoice ? (
+      {forRoom && homeChoice && !brought ? (
         <Text variant="micro" tone="subtle" className="px-3 pt-2" testID="add-agent-where">
-          {inFolder
-            ? `It works in this project's folder on ${homeChoice.name} and reads every conversation here.`
-            : folderHome
-              ? "It reads every conversation here. This project's folder is on another computer, so it does not see the files in it."
-              : 'It reads every conversation here. This project has no folder yet.'}
+          {inFolder ? `Works in this project's folder on ${homeChoice.name}.` : folderHome ? `On ${homeChoice.name}, without this project's folder.` : null}
         </Text>
       ) : null}
     </KeyboardSheet>

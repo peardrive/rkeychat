@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions, agentNameFor } from './newProject';
+import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions, agentNameFor, deviceAgentName } from './newProject';
 import type { Device, Provider, RoomSummary } from '../types';
 
 const room = (name: string, org: string | null, home: { device: string; name: string } | null, extra: Partial<RoomSummary> = {}): RoomSummary =>
@@ -68,5 +68,15 @@ describe('an agent added to one project is named after it', () => {
     expect(agentNameFor('PearDrive', ['guy', 'peardrive'])).toBe('peardrive-2');
     expect(agentNameFor('PearDrive', ['peardrive', 'peardrive-2'])).toBe('peardrive-3');
     expect(agentNameFor('…', [])).toBe('agent');
+  });
+});
+
+describe('an agent is named after its device and its project', () => {
+  it('the first word of the device, then the project, then a number', () => {
+    expect(deviceAgentName('MacBook Pro 6', 'MovieRoom', [])).toBe('macbook-movieroom');
+    expect(deviceAgentName("Guy's Mac mini", 'House Manager', [])).toBe('mac-house-manager');
+    expect(deviceAgentName('MacBook Pro', 'MovieRoom', ['macbook-movieroom'])).toBe('macbook-movieroom-2');
+    expect(deviceAgentName(null, 'Read 953', [])).toBe('read-953');
+    expect(deviceAgentName('mac', 'Mac Tools', [])).toBe('mac-tools');
   });
 });

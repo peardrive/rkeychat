@@ -3,7 +3,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Chip, Dialog, Text, TextField, Toggle } from '../kit';
+import { Button, Chip, Dialog, Text, TextField, Toggle, TypeToConfirm, sameName } from '../kit';
 import { removalCopy, type RemovalCopy, type RemoveMode } from '../store/removing';
 import type { RoomSummary } from '../types';
 
@@ -85,12 +85,15 @@ export function OrgChips({ orgs, value, onChange }: { orgs: string[]; value: str
  */
 export function RemoveProjectDialog({ open, mode, room, myRef, onClose, onSubmit }: { open: boolean; mode: RemoveMode; room: RoomSummary | null | undefined; myRef?: string | null; onClose: () => void; onSubmit: (files: boolean, copy: RemovalCopy) => Promise<void> }) {
   const [files, setFiles, error, setError, busy, setBusy] = useDialogState(open, false);
+  const [typed, setTyped] = useState('');
+  useEffect(() => setTyped(''), [open]);
   // the words are kept while the dialog closes (the room is gone from the list by then)
   const last = useRef<RemovalCopy | null>(null);
   if (open && room) last.current = removalCopy(mode, room, myRef);
   const copy = last.current;
+  const unsure = !!copy?.typeName && !sameName(typed, copy.typeName);
   const submit = async () => {
-    if (!copy) return;
+    if (!copy || unsure) return;
     setBusy(true);
     try {
       await onSubmit(files, copy);
@@ -101,8 +104,19 @@ export function RemoveProjectDialog({ open, mode, room, myRef, onClose, onSubmit
     }
   };
   return (
-    <Dialog open={open && !!copy} onClose={onClose} icon="alert-circle" title={copy?.title ?? ''} description={copy?.description} actions={<><Button label="Cancel" variant="ghost" onPress={onClose} /><Button label={copy?.confirm ?? 'Remove'} variant={mode === 'propose' ? 'primary' : 'danger'} loading={busy} onPress={submit} /></>}>
+    <Dialog open={open && !!copy} onClose={onClose} icon="alert-circle" title={copy?.title ?? ''} description={copy?.description || undefined} actions={<><Button label="Cancel" variant="ghost" onPress={onClose} /><Button label={copy?.confirm ?? 'Remove'} variant={mode === 'propose' ? 'primary' : 'danger'} loading={busy} disabled={unsure} onPress={submit} testID="remove-project-confirm" /></>}>
       <View className="gap-2">
+        {copy?.points?.map((p) => (
+          <View key={p} className="flex-row gap-2">
+            <Text variant="body-sm" tone="muted">
+              •
+            </Text>
+            <Text variant="body-sm" tone="muted" className="min-w-0 flex-1">
+              {p}
+            </Text>
+          </View>
+        ))}
+        {copy?.typeName ? <TypeToConfirm name={copy.typeName} value={typed} onChangeText={setTyped} testID="remove-project-type" /> : null}
         {copy?.files ? <Toggle value={files} onValueChange={setFiles} label={copy.files.label} description={copy.files.description} /> : null}
         {copy?.folderNote ? (
           <Text variant="caption" tone="muted">

@@ -278,7 +278,7 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
       { key: 'sep', separator: true },
       remove,
       ...(role === 'holder' ? [{ key: 'delete', label: 'Delete space for everyone…', icon: 'alert-circle', danger: true, onSelect: () => onProjectAction('delete', r.topic) } as MenuItem] : []),
-      ...(role === 'owner-device' ? [{ key: 'propose', label: 'Propose deleting the space…', icon: 'alert-circle', danger: true, onSelect: () => onProjectAction('propose', r.topic) } as MenuItem] : []),
+      ...(role === 'owner-device' ? [{ key: 'propose', label: 'Delete space for everyone…', icon: 'alert-circle', danger: true, onSelect: () => onProjectAction('propose', r.topic) } as MenuItem] : []),
     ];
   }
 

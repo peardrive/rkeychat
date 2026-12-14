@@ -150,6 +150,11 @@ try {
   check(asked.asked === 'mac' && asked.name === 'garden-two', `the phone asks the mac (${asked.error ?? 'asked'})`)
   check(!!await until(() => active(phone, 'Garden', 'garden-two')), 'the mac started @garden-two and signed it in: the phone has it in "Garden"')
   check(!!cfgOf(mac).participants['garden-two'] && !(await active(mac, 'flea', 'garden-two')), 'it is in "Garden" alone')
+  // an agent of yours from another project, brought in by its name: the same agent, never a second one
+  const brought = await phone.http('POST', '/api/agents/add', { home: 'mac', agent: 'home', name: 'garden-two', projects: ['flea'], bring: true }).catch((e) => ({ error: e.message }))
+  check(brought.asked === 'mac', `the phone asks the mac to bring @garden-two into "flea" (${brought.error ?? 'asked'})`)
+  check(!!await until(() => active(phone, 'flea', 'garden-two')), '@garden-two is in "flea" as well')
+  check(!Object.keys(cfgOf(mac).participants).some((n) => /^garden-two-\d/.test(n)) && mac.lines(/"flea": @garden-two brought here, as asked/).length === 1, 'the same agent, under its own key: no @garden-two-2')
   await mac.down()
   const made3 = await phone.http('POST', '/api/projects', { name: 'Pond', home: 'mac' })
   check(made3.room?.name === 'Pond' && made3.starts?.name === 'mac', 'with the mac off: made all the same, its agent to come from the mac')

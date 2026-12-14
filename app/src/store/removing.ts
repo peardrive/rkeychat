@@ -22,6 +22,10 @@ export interface RemovalCopy {
   files: { label: string; description: string } | null;
   /** What happens to the folder when there is no switch (it is elsewhere, or there is none). */
   folderNote: string | null;
+  /** The most important things it does, as points (deleting for everyone). */
+  points?: string[];
+  /** The project's name, typed as the yes (deleting for everyone). */
+  typeName?: string;
 }
 
 type RoomLike = Pick<RoomSummary, 'name' | 'folder' | 'app' | 'owner' | 'ownerDevice' | 'closed'>;
@@ -38,7 +42,9 @@ export function removalCopy(mode: RemoveMode, room: RoomLike, myRef?: string | n
     return {
       role,
       title: `Delete ${room.name} for everyone?`,
-      description: 'The space closes for all its members and on all your devices. Each of them keeps what they already have, to read, marked as deleted by you. Nobody can send to it again, and this cannot be undone.',
+      description: '',
+      points: ['It closes for every member and on all your devices: nobody can send to it again.', 'Each keeps what they already have, to read. This cannot be undone.'],
+      typeName: room.name,
       confirm: 'Delete space',
       files: trash,
       folderNote: stays,
@@ -48,9 +54,9 @@ export function removalCopy(mode: RemoveMode, room: RoomLike, myRef?: string | n
     const where = elsewhere ?? 'the device that holds its key';
     return {
       role,
-      title: `Propose deleting ${room.name}?`,
-      description: `This device cannot delete a space. The proposal shows on ${where} under Activity; the space is deleted for everyone when it is approved there, and not before.`,
-      confirm: 'Propose',
+      title: `Delete ${room.name} for everyone?`,
+      description: `This device does not hold its key, so it is sent to ${where} for approval, under Activity. Nothing happens before.`,
+      confirm: 'Send for approval',
       files: room.folder && !here ? { label: 'Also propose moving its folder to the Trash', description: `${room.folder}, on ${where}. It is decided there.` } : trash,
       folderNote: null,
     };
@@ -65,13 +71,13 @@ export function removalCopy(mode: RemoveMode, room: RoomLike, myRef?: string | n
     return {
       role,
       title: `Remove ${room.name} from this device?`,
-      description: 'The space stays for its other members and your other devices. This device holds its owner key: once it is removed here, nobody can invite, remove a member or delete the space. To end it for everyone, delete the space instead.',
+      description: 'Only this device: the space stays for everyone else. This device holds its owner key, so after this nobody can invite or delete it; to end it for everyone, delete the space instead.',
       confirm: 'Remove',
       files: trash,
       folderNote: stays,
     };
   }
-  return { role, title: `Remove ${room.name} from this device?`, description: 'It goes from this device only. Your other devices and the other members keep it.', confirm: 'Remove', files: trash, folderNote: stays };
+  return { role, title: `Remove ${room.name} from this device?`, description: 'Only this device: the space stays for everyone else.', confirm: 'Remove', files: trash, folderNote: stays };
 }
 
 const day = (ts: number) => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

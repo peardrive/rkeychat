@@ -87,3 +87,15 @@ export function agentNameFor(projectName: string, taken: string[]): string {
   while (taken.includes(`${base}-${n}`)) n++;
   return `${base}-${n}`;
 }
+
+/**
+ * An agent's name: the first word of its device, then the project ("MacBook Pro 6" + "MovieRoom" → macbook-movieroom),
+ * with a number when that name is taken (Guy, 2026-12-13, note 2026-12-13T20-30-48: "the first little bit of the
+ * device and then the dash of the project. And maybe a number"). A possessive ("Guy's") is not the device's word.
+ */
+export function deviceAgentName(deviceName: string | null | undefined, projectName: string, taken: string[]): string {
+  const words = String(deviceName ?? '').toLowerCase().split(/[^a-z0-9']+/).filter((w) => w && !/'s?$/.test(w) && !/^\d+$/.test(w));
+  const dev = (words[0] ?? '').replace(/[^a-z0-9]/g, '');
+  const project = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+  return agentNameFor(dev && !project.startsWith(dev) ? `${dev}-${project}` : project, taken);
+}

@@ -776,13 +776,13 @@ export class App extends EventEmitter {
   /** Ask another computer of the account to start an agent in a project (Guy, 2026-12-13: "it pings. And if those
    *  devices are online ... it boots up the seat and has that agent live"). A signed request in the project, for
    *  that device only; it starts the agent when it reads it, now or when it is next on. */
-  async askAgent ({ topic, device, name, engine = 'claude' }) {
+  async askAgent ({ topic, device, name, engine = 'claude', bring = false }) {
     const r = this.find(topic); if (!r) throw new Error(`no project "${topic}"`)
     const dev = this.devices().find((d) => d.ref === device || d.name === device)
     if (!dev) throw new Error(`no device of yours called ${device}`)
     const human = this.human; if (!human) throw new Error('no person on this device to ask')
     const seat = slug(String(name ?? '').trim()) || slug(r.room.cfg.name)
-    await r.room.control(human, 'agent-ask', { to: dev.ref, name: seat, starts: { device: dev.ref, name: dev.name, engine } })
+    await r.room.control(human, 'agent-ask', { to: dev.ref, name: seat, starts: { device: dev.ref, name: dev.name, engine }, ...(bring ? { agent: seat } : {}) })
     return { name: seat, device: dev.name, online: !!dev.online || !!dev.here }
   }
 
@@ -805,6 +805,18 @@ export class App extends EventEmitter {
       // the very agent asked for is here already (the project's own, started a moment before): that is the one
       if (this.cfg.participants[seat]?.role === 'agent' && via.state?.isActive(this.participants[seat]?.signer.ref)) {
         console.log(`[project] "${rcfg.name}": @${seat} is here already, as asked`)
+        return
+      }
+      // an agent of this computer from another project, asked for by its name ("invite an existing agent", Guy,
+      // 2026-12-13): the same agent, under its own key, signed in here; never a second one beside it
+      // (the record names it as its `agent`: a field the signed control already has)
+      if (this.cfg.participants[seat]?.role === 'agent' && rec.agent === seat) {
+        // this room was opened before the agent was made: it learns of it here, as when an agent comes back
+        via.local[seat] = this.participants[seat]
+        const r = this.rooms.get(via.topic)
+        if (r && !r.runners.has(seat)) r.runners.set(seat, new AgentRunner(via, seat, this.cfg.participants[seat].bridge ?? { kind: 'stream' }))
+        const st = await via.signAgentIn(seat, { again: true })
+        console.log(`[project] "${rcfg.name}": @${seat} brought here, as asked (${st})`)
         return
       }
       if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
