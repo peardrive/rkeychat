@@ -74,6 +74,12 @@ const signerOf = (k) => signerFromSecret('bip340', k.secretKey)
 // how lately a device must have been heard to count as here
 const HEARD = 5 * 60_000
 
+// The agents running in one room, one runner each: a runner put in place of another stops the one it replaces (else
+// both answer every message, 2026-12-13).
+class Runners extends Map {
+  set (name, runner) { const old = this.get(name); if (old && old !== runner) old.stop?.(); return super.set(name, runner) }
+}
+
 export class App extends EventEmitter {
   constructor ({ cfg, core, device }) {
     super()
@@ -263,7 +269,7 @@ export class App extends EventEmitter {
     room.on('switch', (sw) => { this.#switchRoom(room, sw).catch((err) => { room.switching = false; console.error(`[account] ${rcfg.name}: could not follow the move:`, err.message) }) })
     room.on('followed', (f) => this.#followed(room, f))
     await room.start()
-    const runners = new Map()
+    const runners = new Runners()
     for (const [name, p] of Object.entries(participants)) {
       if (p.role === 'agent') runners.set(name, new AgentRunner(room, name, p.bridge ?? { kind: 'stream' }))
     }
@@ -714,6 +720,19 @@ export class App extends EventEmitter {
     this.following ??= new Set()
     if (this.following.has(room.topic)) return
     this.following.add(room.topic)
+    return this.#oneAtATime(room.topic, () => this.#followNow(room, rcfg, info))
+  }
+
+  // Agents start in a project one at a time: its own agent and one asked for (from the phone) at the same moment were
+  // both @movieroom-by-anjou, one agent with two runners (2026-12-13).
+  #oneAtATime (topic, fn) {
+    this.starting ??= new Map()
+    const run = (this.starting.get(topic) ?? Promise.resolve()).catch(() => {}).then(fn)
+    this.starting.set(topic, run)
+    return run
+  }
+
+  async #followNow (room, rcfg, info) {
     try {
       this.#projectFolder(room, rcfg, info)
       const made = this.cfg.agentsStarted ??= []
@@ -726,6 +745,9 @@ export class App extends EventEmitter {
         if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
         let i = 2; const stem = seat; while (taken(seat)) seat = `${stem}${i++}`
         await this.addAgent({ name: seat, dir: rcfg.folder, via: 'acp', engine: info.starts.engine ?? 'claude', rooms: [room.topic] })
+      } else if (this.rooms.get(room.topic)?.runners.has(seat) && room.state?.isActive(this.participants[seat]?.signer.ref)) {
+        console.log(`[project] "${rcfg.name}": @${seat} is here already, as asked`)
+        return
       } else {
         const p = this.participants[seat]
         room.local[seat] = p
@@ -780,6 +802,11 @@ export class App extends EventEmitter {
       const folder = this.#projectFolder(via, rcfg)
       const lives = agentLivingIn(this.cfg, folder)
       let seat = slug(rec.name || rcfg.name) || 'agent'
+      // the very agent asked for is here already (the project's own, started a moment before): that is the one
+      if (this.cfg.participants[seat]?.role === 'agent' && via.state?.isActive(this.participants[seat]?.signer.ref)) {
+        console.log(`[project] "${rcfg.name}": @${seat} is here already, as asked`)
+        return
+      }
       if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
       const stem = seat; let i = 2; while (this.cfg.participants[seat]) seat = `${stem}-${i++}`
       const dir = lives ? join(this.placeFor({}), 'agents', seat) : folder
@@ -789,7 +816,7 @@ export class App extends EventEmitter {
       const st = via.isOwner ? 'back' : await via.signAgentIn(seat)
       console.log(`[project] "${rcfg.name}": @${seat} started here, as asked (${st})`)
     }
-    go().catch((err) => console.error(`[${via.cfg.name}] the agent asked for could not start: ${err.message}`)).finally(() => this.inflight.delete(id))
+    this.#oneAtATime(via.topic, go).catch((err) => console.error(`[${via.cfg.name}] the agent asked for could not start: ${err.message}`)).finally(() => this.inflight.delete(id))
   }
 
   // The space's manifest (.pearmeta/app.json + the icon): what this room is to rKeyChat, for PearDrive's "My Apps".
