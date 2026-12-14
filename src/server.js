@@ -568,7 +568,7 @@ export function serve ({ app }) {
       return app.agentStart(topic, String(agent ?? ''))
     },
     'POST /api/agents/add': async (req) => {
-      const { home, agent = 'claude', name, projects = [] } = await body(req)
+      const { home, agent = 'claude', name, projects = [], bring = false } = await body(req)
       need(String(name ?? '').trim(), 'the agent needs a name')
       // an agent on another computer of the account: that computer is asked, in each project, and starts it when it
       // reads the request (now, or when it is next on)
@@ -577,7 +577,7 @@ export function serve ({ app }) {
         if (!topics.length) throw Object.assign(new Error('an agent on another device joins a project: choose one'), { status: 400 })
         const engine = agent === 'hermes' ? 'hermes' : 'claude'
         let out = null
-        for (const topic of topics) out = await app.askAgent({ topic, device: home, name, engine })
+        for (const topic of topics) out = await app.askAgent({ topic, device: home, name, engine, bring: !!bring })
         return { name: out.name, asked: out.device, online: out.online }
       }
       const clean = String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
