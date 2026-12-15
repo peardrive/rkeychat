@@ -7,6 +7,8 @@ import { trashFolder, trashRefusal } from './trash.js'
 
 // after a sign-in, how long a record that still says "this device is out" is taken for an old one (see #leftAccount)
 const SIGN_IN_GRACE = Number(process.env.RKEYCHAT_SIGN_IN_GRACE_MS) || 5 * 60_000
+// practice proofs only (scripts/proof-drafts.mjs): the adoption as it was before 2026-12-13's fix, to show the clean-up
+const OLD_ADOPT = !!process.env.RKEYCHAT_PRACTICE_OLD_ADOPT && process.env.RKEYCHAT_BOOTSTRAP?.startsWith('127.0.0.1')
 
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
 const canHost = () => typeof Bare === 'undefined'
@@ -277,6 +279,16 @@ export class App extends EventEmitter {
     // a config key that the room doesn't know is the silent way an agent goes deaf: say so
     const check = () => { for (const [name, p] of Object.entries(participants)) { const ref = room.local[name]?.signer.ref; if (room.state && ref && !room.state.isActive(ref)) console.error(`[${rcfg.name}] WARNING: ${name}'s key on this device (${ref.slice(0, 24)}…) is ${room.state.status(ref)} here; it can't post or be woken. Ask the owner for an invitation to "${rcfg.name}" and use it here: rkeychat room join LINK.`) } }
     room.on('chain', check); setTimeout(check, 3000).unref?.()
+    // practice proofs only: 2026-12-13's mistake replayed, every agent of this computer signed into an adopted draft as
+    // soon as this computer may sign agents in there (the MacBook already could)
+    if (OLD_ADOPT && rcfg.draftWas) {
+      const replay = () => {
+        if (rcfg.draftWas.replayed || !room.canSignAgents()) return
+        rcfg.draftWas.replayed = true
+        for (const [name, p] of Object.entries(room.local)) if (p.role === 'agent') room.signAgentIn(name).catch(() => {})
+      }
+      room.on('chain', replay); setTimeout(replay, 3000).unref?.()
+    }
     // the record read from disk at the start may already say this device was taken out of the account
     setTimeout(() => { if (this.rooms.get(rcfg.topic)?.room === room) this.#leftAccount(room) }, 3200).unref?.()
     this.emit('room-added', this.rooms.get(rcfg.topic))
@@ -288,7 +300,7 @@ export class App extends EventEmitter {
       for (const r of requestsFor(room.projectRequests(), this.device.ref, { done: this.cfg.projectRequests ?? [], inflight: this.inflight })) this.#projectRequested(r.id, room)
       this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`))
       this.#draftsIn(room)
-      if (rcfg.draftWas) this.#draftAgentsOnly(room, rcfg)
+      if (rcfg.draftWas && !OLD_ADOPT) this.#draftAgentsOnly(room, rcfg)
     }, 500).unref?.()
     // what came in a catch-up after a reconnect (stored quietly: no 'record' event for each)
     room.on('caught-up', () => { this.#draftsIn(room); this.#follow(room).catch((err) => console.error(`[${rcfg.name}] ${err.message}`)) })
@@ -1053,7 +1065,7 @@ export class App extends EventEmitter {
     console.log(`[account] "${rcfg.name}" is in the account now (signed in by ${holderOf(chain)?.name ?? 'the account\'s device'})`)
     // its own agents (the ones in the draft's record, the one living in its folder), signed in by this computer's own
     // key, as any agent of this computer; never every agent the computer has (2026-12-13: all 18 were, in three projects)
-    const own = this.#draftAgents(rcfg, draftChain ? [draftChain] : [])
+    const own = OLD_ADOPT ? new Set(Object.keys(room.local)) : this.#draftAgents(rcfg, draftChain ? [draftChain] : [])
     for (const name of own) if (room.local[name]?.role === 'agent') await room.signAgentIn(name).catch((err) => console.error(`[${rcfg.name}] @${name}: ${err.message}`))
   }
 
@@ -1084,6 +1096,40 @@ export class App extends EventEmitter {
       return !!n && this.cfg.participants[n]?.role === 'agent' && !own.has(n)
     })
     if (gone) console.log(`[account] "${rcfg.name}": ${gone} sign-in${gone === 1 ? '' : 's'} of agents of other projects taken back (never in its record)`)
+    if (!rcfg.draftWas?.cleared) this.#strayAgentsOut(room, rcfg, own).catch((err) => console.error(`[${rcfg.name}] ${err.message}`))
+  }
+
+  // The same sign-ins, when the account's device had already let them into the record (2026-12-14: 15 agents of
+  // other projects in each of Library, The Flea Problem and The Laundry Problem, every one of them woken by every
+  // message). This computer takes them out with its own key, once per project, the first time this runs: an agent
+  // added by hand afterwards stays.
+  async #strayAgentsOut (room, rcfg, own) {
+    const s = room.state
+    if (!rcfg.draftWas || !s || !room.chain) return
+    // every one of them was signed in by this computer before this ran for the first time (the last ones on
+    // 2026-12-14 at 04:18, eight hours after the adoption: see roomsOfAgent's `knows` in #agentsComeBack)
+    const names = new Set()
+    for (const e of room.chain.entries ?? []) {
+      const op = e?.op
+      if (op?.t !== 'enroll' || op.parent !== this.device.ref || typeof op.label !== 'string') continue
+      const n = op.label.split('@')[0]
+      if (own.has(n) || this.cfg.participants[n]?.role !== 'agent' || !s.isActive(op.key)) continue
+      names.add(n)
+    }
+    let out = 0
+    for (const n of names) {
+      const entry = this.rooms.get(room.topic)
+      entry?.runners.get(n)?.stop(); entry?.runners.delete(n)
+      if (await room.takeAgentOut(n).catch((err) => { console.error(`[${rcfg.name}] @${n}: ${err.message}`); return false })) out++
+      delete room.local[n]
+      // and the project is no longer written down as one of its own, or it would be signed in again
+      const f = (this.cfg.agentsFound ?? []).find((x) => x.name === n)
+      if (f) f.topics = f.topics.filter((t) => t !== room.topic)
+    }
+    if (out) console.log(`[account] "${rcfg.name}": ${out} agent${out === 1 ? '' : 's'} of other projects taken out (signed in by mistake when it was adopted); its own stay`)
+    rcfg.draftWas.cleared = Date.now()
+    saveConfig(this.cfg)
+    if (out) this.emit('agents-changed')
   }
 
   // Projects this device owns under a key that is not the account's, while it is a device of an account whose key
@@ -1153,9 +1199,19 @@ export class App extends EventEmitter {
     return this.agentsRun
   }
 
+  #recordKnows (room, ref) {
+    const n = room.chain?.state.get(ref)
+    if (n) return !(n.revoked && n.revoked.by === this.device.ref)
+    if (!room.before?.length || room.pending.some((op) => op?.t === 'enroll' && op.key === ref)) return false
+    return room.membersAll().some((m) => m.ref === ref)
+  }
+
   async #agentsComeBack ({ rescan }) {
     const rooms = [...this.rooms.values()].map(({ room }) => room).filter((r) => r.chain && !r.closed())
-    const views = rooms.map((r) => ({ topic: r.topic, folder: r.cfg.folder ?? null, knows: (ref) => r.membersAll().some((m) => m.ref === ref) }))
+    // a project knows an agent when its record holds one of its keys: never a sign-in still waiting (2026-12-14: the
+    // ones of 12-13's mistake were taken for "this agent belongs here", written down, and signed in for real), never
+    // one this computer took out itself
+    const views = rooms.map((r) => ({ topic: r.topic, folder: r.cfg.folder ?? null, knows: (ref) => this.#recordKnows(r, ref) }))
     if (rescan || !this.agentScan || Date.now() - this.agentScan.at > 10 * 60_000) {
       const rows = []
       for (const folder of findAgentFolders(this.#agentRoots())) {
