@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { Chain, generate, consent, enroll } from 'rkey'
 import { RoomStore } from '../src/store.js'
 import { Room } from '../src/room.js'
-import { SCOPES, makeControl } from '../src/proto.js'
+import { SCOPES, makeControl, makeMessage } from '../src/proto.js'
 
 const core = { space: { list: async () => [] }, messages: { send: async () => {} } }
 
@@ -107,4 +107,25 @@ test('Auto with a grant: the phone asks for 30 minutes and 5 turns; the room\'s 
     await room.control('guy', 'seat', { agent: 'pear', seat: { applied: true, permissionMode: 'acceptEdits', auto: null, via: 'acp', dir: '/x', providers: [] } })
     assert.equal(room.seatsFromLog()[0].auto, null)
   } finally { done() }
+})
+
+// 2026-12-15: every start wrote each seat's settings into every room again; a page of history held nothing but them,
+// and Guy's conversations opened empty. The settings stay in the log (the profile reads them), never in a page.
+test('a run of seat settings does not hide the messages behind it: a history page skips them', async () => {
+  const { room, phone, done } = await ownedRoom()
+  try {
+    const t0 = Date.now() - 100_000
+    const hello = await makeMessage(phone, { room: room.topic, text: 'the history', ts: t0 })
+    assert.equal(room.receive(hello), 'ok')
+    for (let i = 0; i < 60; i++) {
+      const c = await makeControl(phone, { room: room.topic, action: 'seat', agent: 'pear', seat: { permissionMode: 'default' }, ts: t0 + 1000 + i })
+      assert.equal(room.receive(c), 'ok')
+    }
+    const page = room.page({ limit: 50 })
+    assert.deepEqual(page.log.map((r) => r.text), ['the history'], 'the message, and no seat control')
+    assert.equal(page.hasOlder, false)
+    assert.ok(room.store.ordered.filter((r) => r.action === 'seat').length >= 60, 'the controls are still kept')
+  } finally {
+    done()
+  }
 })

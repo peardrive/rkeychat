@@ -7,6 +7,20 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Conversations that opened empty, and a key change shown as an event** (Guy, 2026-12-15, a debug note on the Mac
+  in 0.3.23: "I've got a full-on failure to load any message history ... if this is related to us having to issue
+  new keys and then re-sign in all of the agents, then we need to have some sort of a way to show that the key
+  change ... happened for a user or an agent ... But all those old messages should still load into their proper
+  conversations ... a key change isn't necessarily a change of project ... It should just be an event").
+  Found: nothing was lost. Since the account move about 23 agents are members of every room without being active
+  there; the check "is this seat already described here" counts active agents only, so every start wrote each of
+  their settings again into every room (189 of the newest 200 records in Business Manager). A history page is 50
+  records, all of them those, and the shell shows none of them: the conversation looked empty. Fixed the same day:
+  a seat is described only where it is active (`seatActiveIn`), and a history page skips seat settings
+  (test/seat-control.test.js). Wanted next: (1) a key change (a person's or an agent's device signed in again, the
+  account moved) drawn as one quiet line in the conversation where it happened; (2) the agents that are members of
+  every room without being active there, taken out (the leftovers of 12-13's adoption), after Guy has seen the list.
+
 - **Mentions and tags for people and agents: the next proposal** (Guy, 2026-12-15: "Next up I want to work on the
   user/agent tagging and mentioning system. Mark it down for next on the list, we will do that as a proposal next").
   To be done as a proposal (docs/PROPOSALS.md): @ for a person, an agent or a team, in the composer and in the
