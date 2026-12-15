@@ -17,7 +17,7 @@
  * (`linkify`, ./links.ts), and each space link in the words is drawn as a block under them (./LinkBlock.tsx) when
  * the app says what it is. A press on either goes to `onLinkPress` with the address.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
 import { copyToClipboard } from '../../../../pearkit--projects-shell/src/utils/clipboard';
@@ -35,6 +35,7 @@ import { ReactionAddButton, ReactionBox } from './EmojiReactions';
 import type { ReactionAnchor } from './reactionsLogic';
 import { LinkBlock, useDescribeLink } from './LinkBlock';
 import { linkify, spaceLinks } from './links';
+import { MentionTextContext } from './MentionText';
 
 export type ChatLook = 'bubbles' | 'flat';
 
@@ -116,6 +117,9 @@ export function MessageRow({
   // the words with their bare addresses made links, and the space links among them, each drawn as a block below
   const words = useMemo(() => linkify(m.text ?? ''), [m.text]);
   const describe = useDescribeLink();
+  // names drawn as names, when the app gives a way (the mentions proposal); otherwise the words as before
+  const mention = useContext(MentionTextContext);
+  const named = useMemo(() => (mention && !m.redacted && !m.system ? mention(m.text ?? '', !!mine) : null), [mention, m.text, m.redacted, m.system, mine]);
   const spaces = useMemo(() => (describe && !m.redacted && !m.system ? spaceLinks(m.text ?? '') : []), [describe, m.text, m.redacted, m.system]);
 
   // The icons go away as soon as the person is doing something else: a press that ends anywhere outside this
@@ -220,7 +224,7 @@ export function MessageRow({
           </Text>
         ) : (
           // The words as Markdown: bold, code, lists, a fenced block, links. A pending row is lighter as a whole.
-          <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} />
+          named ?? <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} />
         )}
       </Pressable>
       ) : null}

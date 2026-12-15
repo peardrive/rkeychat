@@ -14,7 +14,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   symbol to select the rooms members • a simple and instant search filter on that pop up • a clear change in color
   or boldness or style or all of the above on the text of the name to show its actionable • Maybe have the name an
   actual button PearKit style in the middle of the message. Explore these plus some other fun options or features
-  ... in the context of our project and organization system." Proposal `?proposal=mentions` being built.
+  ... in the context of our project and organization system." **Proposed 2026-12-15** (`?proposal=mentions`, in a
+  project's chat: the field and the messages): 1 Your words (the @ list of who is here, filtered as you type, then
+  "not here · comes as a visitor"; names as small embossed pills, yours gold; a tap opens a card: page, bring in,
+  dismiss, mention), 2 Slack (sections, @here/@agents, Tab, #project), 3 Party (a strip of faces, "Call in →"),
+  4 Addressed (a To strip above the field; only those named answer), 5 Pings (live awake/answering dots on names, a
+  gold @ badge for mentions of you elsewhere). Examples: a crowded MovieRoom, only you, @house-manager asleep and not
+  here, @launch-crew, you were mentioned. New pieces: MentionPill, the bold at and hash icons. Waiting for the pick.
 
 - **My agents, in and out of any project in one step** (2026-12-14, Guy, after finding 15 agents of other projects in
   Library: "I control the bots. The bots are mine. Like I should just be able to easily in one step remove them or
