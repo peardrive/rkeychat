@@ -589,7 +589,9 @@ export class Room extends EventEmitter {
   // feed; the notes that describe conversations and the app ('conv'/'app' controls) are never feed lines.
   page ({ before, after, around, limit, conv } = {}, skip = FEED_SKIP) {
     const all = conv ? this.store.inConv(conv) : this.store.ordered
-    const list = all.filter((r) => !skip.includes(r.kind) && !(r.kind === 'control' && (r.action === 'conv' || r.action === 'app' || r.action === 'source')))
+    // a seat's settings are never a line of the conversation (the shell's inThread) and a host writes them into every
+    // room: left in, a run of them filled whole pages and the history behind them looked empty (2026-12-15)
+    const list = all.filter((r) => !skip.includes(r.kind) && !(r.kind === 'control' && (r.action === 'conv' || r.action === 'app' || r.action === 'source' || r.action === 'seat')))
     const w = windowOf(list, { before, after, around, limit })
     if (!w) return null
     const { ids } = this.blocked()
