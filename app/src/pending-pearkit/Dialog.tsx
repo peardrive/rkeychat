@@ -114,7 +114,8 @@ export function Dialog({
     (body.current as unknown as { scrollTo?: (o: object) => void } | null)?.scrollTo?.({ y: 0, animated: false });
   }, [open, stepAt]);
 
-  const head = title || icon;
+  // a dialog that can be closed always shows its X, with a title or without (the agent's page had none: a dead end)
+  const head = title || icon || (onClose && !hideCloseButton);
   // while typing in a short room the description gives its lines to the body: the title and the X stay
   const tight = room.typing && room.maxHeight < 460;
   return (
@@ -128,6 +129,10 @@ export function Dialog({
           focusable={false}
         />
         <View
+          // the prop, not only the style: react-native-web does not read pointerEvents from a style here, and the
+          // frame covered the backdrop, so a tap outside a tall dialog did nothing (Guy's note 2026-12-15: "I actually
+          // can't get out of this")
+          pointerEvents="box-none"
           className={cn('items-center justify-center', !framed && 'flex-1')}
           style={[
             { pointerEvents: 'box-none', paddingHorizontal: narrow ? 12 : 24, paddingTop: room.padTop, paddingBottom: room.padBottom } as ViewStyle,

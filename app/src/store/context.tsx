@@ -2,6 +2,7 @@
  * The store: one reducer, one context, and the actions that talk to the daemon. Pushes from
  * /api/events are dispatched straight into the reducer.
  */
+import { quietSelect } from './nav';
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { getApi, type SharedFile } from '../api';
 import { connectEvents } from '../events';
@@ -234,7 +235,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (deleted) {
           const wasOpen = stateRef.current.selected.topic === topic && stateRef.current.selected.conv === conv;
           dispatch({ type: 'convGone', topic, conv });
-          if (wasOpen) await a.select(topic, 'main');
+          if (wasOpen) {
+            quietSelect.next = true; // General is selected, not opened: the screen stays where it is
+            await a.select(topic, 'main');
+          }
         } else dispatch({ type: 'conv', topic, conv: { ...c, deleted: false, archived: false } });
       },
       async setRuntime(topic, conv, runtime) {

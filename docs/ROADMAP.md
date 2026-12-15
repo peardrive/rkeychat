@@ -7,6 +7,11 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Mentions and tags for people and agents: the next proposal** (Guy, 2026-12-15: "Next up I want to work on the
+  user/agent tagging and mentioning system. Mark it down for next on the list, we will do that as a proposal next").
+  To be done as a proposal (docs/PROPOSALS.md): @ for a person, an agent or a team, in the composer and in the
+  messages; what a mention wakes or notifies. Nothing drawn yet.
+
 - **My agents, in and out of any project in one step** (2026-12-14, Guy, after finding 15 agents of other projects in
   Library: "I control the bots. The bots are mine. Like I should just be able to easily in one step remove them or
   add them to a room without any complication or hesitation. That is kind of fundamental"). Any device of the
@@ -36,6 +41,20 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   missions), 10 Staff (agents belong to an organization; "always here" in all its projects). Examples: Library's
   mess, borrow PearKit, a project with no agent, @red-team everywhere, the MacBook asleep. Waiting for the pick.
   Still to build whatever is picked: a setting "a new project gets an agent" (on by default).
+  **Round 3 (2026-12-15)**, Guy after trying it ("in practice it all felt a little weird"): keep it agents. A project
+  has a home agent, which can be taken out or never made; an agent's home is a setting when it is made and may be
+  left blank; some visit other projects. "Send back" or a small "Bye" for a visitor, so leaving never feels like
+  deleting. And teams: several agents with a prompt and context, brought into a project and dismissed together,
+  drawn like an iOS Messages group bubble, opened like a project in the list; a team may have a home (a project, an
+  organization) or none. Round 2's 6 Voices, 7 Contacts, 8 Voice + guests, 9 Crew, 10 Staff left the code.
+  Proposed: 11 One list (his words), 12 Huddle (Slack huddles), 13 Tree (branches that fold, swipe a branch to send
+  it all back), 14 Call in (teams first: call in, "on the job", Done), 15 Homes (grouped by where each lives, nearby
+  first). Examples: Library's visitors, call in a team, an agent with no home, make a team, no agent + asleep, a team
+  with a home. Waiting for the pick.
+  Fixed from his note 2026-12-15T05-04-19 (not proposals): every dialog closes by a tap outside (the frame covered
+  the backdrop on the web) and shows its X even without a title; a project row in the list swipes to Remove/Leave
+  only, its options behind a small embossed pad (OptionsPad), no + (New conversation is in the options); a
+  conversation's swipe lost its duplicate More; deleting the conversation last opened leaves you where you are.
 
 - **Project settings, one line each; agents first** (2026-12-13, phone note 2026-12-13T20-30-48, 18 min, from
   MovieRoom's settings). Guy: "the project should just always have an agent", "crazy minimal ... after the prompt ...

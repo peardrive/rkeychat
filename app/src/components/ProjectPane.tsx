@@ -344,6 +344,8 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
           {role === 'holder' ? <Button label="Delete space for everyone" variant="danger" size="sm" onPress={() => onProjectAction('delete', room.topic)} testID="project-delete" /> : null}
           {role === 'owner-device' ? <Button label="Delete space for everyone" variant="danger" size="sm" onPress={() => onProjectAction('propose', room.topic)} testID="project-delete" /> : null}
         </View>
+        {/* the proposal bar floats over the bottom: room to scroll the last lines above it */}
+        {proposal ? <View style={{ height: 96 }} /> : null}
       </PaneBody>
 
       <Dialog
