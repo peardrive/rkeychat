@@ -12,8 +12,13 @@ on:
 
 jobs:
   appimage:
-    # 24.04: its gcc builds better-sqlite3 against Electron 43's headers; 22.04's gcc 11 fails in v8config.h
-    runs-on: ubuntu-24.04
+    # 22.04, so the native modules need no newer glibc than 2.35 (Zorin OS 17, Ubuntu 22.04 and its kind). Built on
+    # 24.04 they needed GLIBC_2.38 and the 0.3.23 AppImage would not start on Zorin (2026-12-15). 22.04's own gcc 11
+    # fails on Electron 43's headers (v8config.h), so gcc 13 is added from Ubuntu's toolchain archive.
+    runs-on: ubuntu-22.04
+    env:
+      CC: gcc-13
+      CXX: g++-13
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +32,9 @@ jobs:
         with:
           node-version: 26 # what the Mac runs; under 22 two timer-based tests end before their promise settles
       - name: system libraries electron-builder and the native modules need
-        run: sudo apt-get update && sudo apt-get install -y build-essential python3 libarchive-tools rpm
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update && sudo apt-get install -y build-essential gcc-13 g++-13 python3 libarchive-tools rpm
       # PearKit first: the daemon and the shell both link it (file:../pearkit--projects-shell), and npm runs its prepare
       # step (bob build) when the link is made, which needs PearKit's own devDependencies installed (2026-11-25)
       - name: install PearKit (the root and the shell link it; its prepare step builds it)
@@ -48,6 +55,17 @@ jobs:
       - name: package (AppImage + deb)
         working-directory: rKeyChat
         run: npm run dist:linux
+      # every native module in the package runs on glibc 2.35: the newest GLIBC_ version any of them asks for
+      - name: no native module needs a glibc newer than 2.35
+        working-directory: rKeyChat
+        run: |
+          bad=0
+          for f in $(find release/linux-unpacked -name '*.node' -o -name '*.so' -o -name '*.so.*' | grep -v '/swiftshader/'); do
+            v=$(objdump -T "$f" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+            echo "$v  $f"
+            if [ -n "$v" ] && [ "$(printf '%s\n' GLIBC_2.35 "$v" | sort -V | tail -1)" != GLIBC_2.35 ]; then echo "::error::$f needs $v"; bad=1; fi
+          done
+          exit $bad
       - uses: actions/upload-artifact@v4
         with:
           name: rKeyChat-linux
