@@ -19,6 +19,8 @@ jobs:
     env:
       CC: gcc-13
       CXX: g++-13
+      # compile native modules here rather than download prebuilt ones (a prebuilt sqlite3 asked for GLIBC_2.38)
+      npm_config_build_from_source: 'true'
     steps:
       - uses: actions/checkout@v4
         with:

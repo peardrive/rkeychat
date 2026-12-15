@@ -36,7 +36,9 @@ if [[ "$PLATFORM" == mac && -f "$HOME/Anjou/_publishing/mac/notary-env.sh" ]]; t
 # and fail for want of a token (the Linux workflow, 2026-11-24); the deliveries folder is where builds go
 case "$PLATFORM" in
   mac)   npx electron-builder --mac --publish never ;;
-  linux) npx electron-builder --linux --publish never ;;
+  # every native module compiled here, none downloaded ready-made: a downloaded sqlite3 was built on a newer
+  # Linux and asked for GLIBC_2.38 (2026-12-15); the workflow builds on ubuntu-22.04 so 2.35 is enough
+  linux) npm_config_build_from_source=true npx electron-builder --linux --publish never -c.buildDependenciesFromSource=true ;;
   *) echo "usage: build-app.sh [mac|linux]" >&2; exit 2 ;;
 esac
 if [[ "$PLATFORM" == mac && -x "$HOME/Anjou/_publishing/mac/verify-signed.sh" ]]; then
