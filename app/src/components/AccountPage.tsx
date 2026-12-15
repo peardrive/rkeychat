@@ -34,6 +34,7 @@ import type { FeedItem } from '../store/feed';
 import { holdsAccountKey } from '../store/keyTree';
 import { whenWords } from '../store/people';
 import { AgentsFoundHere, AgentsSignedIn } from './AccountAgents';
+import { ProposalsBlock } from '../proposals/ProposalsBlock';
 import { AccountTree, FoundHere, KeyChanges, LostKeys, MoveKeyDialog, MoveStatus, PracticeScenes } from './AccountKey';
 import { DebugButton } from './DebugButton';
 import { DockSpace } from './HomePage';
@@ -280,6 +281,7 @@ export function AccountPage({ phone }: { phone: boolean }) {
             </SettingsBlock>
           ) : null}
 
+          {MOCK ? <ProposalsBlock /> : null}
           {MOCK ? <PracticeScenes /> : null}
 
           {/* a device that is out has the same button at the top of the page ("Sign this device in again"): not drawn twice */}

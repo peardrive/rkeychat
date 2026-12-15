@@ -34,6 +34,9 @@ import { ProjectMembers } from './ProjectMembers';
 import { InviteButton, KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
 import { AddPeerFlow } from './AddPeerFlow';
+import { useProposalOption } from '../proposals/registry';
+import { AGENT_OPTIONS } from '../proposals/agents/AgentsOptions';
+import { isProject } from '../proposals/agents/world';
 import { AddLine, LineHeader, SettingLine } from './SettingLines';
 
 export interface ProjectPaneProps {
@@ -49,6 +52,7 @@ const seatTone: Record<AgentState, StatusTone> = { idle: 'success', thinking: 'p
 const stateWord: Record<AgentState, string> = { idle: 'online', thinking: 'thinking…', waiting: 'waiting', error: 'stopped', offline: 'offline' };
 
 export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProfile, onSetup }: ProjectPaneProps) {
+  const proposal = useProposalOption('agents');
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -242,7 +246,9 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
             {/* What everyone's agents here read without asking */}
             <ProjectAccess topic={room.topic} canAdd={!!room.folder} />
 
-            {/* Agents: two lines each, then + Add agent */}
+            {/* Agents: two lines each, then + Add agent (or, with the agents proposal open, the option shown: docs/PROPOSALS.md) */}
+            {proposal && isProject(room.name) ? React.createElement(AGENT_OPTIONS[proposal] ?? AGENT_OPTIONS[1], { project: room.name }) : (
+              <>
             <LineHeader label="Agents" trailing={agentNames.length ? <IconButton icon="sliders-solid" size="xs" tooltip="Rounds and Auto" accessibilityLabel="Agent settings" onPress={() => setTuning(true)} /> : null} />
             {agentNames.length ? <SilenceStrip topic={room.topic} onSetup={onSetup} className="mb-1.5" /> : null}
             {agentNames.length ? (
@@ -288,6 +294,8 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
               <SettingLine faint mark={<View style={{ opacity: 0.35 }}><AgentMark size={24} accessibilityLabel="No agents" /></View>} title="No agents" testID="no-agents" />
             )}
             <AddLine label="Add agent" onPress={() => setAddingAgent(true)} testID="project-add-agent" />
+              </>
+            )}
           </>
         )}
 

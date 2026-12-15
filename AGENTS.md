@@ -84,6 +84,14 @@ would be way faster ... piecemeal, like one button at a time, one little element
   in `app/src/kit.ts`), never written out by hand: "fixing them once ought to fix them everywhere they are applied".
   A note about one screen is answered in the piece, then every scene is walked again.
 
+# Proposals: options to press before anything is built (Guy, 2026-12-14)
+
+"Show me options", "give me a few designs", "explore this" mean a **proposal**: five working options of the element,
+built inside the shell on the live dev page at the place it will live, switched by the glass proposal bar
+(Account › Proposals, `?proposal=<id>`). Option 1 familiar (or Guy's exact description), 2 an analogue, 3-5 creative
+(games, real-world). PearKit, visual over verbose, every button working on the fake daemon. Then Guy **picks**, then
+it is **built**. The standard: `docs/PROPOSALS.md`; the registry: `app/src/proposals/`.
+
 # Ask the graph first
 
 The cross-repo knowledge graph (this repo plus the other three) is at `~/Anjou/graphify-out/`: see
