@@ -1,17 +1,17 @@
 /**
  * The agents proposal (docs/PROPOSALS.md; registry id 'agents'), round 3 (Guy, 2026-12-15): all just agents, with a
  * home project or none, some visiting; "Bye" sends a visitor back (nothing is deleted); teams of agents with a prompt,
- * brought in and dismissed together, opened like a project in the list. Option 1 is the base; 11 One list, 12 Huddle,
- * 13 Tree, 14 Call in, 15 Homes. The swipe holds only what removes; the options pad holds the rest; every sheet
- * closes with its X or a tap outside.
+ * brought in and dismissed together, opened like a project in the list. Picked: 11 One list, with Dismiss (the bold
+ * wave) in sight on every row and a tap for the page; it is built for agents in project settings, and stays here as
+ * the reference for teams until the daemon keeps them. Every sheet closes with its X or a tap outside.
  */
 import React, { useState } from 'react';
-import { Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native';
-import { Avatar, Button, Chip, Dialog, Icon, Menu, OptionsPad, SidebarGroupRow, StatusDot, SwipeRow, Text, TextField, cn, useToast, type MenuItem } from '../../kit';
+import { ScrollView, View, type GestureResponderEvent } from 'react-native';
+import { Avatar, Button, Chip, Dialog, DismissPad, Icon, Menu, OptionsPad, SidebarGroupRow, StatusDot, Text, TextField, cn, useToast, type MenuItem } from '../../kit';
 import { AddLine, LineHeader, SettingLine } from '../../components/SettingLines';
 import {
-  AGENTS, ORG_OF, PROJECTS, TEAMS, agentOf, awake, bringIn, bringTeam, dismissTeam, everyone, homeProject, homeWord, livesIn, makeAgent, makeTeam,
-  projectsOf, solo, takeOut, teamHere, teamOf, teamsIn, useWorld, visitorsHere, waits, type Home,
+  AGENTS, PROJECTS, TEAMS, agentOf, awake, bringIn, bringTeam, dismissTeam, everyone, homeWord, livesIn, makeAgent, makeTeam,
+  projectsOf, solo, takeOut, teamHere, teamOf, teamsIn, useWorld, waits, type Home,
 } from './world';
 
 type P = { project: string };
@@ -77,14 +77,9 @@ function Waiting({ agent }: { agent: string }) {
     </View>
   );
 }
-/** The small embossed "Bye": a visitor goes back where it was. */
-function Bye({ onPress, label = 'Bye', testID }: { onPress: () => void; label?: string; testID?: string }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} className="flex-row items-center gap-1 rounded-full bg-overlay/[0.08] px-2.5 py-1" style={{ boxShadow: 'inset 0px 1px 1.5px rgba(255,255,255,0.1), inset 0px -1px 1.5px rgba(0,0,0,0.22), 0px 1px 2px rgba(0,0,0,0.2)' } as object}>
-      <Text variant="micro" weight="semibold">{label}</Text>
-      <Text variant="micro">👋</Text>
-    </Pressable>
-  );
+/** Dismiss (Guy, 2026-12-15): the embossed pill with the bold hand-wave; a visitor goes back where it was. */
+function Bye({ onPress, label = 'Dismiss', testID }: { onPress: () => void; label?: string; testID?: string }) {
+  return <DismissPad onPress={onPress} label={label === 'Bye' || label === 'Out' ? 'Dismiss' : label} accessibilityLabel={label} testID={testID} />;
 }
 /** The options pad and its menu: everything that is not removing. */
 function Options({ items, label }: { items: MenuItem[]; label: string }) {
@@ -250,30 +245,28 @@ function AddSheet({ project, open, onClose, start = 'agents', order }: P & { ope
 
 // ── rows ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** An agent here on its own. One that lives here: swipe for Out. A visitor: its tag and Bye. Options: its page. */
+/** An agent here on its own: a tap opens its page; Dismiss is always in sight (Guy, 2026-12-15: "a visible dismiss
+ *  button as well so I can quick tap remove"); a visitor wears its tag. Options: the rest. */
 function AgentLine({ project, agent, onOpen, nested }: P & { agent: string; onOpen: () => void; nested?: boolean }) {
   const w = useWorld();
   const act = useActions(project);
   const home = livesIn(agent, project);
   const wait = waits(w, project, agent);
-  const line = (
-    <SettingLine
-      testID={`row-${agent}`}
-      onPress={onOpen}
-      mark={<Face name={agent} dim={wait} />}
-      title={<View className="min-w-0 flex-row items-center"><Text variant="body" numberOfLines={1} className="shrink">@{agent}</Text>{wait ? <Waiting agent={agent} /> : home ? null : <Visiting agent={agent} />}</View>}
-      detail={status(agent)}
-      trailing={
-        <View className="flex-row items-center gap-2">
-          {home || nested ? null : <Bye onPress={() => act.bye(agent)} testID={`bye-${agent}`} />}
-          <Options label={`@${agent}`} items={[{ key: 'page', label: 'Its projects', icon: I('list-solid'), onSelect: onOpen }]} />
-        </View>
-      }
-    />
-  );
   return (
     <View className={nested ? 'ml-4 border-l border-overlay/15 pl-2' : undefined}>
-      {home || nested ? <SwipeRow actions={[{ key: 'o', label: nested ? 'Bye' : 'Out', icon: I('sign-out-solid'), tone: 'danger', onPress: () => (nested ? act.out([agent], `@${agent} left the team's visit`) : act.out([agent])) }]}>{line}</SwipeRow> : line}
+      <SettingLine
+        testID={`row-${agent}`}
+        onPress={onOpen}
+        mark={<Face name={agent} dim={wait} />}
+        title={<View className="min-w-0 flex-row items-center"><Text variant="body" numberOfLines={1} className="shrink">@{agent}</Text>{wait ? <Waiting agent={agent} /> : home ? null : <Visiting agent={agent} />}</View>}
+        detail={status(agent)}
+        trailing={
+          <View className="flex-row items-center gap-2">
+            <Bye onPress={() => (nested ? act.out([agent], `@${agent} left the team's visit`) : home ? act.out([agent]) : act.bye(agent))} testID={`bye-${agent}`} />
+            <Options label={`@${agent}`} items={[{ key: 'page', label: 'Its projects', icon: I('list-solid'), onSelect: onOpen }]} />
+          </View>
+        }
+      />
     </View>
   );
 }
@@ -285,7 +278,6 @@ function TeamLine({ project, team, onOpen, onAgent }: P & { team: string; onOpen
   const members = teamHere(w, project, team);
   return (
     <View testID={`team-${team}`}>
-      <SwipeRow actions={[{ key: 'd', label: 'Dismiss', icon: I('sign-out-solid'), tone: 'danger', onPress: () => act.dismiss(team) }]}>
         <SidebarGroupRow
           seed={team}
           title={team}
@@ -294,30 +286,15 @@ function TeamLine({ project, team, onOpen, onAgent }: P & { team: string; onOpen
           open={open}
           onToggle={() => setOpen((x) => !x)}
           onPress={() => setOpen((x) => !x)}
-          trailing={<Options label={team} items={[{ key: 'page', label: 'Team page', icon: I('users-three-solid'), onSelect: onOpen }, { key: 'd', label: 'Dismiss', icon: I('sign-out-solid'), danger: true, onSelect: () => act.dismiss(team) }]} />}
+          trailing={
+            <View className="flex-row items-center gap-2">
+              <Bye label="Dismiss" onPress={() => act.dismiss(team)} testID={`dismiss-team-${team}`} />
+              <Options label={team} items={[{ key: 'page', label: 'Team page', icon: I('users-three-solid'), onSelect: onOpen }]} />
+            </View>
+          }
         />
-      </SwipeRow>
       {open ? members.map((a) => <AgentLine key={a} project={project} agent={a} nested onOpen={() => onAgent(a)} />) : null}
     </View>
-  );
-}
-
-// ── 1 · Swipe: the base ─────────────────────────────────────────────────────────────────────────────────────────
-
-export function SwipeOption({ project }: P) {
-  const w = useWorld();
-  const [page, setPage] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const names = solo(w, project);
-  return (
-    <>
-      <LineHeader label="Agents" />
-      {names.length ? null : <SettingLine faint mark={<View className="h-7 w-7 rounded-full border border-dashed border-overlay/30" />} title="No agents" testID="no-agents" />}
-      {names.map((n) => <AgentLine key={n} project={project} agent={n} onOpen={() => setPage(n)} />)}
-      <AddLine label="Add agent" onPress={() => setAdding(true)} testID="add-agent" />
-      <AddSheet project={project} open={adding} onClose={() => setAdding(false)} />
-      <AgentPage agent={page} onClose={() => setPage(null)} />
-    </>
   );
 }
 
@@ -344,202 +321,5 @@ export function OneListOption({ project }: P) {
   );
 }
 
-// ── 12 · Huddle: everyone here as faces ─────────────────────────────────────────────────────────────────────────
-
-export function HuddleOption({ project }: P) {
-  const w = useWorld();
-  const act = useActions(project);
-  const [sel, setSel] = useState<string | null>(null);
-  const [openTeam, setOpenTeam] = useState<string | null>(null);
-  const [page, setPage] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const names = solo(w, project);
-  const teams = teamsIn(w, project);
-  return (
-    <>
-      <LineHeader label="Here" count={everyone(w, project).length || undefined} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 8, alignItems: 'flex-start' }}>
-        {names.map((n) => (
-          <Pressable key={n} onPress={() => setSel(sel === n ? null : n)} testID={`huddle-${n}`} className="w-[56px] items-center gap-1">
-            <View className={cn('rounded-full', sel === n && 'border-2 border-primary')}><Face name={n} size={44} dim={waits(w, project, n)} /></View>
-            <Text variant="micro" weight="semibold" numberOfLines={1}>@{n.split('-')[0]}</Text>
-            {livesIn(n, project) ? null : <View className="h-1 w-4 rounded-full bg-warning" />}
-          </Pressable>
-        ))}
-        {teams.map((t) =>
-          openTeam === t ? (
-            <View key={t} className="flex-row items-center gap-1.5 rounded-full bg-overlay/[0.08] py-1.5 pl-1.5 pr-1">
-              {teamHere(w, project, t).map((a) => <Pressable key={a} onPress={() => setSel(a)} testID={`huddle-${a}`}><Face name={a} size={36} /></Pressable>)}
-              <Bye label="Dismiss" onPress={() => { act.dismiss(t); setOpenTeam(null); }} testID={`dismiss-${t}`} />
-              <Pressable onPress={() => setOpenTeam(null)} accessibilityLabel="Close the team" className="h-7 w-7 items-center justify-center"><Icon name={I('x-solid')} size={11} tone="subtle" /></Pressable>
-            </View>
-          ) : (
-            <Pressable key={t} onPress={() => setOpenTeam(t)} testID={`huddle-team-${t}`} className="w-[64px] items-center gap-1">
-              <GroupBubble team={t} size={44} members={teamHere(w, project, t)} />
-              <Text variant="micro" weight="semibold" numberOfLines={1}>{t}</Text>
-            </Pressable>
-          ),
-        )}
-        <Pressable onPress={() => setAdding(true)} testID="add-agent" className="w-[56px] items-center gap-1">
-          <View className="h-11 w-11 items-center justify-center rounded-full border border-dashed border-overlay/30"><Icon name={I('plus-solid')} size={15} tone="subtle" /></View>
-          <Text variant="micro" tone="subtle">Add</Text>
-        </Pressable>
-      </ScrollView>
-      {sel && everyone(w, project).includes(sel) ? (
-        <View className="flex-row items-center gap-2.5 rounded-card bg-overlay/[0.06] p-2.5">
-          <Face name={sel} size={32} />
-          <View className="min-w-0 flex-1"><View className="flex-row items-center"><Text variant="body">@{sel}</Text>{livesIn(sel, project) ? null : <Visiting agent={sel} />}</View><Text variant="micro" tone="subtle">{status(sel)}</Text></View>
-          <Bye label={livesIn(sel, project) ? 'Out' : 'Bye'} onPress={() => { act.bye(sel); setSel(null); }} testID="huddle-bye" />
-          <Options label={`@${sel}`} items={[{ key: 'page', label: 'Its projects', icon: I('list-solid'), onSelect: () => setPage(sel) }]} />
-        </View>
-      ) : null}
-      <AddSheet project={project} open={adding} onClose={() => setAdding(false)} />
-      <AgentPage agent={page} onClose={() => setPage(null)} />
-    </>
-  );
-}
-
-// ── 13 · Tree: branches that fold ───────────────────────────────────────────────────────────────────────────────
-
-function Branch({ title, count, icon, children, actions, testID }: { title: string; count: number; icon: string; children: React.ReactNode; actions?: { label: string; onPress: () => void }; testID: string }) {
-  const [open, setOpen] = useState(true);
-  const row = (
-    <SidebarGroupRow
-      seed={title}
-      title={title}
-      subtitle={count ? `${count}` : 'none'}
-      mark={<View className="h-6 w-6 items-center justify-center rounded-md bg-overlay/[0.08]"><Icon name={I(icon)} size={13} tone="icon-strong" /></View>}
-      open={open}
-      onToggle={() => setOpen((x) => !x)}
-      onPress={() => setOpen((x) => !x)}
-    />
-  );
-  return (
-    <View testID={testID}>
-      {actions && count ? <SwipeRow actions={[{ key: 'b', label: actions.label, icon: I('sign-out-solid'), tone: 'danger', onPress: actions.onPress }]}>{row}</SwipeRow> : row}
-      {open ? <View className="ml-3 border-l border-overlay/15 pl-1.5">{children}</View> : null}
-    </View>
-  );
-}
-export function TreeOption({ project }: P) {
-  const w = useWorld();
-  const act = useActions(project);
-  const { toast } = useToast();
-  const [page, setPage] = useState<string | null>(null);
-  const [teamPage, setTeamPage] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const lives = solo(w, project).filter((a) => livesIn(a, project));
-  const visitors = solo(w, project).filter((a) => !livesIn(a, project));
-  const from = [...new Set(visitors.map((a) => homeWord(agentOf(a).home)))];
-  const teams = teamsIn(w, project);
-  return (
-    <>
-      <LineHeader label="Agents" />
-      <Branch title="Lives here" count={lives.length} icon="house-solid" testID="branch-lives">
-        {lives.map((a) => <AgentLine key={a} project={project} agent={a} onOpen={() => setPage(a)} />)}
-      </Branch>
-      <Branch title="Visiting" count={visitors.length} icon="users-solid" testID="branch-visiting" actions={{ label: 'Bye all', onPress: () => act.out(visitors, `${visitors.length} visitors went back`) }}>
-        {from.map((h) => (
-          <View key={h}>
-            <Text variant="micro" tone="subtle" weight="semibold" className="pl-1 pt-1.5">FROM {h.toUpperCase()}</Text>
-            {visitors.filter((a) => homeWord(agentOf(a).home) === h).map((a) => <AgentLine key={a} project={project} agent={a} onOpen={() => setPage(a)} />)}
-          </View>
-        ))}
-      </Branch>
-      <Branch title="Teams" count={teams.length} icon="users-three-solid" testID="branch-teams" actions={{ label: 'Dismiss all', onPress: () => { const undos = teams.map((t) => dismissTeam(project, t)); toast({ title: `${teams.length} teams dismissed`, action: { label: 'Undo', onPress: () => undos.reverse().forEach((u) => u()) } }); } }}>
-        {teams.map((t) => <TeamLine key={t} project={project} team={t} onOpen={() => setTeamPage(t)} onAgent={setPage} />)}
-      </Branch>
-      <AddLine label="Add agent or team" onPress={() => setAdding(true)} testID="add-agent" />
-      <AddSheet project={project} open={adding} onClose={() => setAdding(false)} />
-      <AgentPage agent={page} onClose={() => setPage(null)} />
-      <TeamPage team={teamPage} project={project} onClose={() => setTeamPage(null)} />
-    </>
-  );
-}
-
-// ── 14 · Call in: teams first ───────────────────────────────────────────────────────────────────────────────────
-
-export function CallInOption({ project }: P) {
-  const w = useWorld();
-  const act = useActions(project);
-  const { toast } = useToast();
-  const [page, setPage] = useState<string | null>(null);
-  const [adding, setAdding] = useState<null | 'agents' | 'teams'>(null);
-  const [since] = useState(() => new Map<string, number>());
-  const onJob = teamsIn(w, project);
-  const shelf = TEAMS.filter((t) => !onJob.includes(t.name));
-  const names = solo(w, project);
-  return (
-    <>
-      <LineHeader label="Teams" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 6 }}>
-        {shelf.map((t) => (
-          <Pressable key={t.name} onPress={() => { since.set(t.name, Date.now()); void act.team(t.name); }} testID={`call-${t.name}`} className="w-[72px] items-center gap-1">
-            <GroupBubble team={t.name} size={56} />
-            <Text variant="micro" weight="semibold" numberOfLines={1}>{t.name}</Text>
-            <Text variant="micro" tone="primary-text" weight="semibold">Call in</Text>
-          </Pressable>
-        ))}
-        <Pressable onPress={() => setAdding('teams')} testID="new-team-bubble" className="w-[72px] items-center gap-1">
-          <View className="h-14 w-14 items-center justify-center rounded-full border border-dashed border-overlay/30"><Icon name={I('plus-solid')} size={16} tone="subtle" /></View>
-          <Text variant="micro" tone="subtle">New team</Text>
-        </Pressable>
-      </ScrollView>
-      {onJob.map((t) => (
-        <View key={t} testID={`job-${t}`} className="my-1 flex-row items-center gap-2.5 rounded-card border border-warning/30 bg-warning/[0.07] p-2.5">
-          <GroupBubble team={t} size={36} members={teamHere(w, project, t)} />
-          <View className="min-w-0 flex-1">
-            <Text variant="body" weight="semibold">{t}</Text>
-            <View className="flex-row items-center gap-1"><StatusDot tone="warning" size={7} pulse /><Text variant="micro" tone="subtle">on the job · {Math.max(1, Math.round((Date.now() - (since.get(t) ?? Date.now())) / 60000))} min</Text></View>
-          </View>
-          <Button label="Done" size="sm" variant="primary" icon={I('heart-solid')} onPress={() => { act.dismiss(t, `Thanks, ${t}`); toast({ title: `${t} dismissed` }); }} testID={`done-${t}`} />
-        </View>
-      ))}
-      <LineHeader label="Agents" />
-      {names.length ? null : <SettingLine faint mark={<View className="h-7 w-7 rounded-full border border-dashed border-overlay/30" />} title="No agents" testID="no-agents" />}
-      {names.map((n) => <AgentLine key={n} project={project} agent={n} onOpen={() => setPage(n)} />)}
-      <AddLine label="Add agent" onPress={() => setAdding('agents')} testID="add-agent" />
-      <AddSheet key={adding ?? 'x'} project={project} open={!!adding} start={adding ?? 'agents'} onClose={() => setAdding(null)} />
-      <AgentPage agent={page} onClose={() => setPage(null)} />
-    </>
-  );
-}
-
-// ── 15 · Homes: where each lives, nearby first ──────────────────────────────────────────────────────────────────
-
-export function HomesOption({ project }: P) {
-  const w = useWorld();
-  const [page, setPage] = useState<string | null>(null);
-  const [teamPage, setTeamPage] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const org = ORG_OF[project];
-  const near = (h: Home) => (!h ? 2 : 'project' in h ? (h.project === project ? 0 : ORG_OF[h.project] === org ? 1 : 3) : h.org === org ? 1 : 3);
-  const names = solo(w, project);
-  const groups: [string, string[]][] = [
-    ['Lives here', names.filter((a) => near(agentOf(a).home) === 0)],
-    [`From ${org}`, names.filter((a) => near(agentOf(a).home) === 1)],
-    ['No home', names.filter((a) => near(agentOf(a).home) === 2)],
-    ['From elsewhere', names.filter((a) => near(agentOf(a).home) === 3)],
-  ];
-  const teams = teamsIn(w, project);
-  return (
-    <>
-      <LineHeader label="Agents" trailing={<View className="flex-row items-center gap-1"><HomeMark home={{ org }} size={14} /><Text variant="micro" tone="subtle">{org}</Text></View>} />
-      {names.length || teams.length ? null : <SettingLine faint mark={<View className="h-7 w-7 rounded-full border border-dashed border-overlay/30" />} title="No agents" testID="no-agents" />}
-      {groups.filter(([, l]) => l.length).map(([label, l]) => (
-        <View key={label}>
-          <Text variant="micro" tone="subtle" weight="semibold" className="pl-1 pt-2">{label.toUpperCase()}</Text>
-          {l.map((a) => <AgentLine key={a} project={project} agent={a} onOpen={() => setPage(a)} />)}
-        </View>
-      ))}
-      {teams.length ? <Text variant="micro" tone="subtle" weight="semibold" className="pl-1 pt-2">TEAMS</Text> : null}
-      {teams.map((t) => <TeamLine key={t} project={project} team={t} onOpen={() => setTeamPage(t)} onAgent={setPage} />)}
-      <AddLine label="Add agent or team" onPress={() => setAdding(true)} testID="add-agent" />
-      <AddSheet project={project} open={adding} onClose={() => setAdding(false)} order={near} />
-      <AgentPage agent={page} onClose={() => setPage(null)} />
-      <TeamPage team={teamPage} project={project} onClose={() => setTeamPage(null)} />
-    </>
-  );
-}
-
-export const AGENT_OPTIONS: Record<number, (p: P) => React.ReactElement> = { 1: SwipeOption, 11: OneListOption, 12: HuddleOption, 13: TreeOption, 14: CallInOption, 15: HomesOption };
+/** Round 3's pick (Guy, 2026-12-15): 11 alone; 1, 12–15 are in docs/ROADMAP.md. */
+export const AGENT_OPTIONS: Record<number, (p: P) => React.ReactElement> = { 11: OneListOption };

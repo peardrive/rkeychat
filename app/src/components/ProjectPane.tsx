@@ -21,9 +21,9 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { getApi } from '../api';
 import { rkc } from '../hooks';
-import { AgentMark, Avatar, Button, Dialog, EmptyState, Icon, IconButton, MenuButton, NoticeStrip, Pane, PaneBody, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type MenuItem, type StatusTone } from '../kit';
+import { AgentMark, Avatar, Button, Dialog, DismissPad, EmptyState, OptionsMenu, Icon, IconButton, MenuButton, NoticeStrip, Pane, PaneBody, SegmentedControl, StatusDot, Text, TextField, copyToClipboard, useToast, type MenuItem, type StatusTone } from '../kit';
 import { useStore } from '../store/context';
-import { archivedConvs, convTitle, homeOf, orgOf, removalRole, selectedRoom, thinkingIn } from '../store/selectors';
+import { agentHome, archivedConvs, convTitle, homeOf, orgOf, removalRole, selectedRoom, thinkingIn } from '../store/selectors';
 import { closedNotice } from '../store/removing';
 import { roundsLine } from '../store/budget';
 import { isHere } from '../store/people';
@@ -34,6 +34,7 @@ import { ProjectMembers } from './ProjectMembers';
 import { InviteButton, KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
 import { AddPeerFlow } from './AddPeerFlow';
+import { VisitingTag } from './AgentBits';
 import { useProposalOption } from '../proposals/registry';
 import { AGENT_OPTIONS } from '../proposals/agents/AgentsOptions';
 import { isProject } from '../proposals/agents/world';
@@ -247,13 +248,15 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
             <ProjectAccess topic={room.topic} canAdd={!!room.folder} />
 
             {/* Agents: two lines each, then + Add agent (or, with the agents proposal open, the option shown: docs/PROPOSALS.md) */}
-            {proposal && isProject(room.name) ? React.createElement(AGENT_OPTIONS[proposal] ?? AGENT_OPTIONS[1], { project: room.name }) : (
+            {proposal && isProject(room.name) ? React.createElement(AGENT_OPTIONS[proposal] ?? AGENT_OPTIONS[11], { project: room.name }) : (
               <>
             <LineHeader label="Agents" trailing={agentNames.length ? <IconButton icon="sliders-solid" size="xs" tooltip="Rounds and Auto" accessibilityLabel="Agent settings" onPress={() => setTuning(true)} /> : null} />
             {agentNames.length ? <SilenceStrip topic={room.topic} onSetup={onSetup} className="mb-1.5" /> : null}
             {agentNames.length ? (
               agentNames.map((name) => {
                 const a = agentLine(name);
+                const h = agentHome(state, name, a.seat?.dir);
+                const visiting = h !== null && h !== room.topic;
                 return (
                   <SettingLine
                     key={name}
@@ -268,24 +271,28 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
                         </View>
                       </View>
                     }
-                    title={`@${name}`}
+                    title={
+                      <View className="min-w-0 flex-row items-center">
+                        <Text variant="body" numberOfLines={1} className="shrink">@{name}</Text>
+                        {visiting ? <VisitingTag home={h} homeName={h === 'none' ? null : state.rooms[h]?.name} /> : null}
+                      </View>
+                    }
                     detail={[a.where, a.engine, stateWord[a.st]].filter(Boolean).join(' · ')}
                     trailing={
-                      <MenuButton
-                        icon="more"
-                        size="xs"
-                        variant="ghost"
-                        align="right"
-                        width={230}
-                        accessibilityLabel={`More about @${name}`}
-                        items={[
-                          { key: 'profile', label: 'Open profile', icon: 'robot', onSelect: () => onOpenProfile(name) },
-                          ...(a.seat?.bridge === 'claude'
-                            ? [{ key: 'via', label: a.seat.via === 'cli' ? 'Run it through ACP' : 'Run it through the CLI', icon: 'refresh' as const, onSelect: () => void actions.setSeatVia(name, a.seat?.via === 'cli' ? 'acp' : 'cli').catch(failed('Could not change the bridge')) }]
-                            : []),
-                          ...(room.owner ? [{ key: 'remove', label: `Remove from ${room.name}`, icon: 'close' as const, danger: true, onSelect: () => void removeAgent(name) }] : []),
-                        ]}
-                      />
+                      <View className="flex-row items-center gap-2">
+                        {/* Dismiss in sight, a quick tap (Guy, 2026-12-15); the pad holds the rest */}
+                        {room.owner ? <DismissPad onPress={() => void removeAgent(name)} accessibilityLabel={`Dismiss @${name}`} testID={`dismiss-${name}`} /> : null}
+                        <OptionsMenu
+                          accessibilityLabel={`More about @${name}`}
+                          width={230}
+                          items={[
+                            { key: 'profile', label: 'Its projects', icon: 'robot', onSelect: () => onOpenProfile(name) },
+                            ...(a.seat?.bridge === 'claude'
+                              ? [{ key: 'via', label: a.seat.via === 'cli' ? 'Run it through ACP' : 'Run it through the CLI', icon: 'refresh' as const, onSelect: () => void actions.setSeatVia(name, a.seat?.via === 'cli' ? 'acp' : 'cli').catch(failed('Could not change the bridge')) }]
+                              : []),
+                          ]}
+                        />
+                      </View>
                     }
                   />
                 );
