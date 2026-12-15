@@ -7,6 +7,21 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **My agents, in and out of any project in one step** (2026-12-14, Guy, after finding 15 agents of other projects in
+  Library: "I control the bots. The bots are mine. Like I should just be able to easily in one step remove them or
+  add them to a room without any complication or hesitation. That is kind of fundamental"). Any device of the
+  account with a signing key does it. Wanted:
+  1. **Slide left on an agent** (in a project's Agents, anywhere an agent is listed): its options, among them Remove
+     from this project, at once.
+  2. **The agent's page starts with its projects**: a plain list of the projects and conversations it is in, each
+     with sign out; then "Add to a project" (or a conversation): pick from the list and the same agent is signed in
+     there too.
+  3. The use: one agent per project, named for it; another agent brought in explicitly for a job (a PearKit agent
+     into a project to align a proposal with PearKit), then sent back out, still in its own project.
+  Today: Remove is in each project's ⋯ menu on an agent row (4febf0b) and Add agent can bring an agent from
+  another project; there is no per-agent list of its projects and no slide.
+  The cause of the 15 (fixed 93fceb4): 12-13's adoption signed every agent of the MacBook into three drafts.
+
 - **Project settings, one line each; agents first** (2026-12-13, phone note 2026-12-13T20-30-48, 18 min, from
   MovieRoom's settings). Guy: "the project should just always have an agent", "crazy minimal ... after the prompt ...
   two lines worth of stuff", "it literally might not even need to scroll at all". What he asked for, top to bottom:
