@@ -24,8 +24,7 @@ import { bumpEmoji, readEmojiCounts, saveEmojiCounts, topEmoji } from '../store/
 import { collapseActivity, inThread, mergeThread, pairAsks, toChatMessage } from '../store/mapping';
 import { convKey } from '../store/reducer';
 import { convTitle, selectedConv, selectedRoom, selectedThread, thinkingIn } from '../store/selectors';
-import { useProposalOption } from '../proposals/registry';
-import { MentionLayer, MentionsProvider, useShowChat } from '../proposals/mentions/Mentions';
+import { MentionLayer, MentionsProvider } from './Mentions';
 import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
 import { DebugButton } from './DebugButton';
@@ -70,9 +69,6 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   const keyboard = useKeyboardOpen();
 
   const [draft, setDraft] = useState('');
-  // the mentions proposal (docs/PROPOSALS.md): the @ list over the field and the names in the messages, on the dev page only
-  const mentions = useProposalOption('mentions');
-  const mentionSend = useRef<((t: string) => string) | null>(null);
   const [sending, setSending] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -91,8 +87,6 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
     setDraft(t);
     if (key) drafts.current[key] = t;
   };
-
-  useShowChat(!!mentions, onTab);
 
   const activity = key ? state.activity[key] : undefined;
   // Files that wait for a touch (this device's rule keeps the big ones, Settings › Downloads): which were asked for
@@ -176,7 +170,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   };
 
   const send = async () => {
-    const text = mentionSend.current && draft.trim() ? mentionSend.current(draft) : draft;
+    const text = draft;
     if (!topic || !convId || !text.trim()) return;
     setSending(true);
     const body = reply?.quote ? `> ${reply.quote.replace(/\n/g, '\n> ')}\n\n${text}` : text;
@@ -327,9 +321,9 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
           <ActivityIndicator />
         </View>
       ) : (
-        // with the mentions proposal open, the proposal bar floats here: the list stops above it, so the last message can be tapped
-        <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'} style={mentions && phone ? { paddingBottom: 52 } : undefined}>
-          <MentionsProvider option={mentions} project={room?.name ?? ''} onOpenProfile={onOpenProfile}>
+        <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}>
+          {/* names in the messages are buttons (Mentions.tsx) */}
+          <MentionsProvider topic={topic} onOpenProfile={onOpenProfile}>
           <MessageLinks describe={links.describe}>
           <MessageList
             look="bubbles"
@@ -431,7 +425,8 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             ) : null}
           </View>
           ) : null}
-          {mentions && room ? <MentionLayer option={mentions} project={room.name} draft={draft} setDraft={changeDraft} inputRef={composerRef} sendHook={mentionSend} /> : null}
+          {/* the @ list over the field, and the gold @ of mentions of you elsewhere (Mentions.tsx) */}
+          {topic ? <MentionLayer topic={topic} draft={draft} setDraft={changeDraft} inputRef={composerRef} /> : null}
           <Composer
             ref={composerRef}
             value={draft}
