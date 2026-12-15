@@ -323,11 +323,13 @@ const proposalRooms = AGENTS_PROPOSAL
       ['Library', 'library', 'Our books and papers: what is read, what to read next.'],
       ['MovieRoom', 'movieroom', 'MovieRoom by Anjou: the app, its design and its releases.'],
       ['Pearkit Studio', 'pearkit', 'The shared library of pieces every app uses.'],
+      ['Marketing', 'marketing', 'How Anjou\'s apps are found: the words, the pictures, where they go.'],
       ['House Manager', 'house-manager', 'The house: repairs, bills, who to call.'],
       ['Musings', 'musings', 'Notes and half-thoughts.'],
     ] as const).map(([name, agent, charter], i) =>
       room({
         name,
+        org: name === 'House Manager' || name === 'Musings' ? 'Home' : 'Anjou',
         folder: `/Users/me/rKeyChat/${slug(name)}`,
         seats: [{ name: agent, bridge: 'claude', via: 'acp', dir: `/Users/me/rKeyChat/${slug(name)}` }],
         charter,

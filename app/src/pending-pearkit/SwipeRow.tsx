@@ -27,7 +27,7 @@ export interface SwipeRowProps {
   children: React.ReactNode;
   /** Off: the row is drawn as it is (a pointer device, a row with nothing to do). */
   disabled?: boolean;
-  /** Width of one action, in px. Default 68. */
+  /** Width of one action, in px. Default 56. */
   actionWidth?: number;
   className?: string;
 }
@@ -35,7 +35,7 @@ export interface SwipeRowProps {
 // the open row's close, so that opening another closes it
 let closeOpen: (() => void) | null = null;
 
-export function SwipeRow({ actions, children, disabled, actionWidth = 68, className }: SwipeRowProps) {
+export function SwipeRow({ actions, children, disabled, actionWidth = 56, className }: SwipeRowProps) {
   const width = actions.length * actionWidth;
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -135,11 +135,17 @@ export function SwipeRow({ actions, children, disabled, actionWidth = 68, classN
                   close();
                   a.onPress(e);
                 }}
-                className={cn('h-full items-center justify-center gap-0.5', a.tone === 'danger' ? 'bg-danger active:bg-danger/80' : 'bg-overlay/10 active:bg-overlay/20')}
+                className="h-full items-center justify-center gap-1"
                 style={{ width: actionWidth }}
               >
-                {a.icon ? <Icon name={a.icon} size={16} tone={a.tone === 'danger' ? 'danger-foreground' : 'foreground'} /> : null}
-                <Text variant="micro" weight="semibold" tone={a.tone === 'danger' ? 'danger-foreground' : 'foreground'} numberOfLines={1}>
+                {/* PearKit's embossed round pad (the dock's, the icon tabs'): small, quiet; red only for what removes */}
+                <View
+                  className={cn('h-8 w-8 items-center justify-center rounded-full', a.tone === 'danger' ? 'bg-danger' : 'bg-overlay/[0.09]')}
+                  style={{ boxShadow: a.tone === 'danger' ? 'inset 0px 1px 1.5px rgba(255,255,255,0.3), inset 0px -1px 1.5px rgba(0,0,0,0.3), 0px 1px 2px rgba(0,0,0,0.25)' : 'inset 0px 1px 1.5px rgba(255,255,255,0.1), inset 0px -1px 1.5px rgba(0,0,0,0.22), 0px 1px 2px rgba(0,0,0,0.2)' } as never}
+                >
+                  {a.icon ? <Icon name={a.icon} size={14} tone={a.tone === 'danger' ? 'danger-foreground' : 'icon-strong'} /> : null}
+                </View>
+                <Text variant="micro" tone={a.tone === 'danger' ? 'danger' : 'subtle'} numberOfLines={1} style={{ fontSize: 10 }}>
                   {a.label}
                 </Text>
               </Pressable>
