@@ -44,19 +44,22 @@ export const PROPOSALS: Proposal[] = [
     title: 'Your agents, in and out',
     asked: 'Guy, 2026-12-14: "I control the bots. The bots are mine ... in one step remove them or add them to a room"',
     where: 'Home › a project › its settings › Agents',
+    // round 2 (2026-12-14): Guy took 1 ("with some caveats") and asked for five more, on how agents relate to the work.
+    // Round 1's 2 Switches, 3 Board, 4 Party, 5 Web are recorded in docs/ROADMAP.md and left the code.
     examples: [
-      { n: 1, title: 'Library is a mess', task: 'Library holds four agents of other projects. Back to @library alone.' },
-      { n: 2, title: 'Borrow PearKit', task: 'In MovieRoom: bring @pearkit in to check a proposal.' },
-      { n: 3, title: 'Send it back', task: '@pearkit is visiting MovieRoom. Thank it and take it out.' },
-      { n: 4, title: 'Two projects', task: 'Put @house-manager into Musings as well, for good.' },
-      { n: 5, title: 'Asleep', task: 'The MacBook sleeps. Bring @movieroom into Library; take @musings out of House Manager.' },
+      { n: 1, title: 'Library is a mess', task: 'Library holds four agents of other projects. Back to one.' },
+      { n: 2, title: 'Borrow PearKit', task: 'In MovieRoom: bring @pearkit in for a proposal, then out again.' },
+      { n: 3, title: 'No agent at all', task: 'Musings is just your own notes: take its agent out, it stays a project.' },
+      { n: 4, title: 'Red team everywhere', task: '@red-team, with no project of its own, into every Anjou project.' },
+      { n: 5, title: 'Asleep', task: 'The MacBook sleeps. Bring @library into House Manager; take @musings out of it.' },
     ],
     options: [
-      { n: 1, name: 'Swipe', kind: 'familiar', from: 'iOS Mail, Messages', why: 'Slide an agent left for its projects or to send it back. Select takes several out at once. The ⋯ does the same for those who never swipe.' },
-      { n: 2, name: 'Switches', kind: 'analogue', from: 'Spotify "Add to playlist", AirDrop', why: 'Tap an agent: every project with a switch. That sheet is the agent page. A project with visitors offers "Only its own agent".' },
-      { n: 3, name: 'Board', kind: 'creative', from: 'Trello, the iOS Home Screen', why: 'All projects as cards with their agents on them. Drag a face onto a card, or off to the red zone. Tap, then tap, does the same.', newPiece: 'DragFace' },
-      { n: 4, name: 'Party', kind: 'creative', from: 'Game party and summon screens', why: 'Home agents wear a green ribbon, guests a gold one. Summon into an empty slot; "Thanks, send back" flies a guest home.', newPiece: 'PartySlot' },
-      { n: 5, name: 'Web', kind: 'creative', from: "Tailscale's map, mind maps", why: 'Agents on the left, projects on the right, a line for each. Tap an agent, then a project, to draw or cut a line.', newPiece: 'LinkWeb' },
+      { n: 1, name: 'Swipe', kind: 'familiar', from: 'iOS Mail · your pick, with your changes', why: 'Any agent can go, its own project\'s too; a project may have none. Small round swipe buttons. No home or visiting: an agent is just in the projects it is in.' },
+      { n: 6, name: 'Voices', kind: 'analogue', from: 'Slack channels and their apps · a project speaks', why: 'Projects first: every agent is a project\'s voice. Inviting one brings that project into the room; a stand-alone agent asks for a project to belong to.' },
+      { n: 7, name: 'Contacts', kind: 'analogue', from: 'Your phone\'s contacts · people with a job', why: 'Agents stand alone, like people, each with a role. A project has members; you add an agent like adding a person. Its card lists its projects.' },
+      { n: 8, name: 'Voice + guests', kind: 'creative', from: 'A podcast: the host and the guests', why: 'Both at once. Each project has one voice (or none) and guests with roles. A guest can be on every show.' },
+      { n: 9, name: 'Crew', kind: 'creative', from: 'XCOM, Mass Effect: the crew and the missions', why: 'Agents are your crew, each with a class. Projects are missions. The crew room shows who is on which mission; tap to assign.', newPiece: 'CrewCard' },
+      { n: 10, name: 'Staff', kind: 'creative', from: 'An org chart · Slack workspace apps', why: 'Agents belong to an organization. "Always here" puts one in all of its projects, the ones you make later too; any project can still add or drop one.' },
     ],
   },
 ];

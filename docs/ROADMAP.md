@@ -24,6 +24,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Proposed 2026-12-14 (docs/PROPOSALS.md, the first proposal built that way): `?proposal=agents` on the dev page, in
   project settings › Agents: 1 Swipe (iOS Mail), 2 Switches (Spotify "Add to playlist"), 3 Board (Trello; drag), 4
   Party (game party and summon screens), 5 Web (Tailscale's map). Five examples in the bar. Waiting for the pick.
+  **Picked 2026-12-14: 1 Swipe**, with Guy's changes: any agent can be taken out, its own project's too, and a project
+  may have none ("there just is one by default unless the user turns that setting off ... it can just be a stream of
+  posts"); the swipe buttons smaller and in PearKit's newer look (SwipeRow: small embossed round pads); no "visiting"
+  or "send back" until the next question is settled. 2 Switches, 3 Board, 4 Party, 5 Web left the code (their
+  why: docs/design/agents-in-and-out-options.html).
+  **Round 2, the open question** (Guy: "I can't decide if ... the agent should live on its own like a person with a
+  particular role ... But I keep gravitating back to projects first, agents made as the project voice"): 6 Voices
+  (every agent a project's voice), 7 Contacts (agents stand alone with roles, like people), 8 Voice + guests (one
+  voice per project, guests with roles, a guest on every show), 9 Crew (XCOM: crew with classes, projects as
+  missions), 10 Staff (agents belong to an organization; "always here" in all its projects). Examples: Library's
+  mess, borrow PearKit, a project with no agent, @red-team everywhere, the MacBook asleep. Waiting for the pick.
+  Still to build whatever is picked: a setting "a new project gets an agent" (on by default).
 
 - **Project settings, one line each; agents first** (2026-12-13, phone note 2026-12-13T20-30-48, 18 min, from
   MovieRoom's settings). Guy: "the project should just always have an agent", "crazy minimal ... after the prompt ...
