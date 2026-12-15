@@ -27,7 +27,7 @@ import { Text } from '../../../../pearkit--projects-shell/src/components/Text/Te
 import { SelectionReply } from '../../../../pearkit--projects-shell/src/components/Chat/SelectionReply';
 // the staged one: a file that is not on this device says "Not downloaded" (./Attachments.tsx)
 import { Attachments } from './Attachments';
-import { MarkdownText } from '../../../../pearkit--projects-shell/src/components/MarkdownText/MarkdownText';
+import { MarkdownText } from './MarkdownText';
 import { messageTime } from '../../../../pearkit--projects-shell/src/components/Chat/chatLogic';
 import { QUICK_REACTIONS, type ChatAttachment, type ChatAuthor, type ChatMessage } from '../../../../pearkit--projects-shell/src/components/Chat/types';
 import { AgentMark } from './AgentMark';
@@ -117,9 +117,10 @@ export function MessageRow({
   // the words with their bare addresses made links, and the space links among them, each drawn as a block below
   const words = useMemo(() => linkify(m.text ?? ''), [m.text]);
   const describe = useDescribeLink();
-  // names drawn as names, when the app gives a way (the mentions proposal); otherwise the words as before
+  // names drawn as names, when the app gives a way (MentionTextContext); otherwise the words as before
   const mention = useContext(MentionTextContext);
-  const named = useMemo(() => (mention && !m.redacted && !m.system ? mention(m.text ?? '', !!mine) : null), [mention, m.text, m.redacted, m.system, mine]);
+  // each run of plain words between the marks: a name in it becomes a button, the formatting around it stays
+  const renderText = useMemo(() => (mention && !m.redacted && !m.system ? (t: string) => mention(t, !!mine) ?? t : undefined), [mention, m.redacted, m.system, mine]);
   const spaces = useMemo(() => (describe && !m.redacted && !m.system ? spaceLinks(m.text ?? '') : []), [describe, m.text, m.redacted, m.system]);
 
   // The icons go away as soon as the person is doing something else: a press that ends anywhere outside this
@@ -224,7 +225,7 @@ export function MessageRow({
           </Text>
         ) : (
           // The words as Markdown: bold, code, lists, a fenced block, links. A pending row is lighter as a whole.
-          named ?? <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} />
+          <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} renderText={renderText} />
         )}
       </Pressable>
       ) : null}

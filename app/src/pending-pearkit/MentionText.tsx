@@ -2,8 +2,9 @@
  * Names in a message (staged for PearKit; the mentions proposal, Guy 2026-12-15: "a clear change in color or
  * boldness or style ... Maybe have the name an actual button PearKit style in the middle of the message").
  *
- * - `MentionTextContext`: a message row asks it for the words drawn with their names; without a provider (or when it
- *   answers null) the row draws its words as before. The app decides what a name is and what a press does.
+ * - `MentionTextContext`: a message row asks it for each run of plain words (between the Markdown marks) drawn with
+ *   their names; without a provider (or when it answers null) the words stay as they are. The app decides what a
+ *   name is and what a press does.
  * - `MentionPill`: one name inside a line of words. Looks: `pill` (a small embossed button), `ink` (bold, the brand
  *   colour), `mark` (a highlighter behind the name), `face` (the face, then the name). `self` is the reader's own name,
  *   in gold. It sits in the line like a word and wraps with it.

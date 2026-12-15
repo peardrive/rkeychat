@@ -59,26 +59,6 @@ export const PROPOSALS: Proposal[] = [
       { n: 11, name: 'One list', kind: 'familiar', from: 'Your pick, 2026-12-15', why: 'Picked: agents and teams in one list, Dismiss (the bold wave) in sight on each, a tap opens the page. Built for agents; teams wait for the daemon.', newPiece: 'GroupBubble, DismissPad' },
     ],
   },
-  {
-    id: 'mentions',
-    title: 'Mentions: @ people, agents, teams',
-    asked: 'Guy, 2026-12-15: "the obvious pop up list when you hit the @ symbol ... a simple and instant search filter ... Maybe have the name an actual button PearKit style in the middle of the message"',
-    where: 'Home › a project › the chat: the field, and the messages',
-    examples: [
-      { n: 1, title: 'A crowded room', task: 'MovieRoom: five people, three agents, a team. Find Maya with two letters; ask @movieroom.' },
-      { n: 2, title: 'Only you', task: 'Musings has nobody else. Call @musings in from the @ list.' },
-      { n: 3, title: 'Not here, asleep', task: 'In Library, name @house-manager: not here, its MacBook asleep. It comes when it wakes.' },
-      { n: 4, title: 'Name a team', task: 'In MovieRoom, @launch-crew: the team comes in, its three agents answer.' },
-      { n: 5, title: 'You were mentioned', task: 'Three mentions of you in other projects. Find them from here.' },
-    ],
-    options: [
-      { n: 1, name: 'Your words', kind: 'familiar', from: 'Your description: iMessage and Slack\'s @ list', why: 'The @ opens who is here, filtered as you type; agents not here come after, as visitors. In the message the name is a small embossed button.', newPiece: 'MentionPill' },
-      { n: 2, name: 'Slack', kind: 'analogue', from: 'Slack, Discord', why: 'Sections (here, bring in, everyone), Tab to finish, # for a project. Names are highlighted; your own in gold.' },
-      { n: 3, name: 'Party', kind: 'creative', from: "A game's party screen: faces you call in", why: 'The @ opens a strip of faces: the party here, then who can be called in. In the message a name keeps its face.' },
-      { n: 4, name: 'Addressed', kind: 'creative', from: 'A letter: the To on the envelope', why: 'Who you name goes on the envelope above the field, and only they answer. The message shows its To in front.' },
-      { n: 5, name: 'Pings', kind: 'creative', from: "Apex Legends' pings: live, seen at a glance", why: 'Each name shows if it is awake or answering right now. Mentions of you elsewhere wait in a gold @ by the field.' },
-    ],
-  },
 ];
 
 const KEY = 'rkc.proposal';

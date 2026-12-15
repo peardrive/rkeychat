@@ -20,7 +20,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   dismiss, mention), 2 Slack (sections, @here/@agents, Tab, #project), 3 Party (a strip of faces, "Call in →"),
   4 Addressed (a To strip above the field; only those named answer), 5 Pings (live awake/answering dots on names, a
   gold @ badge for mentions of you elsewhere). Examples: a crowded MovieRoom, only you, @house-manager asleep and not
-  here, @launch-crew, you were mentioned. New pieces: MentionPill, the bold at and hash icons. Waiting for the pick.
+  here, @launch-crew, you were mentioned. New pieces: MentionPill, the bold at and hash icons.
+  **Picked 2026-12-15** (Guy: "Let's go with 1 and the gold tag for my own mentions"; on the visitor line: "It
+  should say 'not here, joins as a visitor' and it requires a second confirmation that we can invite the agent
+  @mentioned into @project"). Built in the real chat (`app/src/components/Mentions.tsx`): the @ list of who is in
+  the project (people, then agents), filtered at once; "Not here, joins as a visitor" lists your agents on each
+  computer (the project's owner only), and picking one asks "Invite @x into Project?" before anything happens;
+  names in a message are embossed pills inside the formatted words (PearKit's MarkdownText staged with
+  `renderText`, `pending-pearkit/MarkdownText.tsx`), your own gold; a tap opens a card (its page, Mention, Invite);
+  the gold @ by the field counts mentions of you not read yet elsewhere and takes you there. Declined from the
+  proposal, kept here: 2's sections, @here/@agents and #project; 3's faces; 4's "only those named answer" (worth a
+  setting later); 5's live awake/answering dots. Teams in the list wait for teams in the daemon. The proposal's
+  code left with the pick.
 
 - **My agents, in and out of any project in one step** (2026-12-14, Guy, after finding 15 agents of other projects in
   Library: "I control the bots. The bots are mine. Like I should just be able to easily in one step remove them or

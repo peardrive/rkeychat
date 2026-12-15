@@ -4,7 +4,6 @@
  */
 import { ApiError, type Api } from '../api';
 import { openProposal } from '../proposals/registry';
-import { agentKeys as mentionAgents, homeWord as mentionHome, messageSent, whoOf as mentionWho } from '../proposals/mentions/world';
 import { currentScene } from './scene';
 import type { EventHandlers, EventSink } from '../events';
 import type { AccountInfo, KeyMove, MovePlan, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, FoundAgent, Silence, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
@@ -85,7 +84,7 @@ const DEVICES: Device[] =
             ? [{ ...thePhone, ref: HERE, here: true, canHost: false, key: true }, { ref: lostMac.ref, name: LOST_MAC, online: true, here: false, agents: ['peardrive', 'pearcast', 'house-manager'] }, theMini, theZorin]
         : [
             { ref: HERE, name: DEVICE, online: true, here: true, canHost: !TOUCH, key: true },
-            { ref: 'rkey:macbook', name: 'macbook', online: true, here: false },
+            { ref: 'rkey:macbook', name: 'macbook', online: true, here: false, agents: ['house-manager', 'library'] },
             theZorin,
           ];
 let workspace = '/Users/guy/rKeyChat';
@@ -339,38 +338,7 @@ const proposalRooms = AGENTS_PROPOSAL
       }),
     )
   : null;
-// the mentions proposal (docs/PROPOSALS.md): its projects, who is in each, and talk with names in it
-const MENTIONS_PROPOSAL = openProposal()?.id === 'mentions';
-if (MENTIONS_PROPOSAL) for (const a of mentionAgents) AGENT_NAMES.add(a);
-const mentionRooms = MENTIONS_PROPOSAL
-  ? ([
-      ['MovieRoom', 'movieroom', [
-        ['jeffrey', '@movieroom can you check the trailer cut against the script?'],
-        ['movieroom', 'Checked. Two shots run long. @marketing wants the poster by Friday.'],
-        ['amir', '@guy are we still on for the review at four?'],
-        ['marketing', 'Poster draft is in. @maya the colours are yours to call.'],
-      ]],
-      ['Library', 'library', [['jeffrey', 'Which edition for the shelf, @library?'], ['library', 'The 2019 one: it has the index. #musings has your notes on it.']]],
-      ['Musings', null, [['guy', 'Half a thought about the shelf.']]],
-      ['House Manager', 'house-manager', [['house-manager', 'The boiler man moved to Friday.']]],
-      ['Marketing', 'marketing', [['marketing', 'Draft is up.']]],
-      ['Pearkit Studio', 'pearkit', [['pearkit', 'The pill has its emboss now.']]],
-    ] as const).map(([name, agent, talk], i) => {
-      const r = room({
-        name,
-        org: name === 'House Manager' || name === 'Musings' ? 'Home' : 'Anjou',
-        folder: `/Users/guy/rKeyChat/${slug(name)}`,
-        seats: agent ? [{ name: agent, bridge: 'claude', via: 'acp', dir: `/Users/guy/rKeyChat/${slug(name)}` }] : [],
-        charter: '',
-        convs: [{ conv: 'main', title: 'General', created: min(9000 - i) }],
-        log: talk.map(([who, text], j) => msg(who, text, min(90 - j * 6 + i), 'main')),
-      });
-      if (name === 'MovieRoom') r.participants.push(...['amir', 'sam', 'maya'].map((n) => ({ name: n, role: 'human' as const, online: n !== 'sam', local: false })));
-      if (name === 'Musings') r.participants = r.participants.filter((p) => p.name === ME);
-      return r;
-    })
-  : null;
-const rooms = new Map<string, MockRoom>((mentionRooms ?? proposalRooms ?? [peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
+const rooms = new Map<string, MockRoom>((proposalRooms ?? [peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
 // (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
 const roomsBefore = [...rooms.values()];
 if (currentScene() === 'macbook') rooms.clear();
@@ -944,13 +912,6 @@ export const mockApi: Api = {
       emit('record', { topic: r.topic, rec: m });
       pushConvs(r);
     }, 60);
-    if (MENTIONS_PROPOSAL) {
-      const { answer, came } = messageSent(r.name, text);
-      void (async () => {
-        for (const a of answer) await reply(r, conv || 'main', came.includes(a) || came.some((t) => mentionWho(t)?.members?.includes(a)) ? `Here, visiting${mentionWho(a)?.home ? ` from ${mentionHome(mentionWho(a)!.home!)}` : ''}. On it, @${as}.` : `On it, @${as}.`, a);
-      })();
-      return m;
-    }
     if (!r.silence && (/@\w+/.test(text) || r.seats.length)) void reply(r, conv || 'main', `On it. (mock reply to: "${text.slice(0, 60)}")\n\nThis is **Markdown**: a list,\n\n- one\n- two\n\nand \`code\`.`);
     return m;
   },
