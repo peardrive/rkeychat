@@ -8,6 +8,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { Icon, Text, Toggle, cn } from '../kit';
 import { openProposalPage, proposalById, setExample, setOption, useProposal } from './registry';
 import { isAsleep, resetWorld, setAsleep, useWorld } from './agents/world';
+import { resetMentions } from './mentions/world';
 
 const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(22px) saturate(1.5)', WebkitBackdropFilter: 'blur(22px) saturate(1.5)' } as object) : {};
 
@@ -15,11 +16,12 @@ const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(22px) saturate(1.
 let goTo: ((project: string) => void) | null = null;
 export const setProposalNavigator = (f: ((project: string) => void) | null) => (goTo = f);
 
-const EXAMPLE_PROJECT: Record<string, Record<number, string>> = { agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' } };
+const EXAMPLE_PROJECT: Record<string, Record<number, string>> = { agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' }, mentions: { 1: 'MovieRoom', 2: 'Musings', 3: 'Library', 4: 'MovieRoom', 5: 'MovieRoom' } };
 
 export function runExample(id: string, n: number) {
   setExample(n);
   if (id === 'agents') resetWorld(n);
+  if (id === 'mentions') resetMentions(n);
   const p = EXAMPLE_PROJECT[id]?.[n];
   if (p) goTo?.(p);
 }

@@ -191,3 +191,7 @@ export type { StartTile, StartTilesProps } from './pending-pearkit/StartTiles';
 export { QRScanner } from './pending-pearkit/QRScanner';
 export type { QRCameraPermission, QRCameraProps, QRScannerProps } from './pending-pearkit/QRScanner';
 export { WebQRCamera, hasWebCamera, useWebQRCamera } from './pending-pearkit/WebQRCamera';
+// 2026-12-15: names in a message (the mentions proposal): the row asks MentionTextContext for its words drawn with
+// their names; MentionPill is one name in a line (pill, ink, mark, face).
+export { MentionPill, MentionTextContext } from './pending-pearkit/MentionText';
+export type { MentionLook, MentionPillProps, MentionRender } from './pending-pearkit/MentionText';
