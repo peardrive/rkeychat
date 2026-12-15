@@ -622,6 +622,23 @@ export class App extends EventEmitter {
     }))
   }
 
+  // One agent across every project this device is in (Guy, 2026-12-15: "the projects they are a part of"): where it
+  // is a member now, and its home: the project whose folder it works in, 'none' for an agent with a folder of its own
+  // (workspace/agents/<name>), or, for an agent of another computer, the project named after it (agents are named
+  // after their project); null when that cannot be told.
+  agentWhere (name) {
+    name = String(name ?? '')
+    const slug = (s) => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+    const rooms = [...this.rooms.values()].map(({ room }) => room)
+    const dir = this.cfg.participants[name]?.role === 'agent' ? (this.cfg.participants[name].bridge?.dir ?? null) : null
+    let home = null
+    if (dir) home = isAgentHome(dir, name) ? 'none' : (rooms.find((r) => r.cfg.folder === dir)?.topic ?? null)
+    if (!home) home = rooms.find((r) => slug(r.cfg.name) === name)?.topic ?? null
+    const device = this.cfg.participants[name] ? this.cfg.deviceName : (this.devices().find((d) => d.agents?.includes(name))?.name ?? null)
+    const inRooms = rooms.filter((r) => r.participantsList().some((p) => p.name === name && p.role === 'agent' && p.status === 'active'))
+    return { name, home, device, local: !!dir, rooms: inRooms.map((r) => ({ name: r.cfg.name, topic: r.topic })) }
+  }
+
   find (key) {
     if (!key) return this.rooms.values().next().value ?? null
     return this.rooms.get(key) ?? [...this.rooms.values()].find((r) => r.room.cfg.name === key) ?? null
