@@ -14,9 +14,9 @@
 //
 // These three lines are written by `node scripts/release-key.mjs` (make, make --backup, channel), which prints
 // and stores only the public half. Null until Guy has run it: a copy with no key baked in accepts no release.
-export const RELEASE_KEY = null
-export const RELEASE_BACKUP_KEY = null
-export const CHANNEL_LINK = null
+export const RELEASE_KEY = 'ed25519:15e5c0e6ebc0bf9e0421cd226a4e42b83885a983a5d4c61621a5d793b2380c45'
+export const RELEASE_BACKUP_KEY = 'ed25519:193031122b4db43e4e9c04a5216a6b2a9f51def036a11b55e7b532402e79315a'
+export const CHANNEL_LINK = 'pearcore://noBno69c9eCEBSjQjUCG4R1DHaFNkt6A4qZNg3mQwdDaaujuPWFLhYv6JwGPLrMkFVquBde3EAtbNxCDN68gXKzX9PPcSxaq8rJ63NuUDQVFbikTQ7dJwKd94QT1YajfocuFtPgJmv91LKy7bye'
 
 export const RELEASE_KEYS = Object.freeze([RELEASE_KEY, RELEASE_BACKUP_KEY].filter(Boolean))
 
