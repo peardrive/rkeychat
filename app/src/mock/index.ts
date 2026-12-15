@@ -3,6 +3,7 @@
  * messages, one agent mid-turn. Simulated latency; a reply arrives a few seconds after each send.
  */
 import { ApiError, type Api } from '../api';
+import { openProposal } from '../proposals/registry';
 import { currentScene } from './scene';
 import type { EventHandlers, EventSink } from '../events';
 import type { AccountInfo, KeyMove, MovePlan, Gone, Grant, AgentRule, AutoLimit, Budget, ClosedBy, DeviceCode, Knock, LoginAsk, Proposal, ClaudeLoginState, ClaudeStatus, Conversation, DebugNoteSync, Device, Downloads, EventName, OpenAsk, Events, FileEntry, PendingRequest, Provider, ProviderPreset, Rec, ReleaseInfo, RoomSnapshot, FoundAgent, Silence, RoomSummary, Seat, SetupInfo, StateResponse, UpdateJob, UpdateVersionInfo, UpdatesState } from '../types';
@@ -315,7 +316,27 @@ const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: num
 const noteSavedAt = new Map<string, number>(); // when a note was saved here (the sync bubble's clock); older notes count as long fetched
 const MAC_KEY = '0431eed5ea51a96bb00eb76482a30f0a050c5625fd98bc6fc73fa15f61bfa3da';
 const following: string[] = [];
-const rooms = new Map<string, MockRoom>([peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])].map((r) => [r.topic, r]));
+// the agents proposal (docs/PROPOSALS.md): its five projects, each with its own agent, and nothing else
+const AGENTS_PROPOSAL = openProposal()?.id === 'agents';
+const proposalRooms = AGENTS_PROPOSAL
+  ? ([
+      ['Library', 'library', 'Our books and papers: what is read, what to read next.'],
+      ['MovieRoom', 'movieroom', 'MovieRoom by Anjou: the app, its design and its releases.'],
+      ['Pearkit Studio', 'pearkit', 'The shared library of pieces every app uses.'],
+      ['House Manager', 'house-manager', 'The house: repairs, bills, who to call.'],
+      ['Musings', 'musings', 'Notes and half-thoughts.'],
+    ] as const).map(([name, agent, charter], i) =>
+      room({
+        name,
+        folder: `/Users/guy/rKeyChat/${slug(name)}`,
+        seats: [{ name: agent, bridge: 'claude', via: 'acp', dir: `/Users/guy/rKeyChat/${slug(name)}` }],
+        charter,
+        convs: [{ conv: 'main', title: 'General', created: min(9000 - i) }],
+        log: [msg(ME, 'Where are we?', min(60 + i * 7), 'main'), msg(agent, 'Here, and ready.', min(59 + i * 7), 'main')],
+      }),
+    )
+  : null;
+const rooms = new Map<string, MockRoom>((proposalRooms ?? [peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
 // (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
 const roomsBefore = [...rooms.values()];
 if (currentScene() === 'macbook') rooms.clear();

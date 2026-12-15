@@ -22,6 +22,7 @@ import { MoveToOrgDialog, NewOrgDialog, RemoveProjectDialog, RenameProjectDialog
 import { type ProjectAction } from './components/ProjectList';
 import { removalDone, type RemoveMode } from './store/removing';
 import { ProjectPane } from './components/ProjectPane';
+import { ProposalBar, setProposalNavigator } from './proposals/ProposalBar';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
@@ -123,6 +124,25 @@ function Shell() {
     [actions],
   );
   const closeOverlay = useCallback(() => setOverlay({ kind: 'none' }), []);
+
+  // the proposal bar's examples open the project where each happens, on its settings tab (docs/PROPOSALS.md)
+  const roomsRef = useRef(state.rooms);
+  roomsRef.current = state.rooms;
+  useEffect(() => {
+    setProposalNavigator((name) => {
+      const r = Object.values(roomsRef.current).find((x) => x.name === name);
+      if (!r) return;
+      setDockState('projects');
+      writeDock('projects');
+      void actions.select(r.topic, 'main').then(() => {
+        setOverlay({ kind: 'conversation' });
+        setTimeout(() => setTab('settings' as ConversationTab), 60);
+      });
+    });
+    return () => {
+      setProposalNavigator(null);
+    };
+  }, [actions]);
 
   const toggleProject = useCallback(() => setTab(toggleSettingsTab), []);
 
@@ -307,6 +327,7 @@ function Shell() {
           {overlayNode ?? pageNode(phoneDock)}
           {overlay.kind === 'none' ? <Dock items={dockItems} value={phoneDock} onChange={(k) => setDock(k as DockPage)} placement="float" size="lg" labels={false} lift={DOCK_LIFT} side={DOCK_SIDE} /> : null}
           <DebugSyncBubble phone />
+          <ProposalBar bottom={overlay.kind === 'none' ? 104 : 92} />
         </View>
         {dialogs}
       </AppWindow>
@@ -343,6 +364,7 @@ function Shell() {
       {middle}
       {dialogs}
       <DebugSyncBubble phone={false} />
+      <ProposalBar bottom={24} />
     </AppWindow>
   );
 }

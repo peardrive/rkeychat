@@ -21,6 +21,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Today: Remove is in each project's ⋯ menu on an agent row (4febf0b) and Add agent can bring an agent from
   another project; there is no per-agent list of its projects and no slide.
   The cause of the 15 (fixed 93fceb4): 12-13's adoption signed every agent of the MacBook into three drafts.
+  Proposed 2026-12-14 (docs/PROPOSALS.md, the first proposal built that way): `?proposal=agents` on the dev page, in
+  project settings › Agents: 1 Swipe (iOS Mail), 2 Switches (Spotify "Add to playlist"), 3 Board (Trello; drag), 4
+  Party (game party and summon screens), 5 Web (Tailscale's map). Five examples in the bar. Waiting for the pick.
 
 - **Project settings, one line each; agents first** (2026-12-13, phone note 2026-12-13T20-30-48, 18 min, from
   MovieRoom's settings). Guy: "the project should just always have an agent", "crazy minimal ... after the prompt ...
