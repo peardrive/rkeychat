@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents In and Out</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e0f11;--panel:#17181b;--line:#2a2d32;--text:#eceef1;--muted:#9aa0a8;--dim:#6b7078;--accent:#7c9cff;--accent-lo:#4a64c9;--ok:#3ecf8e;--warn:#e5a23a;--bad:#e5484d;--ov:255,255,255;--sheet:#1a1b1f;--scr:#0b0c0e}
+:root[data-theme="light"]{--bg:#f4f5f7;--panel:#fff;--line:#dfe2e7;--text:#16181c;--muted:#5c636d;--dim:#8a909a;--ov:0,0,0;--sheet:#fff;--scr:#e9ebef}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f4f5f7;--panel:#fff;--line:#dfe2e7;--text:#16181c;--muted:#5c636d;--dim:#8a909a;--ov:0,0,0;--sheet:#fff;--scr:#e9ebef}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:30px;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:21px;margin:44px 0 10px}
+h3{font-size:18px;margin:0}
+p{margin:6px 0 10px;color:var(--muted);max-width:780px}
+ul,ol{color:var(--muted);max-width:820px;padding-left:20px}li{margin:4px 0}li b{color:var(--text)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}.cmpt td:first-child{font-weight:700;color:var(--text);white-space:nowrap}
+.bar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);padding:10px 0;border-bottom:1px solid var(--line);margin:18px 0 0}
+.bar .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar .task{font-size:13px;color:var(--muted);margin-top:8px;min-height:20px}.bar .task b{color:var(--text)}
+.sw{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:6px 12px 6px 9px;border-radius:99px;cursor:pointer;user-select:none;border:0;color:var(--text);font-family:inherit}
+.sw .n{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:rgba(var(--ov),.12)}
+.sw.on .n{background:var(--accent);color:#fff}
+.opt{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;margin:22px 0}
+.opt-head{display:flex;gap:14px;align-items:flex-start}
+.num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none}
+.from{font-size:12.5px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.optbody{display:grid;grid-template-columns:320px 1fr;gap:26px;margin-top:16px;align-items:start}
+@media (max-width:760px){.optbody{grid-template-columns:1fr}.phone{margin:0 auto}}
+.cons h4{margin:14px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim)}
+.cons table td{font-size:13.5px}
+.cons table td:first-child{color:var(--text);font-weight:700;width:34%}
+.shared{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:10px}
+.shared>div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.shared .t{font-weight:700;margin-bottom:6px;color:var(--text)}
+.shared p{font-size:13.5px}
+
+/* PearKit's raised pad */
+.pad{background:linear-gradient(180deg,rgba(var(--ov),.09),rgba(var(--ov),.03));box-shadow:inset 0 1px 1.5px rgba(255,255,255,.1),inset 0 -1px 1.5px rgba(0,0,0,.26),0 1px 2px rgba(0,0,0,.28)}
+.pad.on{background:linear-gradient(180deg,rgba(var(--ov),.15),rgba(var(--ov),.06));box-shadow:inset 0 1px 1.5px rgba(255,255,255,.16),inset 0 -1px 1.5px rgba(0,0,0,.34),0 2px 6px -1px rgba(0,0,0,.45),0 0 0 1.5px var(--accent)}
+.pad.primary{color:#fff;background:linear-gradient(180deg,#93afff,var(--accent) 45%,var(--accent-lo));box-shadow:inset 0 1px 1.5px rgba(255,255,255,.35),inset 0 -1px 1.5px rgba(0,0,0,.3),0 2px 6px -1px rgba(0,0,0,.45)}
+.pad.danger{color:#fff;background:linear-gradient(180deg,#f17a7e,var(--bad) 45%,#b3262b)}
+svg.i{width:1em;height:1em;fill:currentColor;flex:none;filter:drop-shadow(0 1px .6px rgba(0,0,0,.45))}
+
+/* the phone */
+.phone{width:300px;height:620px;border-radius:40px;background:#000;padding:9px;box-shadow:0 0 0 1px var(--line),0 20px 40px -20px #000a;position:relative;flex:none}
+.screen{width:100%;height:100%;border-radius:32px;overflow:hidden;position:relative;background:var(--scr);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+.status{height:30px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:700}
+.page{flex:1;min-height:0;overflow-y:auto;padding:2px 14px 14px;scrollbar-width:none}
+.ptop{display:flex;align-items:center;gap:9px;padding:4px 0 8px}
+.ptop .av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:800;flex:none}
+.ptop b{font-size:15px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back{border:0;background:none;color:var(--accent);font:700 13px "Plus Jakarta Sans";cursor:pointer;padding:0;display:flex;align-items:center;gap:3px}
+.hdr{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;display:flex;align-items:center;gap:6px}
+.hdr .sp{flex:1}
+.hdr button{border:0;background:none;color:var(--accent);font:700 11.5px "Plus Jakarta Sans";cursor:pointer;text-transform:none;letter-spacing:0}
+.face{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px;flex:none;position:relative}
+.face .dot{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;border:2px solid var(--scr);background:var(--ok)}
+.face .dot.off{background:var(--dim)}
+.row{position:relative;border-radius:12px;overflow:hidden;margin:2px 0}
+.row .acts{position:absolute;inset:0;display:flex;justify-content:flex-end}
+.row .acts button{border:0;width:74px;color:#fff;font:700 11.5px "Plus Jakarta Sans";display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+.row .acts .b1{background:var(--accent-lo)}.row .acts .b2{background:var(--bad)}
+.row .fg{position:relative;display:flex;align-items:center;gap:10px;padding:8px 6px;background:var(--scr);transition:transform .2s ease;touch-action:pan-y;cursor:grab}
+.row .fg.drag{transition:none}
+.t{flex:1;min-width:0;line-height:1.25}
+.t b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t span{font-size:11.5px;color:var(--muted);font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t span.tag,.tag{display:inline-block;font-size:10px;font-weight:800;padding:1px 7px;border-radius:99px;margin-left:4px;vertical-align:1px}
+.tag.home{background:rgba(62,207,142,.16);color:var(--ok)}
+.tag.visit{background:rgba(229,162,58,.18);color:var(--warn)}
+.tag.wait{background:rgba(229,162,58,.18);color:var(--warn)}
+.addl{display:flex;align-items:center;gap:10px;padding:8px 6px;cursor:pointer;color:var(--accent);font-weight:700;font-size:13.5px}
+.addl .plus{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(124,156,255,.18)}
+.msg{border-radius:14px;padding:8px 10px;font-size:12.5px;background:rgba(var(--ov),.07);margin:6px 0;max-width:90%}
+.toast{position:absolute;left:12px;right:12px;bottom:14px;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;z-index:20;background:#2b2e34;color:#fff;box-shadow:0 8px 24px #000a}
+.toast .sp{flex:1}.toast button{border:0;background:none;color:#9fb6ff;font:800 12.5px "Plus Jakarta Sans";cursor:pointer}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:22px 22px 0 0;display:flex;flex-direction:column;max-height:88%;box-shadow:0 -10px 30px #0008;z-index:10}
+.sheet .grab{width:36px;height:5px;border-radius:9px;background:rgba(var(--ov),.2);margin:7px auto 2px;flex:none}
+.sheet .top{display:flex;align-items:center;gap:8px;padding:4px 14px 6px;flex:none}
+.sheet .top b{font-size:15px;flex:1}
+.sheet .body{overflow-y:auto;padding:2px 14px 14px;scrollbar-width:none}
+.dim{position:absolute;inset:0;background:#0007;z-index:9}
+.x{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:0;color:var(--muted);cursor:pointer;font-size:13px}
+.lrow{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px;cursor:pointer}
+.lrow.off{opacity:.55}
+.tog{width:40px;height:24px;border-radius:99px;background:rgba(var(--ov),.14);position:relative;flex:none;transition:background .15s}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0006;transition:left .15s}
+.tog.on{background:var(--ok)}.tog.on::after{left:19px}
+.tog.wait{background:var(--warn)}.tog.wait::after{left:19px}
+.btn{border:0;border-radius:12px;padding:10px 12px;font:700 13.5px "Plus Jakarta Sans";cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--text);width:100%}
+.mini{border:0;border-radius:99px;padding:5px 10px;font:700 11.5px "Plus Jakarta Sans";cursor:pointer;color:var(--text);display:inline-flex;gap:5px;align-items:center}
+.check{width:22px;height:22px;border-radius:7px;border:1.5px solid rgba(var(--ov),.3);display:grid;place-items:center;font-size:12px;flex:none;color:#fff}
+.check.on{background:var(--accent);border-color:var(--accent)}
+
+/* 3 · board */
+.board{display:flex;flex-direction:column;gap:9px}
+.card{border-radius:16px;padding:9px 10px;min-height:62px;transition:box-shadow .12s}
+.card.hot{box-shadow:0 0 0 2px var(--accent),0 0 18px rgba(124,156,255,.5)}
+.card .ct{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800}
+.card .ct .av{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;color:#fff;font-size:10px}
+.card .ct .sp{flex:1}
+.card .faces{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;min-height:32px}
+.tray{position:sticky;bottom:0;border-radius:16px;padding:8px 10px;margin-top:10px;background:var(--sheet);box-shadow:0 -6px 18px #0006}
+.tray .faces{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.chipface{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9.5px;font-weight:700;color:var(--muted);width:50px;cursor:grab;touch-action:none}
+.chipface.sel .face{box-shadow:0 0 0 2px var(--scr),0 0 0 4px var(--accent)}
+.ghost{position:fixed;pointer-events:none;z-index:999;transform:translate(-50%,-50%) scale(1.15);filter:drop-shadow(0 8px 14px #000a)}
+.drop-out{position:absolute;top:34px;left:12px;right:12px;z-index:15;border:1.5px dashed rgba(229,72,77,.7);color:var(--bad);background:var(--sheet);border-radius:14px;padding:12px;text-align:center;font-size:12.5px;font-weight:800;display:none;box-shadow:0 8px 20px #0008}
+.drop-out.show{display:block}.drop-out.hot{background:#3a1d20}
+
+/* 4 · party */
+.party{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.slot{border-radius:14px;padding:9px 4px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:700;cursor:pointer;min-height:84px;justify-content:center;position:relative;text-align:center;line-height:1.15}
+.slot.empty{border:1.5px dashed rgba(var(--ov),.2);background:transparent;box-shadow:none;color:var(--dim)}
+.slot .face{width:36px;height:36px;font-size:17px}
+.slot .rib{position:absolute;top:-6px;left:50%;transform:translateX(-50%);font-size:8.5px;font-weight:800;padding:1px 6px;border-radius:99px;white-space:nowrap}
+.slot .rib.home{background:var(--ok);color:#06281a}.slot .rib.visit{background:var(--warn);color:#3a2604}
+.roster{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.rcard{border-radius:14px;padding:9px;display:flex;gap:8px;align-items:center;cursor:pointer}
+@keyframes fly{to{transform:translate(120px,-160px) scale(.3);opacity:0}}
+@keyframes land{from{transform:translateY(-40px) scale(.4);opacity:0}}
+.fly{animation:fly .55s ease-in forwards}.land{animation:land .45s cubic-bezier(.2,1.4,.5,1)}
+
+/* 5 · web */
+.web{position:relative;height:430px;border-radius:18px;background:radial-gradient(circle at 50% 50%,rgba(124,156,255,.10),transparent 65%),rgba(var(--ov),.03)}
+.web svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wn{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9.5px;font-weight:700;color:var(--muted);cursor:pointer;width:74px;text-align:center;line-height:1.1}
+.wn .sq{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px}
+.wn.sel .face,.wn.sel .sq{box-shadow:0 0 0 2px var(--scr),0 0 0 4px var(--accent)}
+.wn.lit{color:var(--text)}
+.wn.faded{opacity:.35}
+@keyframes pulse{50%{opacity:.4}}.pulse{animation:pulse 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.pulse,.fly,.land{animation:none}}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;position:relative;padding-left:34px;margin:10px 0}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:rgba(124,156,255,.2);color:var(--accent)}
+</style></head><body><main>
+
+<h1>Your agents, in and out: five options</h1>
+<p>From your message of 14 December, after Library filled up with 15 agents of other projects: "I control the bots. The bots are mine ... in one step remove them or add them to a room without any complication or hesitation." Each phone below works. Drag, swipe and tap; every phone has its own copy of your agents, so trying one doesn't change the others.</p>
+<p>Pick one of the five examples in the bar. It sets the same starting point on every phone, so you can try the same job five ways. "MacBook asleep" shows what changes when an agent's computer is off.</p>
+
+<div class="bar" id="bar"></div>
+
+<h2>The five examples</h2>
+<ol>
+<li><b>Library is a mess.</b> Library holds @library and four agents that don't belong there. Get it back to one.</li>
+<li><b>Borrow PearKit.</b> You're in MovieRoom and want @pearkit to check a proposal against PearKit. Bring it in.</li>
+<li><b>Send it back.</b> The proposal is done. Thank @pearkit and take it out of MovieRoom; it stays in Pearkit Studio.</li>
+<li><b>One agent, two projects for good.</b> Put @house-manager into Musings too, permanently.</li>
+<li><b>Its computer is asleep.</b> The MacBook is asleep. Bring @movieroom into Library, and take @musings out of House Manager.</li>
+</ol>
+
+<h2>What is the same in every option</h2>
+<div class="shared">
+ <div><div class="t">Any of your devices does it</div><p>Any device of your account holding a signing key (the phone, the MacBook, the Mini) can put your agent in or take it out. Nothing has to go through an AI session or the agent itself.</p></div>
+ <div><div class="t">Out is instant; in may wait</div><p>Taking an agent out needs only your key, so it happens at once, even with its computer asleep. Bringing it in needs its computer to say yes with the agent's own key. With the computer asleep it shows a gold "waits for MacBook" and finishes by itself when it wakes.</p></div>
+ <div><div class="t">Home and visiting</div><p>Every agent has one home project, named after it (@library lives in Library). Anywhere else it is a <span class="tag visit">visiting</span> agent. That word is how you spot one that doesn't belong, and how a visitor knows it's a guest.</p></div>
+ <div><div class="t">Always an Undo</div><p>Out comes with a 6-second Undo and no "are you sure". Only taking an agent out of its home asks first, because that leaves it in no project.</p></div>
+ <div><div class="t">What a visitor sees</div><p>While it's in, a visitor reads the project's conversation and files like any member. It keeps its own folder at home. When it's taken out, it stops seeing what comes next.</p></div>
+ <div><div class="t">The same pieces</div><p>An agent's face, its green/grey dot, the home and visiting tags and the gold wait are the PearKit pieces from the settings page. Every option below arranges them differently.</p></div>
+</div>
+
+<div id="opts"></div>
+
+<h2>Side by side</h2>
+<div class="tablewrap"><table class="cmpt">
+<tr><th></th><th>Clean Library (ex. 1)</th><th>Borrow and return (ex. 2–3)</th><th>Familiar from</th><th>Fun</th><th>Risk</th></tr>
+<tr><td>1 · Swipe</td><td>4 swipes, or Select → 1</td><td>Add agent → pick; swipe → Send back</td><td>iOS Mail, Messages</td><td>Quiet</td><td>Swipes are hidden until you know them. The ⋯ button covers that.</td></tr>
+<tr><td>2 · Switches</td><td>"Only its own" → 1 tap</td><td>Tap the agent → flip MovieRoom on, later off</td><td>Spotify "Add to playlist", AirDrop</td><td>Quiet</td><td>A list of 25 projects can get long; search fixes that</td></tr>
+<tr><td>3 · Board</td><td>Drag 4 faces off</td><td>Drag @pearkit onto MovieRoom, then off</td><td>Trello, iOS home screen, Slack huddles</td><td>High</td><td>Dragging on a small screen; tap-then-tap is the fallback</td></tr>
+<tr><td>4 · Party</td><td>"Send all visitors home"</td><td>Empty slot → summon → "Thanks"</td><td>Game party and summon screens</td><td>Highest</td><td>Three slots can feel limiting; the 4th slot is "more"</td></tr>
+<tr><td>5 · Web</td><td>Tap Library → tap 4 lines</td><td>Tap @pearkit → tap MovieRoom</td><td>Tailscale's map, mind maps</td><td>High</td><td>Crowded past about 8 agents; best as a second view</td></tr>
+</table></div>
+<p><b>My pick:</b> 1 and 2 together as the everyday way: swipe in a project's list, and the agent's page is option 2's switch list, which is exactly the "list of all the projects they're in" you asked for. Then add 4's "visiting" ribbon and "Thanks, send back" button, so borrowing an agent feels like a guest coming and going. 3 and 5 make a good "all my agents" overview page later.</p>
+
+<h2>Under the hood (all five)</h2>
+<ul>
+<li><b>Out:</b> your device signs "taken out" for that agent in that project. That's the same record the Remove in settings writes today. The agent's computer stops waking it there.</li>
+<li><b>In:</b> your device asks the agent's computer, and the computer signs the agent in with its own key (the "bring" path built yesterday: the same agent, never a second copy). Asleep means it waits, shown in gold.</li>
+<li><b>Home:</b> the project the agent was made for. It's already recorded; the tag only makes it visible.</li>
+<li><b>Nothing new is needed on the network.</b> Everything here is the one-step version of what the daemon can already do.</li>
+</ul>
+</main>
+
+<script>
+const P={
+robot:'<path d="M200,48H136V16a8,8,0,0,0-16,0V48H56A32,32,0,0,0,24,80V192a32,32,0,0,0,32,32H200a32,32,0,0,0,32-32V80A32,32,0,0,0,200,48ZM172,96a12,12,0,1,1-12,12A12,12,0,0,1,172,96ZM96,184H80a16,16,0,0,1,0-32H96ZM84,120a12,12,0,1,1,12-12A12,12,0,0,1,84,120Zm60,64H112V152h32Zm32,0H160V152h16a16,16,0,0,1,0,32Z"/>',
+plus:'<path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"/>',
+check:'<path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"/>',
+x:'<path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/>',
+clock:'<path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"/>',
+house:'<path d="M224,120v96a8,8,0,0,1-8,8H160a8,8,0,0,1-8-8V164a4,4,0,0,0-4-4H108a4,4,0,0,0-4,4v52a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a16,16,0,0,1,4.69-11.31l80-80a16,16,0,0,1,22.62,0l80,80A16,16,0,0,1,224,120Z"/>',
+signout:'<path d="M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40A8,8,0,0,0,176,88v32H112a8,8,0,0,0,0,16h64v32a8,8,0,0,0,13.66,5.66l40-40A8,8,0,0,0,229.66,122.34Z"/>',
+list:'<path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/>',
+more:'<path d="M156,128a28,28,0,1,1-28-28A28,28,0,0,1,156,128ZM48,100a28,28,0,1,0,28,28A28,28,0,0,0,48,100Zm160,0a28,28,0,1,0,28,28A28,28,0,0,0,208,100Z"/>',
+caret:'<path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"/>',
+heart:'<path d="M240,94c0,70-103.79,126.66-108.21,129a8,8,0,0,1-7.58,0C119.79,220.66,16,164,16,94A62.07,62.07,0,0,1,78,32c20.65,0,38.73,8.88,50,23.89C139.27,40.88,157.35,32,178,32A62.07,62.07,0,0,1,240,94Z"/>',
+moon:'<path d="M235.54,150.21a104.84,104.84,0,0,1-37,52.91A104,104,0,0,1,32,120,103.09,103.09,0,0,1,52.88,57.48a104.84,104.84,0,0,1,52.91-37,8,8,0,0,1,10,10,88.08,88.08,0,0,0,109.8,109.8,8,8,0,0,1,10,10Z"/>',
+star:'<path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/>',
+undo:'<path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z"/>',
+};
+const ic=(n,cls='')=>`<svg class="i ${cls}" viewBox="0 0 256 256">${P[n]||''}</svg>`;
+
+/* the world */
+const PROJ=[{k:'library',n:'Library',c:'#3f7d5a'},{k:'movieroom',n:'MovieRoom',c:'#c2652d'},{k:'pearkit',n:'Pearkit Studio',c:'#7a4fc9'},{k:'house',n:'House Manager',c:'#2a9d8f'},{k:'musings',n:'Musings',c:'#d0457a'}];
+const AGENTS=[{k:'library',n:'library',home:'library',dev:'mbp',c:'#3f7d5a'},{k:'movieroom',n:'movieroom',home:'movieroom',dev:'mbp',c:'#c2652d'},{k:'pearkit',n:'pearkit',home:'pearkit',dev:'mini',c:'#7a4fc9'},{k:'house',n:'house-manager',home:'house',dev:'mbp',c:'#2a9d8f'},{k:'musings',n:'musings',home:'musings',dev:'zorin',c:'#d0457a'}];
+const DEVN={mbp:'MacBook',mini:'Mac mini',zorin:'Zorin'};
+const pj=k=>PROJ.find(p=>p.k===k),ag=k=>AGENTS.find(a=>a.k===k);
+const G={ex:1,asleep:false};
+const awake=a=>!(G.asleep&&a.dev==='mbp');
+const EX={
+ 1:{task:'<b>Library is a mess.</b> Get it back to @library alone.',where:'library',mem:{library:['library','house','musings','pearkit','movieroom']}},
+ 2:{task:'<b>Borrow PearKit.</b> You are in MovieRoom: bring @pearkit in.',where:'movieroom',mem:{}},
+ 3:{task:'<b>Send it back.</b> @pearkit is visiting MovieRoom: thank it and take it out.',where:'movieroom',mem:{movieroom:['movieroom','pearkit']}},
+ 4:{task:'<b>Two projects for good.</b> Put @house-manager into Musings as well.',where:'musings',mem:{}},
+ 5:{task:'<b>The MacBook is asleep.</b> Bring @movieroom into Library; take @musings out of House Manager.',where:'library',mem:{house:['house','musings']},asleep:true},
+};
+function world(){const e=EX[G.ex];const m={};PROJ.forEach(p=>m[p.k]=(e.mem[p.k]||[p.k]).slice());return {mem:m,wait:{},where:e.where,ui:{},toast:null}}
+const S={};
+const inP=(st,p)=>st.mem[p]||[];
+const isIn=(st,p,a)=>inP(st,p).includes(a);
+const projectsOf=(st,a)=>PROJ.filter(p=>isIn(st,p.k,a)||st.wait[p.k+':'+a]);
+function add(st,p,a){if(isIn(st,p,a))return;if(!awake(ag(a))){st.wait[p+':'+a]=true;return}st.mem[p].push(a)}
+function out(st,p,a,id){const was=st.mem[p].slice(),w={...st.wait};st.mem[p]=st.mem[p].filter(x=>x!==a);delete st.wait[p+':'+a];
+  st.toast={text:`@${ag(a).n} is out of ${pj(p).n}`,undo:()=>{st.mem[p]=was;st.wait=w}};clearTimeout(st.tt);st.tt=setTimeout(()=>{st.toast=null;render(id)},6000)}
+function face(a,size){const A=ag(a);return `<span class="face" style="background:${A.c};${size?`width:${size}px;height:${size}px;font-size:${size/2.1}px`:''}">${ic('robot')}<i class="dot ${awake(A)?'':'off'}"></i></span>`}
+function tagFor(st,p,a){if(st.wait[p+':'+a])return `<span class="tag wait">${ic('clock')} waits for ${DEVN[ag(a).dev]}</span>`;return ag(a).home===p?'<span class="tag home">home</span>':'<span class="tag visit">visiting</span>'}
+function detail(st,p,a){const A=ag(a);if(st.wait[p+':'+a])return `joins when the ${DEVN[A.dev]} wakes`;return `${DEVN[A.dev]} · ${awake(A)?'online':'asleep'}${A.home!==p?` · from ${pj(A.home).n}`:''}`}
+function status(){return `<div class="status"><span>9:41</span><span>${G.asleep?ic('moon')+' MacBook':''}</span></div>`}
+function ptop(st,p,extra=''){const P=pj(p);return `<div class="ptop"><div class="av" style="background:${P.c}">${P.n[0]}</div><b>${P.n}</b>${extra}</div>`}
+function toast(st,id){if(st.ui.ask)return `<div class="toast" style="flex-wrap:wrap">${ic('house')}<span class="sp">${st.ui.ask.text}</span><button data-a="askno" data-o="${id}" style="color:#ccc">Keep</button><button data-a="askyes" data-o="${id}" style="color:#ff9a9d">Take it out</button></div>`;if(!st.toast)return '';return `<div class="toast">${ic('signout')}<span class="sp">${st.toast.text}</span><button data-a="undo" data-o="${id}">Undo</button></div>`}
+const chat='<div class="msg">…the trailer cut is ready for review.</div>';
+function picker(st,id,p,act='pickin'){
+  const rows=AGENTS.filter(a=>!isIn(st,p,a.k)&&!st.wait[p+':'+a.k]).map(a=>`<div class="lrow" data-a="${act}" data-v="${a.k}" data-o="${id}">${face(a.k)}<div class="t"><b>@${a.n}</b><span>from ${pj(a.home).n} · ${DEVN[a.dev]}${awake(a)?'':' · asleep'}</span></div>${ic('plus')}</div>`).join('')||'<p style="font-size:12.5px">All your agents are here already.</p>';
+  return `<div class="dim" data-a="close" data-o="${id}"></div><div class="sheet"><div class="grab"></div><div class="top"><b>Bring an agent into ${pj(p).n}</b><button class="x pad" data-a="close" data-o="${id}">${ic('x')}</button></div><div class="body">
+   <div class="lrow" data-a="noop"><span class="face" style="background:rgba(var(--ov),.12);color:var(--accent)">${ic('plus')}</span><div class="t"><b>New agent</b><span>made for ${pj(p).n}</span></div></div>
+   <div class="hdr">Your agents</div>${rows}</div></div>`}
+
+/* ── 1 · Swipe ── */
+function v1(st,id){const p=st.where,u=st.ui;
+  if(u.agent)return status()+agentPage1(st,id,u.agent);
+  const rows=inP(st,p).concat(Object.keys(st.wait).filter(k=>k.startsWith(p+':')).map(k=>k.split(':')[1])).map(a=>{const home=ag(a).home===p;const sel=u.sel?.includes(a);
+    return `<div class="row"><div class="acts" style="visibility:${u.open===a?'visible':'hidden'}"><button class="b1" data-a="page" data-v="${a}" data-o="${id}">${ic('list')}Projects</button><button class="b2" data-a="${home?'outhome':'out'}" data-v="${a}" data-o="${id}">${ic('signout')}${home?'Out of home':'Send back'}</button></div>
+     <div class="fg" data-swipe="${a}" data-o="${id}" style="transform:translateX(${u.open===a?-148:0}px)">${u.select?`<span class="check ${sel?'on':''}" data-a="sel" data-v="${a}" data-o="${id}">${sel?ic('check'):''}</span>`:''}${face(a)}<div class="t"><b>@${ag(a).n}${tagFor(st,p,a)}</b><span>${detail(st,p,a)}</span></div><button class="x" data-a="swipeopen" data-v="${a}" data-o="${id}">${ic('more')}</button></div></div>`}).join('');
+  const visitors=inP(st,p).filter(a=>ag(a).home!==p).length;
+  return status()+`<div class="page">${ptop(st,p)}
+    <div class="hdr">Agents<span class="sp"></span>${visitors>1?`<button data-a="select" data-o="${id}">${u.select?'Done':'Select'}</button>`:''}</div>${rows}
+    ${u.select?`<button class="btn pad danger" style="margin-top:6px" data-a="outsel" data-o="${id}">${ic('signout')}Take out ${u.sel?.length||0}</button>`:`<div class="addl" data-a="pick" data-o="${id}"><span class="plus">${ic('plus')}</span>Add agent</div>`}
+    <div class="hdr">Members</div><div class="lrow"><span class="face" style="background:#555">G</span><div class="t"><b>guy</b><span>me</span></div></div>
+    <p style="font-size:11.5px;margin-top:14px">Slide an agent to the left, or tap ⋯.</p></div>${u.pick?picker(st,id,p):''}${toast(st,id)}`}
+function agentPage1(st,id,a){const A=ag(a);
+  const rows=PROJ.filter(p=>isIn(st,p.k,a)||st.wait[p.k+':'+a]).map(p=>`<div class="lrow">${`<div class="ptop" style="padding:0"><div class="av" style="background:${p.c};width:30px;height:30px">${p.n[0]}</div></div>`}<div class="t"><b>${p.n}${tagFor(st,p.k,a)}</b><span>${p.k===A.home?'its own project':st.wait[p.k+':'+a]?'joins when it wakes':'visiting'}</span></div>${p.k===A.home?'':`<button class="mini pad" data-a="out2" data-v="${p.k}" data-w="${a}" data-o="${id}">${ic('signout')}Out</button>`}</div>`).join('');
+  return `<div class="page"><button class="back" data-a="pageback" data-o="${id}" style="margin:4px 0">‹ ${pj(st.where).n}</button>
+   <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0 4px">${face(a,58)}<b style="font-size:17px">@${A.n}</b><span style="font-size:12px;color:var(--muted)">${DEVN[A.dev]} · ${awake(A)?'online':'asleep'} · home ${pj(A.home).n}</span></div>
+   <div class="hdr">In these projects</div>${rows}
+   <div class="addl" data-a="pickp" data-o="${id}"><span class="plus">${ic('plus')}</span>Add to a project</div>
+   ${st.ui.pickp?`<div class="hdr">Choose</div>${PROJ.filter(p=>!isIn(st,p.k,a)&&!st.wait[p.k+':'+a]).map(p=>`<div class="lrow" data-a="in2" data-v="${p.k}" data-w="${a}" data-o="${id}"><div class="ptop" style="padding:0"><div class="av" style="background:${p.c};width:30px;height:30px">${p.n[0]}</div></div><div class="t"><b>${p.n}</b></div>${ic('plus')}</div>`).join('')}`:''}
+   <div class="hdr">Settings</div><div class="lrow"><div class="t"><b>Engine</b><span>Claude · ACP</span></div>${ic('caret')}</div></div>${toast(st,id)}`}
+
+/* ── 2 · Switches ── */
+function v2(st,id){const p=st.where,u=st.ui;
+  const list=inP(st,p).concat(Object.keys(st.wait).filter(k=>k.startsWith(p+':')).map(k=>k.split(':')[1]));
+  const rows=list.map(a=>`<div class="lrow" data-a="sheet" data-v="${a}" data-o="${id}">${face(a)}<div class="t"><b>@${ag(a).n}${tagFor(st,p,a)}</b><span>${detail(st,p,a)}</span></div>${ic('caret')}</div>`).join('');
+  const visitors=inP(st,p).filter(a=>ag(a).home!==p);
+  let s=status()+`<div class="page">${ptop(st,p)}<div class="hdr">Agents</div>${rows}
+   ${visitors.length>1?`<button class="btn pad" style="margin:6px 0" data-a="onlyown" data-o="${id}">${ic('house')}Only its own agent · take ${visitors.length} out</button>`:''}
+   <div class="addl" data-a="pick2" data-o="${id}"><span class="plus">${ic('plus')}</span>Add agent</div>${chat}</div>`;
+  if(u.sheet){const a=u.sheet,A=ag(a);
+    s+=`<div class="dim" data-a="close" data-o="${id}"></div><div class="sheet"><div class="grab"></div><div class="top">${face(a)}<b>@${A.n}</b><button class="x pad" data-a="close" data-o="${id}">${ic('x')}</button></div><div class="body">
+     <p style="font-size:12px;margin:0 0 6px">Where it works. Flip a project on or off.</p>
+     ${PROJ.map(P=>{const on=isIn(st,P.k,a),w=st.wait[P.k+':'+a],home=P.k===A.home;return `<div class="lrow" data-a="flip" data-v="${P.k}" data-w="${a}" data-o="${id}"><div class="ptop" style="padding:0"><div class="av" style="background:${P.c};width:28px;height:28px">${P.n[0]}</div></div><div class="t"><b>${P.n}${home?'<span class="tag home">home</span>':''}</b><span>${w?`waits for the ${DEVN[A.dev]}`:on?(home?'its own project':'visiting'):'not in it'}</span></div><span class="tog ${w?'wait':on?'on':''}"></span></div>`}).join('')}
+     ${u.confirmHome?`<div class="msg" style="max-width:100%">Out of ${pj(A.home).n}, its home, leaves it in no project. <button class="mini pad danger" data-a="flipforce" data-o="${id}">Take it out</button></div>`:''}
+    </div></div>`}
+  if(u.pick)s+=picker(st,id,p,'pickin');
+  return s+toast(st,id)}
+
+/* ── 3 · Board ── */
+function v3(st,id){const u=st.ui;
+  const cards=PROJ.map(P=>{const L=inP(st,P.k).concat(Object.keys(st.wait).filter(k=>k.startsWith(P.k+':')).map(k=>k.split(':')[1]));
+   return `<div class="card pad ${u.hot===P.k?'hot':''}" data-drop="${P.k}" data-a="tapcard" data-v="${P.k}" data-o="${id}"><div class="ct"><span class="av" style="background:${P.c}">${P.n[0]}</span><span class="sp">${P.n}</span><span style="color:var(--dim);font-weight:700">${L.length}</span></div>
+    <div class="faces">${L.map(a=>{const w=st.wait[P.k+':'+a],vis=ag(a).home!==P.k;return `<span class="chipface ${u.tapA===a&&u.tapFrom===P.k?'sel':''}" data-drag="${a}" data-from="${P.k}" data-o="${id}" style="width:auto">${face(a,28)}${w?`<span style="color:var(--warn)">${ic('clock')}</span>`:vis?'<span style="color:var(--warn);font-size:9px">visiting</span>':''}</span>`}).join('')}</div></div>`}).join('');
+  return status()+`<div class="page"><div class="ptop"><b>All projects</b></div>
+   <div class="board">${cards}</div>
+   <div class="drop-out ${u.dragging?'show':''} ${u.hot==='OUT'?'hot':''}" data-drop="OUT">${ic('signout')} Drop here to take it out</div>
+   <div class="tray"><div style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Your agents · drag onto a project</div>
+   <div class="faces">${AGENTS.map(a=>`<span class="chipface ${u.tapA===a.k&&!u.tapFrom?'sel':''}" data-drag="${a.k}" data-from="" data-o="${id}">${face(a.k)}@${a.n.split('-')[0]}</span>`).join('')}</div></div></div>${toast(st,id)}`}
+
+/* ── 4 · Party ── */
+function v4(st,id){const p=st.where,u=st.ui;const L=inP(st,p).concat(Object.keys(st.wait).filter(k=>k.startsWith(p+':')).map(k=>k.split(':')[1]));
+  const visitors=inP(st,p).filter(a=>ag(a).home!==p);
+  const slots=L.map(a=>{const w=st.wait[p+':'+a],home=ag(a).home===p;return `<div class="slot pad ${u.landed===a?'land':''} ${u.flying===a?'fly':''}" data-a="slotsel" data-v="${a}" data-o="${id}"><span class="rib ${home?'home':'visit'}">${home?'HOME':w?'ON THE WAY':'VISITING'}</span>${face(a,36)}@${ag(a).n.split('-')[0]}<span style="color:var(--dim);font-weight:600">${w?`${ic('clock','pulse')} ${DEVN[ag(a).dev]} asleep`:home?'lives here':'from '+pj(ag(a).home).n}</span></div>`}).join('');
+  const empties=Math.max(1,3-L.length);
+  let s=status()+`<div class="page">${ptop(st,p)}<div class="hdr">Party</div><div class="party">${slots}${Array.from({length:empties},()=>`<div class="slot empty" data-a="summon" data-o="${id}">${ic('plus')}<span>Summon</span></div>`).join('')}</div>
+   ${visitors.length>1?`<button class="btn pad" style="margin-top:9px" data-a="allhome" data-o="${id}">${ic('house')}Send all ${visitors.length} visitors home</button>`:''}
+   ${u.slot?(()=>{const a=u.slot,home=ag(a).home===p;return `<div class="pad" style="border-radius:16px;padding:10px;margin-top:10px;display:flex;align-items:center;gap:9px">${face(a,34)}<div class="t"><b>@${ag(a).n}</b><span>${home?'Lives here':'Visiting from '+pj(ag(a).home).n}</span></div>${home?'':`<button class="mini pad primary" data-a="thanks" data-v="${a}" data-o="${id}">${ic('heart')}Thanks, send back</button>`}</div>`})():''}
+   ${chat}</div>`;
+  if(u.roster){s+=`<div class="dim" data-a="close" data-o="${id}"></div><div class="sheet"><div class="grab"></div><div class="top"><b>Summon an agent</b><button class="x pad" data-a="close" data-o="${id}">${ic('x')}</button></div><div class="body"><div class="roster">
+   ${AGENTS.filter(a=>!L.includes(a.k)).map(a=>`<div class="rcard pad" data-a="summonit" data-v="${a.k}" data-o="${id}">${face(a.k,34)}<div class="t"><b>@${a.n.split('-')[0]}</b><span>${pj(a.home).n}</span><span>${awake(a)?'<span style="color:var(--ok)">ready</span>':`<span style="color:var(--warn)">${DEVN[a.dev]} asleep</span>`}</span></div></div>`).join('')}
+   <div class="rcard" style="border:1.5px dashed rgba(var(--ov),.2)"><span class="face" style="background:rgba(var(--ov),.1);color:var(--accent)">${ic('plus')}</span><div class="t"><b>New</b><span>made for ${pj(p).n}</span></div></div></div></div></div>`}
+  return s+toast(st,id)}
+
+/* ── 5 · Web ── */
+function v5(st,id){const u=st.ui;
+  const AP=AGENTS.map((a,i)=>({a:a.k,x:18,y:12+i*19})),PP=PROJ.map((p,i)=>({p:p.k,x:82,y:12+i*19}));
+  const pos=(arr,k,f)=>arr.find(o=>o[f]===k);
+  let lines='';
+  PROJ.forEach(P=>{inP(st,P.k).forEach(a=>{const A=pos(AP,a,'a'),B=pos(PP,P.k,'p');const lit=!u.sel||u.sel==='a:'+a||u.sel==='p:'+P.k;const home=ag(a).home===P.k;
+    lines+=`<line x1="${A.x}%" y1="${A.y}%" x2="${B.x}%" y2="${B.y}%" stroke="${home?'#3ecf8e':'#e5a23a'}" stroke-width="${lit?(home?3:2.2):1}" opacity="${lit?1:.15}"/>`});});
+  Object.keys(st.wait).forEach(k=>{const [p,a]=k.split(':');const A=pos(AP,a,'a'),B=pos(PP,p,'p');lines+=`<line x1="${A.x}%" y1="${A.y}%" x2="${B.x}%" y2="${B.y}%" stroke="#e5a23a" stroke-width="2" stroke-dasharray="5 5" class="pulse"/>`});
+  const [sk,sv]=(u.sel||':').split(':');
+  const linkedA=a=>!u.sel||(sk==='a'?sv===a:isIn(st,sv,a));
+  const linkedP=p=>!u.sel||(sk==='p'?sv===p:isIn(st,p,sv));
+  const nodesA=AP.map(o=>`<div class="wn ${u.sel==='a:'+o.a?'sel':''} ${linkedA(o.a)?'lit':'faded'}" style="left:${o.x}%;top:${o.y}%" data-a="wsel" data-v="a:${o.a}" data-o="${id}">${face(o.a,34)}@${ag(o.a).n.split('-')[0]}</div>`).join('');
+  const nodesP=PP.map(o=>{const P=pj(o.p);return `<div class="wn ${u.sel==='p:'+o.p?'sel':''} ${linkedP(o.p)?'lit':'faded'}" style="left:${o.x}%;top:${o.y}%" data-a="wsel" data-v="p:${o.p}" data-o="${id}"><span class="sq" style="background:${P.c}">${P.n[0]}</span>${P.n}</div>`}).join('');
+  const hint=!u.sel?'Tap an agent or a project.':sk==='a'?`@${ag(sv).n}: tap a project to put it in or take it out.`:`${pj(sv).n}: tap an agent to put it in or take it out.`;
+  return status()+`<div class="page"><div class="ptop"><b>Agents and projects</b></div>
+   <div class="web"><svg>${lines}</svg>${nodesA}${nodesP}</div>
+   <div class="msg" style="max-width:100%;margin-top:9px">${hint}</div>
+   <div style="display:flex;gap:10px;font-size:11px;color:var(--muted);font-weight:700;margin-top:4px"><span style="color:var(--ok)">━ home</span><span style="color:var(--warn)">━ visiting</span><span style="color:var(--warn)">┅ waits</span></div></div>${toast(st,id)}`}
+
+const OPTS=[
+ {n:1,t:'Swipe',from:'Familiar · iOS Mail, Messages',r:v1,why:'The settings page you have, with gestures. Slide an agent left for <b>Projects</b> (its page: every project it is in, each with Out, then Add to a project) and <b>Send back</b>. With several visitors, <b>Select</b> takes many out at once.',
+  cons:[['Clean Library','Four swipes, or Select, tick four, Take out 4. Undo after each.'],['Borrow / return','Add agent → pick @pearkit. Later swipe it → Send back.'],['Its computer asleep','Added: the row appears in gold, "joins when the MacBook wakes". Out works at once.'],['Discoverable','Swipes are invisible at first; the ⋯ on each row opens the same two buttons.'],['Builds on','Today\'s settings page and Remove; the agent page is new.']]},
+ {n:2,t:'Switches',from:'Familiar · Spotify "Add to playlist", AirDrop',r:v2,why:'Tap any agent, anywhere, and one sheet answers "where does it work?": every project with a switch. On is in, off is out, gold is waiting. That sheet <i>is</i> the agent page you asked for. A project with visitors offers <b>Only its own agent</b>.',
+  cons:[['Clean Library','One tap: "Only its own agent · take 4 out", with one Undo.'],['Borrow / return','Tap @pearkit (from Add agent or anywhere) → flip MovieRoom on; later flip it off.'],['Its computer asleep','The switch goes gold and slides on when the MacBook wakes.'],['Two projects for good','Exactly the same switch; nothing marks it temporary.'],['Risk','25 projects make a long sheet: needs search and "in it" first.']]},
+ {n:3,t:'Board',from:'Creative · Trello, the iOS home screen, Slack huddles',r:v3,why:'All your projects as cards with their agents\' faces on them, and a tray of your agents at the bottom. <b>Drag a face onto a card</b> to bring it in; drag it off a card to take it out. Or tap a face, then tap a card.',
+  cons:[['Clean Library','Drag four faces from Library into the red "take it out" zone.'],['Borrow / return','Drag @pearkit from the tray onto MovieRoom, later back off.'],['Its computer asleep','The face lands with a gold clock and fills in when it wakes.'],['Fun','The most hands-on. Every agent and project in one look.'],['Risk','Dragging is fiddly on a phone. Tap, then tap, does the same job.']]},
+ {n:4,t:'Party',from:'Creative · game party and summon screens',r:v4,why:'A project\'s agents are its party. Its own agent wears a green <b>HOME</b> ribbon; a guest wears gold <b>VISITING</b>. An empty slot <b>summons</b> one of your agents. Tap a guest for <b>Thanks, send back</b>, and it flies home. "Send all visitors home" cleans up in one go.',
+  cons:[['Clean Library','"Send all 4 visitors home": one tap, one Undo.'],['Borrow / return','Summon → @pearkit lands VISITING. Tap → Thanks, send back: it flies off, still home in Pearkit Studio.'],['Its computer asleep','The slot says ON THE WAY with a pulsing clock.'],['Fun','The most "fun" and the clearest about guest vs. home, which was exactly Library\'s problem.'],['Risk','Three slots can feel like a limit; the fourth is "Summon" and the party scrolls.']]},
+ {n:5,t:'Web',from:'Creative · Tailscale\'s map, mind maps',r:v5,why:'Agents on the left, projects on the right, a line for each "is in". Green lines go home, gold lines are visits, dashed ones wait. <b>Tap an agent, then a project</b>, to draw or cut a line. Tap a project to see everyone in it.',
+  cons:[['Clean Library','Tap Library: four gold lines light up. Tap each of the four agents to cut them.'],['Borrow / return','Tap @pearkit, tap MovieRoom: a gold line. Tap again to cut.'],['Its computer asleep','A dashed, pulsing gold line.'],['Fun','The best picture of "who is where" across everything; a mess like Library shows at a glance.'],['Risk','Crowded past ~8 agents or projects. Best as an overview page beside one of 1–4.']]},
+];
+
+function render(id){const o=OPTS.find(x=>x.n==id);const el=document.getElementById('scr'+id);if(el)el.innerHTML=o.r(S[id],id)}
+function bar(){document.getElementById('bar').innerHTML=`<div class="row">${[1,2,3,4,5].map(n=>`<button class="sw pad ${G.ex===n?'on':''}" data-a="ex" data-v="${n}"><span class="n">${n}</span>${['Library is a mess','Borrow PearKit','Send it back','Two projects','Asleep'][n-1]}</button>`).join('')}
+  <button class="sw pad ${G.asleep?'on':''}" data-a="sleep">${ic('moon')}MacBook ${G.asleep?'asleep':'awake'}</button>
+  <button class="sw pad" data-a="theme">${ic('star')}Theme</button></div><div class="task">${EX[G.ex].task}</div>`}
+function reset(){for(let i=1;i<=5;i++)S[i]=world();bar();OPTS.forEach(o=>render(o.n))}
+function build(){document.getElementById('opts').innerHTML=OPTS.map(o=>`<section class="opt"><div class="opt-head"><div class="num pad">${o.n}</div><div><div class="from">${o.from}</div><h3>${o.t}</h3><p>${o.why}</p></div></div>
+  <div class="optbody"><div class="phone"><div class="screen" id="scr${o.n}"></div></div><div class="cons"><h4>The five examples, and what to weigh</h4><table>${o.cons.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td></tr>`).join('')}</table><p style="font-size:12.5px">Try it: choose an example in the bar, then do it on this phone.</p></div></div></section>`).join('');reset()}
+
+/* when the MacBook wakes, what waits joins */
+function wake(){for(let i=1;i<=5;i++){const st=S[i];for(const k of Object.keys(st.wait)){const [p,a]=k.split(':');if(awake(ag(a))){delete st.wait[k];if(!st.mem[p].includes(a))st.mem[p].push(a)}}}}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-a]');if(!t)return;if(t.dataset.a==='tapcard'&&e.target.closest('[data-drag]'))return;const a=t.dataset.a,v=t.dataset.v,w=t.dataset.w,id=t.dataset.o,st=S[id];
+  if(a==='ex'){G.ex=+v;G.asleep=!!EX[G.ex].asleep;return reset()}
+  if(a==='sleep'){G.asleep=!G.asleep;if(!G.asleep)wake();bar();return OPTS.forEach(o=>render(o.n))}
+  if(a==='theme'){const r=document.documentElement,c=r.dataset.theme;r.dataset.theme=!c?'light':c==='light'?'dark':'';if(!r.dataset.theme)delete r.dataset.theme;return}
+  if(!st)return;const u=st.ui,p=st.where;
+  switch(a){
+   case 'undo':st.toast?.undo();st.toast=null;break;
+   case 'close':u.pick=u.sheet=u.roster=u.confirmHome=null;break;
+   case 'pick':case 'pick2':u.pick=true;break;
+   case 'pickin':add(st,p,v);u.pick=false;break;
+   case 'swipeopen':u.open=u.open===v?null:v;break;
+   case 'out':out(st,p,v,id);u.open=null;break;
+   case 'outhome':u.ask={text:`Out of ${pj(p).n}, its home? It will be in no project.`,go:()=>out(st,p,v,id)};u.open=null;break;
+   case 'askno':u.ask=null;break;
+   case 'askyes':{const g=u.ask.go;u.ask=null;g();break}
+   case 'page':u.agent=v;u.open=null;break;
+   case 'pageback':u.agent=null;u.pickp=false;break;
+   case 'out2':out(st,v,w,id);break;
+   case 'pickp':u.pickp=!u.pickp;break;
+   case 'in2':add(st,v,w);u.pickp=false;break;
+   case 'select':u.select=!u.select;u.sel=[];break;
+   case 'sel':u.sel=u.sel.includes(v)?u.sel.filter(x=>x!==v):u.sel.concat(v);e.stopPropagation();break;
+   case 'outsel':{const was=st.mem[p].slice();st.mem[p]=st.mem[p].filter(x=>!u.sel.includes(x));const n=u.sel.length;st.toast={text:`${n} agent${n===1?'':'s'} out of ${pj(p).n}`,undo:()=>{st.mem[p]=was}};u.select=false;u.sel=[];clearTimeout(st.tt);st.tt=setTimeout(()=>{st.toast=null;render(id)},6000);break}
+   case 'sheet':u.sheet=v;break;
+   case 'flip':{const ag_=w;if(st.wait[v+':'+ag_]){delete st.wait[v+':'+ag_];break}if(isIn(st,v,ag_)){if(ag(ag_).home===v){u.confirmHome=v;break}out(st,v,ag_,id)}else add(st,v,ag_);break}
+   case 'flipforce':out(st,u.confirmHome,u.sheet,id);u.confirmHome=null;break;
+   case 'onlyown':{const was=st.mem[p].slice();const n=st.mem[p].filter(x=>ag(x).home!==p).length;st.mem[p]=st.mem[p].filter(x=>ag(x).home===p);st.toast={text:`${n} visitors out of ${pj(p).n}`,undo:()=>{st.mem[p]=was}};clearTimeout(st.tt);st.tt=setTimeout(()=>{st.toast=null;render(id)},6000);break}
+   case 'tapcard':if(u.tapA){if(u.tapFrom===v){out(st,v,u.tapA,id)}else add(st,v,u.tapA);u.tapA=u.tapFrom=null}break;
+   case 'summon':u.roster=true;break;
+   case 'summonit':add(st,p,v);u.roster=false;u.landed=v;setTimeout(()=>{u.landed=null},600);break;
+   case 'slotsel':u.slot=u.slot===v?null:v;break;
+   case 'thanks':u.flying=v;u.slot=null;render(id);setTimeout(()=>{u.flying=null;out(st,p,v,id);st.toast.text=`@${ag(v).n} went home to ${pj(ag(v).home).n}`;render(id)},550);return;
+   case 'allhome':{const was=st.mem[p].slice();const n=st.mem[p].filter(x=>ag(x).home!==p).length;st.mem[p]=st.mem[p].filter(x=>ag(x).home===p);st.toast={text:`${n} visitors went home`,undo:()=>{st.mem[p]=was}};clearTimeout(st.tt);st.tt=setTimeout(()=>{st.toast=null;render(id)},6000);break}
+   case 'wsel':{if(!u.sel||u.sel===v){u.sel=u.sel===v?null:v;break}const [k1,v1_]=u.sel.split(':'),[k2,v2_]=v.split(':');if(k1===k2){u.sel=v;break}const A=k1==='a'?v1_:v2_,P_=k1==='p'?v1_:v2_;
+     if(st.wait[P_+':'+A])delete st.wait[P_+':'+A];else if(isIn(st,P_,A)){if(ag(A).home===P_){u.ask={text:`Out of ${pj(P_).n}, its home? It will be in no project.`,go:()=>out(st,P_,A,id)};break}out(st,P_,A,id)}else add(st,P_,A);break}
+   default:return;
+  }
+  render(id);
+});
+
+/* swipe (option 1) and drag (option 3): pointer events, so they work with a finger and a mouse */
+let drag=null;
+document.addEventListener('pointerdown',e=>{
+  const sw=e.target.closest('[data-swipe]');
+  if(sw&&!e.target.closest('[data-a]')){sw.previousElementSibling.style.visibility='visible';drag={kind:'swipe',el:sw,x0:e.clientX,id:sw.dataset.o,a:sw.dataset.swipe,base:S[sw.dataset.o].ui.open===sw.dataset.swipe?-148:0};sw.classList.add('drag');return}
+  const d=e.target.closest('[data-drag]');
+  if(d){drag={kind:'drag',a:d.dataset.drag,from:d.dataset.from,id:d.dataset.o,x0:e.clientX,y0:e.clientY,moved:false,src:d};e.preventDefault()}
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(drag.kind==='swipe'){const dx=Math.min(0,Math.max(-170,drag.base+e.clientX-drag.x0));drag.el.style.transform=`translateX(${dx}px)`;drag.dx=dx;return}
+  const st=S[drag.id];
+  if(!drag.moved&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>6){drag.moved=true;drag.ghost=document.createElement('div');drag.ghost.className='ghost';drag.ghost.innerHTML=face(drag.a,40);document.body.appendChild(drag.ghost);st.ui.dragging=true;st.ui.tapA=null;render(drag.id)}
+  if(!drag.moved)return;
+  drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
+  const over=document.elementsFromPoint(e.clientX,e.clientY).find(x=>x.dataset&&x.dataset.drop&&x.closest('#scr'+drag.id));
+  const hot=over?over.dataset.drop:null;if(st.ui.hot!==hot){st.ui.hot=hot;render(drag.id)}
+});
+document.addEventListener('pointerup',e=>{
+  if(!drag)return;const d=drag;drag=null;
+  if(d.kind==='swipe'){d.el.classList.remove('drag');const st=S[d.id];if(d.dx!==undefined){st.ui.open=d.dx<-60?d.a:null}render(d.id);return}
+  const st=S[d.id];
+  if(!d.moved){if(st.ui.tapA===d.a&&st.ui.tapFrom===(d.from||null)){st.ui.tapA=st.ui.tapFrom=null}else{st.ui.tapA=d.a;st.ui.tapFrom=d.from||null}render(d.id);return}
+  d.ghost.remove();const hot=st.ui.hot;st.ui.hot=null;st.ui.dragging=false;
+  if(hot==='OUT'&&d.from)out(st,d.from,d.a,d.id);
+  else if(hot&&hot!=='OUT'&&hot!==d.from){add(st,hot,d.a);if(d.from&&e.altKey)out(st,d.from,d.a,d.id)}
+  render(d.id);
+});
+build();
+</script>
+</body></html>
