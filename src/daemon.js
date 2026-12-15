@@ -82,6 +82,12 @@ class Runners extends Map {
   set (name, runner) { const old = this.get(name); if (old && old !== runner) old.stop?.(); return super.set(name, runner) }
 }
 
+
+// Is this agent an active member of the room (signed in and not removed)? A seat's settings are written only there.
+export function seatActiveIn (room, name) {
+  return room.participantsList().some((p) => p.name === name && p.role === 'agent' && p.status === 'active')
+}
+
 export class App extends EventEmitter {
   constructor ({ cfg, core, device }) {
     super()
@@ -457,6 +463,11 @@ export class App extends EventEmitter {
     const human = this.human
     const h = human ? room.local[human] : null
     if (!room.local[name] || !h || !room.state || !room.isOwnerKey(h.signer.ref)) return
+    // only where the agent is an active member: a seat that left a room (or was never let in) is not described
+    // there. Without this every start wrote each such seat again into every room, because the check that something
+    // is already said (seatsFromLog) counts active agents only; on 2026-12-15 Guy's rooms held hundreds of them and
+    // every page of history was full of them, so the conversations opened empty.
+    if (!seatActiveIn(room, name)) return
     room.control(human, 'seat', { agent: name, seat }).catch((err) => console.error(`[${room.cfg.name}] seat ${name}:`, err.message))
   }
 
@@ -467,7 +478,7 @@ export class App extends EventEmitter {
   #announceStaleSeats (room) {
     const known = new Map(room.seatsFromLog().map((s) => [s.name, s]))
     for (const name of Object.keys(this.cfg.participants)) {
-      if (!this.#hosts(name) || !room.local[name]) continue
+      if (!this.#hosts(name) || !room.local[name] || !seatActiveIn(room, name)) continue
       const now = this.seatState(name)
       const k = known.get(name)
       const same = k && ['permissionMode', 'model', 'provider', 'askMinutes', 'via', 'dir'].every((f) => (k[f] ?? null) === (now[f] ?? null)) && JSON.stringify(k.providers) === JSON.stringify(now.providers) && JSON.stringify(k.auto ?? null) === JSON.stringify(now.auto ?? null)
