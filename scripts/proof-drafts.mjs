@@ -56,8 +56,8 @@ async function device (name, human) {
     if (!res.ok) throw new Error(v.error || `${res.status}`)
     return v
   }
-  const up = async () => {
-    d = spawn(process.execPath, [bin, 'start'], { env, cwd: tree, stdio: ['ignore', log, log] }); kids.push(d)
+  const up = async (extra = {}) => {
+    d = spawn(process.execPath, [bin, 'start'], { env: { ...env, ...extra }, cwd: tree, stdio: ['ignore', log, log] }); kids.push(d)
     for (let i = 0; i < 120; i++) { try { await http('GET', '/api/rooms'); return true } catch { await sleep(250) } }
     return false
   }
@@ -110,13 +110,24 @@ try {
   for (const n of ['lab-1', 'lab-2', 'lab-3']) await mac.http('POST', '/api/agents/add', { name: n, projects: ['lab'] })
   await mac.down()
   for (const n of ['lab-1', 'lab-2', 'lab-3']) await mac.cli('identity', 'new', n) // an account of its own, as the MacBook's agents have
-  await mac.up()
+  // the adoption as it was on 2026-12-13 (every agent of the computer signed in), to show it is cleaned up after
+  await mac.up({ RKEYCHAT_PRACTICE_OLD_ADOPT: '1' })
   check(!!await until(() => !cfgOf(mac).root && !!cfgOf(mac).draftKey), 'the mac\'s own key is kept as its draft key; it holds no account key now')
+  check(!!await until(async () => await active(phone, 'flea', 'lab-1') && await active(phone, 'flea', 'lab-3'), 60000), 'replayed: the old adoption signed the agents of the mac\'s other projects into "flea" (the shape of Library, 2026-12-14)')
+  await sleep(6000) // the pass that matches agents to projects runs 4 s after the start
+  await mac.down()
+  await mac.up()
   check(!!await until(async () => (await phone.rooms()).includes('flea'), 60000), 'the phone holds "flea" now')
   check(!!await until(() => cfgOf(mac).rooms.find((r) => r.name === 'flea')?.root === cfgOf(phone).rooms.find((r) => r.name === 'lab')?.root), '"flea" on the mac is under the account\'s key')
   check(!!cfgOf(mac).rooms.find((r) => r.name === 'flea')?.draftWas, 'and says it was a draft')
   check(!!await until(() => active(mac, 'flea', 'flea-bot')), 'its own agent @flea-bot is signed in again, by the mac\'s key')
-  check(!(await active(mac, 'flea', 'lab-1')) && !(await active(mac, 'flea', 'lab-3')), 'the agents of the mac\'s other projects are not (2026-12-13: all 18 were)')
+  check(!!await until(async () => !(await active(mac, 'flea', 'lab-1')) && !(await active(mac, 'flea', 'lab-3'))), 'the agents of the mac\'s other projects are taken out (2026-12-13: all 18 were)')
+  check(mac.lines(/"flea": 3 agents of other projects taken out/).length === 1, 'by the mac, once')
+  check(!!await until(async () => !(await active(phone, 'flea', 'lab-1')) && !(await active(phone, 'flea', 'lab-2'))), 'and the phone sees them out')
+  await sleep(6000)
+  check(!(await active(mac, 'flea', 'lab-1')) && !(cfgOf(mac).agentsFound ?? []).some((f) => f.topics.includes(cfgOf(mac).rooms.find((r) => r.name === 'flea').topic) && /^lab-/.test(f.name)), 'and stay out: "flea" is not written down as one of their projects (2026-12-14: they were signed in again)')
+  await mac.down(); await mac.up(); await sleep(6000)
+  check(!(await active(mac, 'flea', 'lab-2')) && mac.lines(/agents of other projects taken out/).length === 1, 'nor after another start; the clean-up runs once')
   const fleaDir = join(mac.data, cfgOf(mac).rooms.find((r) => r.name === 'flea').dir)
   check(!JSON.parse(readFileSync(join(fleaDir, 'pending.json'), 'utf8')).some((op) => /^lab-/.test(op?.label ?? '')), 'and nothing of theirs waits to be signed in')
   { const t0 = Date.now(); await mac.http('GET', '/api/devices'); check(Date.now() - t0 < 1000, `the mac answers at once (${Date.now() - t0} ms)`) }
