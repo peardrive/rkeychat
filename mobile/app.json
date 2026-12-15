@@ -2,7 +2,7 @@
   "expo": {
     "name": "rKeyChat",
     "slug": "rkeychat",
-    "version": "0.3.17",
+    "version": "0.3.18",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -17,7 +17,7 @@
         },
         "NSCameraUsageDescription": "rKeyChat uses the camera to scan login codes and room invites."
       },
-      "buildNumber": "13"
+      "buildNumber": "14"
     },
     "android": {
       "adaptiveIcon": {
@@ -27,7 +27,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.bitcoinaudible.rkeychat",
-      "versionCode": 13,
+      "versionCode": 14,
       "usesCleartextTraffic": true,
       "permissions": [
         "android.permission.RECORD_AUDIO",
