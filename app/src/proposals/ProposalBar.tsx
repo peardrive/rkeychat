@@ -15,7 +15,7 @@ const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(22px) saturate(1.
 let goTo: ((project: string) => void) | null = null;
 export const setProposalNavigator = (f: ((project: string) => void) | null) => (goTo = f);
 
-const EXAMPLE_PROJECT: Record<string, Record<number, string>> = { agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Musings', 4: 'MovieRoom', 5: 'House Manager' } };
+const EXAMPLE_PROJECT: Record<string, Record<number, string>> = { agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' } };
 
 export function runExample(id: string, n: number) {
   setExample(n);

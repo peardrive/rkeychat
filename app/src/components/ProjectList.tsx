@@ -7,7 +7,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { isTouch } from '../hooks';
-import { Button, CountBadge, Dialog, IconButton, Menu, SidebarGroupRow, SidebarSection, SidebarThreadItem, SwipeRow, Text, TextField, useToast, type MenuItem, type SwipeAction, previewWords } from '../kit';
+import { Button, CountBadge, Dialog, IconButton, Menu, OptionsPad, SidebarGroupRow, SidebarSection, SidebarThreadItem, SwipeRow, Text, TextField, useToast, type MenuItem, type SwipeAction, previewWords } from '../kit';
 import { useStore } from '../store/context';
 import { convTitle, folderName, groupByOrg, homeOf, removalRole, roomIsThinking, thinkingIn, unreadIn, unreadInRoom, visibleConvs } from '../store/selectors';
 import { shortTime } from '../time';
@@ -174,10 +174,9 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
     const subtitle = r.closed ? `Deleted by ${r.closed.by === state.me?.human ? 'you' : `@${r.closed.by}`}` : only?.last ? `${only.last.name}: ${previewWords(only.last.text ?? '')}` : place;
     const openMenu = (e?: unknown) => setRowMenu({ topic: r.topic, at: rowAnchor(e, `${r.name} actions`) });
     const role = removalRole(r);
-    const projectSwipe: SwipeAction[] = [
-      { key: 'more', label: 'More', icon: 'more', onPress: openMenu },
-      { key: 'remove', label: role === 'member' ? 'Leave' : 'Remove', icon: 'close', tone: 'danger', onPress: () => onProjectAction('remove', r.topic) },
-    ];
+    // the swipe holds only what removes; the rest is behind the options pad (Guy's note 2026-12-15: the swipe's More
+    // was the same menu as the ⋯ beside it)
+    const projectSwipe: SwipeAction[] = [{ key: 'remove', label: role === 'member' ? 'Leave' : 'Remove', icon: 'close', tone: 'danger', onPress: () => onProjectAction('remove', r.topic) }];
     return (
       <View key={r.topic} className="w-full">
         <SwipeRow disabled={!touch} actions={projectSwipe}>
@@ -198,10 +197,8 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
           }}
           onLongPress={openMenu}
           trailing={
-            <View className="flex-row items-center">
-              {r.closed ? null : <IconButton icon="add" size="xs" hitSlop={6} tooltip={touch ? undefined : 'New conversation'} accessibilityLabel={`New conversation in ${r.name}`} onPress={() => void newConversation(r.topic)} />}
-              <IconButton icon="more" size="xs" hitSlop={6} tooltip={touch ? undefined : 'Project'} accessibilityLabel={`${r.name} actions`} onPress={openMenu} />
-            </View>
+            // no + here: a new conversation is in the options (Guy, 2026-12-15: "it's too much")
+            <OptionsPad size="sm" accessibilityLabel={`${r.name} actions`} onPress={openMenu} />
           }
         />
         </SwipeRow>
@@ -216,9 +213,8 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
               const swipe: SwipeAction[] = r.closed
                 ? []
                 : c.conv === 'main'
-                  ? [{ key: 'more', label: 'More', icon: 'more', onPress: openConvMenu }]
+                  ? []
                   : [
-                      { key: 'more', label: 'More', icon: 'more', onPress: openConvMenu },
                       { key: 'archive', label: 'Archive', icon: 'folder', onPress: () => void archiveConversation(r.topic, c) },
                       { key: 'delete', label: 'Delete', icon: 'close', tone: 'danger', onPress: () => deleteConversation(r.topic, c) },
                     ];

@@ -30,7 +30,7 @@ import { rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
 import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { needsYou } from './store/home';
-import { conversationPageName, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
+import { conversationPageName, quietSelect, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
 import { convTitle, orgNames, orderedRooms, selectedConv, selectedRoom } from './store/selectors';
 import { needsAgent, needsSetup } from './store/setup';
 
@@ -105,6 +105,11 @@ function Shell() {
   const lastConv = useRef<string | null>(null);
   useEffect(() => {
     const key = state.selected.topic && state.selected.conv ? `${state.selected.topic}/${state.selected.conv}` : null;
+    if (quietSelect.next) {
+      quietSelect.next = false;
+      lastConv.current = key;
+      return;
+    }
     if (key && key !== lastConv.current && lastConv.current !== null) setOverlay({ kind: 'conversation' });
     if (key && lastConv.current === null && !phone) setOverlay({ kind: 'conversation' });
     if (key !== lastConv.current) setTab('chat');

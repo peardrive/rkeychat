@@ -91,3 +91,10 @@ export function neighbourTab(tabs: { key: OrgFilter }[], current: OrgFilter, dir
   const j = Math.min(tabs.length - 1, Math.max(0, i + direction));
   return tabs[j]?.key ?? current;
 }
+
+/**
+ * A selection the shell must not bring to the front: General, chosen because the conversation that was open was
+ * deleted (Guy's note 2026-12-15: "after I delete a conversation, it certainly shouldn't go back to general. It should
+ * stay right there in the screen"). Set just before the select; the shell reads it once.
+ */
+export const quietSelect = { next: false };

@@ -1,11 +1,12 @@
 /**
- * The agents proposal's world: which of your agents is in which project, shared by its options, set by its examples.
- * On the fake daemon only; the build wires these to the daemon's sign-in and take-out.
+ * The agents proposal's world: which of your agents and teams are in which project, shared by its options, set by
+ * its examples. On the fake daemon only.
  *
- * Round 2 (Guy, 2026-12-14): any agent can be taken out, its own project's included; a project may have none. And
- * the open question of how agents relate to the work: a project's voice, a stand-alone contact with a role, or both.
- * So an agent here has a role, and a home project or none (@red-team), and an organization can keep an agent in all
- * of its projects ("always here").
+ * Round 3 (Guy, 2026-12-15): "All just agents, many with a home project, some free floating, some visiting other
+ * projects." An agent's home is chosen when it is made, or left blank; a project's own agent can be taken out, or
+ * never made. A visitor leaves with "Bye" (back to where it was: nothing is deleted). And teams: several agents with
+ * a prompt and context, brought into a project together and dismissed together; a team may have a home too (a
+ * project, an organization) or none.
  */
 import { useSyncExternalStore } from 'react';
 import { openProposal } from '../registry';
@@ -15,43 +16,67 @@ export type ProjectName = (typeof PROJECTS)[number];
 export const ORG_OF: Record<string, string> = { Library: 'Anjou', MovieRoom: 'Anjou', 'Pearkit Studio': 'Anjou', Marketing: 'Anjou', 'House Manager': 'Home', Musings: 'Home' };
 export const ORGS = ['Anjou', 'Home'];
 
+/** Where an agent or a team lives: a project, an organization, or nowhere in particular. */
+export type Home = { project: string } | { org: string } | null;
+export const homeWord = (h: Home) => (!h ? 'no home' : 'project' in h ? h.project : h.org);
+
 export interface WorldAgent {
   name: string;
-  /** The project it was made for, or none: it stands alone. */
-  home: ProjectName | null;
+  home: Home;
   device: string;
   role: string;
-  /** A PearKit icon for its role (the crew's class). */
-  icon: string;
 }
-export const AGENTS: WorldAgent[] = [
-  { name: 'library', home: 'Library', device: 'MacBook', role: 'Librarian', icon: 'document-solid' },
-  { name: 'movieroom', home: 'MovieRoom', device: 'MacBook', role: 'Product lead', icon: 'video-solid' },
-  { name: 'pearkit', home: 'Pearkit Studio', device: 'Mac mini', role: 'Design system', icon: 'grid-solid' },
-  { name: 'marketing', home: 'Marketing', device: 'Mac mini', role: 'Marketing', icon: 'globe-solid' },
-  { name: 'house-manager', home: 'House Manager', device: 'MacBook', role: 'House manager', icon: 'house-solid' },
-  { name: 'musings', home: 'Musings', device: 'Zorin', role: 'Thinking partner', icon: 'lightning-solid' },
-  { name: 'red-team', home: null, device: 'Mac mini', role: 'Red team', icon: 'warning-solid' },
+export interface Team {
+  name: string;
+  members: string[];
+  prompt: string;
+  home: Home;
+}
+const baseAgents = (): WorldAgent[] => [
+  { name: 'library', home: { project: 'Library' }, device: 'MacBook', role: 'Librarian' },
+  { name: 'movieroom', home: { project: 'MovieRoom' }, device: 'MacBook', role: 'Product lead' },
+  { name: 'pearkit', home: { project: 'Pearkit Studio' }, device: 'Mac mini', role: 'Design system' },
+  { name: 'marketing', home: { project: 'Marketing' }, device: 'Mac mini', role: 'Marketing' },
+  { name: 'house-manager', home: { project: 'House Manager' }, device: 'MacBook', role: 'House manager' },
+  { name: 'musings', home: { project: 'Musings' }, device: 'Zorin', role: 'Thinking partner' },
+  { name: 'red-team', home: null, device: 'Mac mini', role: 'Red team' },
 ];
-export const agentOf = (name: string) => AGENTS.find((a) => a.name === name)!;
+const baseTeams = (): Team[] => [
+  { name: 'Launch crew', members: ['marketing', 'red-team', 'pearkit'], prompt: 'Get a release out: the words, the checks, the look.', home: { org: 'Anjou' } },
+  { name: 'Critics', members: ['red-team', 'musings'], prompt: 'Find what is wrong with the plan before anyone else does.', home: null },
+];
+export let AGENTS: WorldAgent[] = baseAgents();
+export let TEAMS: Team[] = baseTeams();
+export const agentOf = (name: string) => AGENTS.find((a) => a.name === name) ?? { name, home: null, device: 'Mac mini', role: '' };
+export const teamOf = (name: string) => TEAMS.find((t) => t.name === name)!;
 export const isProject = (name: string): name is ProjectName => (PROJECTS as readonly string[]).includes(name);
-export const voiceOf = (p: string) => AGENTS.find((a) => a.home === p) ?? null;
+export const homeProject = (a: string) => { const h = agentOf(a).home; return h && 'project' in h ? h.project : null; };
+export const livesIn = (a: string, p: string) => homeProject(a) === p;
 
 interface World {
+  /** agents in a project on their own */
   mem: Record<string, string[]>;
+  /** teams in a project */
+  teams: Record<string, string[]>;
+  /** `project:team` → members taken out of that team's visit */
+  teamOut: Record<string, string[]>;
   /** `project:agent` asked in while its computer sleeps */
   wait: Record<string, true>;
-  /** an organization's agents that are in all of its projects */
-  always: Record<string, string[]>;
   asleep: boolean;
+  /** bumped when an agent or team is made, so every list draws again */
+  made: number;
 }
 
 function seed(example: number): World {
-  const mem: Record<string, string[]> = Object.fromEntries(PROJECTS.map((p) => [p, voiceOf(p) ? [voiceOf(p)!.name] : []]));
+  AGENTS = baseAgents();
+  TEAMS = baseTeams();
+  const mem: Record<string, string[]> = Object.fromEntries(PROJECTS.map((p) => [p, AGENTS.filter((a) => livesIn(a.name, p)).map((a) => a.name)]));
+  const teams: Record<string, string[]> = Object.fromEntries(PROJECTS.map((p) => [p, []]));
   if (example === 1) mem.Library = ['library', 'house-manager', 'musings', 'pearkit', 'movieroom'];
+  if (example === 4) teams.Library = [];
   if (example === 5) mem['House Manager'] = ['house-manager', 'musings'];
   mem.MovieRoom = [...mem.MovieRoom, 'red-team'];
-  return { mem, wait: {}, always: { Anjou: [], Home: [] }, asleep: example === 5 };
+  return { mem, teams, teamOut: {}, wait: {}, asleep: example === 5, made: 0 };
 }
 
 let world: World = seed(openProposal()?.id === 'agents' ? openProposal()!.example : 1);
@@ -69,20 +94,23 @@ export const resetWorld = (example: number) => {
 };
 
 export const awake = (a: string) => !(world.asleep && agentOf(a).device === 'MacBook');
-export const isIn = (w: World, p: string, a: string) => (w.mem[p] ?? []).includes(a);
 export const waits = (w: World, p: string, a: string) => !!w.wait[`${p}:${a}`];
-/** Who is listed in a project: in, then on the way. */
-export const listed = (w: World, p: string) => [...(w.mem[p] ?? []), ...Object.keys(w.wait).filter((k) => k.startsWith(`${p}:`)).map((k) => k.slice(p.length + 1))];
-export const projectsOf = (w: World, a: string) => PROJECTS.filter((p) => isIn(w, p, a) || waits(w, p, a));
-export const visitors = (w: World, p: string) => (w.mem[p] ?? []).filter((a) => agentOf(a).home !== p);
-export const isAlways = (w: World, a: string, org: string) => (w.always[org] ?? []).includes(a);
+/** The agents a team brought into a project, less the ones taken out of its visit. */
+export const teamHere = (w: World, p: string, t: string) => teamOf(t).members.filter((a) => !(w.teamOut[`${p}:${t}`] ?? []).includes(a));
+/** Agents here on their own (and on their way), not counting the teams'. */
+export const solo = (w: World, p: string) => [...(w.mem[p] ?? []), ...Object.keys(w.wait).filter((k) => k.startsWith(`${p}:`)).map((k) => k.slice(p.length + 1))];
+export const teamsIn = (w: World, p: string) => w.teams[p] ?? [];
+/** Everyone who will answer in a project. */
+export const everyone = (w: World, p: string) => [...new Set([...solo(w, p), ...teamsIn(w, p).flatMap((t) => teamHere(w, p, t))])];
+export const isIn = (w: World, p: string, a: string) => everyone(w, p).includes(a);
+export const projectsOf = (w: World, a: string) => PROJECTS.filter((p) => isIn(w, p, a));
+export const visitorsHere = (w: World, p: string) => solo(w, p).filter((a) => !livesIn(a, p));
 
-const later = () => new Promise((r) => setTimeout(r, 220));
+const later = () => new Promise((r) => setTimeout(r, 200));
 
-/** In: at once when its computer is awake; otherwise it waits, gold, and joins when it wakes. */
 export async function bringIn(p: string, a: string) {
   await later();
-  if (isIn(world, p, a)) return 'in';
+  if ((world.mem[p] ?? []).includes(a)) return 'in';
   if (!awake(a)) {
     world.wait = { ...world.wait, [`${p}:${a}`]: true };
     changed();
@@ -92,40 +120,59 @@ export async function bringIn(p: string, a: string) {
   changed();
   return 'in';
 }
-/** Out: at once, whatever sleeps, its own project's agent too. Returns the undo. */
+/** Out of a project: on its own, and out of any team's visit there. Nothing is deleted. Returns the undo. */
 export function takeOut(p: string, names: string[]): () => void {
-  const before = { mem: world.mem, wait: world.wait };
+  const before = { mem: world.mem, wait: world.wait, teamOut: world.teamOut };
   world.mem = { ...world.mem, [p]: (world.mem[p] ?? []).filter((x) => !names.includes(x)) };
   world.wait = Object.fromEntries(Object.entries(world.wait).filter(([k]) => !names.some((n) => k === `${p}:${n}`))) as Record<string, true>;
+  const teamOut = { ...world.teamOut };
+  for (const t of world.teams[p] ?? []) {
+    const k = `${p}:${t}`;
+    const drop = names.filter((n) => teamOf(t).members.includes(n));
+    if (drop.length) teamOut[k] = [...new Set([...(teamOut[k] ?? []), ...drop])];
+  }
+  world.teamOut = teamOut;
   changed();
   return () => {
-    world.mem = before.mem;
-    world.wait = before.wait;
+    Object.assign(world, before);
     changed();
   };
 }
-/** In every project of an organization (and the ones made later), or not any more. */
-export function setAlways(a: string, org: string, on: boolean): () => void {
-  const before = { mem: world.mem, always: world.always, wait: world.wait };
-  world.always = { ...world.always, [org]: on ? [...new Set([...(world.always[org] ?? []), a])] : (world.always[org] ?? []).filter((x) => x !== a) };
-  const mem = { ...world.mem };
-  const wait = { ...world.wait };
-  for (const p of PROJECTS.filter((x) => ORG_OF[x] === org)) {
-    if (on && !mem[p].includes(a)) {
-      if (awake(a)) mem[p] = [...mem[p], a];
-      else wait[`${p}:${a}`] = true;
-    }
-    if (!on && agentOf(a).home !== p) mem[p] = mem[p].filter((x) => x !== a);
-  }
-  world.mem = mem;
-  world.wait = wait;
+/** A team in: all of its agents, as one. */
+export async function bringTeam(p: string, t: string) {
+  await later();
+  if ((world.teams[p] ?? []).includes(t)) return;
+  world.teams = { ...world.teams, [p]: [...(world.teams[p] ?? []), t] };
+  const teamOut = { ...world.teamOut };
+  delete teamOut[`${p}:${t}`];
+  world.teamOut = teamOut;
+  changed();
+}
+/** Dismissed: the team leaves together; an agent that was here on its own stays. Returns the undo. */
+export function dismissTeam(p: string, t: string): () => void {
+  const before = { teams: world.teams, teamOut: world.teamOut };
+  world.teams = { ...world.teams, [p]: (world.teams[p] ?? []).filter((x) => x !== t) };
   changed();
   return () => {
-    world.mem = before.mem;
-    world.always = before.always;
-    world.wait = before.wait;
+    Object.assign(world, before);
     changed();
   };
+}
+export function makeAgent(a: { name: string; home: Home; role?: string }) {
+  const name = a.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!name) return null;
+  if (!AGENTS.some((x) => x.name === name)) AGENTS = [...AGENTS, { name, home: a.home, device: 'Mac mini', role: a.role ?? '' }];
+  if (a.home && 'project' in a.home && !(world.mem[a.home.project] ?? []).includes(name)) world.mem = { ...world.mem, [a.home.project]: [...world.mem[a.home.project], name] };
+  world.made++;
+  changed();
+  return name;
+}
+export function makeTeam(t: Team) {
+  if (!t.name.trim() || TEAMS.some((x) => x.name === t.name.trim())) return null;
+  TEAMS = [...TEAMS, { ...t, name: t.name.trim() }];
+  world.made++;
+  changed();
+  return t.name.trim();
 }
 export function setAsleep(asleep: boolean) {
   world.asleep = asleep;

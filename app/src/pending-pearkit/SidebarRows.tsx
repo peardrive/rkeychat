@@ -62,13 +62,15 @@ export interface SidebarGroupRowProps {
   /** Greyed: the group can be read, nothing more (a space its owner deleted). */
   muted?: boolean;
   trailing?: React.ReactNode;
+  /** What stands for the group at the left, in place of its avatar (a team's group bubble). */
+  mark?: React.ReactNode;
 }
 
-export function SidebarGroupRow({ seed, title, subtitle, unread = 0, selected, open = false, onToggle, onPress, onLongPress, live, muted, trailing }: SidebarGroupRowProps) {
+export function SidebarGroupRow({ seed, title, subtitle, unread = 0, selected, open = false, onToggle, onPress, onLongPress, live, muted, trailing, mark }: SidebarGroupRowProps) {
   const { collapsed } = useSidebar();
   const avatar = (
     <View className="relative">
-      <Avatar seed={seed} size={collapsed ? 28 : 24} label={title} />
+      {mark ?? <Avatar seed={seed} size={collapsed ? 28 : 24} label={title} />}
       {live ? (
         <View className="absolute -bottom-px -right-px rounded-full bg-sidebar p-px">
           <StatusDot tone="primary" size={7} pulse />

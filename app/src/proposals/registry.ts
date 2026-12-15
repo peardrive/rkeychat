@@ -44,22 +44,24 @@ export const PROPOSALS: Proposal[] = [
     title: 'Your agents, in and out',
     asked: 'Guy, 2026-12-14: "I control the bots. The bots are mine ... in one step remove them or add them to a room"',
     where: 'Home › a project › its settings › Agents',
-    // round 2 (2026-12-14): Guy took 1 ("with some caveats") and asked for five more, on how agents relate to the work.
-    // Round 1's 2 Switches, 3 Board, 4 Party, 5 Web are recorded in docs/ROADMAP.md and left the code.
+    // round 3 (2026-12-15): "All just agents, many with a home project, some free floating, some visiting"; "Bye"
+    // sends a visitor back; teams (several agents, a prompt, brought in and dismissed together). Round 2's 6 Voices,
+    // 7 Contacts, 8 Voice + guests, 9 Crew, 10 Staff are recorded in docs/ROADMAP.md and left the code.
     examples: [
-      { n: 1, title: 'Library is a mess', task: 'Library holds four agents of other projects. Back to one.' },
-      { n: 2, title: 'Borrow PearKit', task: 'In MovieRoom: bring @pearkit in for a proposal, then out again.' },
-      { n: 3, title: 'No agent at all', task: 'Musings is just your own notes: take its agent out, it stays a project.' },
-      { n: 4, title: 'Red team everywhere', task: '@red-team, with no project of its own, into every Anjou project.' },
-      { n: 5, title: 'Asleep', task: 'The MacBook sleeps. Bring @library into House Manager; take @musings out of it.' },
+      { n: 1, title: 'Library is a mess', task: 'Four visitors in Library. Say bye to them; @library stays.' },
+      { n: 2, title: 'Call in a team', task: 'Bring the Launch crew into MovieRoom for a release, then dismiss it.' },
+      { n: 3, title: 'An agent with no home', task: 'Make @critic, home left blank, and put it in Library.' },
+      { n: 4, title: 'Make a team', task: 'Make "Reviewers" with a prompt, bring it into Library, open it, drop one, dismiss.' },
+      { n: 5, title: 'No agent, asleep', task: 'Musings without its agent; the MacBook asleep while you add one to House Manager.' },
+      { n: 6, title: 'A team with a home', task: 'The Launch crew lives in Anjou: offered first in Anjou projects, not in House Manager.' },
     ],
     options: [
-      { n: 1, name: 'Swipe', kind: 'familiar', from: 'iOS Mail · your pick, with your changes', why: 'Any agent can go, its own project\'s too; a project may have none. Small round swipe buttons. No home or visiting: an agent is just in the projects it is in.' },
-      { n: 6, name: 'Voices', kind: 'analogue', from: 'Slack channels and their apps · a project speaks', why: 'Projects first: every agent is a project\'s voice. Inviting one brings that project into the room; a stand-alone agent asks for a project to belong to.' },
-      { n: 7, name: 'Contacts', kind: 'analogue', from: 'Your phone\'s contacts · people with a job', why: 'Agents stand alone, like people, each with a role. A project has members; you add an agent like adding a person. Its card lists its projects.' },
-      { n: 8, name: 'Voice + guests', kind: 'creative', from: 'A podcast: the host and the guests', why: 'Both at once. Each project has one voice (or none) and guests with roles. A guest can be on every show.' },
-      { n: 9, name: 'Crew', kind: 'creative', from: 'XCOM, Mass Effect: the crew and the missions', why: 'Agents are your crew, each with a class. Projects are missions. The crew room shows who is on which mission; tap to assign.', newPiece: 'CrewCard' },
-      { n: 10, name: 'Staff', kind: 'creative', from: 'An org chart · Slack workspace apps', why: 'Agents belong to an organization. "Always here" puts one in all of its projects, the ones you make later too; any project can still add or drop one.' },
+      { n: 1, name: 'Swipe', kind: 'familiar', from: 'iOS Mail · your pick of round 1', why: 'The base the others build on: one list, swipe to remove, the options pad for the rest.' },
+      { n: 11, name: 'One list', kind: 'familiar', from: 'Your words, as close as I could', why: 'Agents and teams in one list. A visitor wears its tag and a small Bye. A team is a group bubble that opens like a project in the list.', newPiece: 'GroupBubble' },
+      { n: 12, name: 'Huddle', kind: 'analogue', from: 'Slack huddles, FaceTime: who is in the call', why: 'Everyone here as faces in a strip; a team is one stacked bubble that opens into its faces. Tap a face for Bye.' },
+      { n: 13, name: 'Tree', kind: 'creative', from: "Finder's outline, a game's party tree", why: 'Lives here, Visiting (by where each came from), Teams: three branches that fold. Swipe a branch to send all of it back at once.' },
+      { n: 14, name: 'Call in', kind: 'creative', from: 'Calling in a squad: Overwatch, Destiny fireteams', why: 'Teams first, as big bubbles to call in. A team on a job shows since when, and "Done" dismisses it with thanks.' },
+      { n: 15, name: 'Homes', kind: 'creative', from: 'Where people live: a house, a town, no fixed address', why: 'Every agent and team shows its home: a project, an organization, or none. What lives nearby is offered first.' },
     ],
   },
 ];
