@@ -19,8 +19,6 @@ jobs:
     env:
       CC: gcc-13
       CXX: g++-13
-      # compile native modules here rather than download prebuilt ones (a prebuilt sqlite3 asked for GLIBC_2.38)
-      npm_config_build_from_source: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +43,11 @@ jobs:
       - name: install
         working-directory: rKeyChat
         run: npm ci
+      # sqlite3 (pearcore's) downloads a ready-made binary built on a newer Linux (it asked for GLIBC_2.38): compile
+      # it here instead. Only it: compiling everything fails on an old sodium-native (2026-12-15)
+      - name: sqlite3 compiled here, for glibc 2.35
+        working-directory: rKeyChat
+        run: npm rebuild sqlite3 --build-from-source
       - name: install the shell
         working-directory: rKeyChat/app
         run: npm ci
