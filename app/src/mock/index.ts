@@ -1395,10 +1395,24 @@ export const mockApi: Api = {
     emit('knocks', { knocks: [...mockKnocks], asking: [...mockAsking] });
     return { stopped: topic };
   },
+  // an agent of yours into another project (a visitor): in at once, like the daemon's own sign-in of a local agent
   async addMember({ room: key, name }) {
     await sleep(LATENCY);
-    find(key);
+    const r = find(key);
+    const p = r.participants.find((x) => x.name === name);
+    if (p) p.status = 'active';
+    else r.participants.push({ name, role: 'agent', online: true, local: false, status: 'active' });
+    r.gone = r.gone.filter((g) => g.name !== name);
+    emit('room', snapshot(r));
     return { added: name };
+  },
+  async agentWhere(name) {
+    await sleep(LATENCY);
+    const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+    const all = [...rooms.values()];
+    const seat = all.find((r) => r.seats.some((x) => x.name === name));
+    const home = all.find((r) => slug(r.name) === name)?.topic ?? (seat && seat.seats.find((x) => x.name === name)?.dir?.includes('/agents/') ? 'none' : seat?.topic ?? null);
+    return { name, home, device: seat ? DEVICE : null, local: !!seat, rooms: all.filter((r) => r.participants.some((x) => x.name === name && x.role === 'agent' && x.status !== 'revoked')).map((r) => ({ name: r.name, topic: r.topic })) };
   },
   async allowMember({ name, wake }) {
     await sleep(LATENCY);

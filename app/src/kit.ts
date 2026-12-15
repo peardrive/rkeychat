@@ -117,7 +117,8 @@ export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRow
 // Pending in PearKit: a list row that slides left to show its actions (a phone's Delete / Archive / More).
 export { SwipeRow, swipeOffset, swipeRest } from './pending-pearkit/SwipeRow';
 export type { SwipeAction } from './pending-pearkit/SwipeRow';
-export { OptionsPad } from './pending-pearkit/OptionsPad';
+export { OptionsPad, OptionsMenu } from './pending-pearkit/OptionsPad';
+export { DismissPad } from './pending-pearkit/DismissPad';
 
 // Pending in PearKit: the two ways to start at the top of Home, new (left) and join with a key (right), as PearDrive.
 export { StartTiles } from './pending-pearkit/StartTiles';

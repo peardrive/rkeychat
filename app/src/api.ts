@@ -2,7 +2,7 @@
  * Typed client for every route in docs/projects-api.md. With VITE_MOCK=1 the same interface is
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
-import type { LinkInfo, AccountInfo, KeyProof, MovePlan, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import type { AgentWhere, LinkInfo, AccountInfo, KeyProof, MovePlan, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -112,6 +112,8 @@ export interface Api {
   removedEverywhere(): Promise<RemovedEverywhere[]>;
   people(): Promise<{ local: Person[]; known: Person[] }>;
   agents(): Promise<AgentInfo[]>;
+  /** One agent across every project: where it is a member now, and its home (a topic, 'none', or null: not known). */
+  agentWhere(name: string): Promise<AgentWhere>;
   loginAsks(): Promise<{ asking: LoginAsk[] }>;
   /** Agents waiting on a person for a permission (every room). */
   asks(): Promise<{ asks: OpenAsk[] }>;
@@ -327,6 +329,7 @@ export const httpApi: Api = {
   removedEverywhere: () => get('members/removed-everywhere'),
   people: () => get('people'),
   agents: () => get('agents'),
+  agentWhere: (name) => get('agents/where', { name }),
   loginAsks: () => get('login/pending'),
   asks: () => get('asks'),
   answerAsk: (b) => post('asks/answer', b),

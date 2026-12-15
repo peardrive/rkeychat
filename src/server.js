@@ -461,6 +461,12 @@ export function serve ({ app }) {
     // Project agents (src/agents.js, claude bridge): a Claude Code conversation per room,
     // keyed from a project folder. Adding one is live; no restart.
     'GET /api/agents': async () => app.agents(),
+    // one agent across every project: where it is now, and its home ({ home: topic | 'none' | null })
+    'GET /api/agents/where': async (req, res, url) => {
+      const name = url.searchParams.get('name')
+      need(name, 'which agent?')
+      return app.agentWhere(name)
+    },
     'POST /api/agents': async (req) => {
       const { name, dir, permissionMode, tools, model, via, engine, profile } = await body(req)
       need(name, 'an agent needs a name'); need(dir, 'an agent needs a project folder (dir)')

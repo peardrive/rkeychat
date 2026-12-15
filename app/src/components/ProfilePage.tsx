@@ -9,7 +9,9 @@ import { View } from 'react-native';
 import { SAFE_TOP } from '../hooks';
 import { getApi } from '../api';
 import { allRooms, isContactRoom, orderedRooms, orgNames } from '../store/selectors';
-import { Button, Chip, EmptyState, IconButton, Pane, PaneBody, PaneHeader, ProfileCard, SegmentedControl, StatusDot, Text, TextField, useToast, type ProfileSection } from '../kit';
+import { Button, Chip, EmptyState, Icon, IconButton, Pane, PaneBody, PaneHeader, ProfileCard, SegmentedControl, SettingsBlock, SettingsRow, StatusDot, Text, TextField, useToast, type ProfileSection } from '../kit';
+import { AgentProjects } from './AgentBits';
+import { SettingLine } from './SettingLines';
 import { useStore } from '../store/context';
 import { homeOf, thinkingIn } from '../store/selectors';
 import { MODELS, PERMISSION_MODES, autoLeft, autoWords, isCustomModel, permissionModeHint, providerOptions, runLine } from '../store/seatSettings';
@@ -69,6 +71,7 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
   const [autoTurns, setAutoTurns] = useState(seat?.auto?.turns ? String(seat.auto.turns) : '');
   const [sending, setSending] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     setRole(rule.role ?? '');
@@ -353,11 +356,35 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
             agent={isAgent}
             subtitle={subtitle}
             badges={badges}
-            sections={sections}
+            sections={isAgent ? [] : sections}
             editable={owner && isAgent}
             onEditName={() => toast({ title: 'A seat is named after its project', description: 'Renaming a bot comes with the next daemon round.' })}
-            actions={isAgent && owner ? <Button label="Save" variant="primary" disabled={!dirty} loading={saving} onPress={save} /> : undefined}
           />
+          {/* An agent's page, for now: its projects (Guy, 2026-12-15). How it answers, its rules and its place in a
+              conversation get their own proposal; until then they wait folded under Settings, nothing lost. */}
+          {isAgent ? (
+            <>
+              <AgentProjects name={name} />
+              <SettingLine
+                mark={<Icon name={'gear-solid' as never} size={16} tone="icon" />}
+                title={`Settings in ${room.name}`}
+                onPress={() => setSettingsOpen((x) => !x)}
+                accessibilityLabel={settingsOpen ? 'Hide the settings' : 'Show the settings'}
+                testID="agent-settings-fold"
+                trailing={<Icon name={(settingsOpen ? 'caret-up-solid' : 'caret-down-solid') as never} size={12} tone="subtle" />}
+              />
+              {settingsOpen ? (
+                <View className="gap-3 pt-1">
+                  {sections.map((sec, i) => (
+                    <SettingsBlock key={`${sec.title}-${i}`} title={sec.title} icon={sec.icon} description={sec.description}>
+                      {sec.rows.map((r, j) => <SettingsRow key={`${r.label}-${j}`} label={r.label} hint={r.hint} control={r.control ?? r.value} onPress={r.onPress} divider={j < sec.rows.length - 1} />)}
+                    </SettingsBlock>
+                  ))}
+                  {owner ? <View className="flex-row px-1"><Button label="Save" variant="primary" disabled={!dirty} loading={saving} onPress={save} /></View> : null}
+                </View>
+              ) : null}
+            </>
+          ) : null}
           {!isAgent && name !== state.me?.human ? <ContactActions name={name} onMessage={onMessage} /> : null}
         </View>
       </PaneBody>

@@ -52,6 +52,9 @@ export type FileEntry = { hash: string; kind?: 'file'; name: string; path?: stri
 export type Person = { name: string; role: 'human' | 'agent'; local?: boolean; from?: string };
 
 /** `GET /api/agents`: a seat hosted on this device. */
+/** One agent across every project (GET /api/agents/where): `home` is the project it lives in, 'none' for no home, null when not known. */
+export type AgentWhere = { name: string; home: string | 'none' | null; device: string | null; local: boolean; rooms: { name: string; topic: string }[] };
+
 export type AgentInfo = {
   name: string;
   bridge: 'claude' | 'hermes' | 'stream';

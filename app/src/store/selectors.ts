@@ -119,3 +119,20 @@ export function orderDevices(devices: Device[]): Device[] {
 
 /** The folder name the home makes under its workspace root for a project name (the daemon's rule). */
 export const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
+
+const agentSlug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+/**
+ * Where an agent lives (Guy, 2026-12-15: "a 'home agent' ... some free floating, some visiting other projects"): the
+ * project whose folder its seat works in, 'none' for an agent with a folder of its own (workspace/agents/<name>), or,
+ * for an agent of another computer, the project named after it (agents are named after their project); null when that
+ * cannot be told, and then it wears no tag.
+ */
+export function agentHome(state: State, name: string, dir?: string | null): string | 'none' | null {
+  const rooms = Object.values(state.rooms);
+  if (dir) {
+    if (/\/agents\/[^/]+\/?$/.test(dir) && dir.replace(/\/$/, '').endsWith(`/${name}`)) return 'none';
+    const r = rooms.find((x) => x.folder === dir);
+    if (r) return r.topic;
+  }
+  return rooms.find((r) => agentSlug(r.name) === name)?.topic ?? null;
+}

@@ -56,12 +56,7 @@ export const PROPOSALS: Proposal[] = [
       { n: 6, title: 'A team with a home', task: 'The Launch crew lives in Anjou: offered first in Anjou projects, not in House Manager.' },
     ],
     options: [
-      { n: 1, name: 'Swipe', kind: 'familiar', from: 'iOS Mail · your pick of round 1', why: 'The base the others build on: one list, swipe to remove, the options pad for the rest.' },
-      { n: 11, name: 'One list', kind: 'familiar', from: 'Your words, as close as I could', why: 'Agents and teams in one list. A visitor wears its tag and a small Bye. A team is a group bubble that opens like a project in the list.', newPiece: 'GroupBubble' },
-      { n: 12, name: 'Huddle', kind: 'analogue', from: 'Slack huddles, FaceTime: who is in the call', why: 'Everyone here as faces in a strip; a team is one stacked bubble that opens into its faces. Tap a face for Bye.' },
-      { n: 13, name: 'Tree', kind: 'creative', from: "Finder's outline, a game's party tree", why: 'Lives here, Visiting (by where each came from), Teams: three branches that fold. Swipe a branch to send all of it back at once.' },
-      { n: 14, name: 'Call in', kind: 'creative', from: 'Calling in a squad: Overwatch, Destiny fireteams', why: 'Teams first, as big bubbles to call in. A team on a job shows since when, and "Done" dismisses it with thanks.' },
-      { n: 15, name: 'Homes', kind: 'creative', from: 'Where people live: a house, a town, no fixed address', why: 'Every agent and team shows its home: a project, an organization, or none. What lives nearby is offered first.' },
+      { n: 11, name: 'One list', kind: 'familiar', from: 'Your pick, 2026-12-15', why: 'Picked: agents and teams in one list, Dismiss (the bold wave) in sight on each, a tap opens the page. Built for agents; teams wait for the daemon.', newPiece: 'GroupBubble, DismissPad' },
     ],
   },
 ];
@@ -121,7 +116,7 @@ export function setExample(example: number) {
 }
 /** Open (or close, with null) a proposal: the page loads again, so the fake daemon seeds its world. */
 export function openProposalPage(id: string | null) {
-  open = id ? { id, option: 1, example: 1 } : null;
+  open = id ? { id, option: proposalById(id)?.options[0]?.n ?? 1, example: 1 } : null;
   save();
   const url = new URL(window.location.href);
   for (const k of ['proposal', 'option', 'example']) url.searchParams.delete(k);

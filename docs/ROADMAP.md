@@ -10,7 +10,11 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **Mentions and tags for people and agents: the next proposal** (Guy, 2026-12-15: "Next up I want to work on the
   user/agent tagging and mentioning system. Mark it down for next on the list, we will do that as a proposal next").
   To be done as a proposal (docs/PROPOSALS.md): @ for a person, an agent or a team, in the composer and in the
-  messages; what a mention wakes or notifies. Nothing drawn yet.
+  messages; what a mention wakes or notifies. Guy's list, 2026-12-15: "the obvious pop up list when you hit the @
+  symbol to select the rooms members • a simple and instant search filter on that pop up • a clear change in color
+  or boldness or style or all of the above on the text of the name to show its actionable • Maybe have the name an
+  actual button PearKit style in the middle of the message. Explore these plus some other fun options or features
+  ... in the context of our project and organization system." Proposal `?proposal=mentions` being built.
 
 - **My agents, in and out of any project in one step** (2026-12-14, Guy, after finding 15 agents of other projects in
   Library: "I control the bots. The bots are mine. Like I should just be able to easily in one step remove them or
@@ -55,6 +59,27 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the backdrop on the web) and shows its X even without a title; a project row in the list swipes to Remove/Leave
   only, its options behind a small embossed pad (OptionsPad), no + (New conversation is in the options); a
   conversation's swipe lost its duplicate More; deleting the conversation last opened leaves you where you are.
+  **Picked 2026-12-15: 11 One list**, Guy: "I think we have it with 11. Except I think I like the dismiss button and I
+  would like a little hand wave except I want it to be an icon in our filled, bold, monochrome, embossed style of
+  pearkit. NOT an emoji ... click on the agent to get their main page and details, but have a visible dismiss button as
+  well so I can quick tap remove or add them to rooms. I also really like the teams design." 1 Swipe, 12 Huddle, 13
+  Tree, 14 Call in, 15 Homes left the code (their why is above). Built for agents (not yet a test build): in project
+  settings every agent shows Dismiss in sight (DismissPad: the bold hand-wave, a new staged piece) and the options pad
+  (OptionsMenu) for the rest; a visitor wears a gold "visiting" tag with its home's mark (home: the project whose
+  folder its seat works in, none for workspace/agents/<name>, else the project named after it); a tap opens its page,
+  which now starts with its projects ("In": home marked, visitors tagged, Dismiss each with Undo, + Add to a project,
+  GET /api/agents/where), its older settings folded under "Settings in <project>".
+  Still to build:
+  1. **Teams for real.** Today only on the dev page (`?proposal=agents`, option 11). Needs a place all of the
+     account's devices read (a team: name, members, prompt, home), "bring the team" = each member signed in with the
+     team marked as why, "dismiss" = those members out unless they were there on their own. Where the team record
+     lives is a design question to settle with Guy before code (the account has no shared record space of its own
+     yet; the rooms carry everything today).
+  2. **An agent's home chosen when it is made, or left blank** (Add agent's flow), and the setting "a new project gets
+     an agent" (on by default).
+  3. **The agent's page, the rest: how it answers, its rules, its place in a conversation** (Guy, 2026-12-15: "we
+     will want to go back to having the simple rules of how they respond, their hierarchy in the convo, etc. but I
+     want to spend real time and a real proposal getting it right"). A proposal of its own, after mentions.
 
 - **Project settings, one line each; agents first** (2026-12-13, phone note 2026-12-13T20-30-48, 18 min, from
   MovieRoom's settings). Guy: "the project should just always have an agent", "crazy minimal ... after the prompt ...

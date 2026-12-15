@@ -3,9 +3,9 @@
  * (Guy, 2026-12-15: "have it on the main list item with the same little embossed button for options"). The swipe
  * holds only what removes; everything else is behind this. A candidate for PearKit; PearKit primitives only.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
-import { Icon, cn } from 'pearkit';
+import { Icon, Menu, cn, type MenuItem } from 'pearkit';
 
 export interface OptionsPadProps {
   onPress: (e: GestureResponderEvent) => void;
@@ -29,5 +29,21 @@ export function OptionsPad({ onPress, accessibilityLabel, size = 'md', testID, c
         </View>
       )}
     </Pressable>
+  );
+}
+
+/** The pad with its menu under it: everything on a row that is not removing. */
+export function OptionsMenu({ items, accessibilityLabel, size, testID, width = 220 }: { items: MenuItem[]; accessibilityLabel: string; size?: 'sm' | 'md'; testID?: string; width?: number }) {
+  const [at, setAt] = useState<{ x: number; y: number } | undefined>();
+  const open = (e: GestureResponderEvent) => {
+    const el = (e as unknown as { currentTarget?: Element }).currentTarget;
+    const r = el?.getBoundingClientRect?.();
+    setAt(r ? { x: r.right, y: r.bottom + 4 } : { x: 0, y: 0 });
+  };
+  return (
+    <>
+      <OptionsPad accessibilityLabel={accessibilityLabel} onPress={open} size={size} testID={testID} />
+      <Menu open={!!at} onClose={() => setAt(undefined)} items={items} align="right" anchor={at} width={width} />
+    </>
   );
 }
