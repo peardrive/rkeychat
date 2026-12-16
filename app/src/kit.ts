@@ -234,8 +234,3 @@ export { WebQRCamera, hasWebCamera, useWebQRCamera } from './pending-pearkit/Web
 // 2026-12-15: names in a message: the row asks MentionTextContext for its words drawn with their names
 export { MentionPill, MentionTextContext } from './pending-pearkit/MentionText';
 export type { MentionLook, MentionPillProps, MentionRender } from './pending-pearkit/MentionText';
-// One message of a conversation, drawn by the app through MessageList's renderMessage: PearKit's row with what 0.4.0
-// cannot yet be given (names in the words, link blocks, the fold of a long post, the `messages` proposal's looks).
-// Under it, PearKit's MessageActions: reactions, emoji button, Reply, Copy, Delete (Chat/USING.md).
-export { RoomMessage } from './pending-pearkit/RoomMessage';
-export type { RoomMessageProps } from './pending-pearkit/RoomMessage';
