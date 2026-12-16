@@ -5,13 +5,17 @@ import { useEffect, useRef, useState } from 'react'
 import { AppState, KeyboardAvoidingView, Linking, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
+import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition'
 
 // what the page sees as window.rkcMobile: copy and share through the app, and a web address opened in the phone's
 // browser (2026-12-11: a link in a message did nothing here, because this view lets nothing replace the chat page)
 const BRIDGE = `window.rkcMobile = {
   copy: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'copy', text: String(text) })); return true },
   share: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'share', text: String(text) })); return true },
-  open: (url) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'open', url: String(url) })); return true }
+  open: (url) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'open', url: String(url) })); return true },
+  // the mic (2026-12-16): the phone writes the words itself, on the device; what it hears comes back to the page as
+  // 'rkc-listen' events ({ kind: 'words' | 'level' | 'error' | 'end', text, level, error })
+  listen: (cmd) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'listen', cmd })); return true }
 }; true;`
 // only a web address leaves the app: a link in a message is somebody else's words
 const isWebAddress = (u) => typeof u === 'string' && /^https?:\/\/\S+$/i.test(u)
@@ -31,6 +35,56 @@ const cleanName = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, '-
 const NAME_OK = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
 let worklet = null // one backend per app process, even if the component remounts
+
+// Talk to it (Guy, 2026-12-16: "the biggest barrier right now to me using this ... I can't talk to it"). The phone's
+// own recognizer, on the device when the phone can (iPhone: Apple's on-device speech; nothing leaves the phone), with
+// the project's fixed words as hints. The page asks with rkcMobile.listen({ action: 'start' | 'stop' | 'cancel' });
+// everything heard goes back to it as one growing text.
+function listener (tell) {
+  let subs = []
+  let finals = []
+  let cur = ''
+  const text = () => [...finals, cur].filter(Boolean).join(' ')
+  const off = () => { subs.forEach((s) => s.remove()); subs = [] }
+  const on = (name, fn) => subs.push(ExpoSpeechRecognitionModule.addListener(name, fn))
+  return {
+    async start (cmd) {
+      off(); finals = []; cur = ''
+      try {
+        const p = await ExpoSpeechRecognitionModule.requestPermissionsAsync()
+        if (!p.granted) return tell({ kind: 'error', error: 'rKeyChat may not use the microphone and speech recognition: allow both in Settings › rKeyChat.' })
+        let onDevice = false
+        try { onDevice = ExpoSpeechRecognitionModule.supportsOnDeviceRecognition() } catch {}
+        on('result', (e) => {
+          const t = String(e?.results?.[0]?.transcript ?? '').trim()
+          const before = finals.join(' ')
+          // a recognizer that hands the whole utterance again is taken whole, one that hands a new piece is added
+          if (before && t.toLowerCase().startsWith(before.toLowerCase())) { finals = []; }
+          if (e?.isFinal) { if (t) finals.push(t); cur = '' } else cur = t
+          tell({ kind: 'words', text: text() })
+        })
+        on('volumechange', (e) => tell({ kind: 'level', level: Math.max(0, Math.min(1, (Number(e?.value ?? -2) + 2) / 12)) }))
+        on('error', (e) => { if (e?.error !== 'aborted' && e?.error !== 'no-speech') tell({ kind: 'error', error: e?.message || String(e?.error ?? 'the phone could not write the words') }) })
+        on('end', () => { off(); tell({ kind: 'end', text: text() }) })
+        ExpoSpeechRecognitionModule.start({
+          lang: cmd?.lang || 'en-US',
+          interimResults: true,
+          continuous: true,
+          addsPunctuation: true,
+          requiresOnDeviceRecognition: onDevice,
+          contextualStrings: Array.isArray(cmd?.words) ? cmd.words.slice(0, 100).map(String) : [],
+          iosTaskHint: 'dictation',
+          volumeChangeEventOptions: { enabled: true, intervalMillis: 80 }
+        })
+      } catch (err) {
+        off()
+        tell({ kind: 'error', error: String(err?.message ?? err) })
+      }
+    },
+    stop () { try { ExpoSpeechRecognitionModule.stop() } catch { off(); tell({ kind: 'end', text: text() }) } },
+    cancel () { off(); try { ExpoSpeechRecognitionModule.abort() } catch {} }
+  }
+}
 
 function startBackend (name, onEvent) {
   if (worklet) return worklet
@@ -99,6 +153,7 @@ export default function App () {
   const [strayed, setStrayed] = useState(false) // the page left the chat; offer a way back
   const [name, setName] = useState(() => (hasConfig() ? 'me' : null)) // the config holds the real name once it exists
   const web = useRef(null)
+  const ears = useRef(null) // the mic: the phone's recognizer, made on the first press
 
   useEffect(() => {
     if (!name) return
@@ -157,6 +212,13 @@ export default function App () {
               if (m?.type === 'copy' && typeof m.text === 'string') Clipboard.setStringAsync(m.text).catch(() => {})
               if (m?.type === 'share' && typeof m.text === 'string') Share.share({ message: m.text }).catch(() => {})
               if (m?.type === 'open') openOutside(m.url)
+              if (m?.type === 'listen') {
+                if (!ears.current) ears.current = listener((ev) => web.current?.injectJavaScript(`window.dispatchEvent(new CustomEvent('rkc-listen', { detail: ${JSON.stringify(ev)} })); true;`))
+                const a = m.cmd?.action
+                if (a === 'start') ears.current.start(m.cmd)
+                else if (a === 'stop') ears.current.stop()
+                else ears.current.cancel()
+              }
             }}
           />
           )
