@@ -125,7 +125,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     if (!thread || !key) return { messages: [] as ChatMessage[], folds: new Map<string, Rec>() };
     const reactions = topic ? state.details[topic]?.reactions : undefined;
     // a seat's settings and the answers to asks are not lines of their own (the profile and the ask's card carry them)
-    const merged = mergeThread(thread.items.filter(inThread), activity ?? []);
+    // a message deleted for me is not shown here (it stays in the log, and for everyone else)
+    const merged = mergeThread(thread.items.filter((r) => inThread(r) && !r.hidden), activity ?? []);
     const shown = allSteps ? merged : collapseActivity(merged, asks);
     // a file that waits for a touch says so, and stops saying so once it is here
     const fileState = (a: { hash: string; waits?: boolean; kind?: string }) => waitingState(a, { arrived: arrived.has(a.hash), asked: !!asked[a.hash] });
@@ -192,16 +193,30 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     actions.react(topic!, id, emoji, !mine).catch((e) => toast({ title: 'Could not react', description: (e as Error).message, tone: 'danger' }));
   };
 
-  // Delete under a message (PearKit's MessageActions): the author, and the project's owner (Guy, 2026-12-16,
-  // AGENTS.md). The set asks once itself: the first press turns the trash can red, a second within three seconds
-  // deletes. It shows as "Message removed" for everyone.
+  // Delete under a message, two kinds (PearKit Chat/USING.md; Guy, 2026-12-16, AGENTS.md): anyone may delete any
+  // message for themselves (gone from this device only), and its author or the project's owner for everyone (it reads
+  // "Message removed" everywhere). PearKit's set decides which to offer (deleteKinds) and asks before either.
   const mayDeleteAny = !!(topic && (state.details[topic]?.ownerDevice || state.details[topic]?.owner));
-  const canDelete = useCallback((_m: ChatMessage, mine: boolean) => !!state.me?.human && (mine || mayDeleteAny), [state.me?.human, mayDeleteAny]);
-  const deleteMessage = async (id: string) => {
+  const roomOwnerId = mayDeleteAny ? (state.me?.human ?? undefined) : undefined;
+  const deleteForEveryone = async (id: string) => {
     if (!topic) return;
     try {
       await getApi().redact({ room: topic, target: id });
       dispatch({ type: 'redacted', topic, id, by: state.me?.human ?? '', ts: Date.now() });
+    } catch (e) {
+      toast({ title: 'Could not delete it', description: (e as Error).message, tone: 'danger' });
+    }
+  };
+  const deleteForMe = async (id: string) => {
+    if (!topic) return;
+    try {
+      await getApi().hideMessage({ room: topic, target: id });
+      dispatch({ type: 'hidden', topic, id, hidden: true });
+      toast({
+        title: 'Deleted for you',
+        description: 'Only on this device; everyone else still has it.',
+        action: { label: 'Undo', onPress: () => void getApi().hideMessage({ room: topic, target: id, hidden: false }).then(() => dispatch({ type: 'hidden', topic, id, hidden: false })) },
+      });
     } catch (e) {
       toast({ title: 'Could not delete it', description: (e as Error).message, tone: 'danger' });
     }
@@ -528,8 +543,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                     onReact={react}
                     recentReactions={favourites}
                     onReply={replyTo}
-                    onDelete={(id) => void deleteMessage(id)}
-                    canDelete={canDelete}
+                    onDelete={(id) => void deleteForEveryone(id)}
+                    canDelete={(_m, mine) => !!state.me?.human && (mine || mayDeleteAny)}
                     onReplyToSelection={replyToSelection}
                     onAuthorPress={(au) => onOpenProfile(au.name)}
                     onCopy={copied}
@@ -542,8 +557,9 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             }}
             onReact={react}
             recentReactions={favourites}
-            onDelete={(id) => void deleteMessage(id)}
-            canDelete={canDelete}
+            onDeleteForMe={(id) => void deleteForMe(id)}
+            onDeleteForEveryone={(id) => void deleteForEveryone(id)}
+            roomOwnerId={roomOwnerId}
             onAuthorPress={(au) => onOpenProfile(au.name)}
             onReply={replyTo}
             onReplyToSelection={replyToSelection}

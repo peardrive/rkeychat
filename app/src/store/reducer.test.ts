@@ -240,6 +240,14 @@ describe('steps a page was away for (2026-11-29: Leaf Note worked 15 minutes, th
 });
 
 describe('a deleted message', () => {
+  it('deleted for me is only marked hidden, keeps its words, and comes back on undo', () => {
+    const s = reducer(booted, { type: 'hidden', topic: T, id: 'm1', hidden: true });
+    const m = s.threads[convKey(T, 'main')].items[0];
+    expect(m.hidden).toBe(true);
+    expect(m.text).toBe(booted.threads[convKey(T, 'main')].items[0].text);
+    expect(reducer(s, { type: 'hidden', topic: T, id: 'm1', hidden: false }).threads[convKey(T, 'main')].items[0].hidden).toBeUndefined();
+    expect(reducer(booted, { type: 'hidden', topic: T, id: 'nope', hidden: true })).toBe(booted);
+  });
   it('is emptied wherever a thread of the project holds it, and nothing else changes', () => {
     const s = reducer(booted, { type: 'redacted', topic: T, id: 'm1', by: 'guy', ts: 5 });
     const m = s.threads[convKey(T, 'main')].items[0];
