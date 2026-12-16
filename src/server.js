@@ -960,6 +960,12 @@ export function serve ({ app }) {
       need(att, 'no such file in this room', 404)
       return room.removeLocalFile(att)
     },
+    // Delete files for everyone (an admin: the owner's devices): { room, hashes: [...] }
+    'POST /api/files/delete': async (req) => {
+      const { room: key, hashes, hash } = await body(req)
+      const { room } = pick(key)
+      return room.deleteFiles(localHuman(), hashes ?? [hash])
+    },
     'GET /api/files': (req, res, url) => {
       const as = url.searchParams.get('as')
       const { room } = as ? runners0(as, url.searchParams.get('room')) : pick(url.searchParams.get('room'))
@@ -967,10 +973,11 @@ export function serve ({ app }) {
       // `source`, its path inside that folder
       const log = room.log(); const latest = latestSources(log)
       const seen = new Map()
+      const deleted = room.blocked().hashes // deleted for everyone by an admin: not listed
       for (const r of log) {
         const source = isSource(r)
         for (const a of r.att ?? []) {
-          if (a.kind !== 'file' || seen.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
+          if (a.kind !== 'file' || seen.has(a.hash) || deleted.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
           seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash), ...(room.waits(a) ? { waits: true } : {}), ...(source ? { source: sourceRel(a.path) } : {}) })
         }
       }
