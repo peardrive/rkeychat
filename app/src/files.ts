@@ -4,8 +4,8 @@
  * this device (a small tick, no word: there is nothing to pause or stop here, so nothing is "Active") or it is
  * "Not downloaded". While it comes down it says PearKit's "Downloading 48%", with its bar and pie.
  */
-import { describeShareState } from 'pearkit/share-state';
-import { fileViewFrom, fileViewKindOf, type FileViewItem, type FileViewMode } from 'pearkit/files';
+import { describeShareState } from 'pearkit';
+import { fileViewFrom, fileViewKindOf, type FileViewItem, type FileViewMode } from 'pearkit';
 import { documentKindOf } from './pending-pearkit/document';
 import type { FileEntry } from './types';
 

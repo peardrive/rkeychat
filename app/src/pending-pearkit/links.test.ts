@@ -1,6 +1,6 @@
 /** Addresses in a message: which words become links, and which are left alone. */
 import { describe, expect, it } from 'vitest';
-import { parseInline, parseMarkdown } from '../../../../pearkit--projects-shell/src/components/MarkdownText/markdown';
+import { parseInline, parseMarkdown } from 'pearkit';
 import { SPACE_LINK_WORDS, findLinks, isSpaceLink, isWebLink, linkify, previewWords, spaceLinks } from './links';
 
 const hrefs = (text: string) => findLinks(text).map((l) => l.href);
@@ -90,8 +90,10 @@ describe("a space's address", () => {
     expect(isSpaceLink('https://x.com/a')).toBe(false);
   });
 
-  it('is shown as two words, the address kept whole behind them', () => {
-    expect(drawn(`join us: ${link}`)).toEqual([[SPACE_LINK_WORDS, link]]);
+  it('is shown as two words, the address kept whole for the block under them (not a link in the words)', () => {
+    expect(linkify(`join us: ${link}`)).toBe(`join us: ${SPACE_LINK_WORDS}`);
+    expect(drawn(`join us: ${link}`)).toEqual([]);
+    expect(spaceLinks(`join us: ${link}`)).toEqual([link]);
   });
 
   it('is listed once for the block below the words, however often it was pasted', () => {

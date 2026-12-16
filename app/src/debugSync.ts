@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { getApi } from './api';
-import { syncBubbleLinger, syncProgressLabel, type SyncState } from 'pearkit/sync';
+import { syncBubbleLinger, syncProgressLabel, type SyncState } from 'pearkit';
 import type { NetworkState } from './kit';
 import type { DebugNoteSync, DebugSyncInfo } from './types';
 

@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 const here = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(path.join(here, '..')); // Tailwind's content globs are relative to the working directory: run from app/ wherever we were started
 // the QR encoder PearKit's QRCode uses, from PearKit's own modules (the app takes it through PearKit too)
-const qrcode = createRequire(path.join(here, '../../../pearkit--projects-shell/package.json'))('qrcode-generator');
+const qrcode = createRequire(path.join(here, '../node_modules/pearkit/package.json'))('qrcode-generator');
 const PORT = Number(process.env.GUI_PORT || 5199);
 const PHONE = { width: 390, height: 844 };
 const KEYBOARD = 336; // what an iPhone keyboard takes
