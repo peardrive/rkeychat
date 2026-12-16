@@ -6,6 +6,10 @@
  *
  * A touch on a file opens it: a picture, film or sound in PearKit's media viewer, Markdown and text in the
  * document viewer. A file can be taken off this device again from its menu, one at a time.
+ *
+ * The project's owner can also delete files for everyone (Guy, 2026-12-15: "this is my space ... I should be able to
+ * select and just be like, okay, let's just get rid of all of this"): from a file's menu, or with Select, several
+ * at once. They leave every device's list; a copy in somebody's own folder stays theirs.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -55,6 +59,11 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<FileEntry | null>(null);
   const [mode, setMode] = useState<FileViewMode>(() => readFilesView());
+  // the owner's Select: the files ticked, and the files asked about in "Delete for everyone?"
+  const owner = !!(state.details[topic]?.ownerDevice || state.details[topic]?.owner);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [deleting, setDeleting] = useState<FileEntry[] | null>(null);
   const [width, setWidth] = useState(0);
 
   const load = useCallback(async () => {
@@ -73,6 +82,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     setFiles(null);
     setAsked({});
     setFailed({});
+    setSelecting(false);
+    setPicked(new Set());
     void load();
   }, [load]);
 
@@ -141,6 +152,26 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     }
   }, [topic, toast, dispatch, load]);
 
+  // for everyone: out of every list, by one record in the project
+  const deleteForEveryone = useCallback(async (gone: FileEntry[]) => {
+    setBusy(true);
+    try {
+      const out = await getApi().deleteFiles({ room: topic, hashes: gone.map((f) => f.hash) });
+      const set = new Set(out.deleted);
+      setFiles((had) => (had ? { ...had, list: had.list.filter((x) => !set.has(x.hash)) } : had));
+      toast({ title: out.deleted.length === 1 ? 'File deleted' : `${out.deleted.length} files deleted`, description: 'For everyone in this project.', duration: 2500 });
+      setDeleting(null);
+      setSelecting(false);
+      setPicked(new Set());
+      void load();
+    } catch (e) {
+      toast({ title: 'Could not delete', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  }, [topic, toast, load]);
+  const toggle = (f: FileEntry) => setPicked((had) => { const next = new Set(had); if (next.has(f.hash)) next.delete(f.hash); else next.add(f.hash); return next; });
+
   // the same attachments the chat shows, so the viewer and its pages are the same here
   // (a file that waits for a touch has nothing to open until it is here: the viewer does not pull it down by
   // paging onto it)
@@ -176,7 +207,7 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
       // a picture that is here; one that is not would be downloaded by asking for it
       thumbnail: standings[i] === 'here' && f.mime?.startsWith('image/') ? f.url ?? fileUrl(f, topic) : null,
     }),
-  );
+  ).map((item, i) => (selecting ? { ...item, selected: picked.has(list[i].hash) } : item));
   const held = bytesHere(list, standings);
   const readingAtt = reading ? attachments[list.findIndex((x) => x.hash === reading.hash)] ?? null : null;
   const asking = removing ? removeCopy(removing) : null;
@@ -194,14 +225,26 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
       out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', icon: 'download-solid', disabled: standing === 'offline', onSelect: () => void download(f) });
     }
     out.push({ key: 'name', label: 'Copy its name', icon: 'copy', onSelect: () => void copyToClipboard(f.name).then((ok) => toast({ title: ok ? 'Name copied' : 'Could not copy', description: f.name, duration: 1500 })) });
+    if (owner) out.push({ key: 'delete', label: 'Delete for everyone', icon: 'trash-solid' as never, danger: true, onSelect: () => setDeleting([f]) });
     return out;
   };
 
-  const header = (
+  const chosen = list.filter((f) => picked.has(f.hash));
+  const header = selecting ? (
+    <View className={phone ? 'flex-row items-center gap-2 px-3 pb-2 pt-3' : 'flex-row items-center gap-2 px-4 pb-2 pt-3'} testID="files-selecting">
+      <Text variant="caption" weight="semibold" className="min-w-0 flex-1" numberOfLines={1}>
+        {chosen.length ? `${chosen.length} selected` : 'Tap files to select them'}
+      </Text>
+      <Button size="sm" variant="ghost" label={chosen.length === list.length ? 'None' : 'All'} testID="files-select-all" onPress={() => setPicked(chosen.length === list.length ? new Set() : new Set(list.map((f) => f.hash)))} />
+      <Button size="sm" variant="danger" label="Delete" disabled={!chosen.length} testID="files-delete-selected" onPress={() => setDeleting(chosen)} />
+      <Button size="sm" variant="ghost" label="Done" testID="files-select-done" onPress={() => { setSelecting(false); setPicked(new Set()); }} />
+    </View>
+  ) : (
     <View className={phone ? 'flex-row items-center gap-2 px-3 pb-2 pt-3' : 'flex-row items-center gap-2 px-4 pb-2 pt-3'}>
       <Text variant="caption" tone="muted" className="min-w-0 flex-1" numberOfLines={2}>
         {filesSummary(standings, held ? formatBytes(held) : null)}
       </Text>
+      {owner && list.length ? <Button size="sm" variant="ghost" label="Select" testID="files-select" onPress={() => setSelecting(true)} /> : null}
       <ViewSwitcher value={mode} onChange={(m) => { setMode(m); writeFilesView(m); }} size={28} color={theme.colors.muted} accent={theme.colors.primary} onAccent={theme.colors['primary-foreground']} track={withAlpha(theme.colors.overlay, 0.08)} />
     </View>
   );
@@ -228,8 +271,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
           columns={gridColumnsFor(width)}
           header={header}
           bottomRoom={phone ? 36 : 16}
-          onOpen={(item) => item.extra && open(item.extra)}
-          onMore={(item) => item.extra && setMenu(item.extra)}
+          onOpen={(item) => item.extra && (selecting ? toggle(item.extra) : open(item.extra))}
+          onMore={selecting ? undefined : (item) => item.extra && setMenu(item.extra)}
         />
       )}
       <Menu open={menu !== null} onClose={() => setMenu(null)} items={menu ? menuItems(menu) : []} />
@@ -242,6 +285,19 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
         onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
         onLinkPress={(url) => void openOutside(url)}
         insets={viewerInsets()}
+      />
+      <Dialog
+        open={deleting !== null}
+        onClose={() => (busy ? undefined : setDeleting(null))}
+        icon="alert-circle"
+        title={deleting?.length === 1 ? `Delete ${deleting[0].name}?` : `Delete ${deleting?.length ?? 0} files?`}
+        description="For everyone in this project: they leave every device's list and nobody can download them again. A copy somebody keeps in their own folder stays theirs."
+        actions={
+          <>
+            <Button label="Cancel" variant="ghost" disabled={busy} onPress={() => setDeleting(null)} testID="files-delete-no" />
+            <Button label="Delete for everyone" variant="danger" loading={busy} onPress={() => deleting && void deleteForEveryone(deleting)} testID="files-delete-yes" />
+          </>
+        }
       />
       <Dialog
         open={removing !== null}

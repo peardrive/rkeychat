@@ -656,6 +656,8 @@ export type Events = {
   'file-progress': { topic: string; hash: string; percent: number; done?: boolean };
   /** A file was taken off this device (its bytes stay with whoever else has them). */
   'file-removed': { topic: string; hash: string };
+  /** A message was deleted (redacted) here or on another device: emptied wherever a page holds it. */
+  redact: { topic: string; id: string; by: string; ts: number };
   /** The room's list of files changed with no message to say so (a file saved in the project's sources folder). */
   files: { topic: string };
 };

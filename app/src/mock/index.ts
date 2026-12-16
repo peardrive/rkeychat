@@ -1200,6 +1200,17 @@ export const mockApi: Api = {
     emit('file-removed', { topic: r.topic, hash: f.hash });
     return { hash: f.hash, removed: true, deleted: true, kept: null };
   },
+  // like the daemon: gone for everyone, from every list (only the project's owner may)
+  async deleteFiles({ room: key, hashes }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    if (!(r.mine !== false && HOLDER)) throw new ApiError(403, "only the room's admins can delete files");
+    const gone = r.files.filter((f) => hashes.some((h) => f.hash.startsWith(h)));
+    if (!gone.length) throw new ApiError(404, 'no such file in this room');
+    r.files = r.files.filter((f) => !gone.includes(f));
+    setTimeout(() => emit('files', { topic: r.topic }), 50);
+    return { deleted: gone.map((f) => f.hash) };
+  },
   // Signing a device in (docs/how-a-device-signs-in.md). This device shows its code: a device of the account answers
   // after three seconds; this device's person is asked (yes or no); after a yes the other device says yes four
   // seconds later. So the whole of it can be watched, and pressed, on the dev page.
@@ -1644,6 +1655,23 @@ export const mockApi: Api = {
     if (!names.size) delete r.reactions[target][emoji];
     setTimeout(() => emit('room', snapshot(r)), 50);
     return { id: id(), kind: 'react', ts: Date.now(), name: as, text: emoji };
+  },
+  // a message deleted for everyone: emptied, and every page told (the daemon's 'redact' push and a room push)
+  async redact({ room: key, target }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    const m = r.log.find((x) => x.id === target && x.kind === 'msg');
+    if (!m) throw new ApiError(404, 'no such message');
+    if (m.name !== ME && !(r.mine !== false && HOLDER)) throw new ApiError(403, "only the room's admins can remove messages");
+    const ts = Date.now();
+    m.redacted = { by: ME, ts };
+    m.text = '';
+    m.att = [];
+    setTimeout(() => {
+      emit('redact', { topic: r.topic, id: target, by: ME, ts });
+      emit('room', snapshot(r));
+    }, 50);
+    return { id: id(), kind: 'redact', ts, name: ME, text: '' };
   },
   async charter({ room: key, text, order, agents }) {
     await sleep(LATENCY);

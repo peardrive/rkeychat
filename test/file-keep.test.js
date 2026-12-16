@@ -705,3 +705,19 @@ test('a file whose message came before the word of who holds it comes down when 
     assert.ok(room.localFile(a.hash))
   } finally { done() }
 })
+
+test('the owner deletes files for everyone: blocked in the room, out of its list, and the message they came in stays', async () => {
+  const { room, done } = await project()
+  try {
+    const a = '6'.repeat(64); const b = '7'.repeat(64)
+    const msg = await room.post('guy', 'two files', { att: [{ kind: 'file', hash: a, name: 'a.md', path: '/chat/a.md', size: 1 }, { kind: 'file', hash: b, name: 'b.md', path: '/chat/b.md', size: 1 }] })
+    const out = await room.deleteFiles('guy', [a, b.slice(0, 16)])
+    assert.deepEqual(out.deleted.sort(), [a, b])
+    assert.equal(room.blocked().hashes.has(a), true); assert.equal(room.blocked().hashes.has(b), true)
+    assert.equal(room.blocked().ids.has(msg.id), false, 'the message is not deleted')
+    await assert.rejects(() => room.deleteFiles('guy', ['8'.repeat(64)]), /no such file/)
+    await assert.rejects(() => room.deleteFiles('bot', [a]), /only a person/)
+    await room.unblockFile('guy', a)
+    assert.equal(room.blocked().hashes.has(a), false, 'undone one at a time')
+  } finally { done() }
+})

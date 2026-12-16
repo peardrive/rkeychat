@@ -29,6 +29,7 @@ import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
 import { DebugButton } from './DebugButton';
 import { MessageLinks, useMessageLinks } from './MessageLinks';
+import { MessageExtrasContext, type MessageExtras } from '../pending-pearkit/MessageExtras';
 import { openOutside } from '../store/outside';
 import { CONVERSATION_TABS, type ConversationTab } from '../store/nav';
 
@@ -57,7 +58,7 @@ const BAR = 56;
 type Reply = { id: string; name: string; text: string; quote?: string };
 
 export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, composerRef, settings, onSetup }: ConversationPaneProps) {
-  const { state, actions } = useStore();
+  const { state, actions, dispatch } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
   const conv = selectedConv(state);
@@ -159,6 +160,28 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
       saveEmojiCounts(next);
     }
     actions.react(topic!, id, emoji, !mine).catch((e) => toast({ title: 'Could not react', description: (e as Error).message, tone: 'danger' }));
+  };
+
+  // Delete on a message's strip: your own, or any in a project of yours (the daemon's admins). Asked first.
+  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const mayDeleteAny = !!(topic && (state.details[topic]?.ownerDevice || state.details[topic]?.owner));
+  const extras = useMemo<MessageExtras>(() => ({
+    canDelete: (_m, mine) => !!state.me?.human && (mine || mayDeleteAny),
+    onDelete: (m) => setDeleting(m),
+  }), [state.me?.human, mayDeleteAny]);
+  const deleteMessage = async () => {
+    if (!topic || !deleting) return;
+    setDeletingBusy(true);
+    try {
+      await getApi().redact({ room: topic, target: deleting.id });
+      dispatch({ type: 'redacted', topic, id: deleting.id, by: state.me?.human ?? '', ts: Date.now() });
+      setDeleting(null);
+    } catch (e) {
+      toast({ title: 'Could not delete it', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setDeletingBusy(false);
+    }
   };
 
   // the add window: open with what was dropped, or empty from the paperclip
@@ -324,6 +347,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}>
           {/* names in the messages are buttons (Mentions.tsx) */}
           <MentionsProvider topic={topic} onOpenProfile={onOpenProfile}>
+          <MessageExtrasContext.Provider value={extras}>
           <MessageLinks describe={links.describe}>
           <MessageList
             look="bubbles"
@@ -378,6 +402,7 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
           />
           </MessageLinks>
+          </MessageExtrasContext.Provider>
           </MentionsProvider>
         </View>
       )}
@@ -469,6 +494,19 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
         insets={viewerInsets()}
       />
       {links.dialog}
+      <Dialog
+        open={deleting !== null}
+        onClose={() => (deletingBusy ? undefined : setDeleting(null))}
+        icon="alert-circle"
+        title="Delete this message?"
+        description={deleting ? `${deleting.author.name === state.me?.human ? 'Your message' : `${deleting.author.name}'s message`} goes for everyone in this project. It shows as "Message removed".` : undefined}
+        actions={
+          <>
+            <Button label="Cancel" variant="ghost" disabled={deletingBusy} onPress={() => setDeleting(null)} testID="message-delete-no" />
+            <Button label="Delete" variant="danger" loading={deletingBusy} onPress={() => void deleteMessage()} testID="message-delete-yes" />
+          </>
+        }
+      />
       <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
       <Dialog
         open={renaming}
