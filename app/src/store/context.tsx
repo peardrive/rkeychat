@@ -525,6 +525,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       activity: ({ topic, rec }) => dispatch({ type: 'activity', topic, rec }),
       reactions: ({ topic, reactions }) => dispatch({ type: 'reactions', topic, reactions }),
+      redact: ({ topic, id, by, ts }) => dispatch({ type: 'redacted', topic, id, by, ts }),
       'agent-state': ({ topic, name, conv, state }) => dispatch({ type: 'agentState', topic, name, conv, state }),
       'agent-error': ({ topic, name, conv, error }) => {
         dispatch({ type: 'agentState', topic, name, conv: conv ?? 'main', state: 'error' });

@@ -127,6 +127,8 @@ export type Action =
   | { type: 'agentState'; topic: string; name: string; conv: string; state: AgentState }
   | { type: 'participants'; topic: string; participants: Participant[] }
   | { type: 'reactions'; topic: string; reactions: Reactions }
+  /** A message was deleted: emptied in every thread of the project that holds it. */
+  | { type: 'redacted'; topic: string; id: string; by: string; ts: number }
   | { type: 'sendPending'; topic: string; conv: string; rec: Rec }
   | { type: 'sendDone'; topic: string; conv: string; localId: string; rec: Rec }
   | { type: 'sendFailed'; topic: string; conv: string; localId: string }
@@ -450,6 +452,16 @@ export function reducer(state: State, action: Action): State {
       const d = state.details[action.topic];
       if (!d) return state;
       return { ...state, details: { ...state.details, [action.topic]: { ...d, participants: action.participants } } };
+    }
+    case 'redacted': {
+      let changed = false;
+      const threads = { ...state.threads };
+      for (const [key, thread] of Object.entries(state.threads)) {
+        if (!key.startsWith(`${action.topic}/`) || !thread.items.some((r) => r.id === action.id)) continue;
+        changed = true;
+        threads[key] = { ...thread, items: thread.items.map((r) => (r.id === action.id ? { ...r, text: '', att: [], redacted: { by: action.by, ts: action.ts } } : r)) };
+      }
+      return changed ? { ...state, threads } : state;
     }
     case 'reactions': {
       const d = state.details[action.topic];

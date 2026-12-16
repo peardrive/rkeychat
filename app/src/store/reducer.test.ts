@@ -238,3 +238,14 @@ describe('steps a page was away for (2026-11-29: Leaf Note worked 15 minutes, th
     expect(merged.map((x) => x.id)).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('a deleted message', () => {
+  it('is emptied wherever a thread of the project holds it, and nothing else changes', () => {
+    const s = reducer(booted, { type: 'redacted', topic: T, id: 'm1', by: 'guy', ts: 5 });
+    const m = s.threads[convKey(T, 'main')].items[0];
+    expect(m.redacted).toEqual({ by: 'guy', ts: 5 });
+    expect(m.text).toBe('');
+    expect(reducer(booted, { type: 'redacted', topic: T, id: 'nope', by: 'guy', ts: 5 })).toBe(booted);
+    expect(reducer(booted, { type: 'redacted', topic: 'topic-b', id: 'm1', by: 'guy', ts: 5 })).toBe(booted);
+  });
+});

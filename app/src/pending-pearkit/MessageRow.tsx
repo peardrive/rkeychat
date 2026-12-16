@@ -18,7 +18,7 @@
  * the app says what it is. A press on either goes to `onLinkPress` with the address.
  */
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
 import { copyToClipboard } from '../../../../pearkit--projects-shell/src/utils/clipboard';
 import { Avatar } from '../../../../pearkit--projects-shell/src/components/Avatar/Avatar';
@@ -36,6 +36,7 @@ import type { ReactionAnchor } from './reactionsLogic';
 import { LinkBlock, useDescribeLink } from './LinkBlock';
 import { linkify, spaceLinks } from './links';
 import { MentionTextContext } from './MentionText';
+import { MessageExtrasContext, folds } from './MessageExtras';
 
 export type ChatLook = 'bubbles' | 'flat';
 
@@ -122,6 +123,22 @@ export function MessageRow({
   // each run of plain words between the marks: a name in it becomes a button, the formatting around it stays
   const renderText = useMemo(() => (mention && !m.redacted && !m.system ? (t: string) => mention(t, !!mine) ?? t : undefined), [mention, m.redacted, m.system, mine]);
   const spaces = useMemo(() => (describe && !m.redacted && !m.system ? spaceLinks(m.text ?? '') : []), [describe, m.text, m.redacted, m.system]);
+  // a delete on the strip, and the fold of a long message (MessageExtras.ts)
+  const extras = useContext(MessageExtrasContext);
+  const { height: windowHeight } = useWindowDimensions();
+  const foldAt = extras.foldAt ?? Math.round(windowHeight * 0.5);
+  const [height, setHeight] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const long = !m.redacted && folds(height, foldAt);
+  const folded = long && !expanded;
+  const deletable = !!extras.onDelete && !m.redacted && !m.pending && !!extras.canDelete?.(m, !!mine);
+  // folded again: the top of the message comes back into sight, not the 17 000 px of page below it
+  const fold = () => {
+    setExpanded(false);
+    if (web && typeof window !== 'undefined') {
+      requestAnimationFrame(() => (body.current as unknown as HTMLElement | null)?.scrollIntoView?.({ block: 'start', behavior: 'auto' }));
+    }
+  };
 
   // The icons go away as soon as the person is doing something else: a press that ends anywhere outside this
   // message, or Escape. (While the pill is open it is the pill's own backdrop that takes the press.) The closing
@@ -159,7 +176,7 @@ export function MessageRow({
   const bubbles = look === 'bubbles';
   const right = !!mine && bubbles;
   const avatar = compact ? 22 : 28;
-  const hasActions = !!onReact || !!onReply || !!onMore || !m.redacted;
+  const hasActions = !!onReact || !!onReply || !!onMore || !m.redacted || deletable;
   const reactions = (m.reactions ?? []).filter((r) => r.count > 0);
   const text = m.redacted && !m.text ? 'Message removed' : m.text;
 
@@ -225,9 +242,32 @@ export function MessageRow({
           </Text>
         ) : (
           // The words as Markdown: bold, code, lists, a fenced block, links. A pending row is lighter as a whole.
-          <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} renderText={renderText} />
+          // A long one is drawn only to half the window until "Show more" (its whole height is measured inside).
+          <View style={folded ? { maxHeight: foldAt, overflow: 'hidden' } : undefined} testID={folded ? `message-folded-${m.id}` : undefined}>
+            <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+              <MarkdownText text={words} variant={compact ? 'body-sm' : 'body'} tone="foreground" selectable onLinkPress={onLinkPress} onCopyCode={onCopy} renderText={renderText} />
+            </View>
+          </View>
         )}
       </Pressable>
+      ) : null}
+
+      {long ? (
+        // Show more under the folded message; open, a "Show less" that stays at the bottom of the screen for as
+        // long as the message is in sight, so it folds again from anywhere in it (at the message's left edge: the
+        // right corner holds the gold @ and the scroll button)
+        <Pressable
+          onPress={folded ? () => setExpanded(true) : fold}
+          accessibilityRole="button"
+          accessibilityLabel={folded ? 'Show more' : 'Show less'}
+          testID={folded ? `message-more-${m.id}` : `message-less-${m.id}`}
+          className={cn('mt-1 flex-row items-center gap-1 rounded-full border border-overlay/[0.10] bg-pane px-3 py-1', !folded ? 'self-start' : right ? 'self-end' : 'self-start', web && 'cursor-pointer')}
+          style={!folded && web ? ({ position: 'sticky', bottom: 10, zIndex: 2 } as unknown as ViewStyle) : undefined}
+        >
+          <Text variant="caption" weight="semibold" tone="primary-text">
+            {folded ? 'Show more' : 'Show less'}
+          </Text>
+        </Pressable>
       ) : null}
 
       {spaces.length && describe ? (
@@ -292,6 +332,7 @@ export function MessageRow({
             ) : null}
             {onReply ? <IconButton icon="reply" size="xs" tooltip="Reply" onPress={() => { onReply(m.id); setOpen(false); }} className="rounded-full" /> : null}
             {!m.redacted ? <IconButton icon={copied ? 'tick' : 'copy'} size="xs" tooltip={copied ? 'Copied' : 'Copy'} onPress={copy} className="rounded-full" /> : null}
+            {deletable ? <IconButton icon={'trash-solid' as never} size="xs" tooltip="Delete" accessibilityLabel="Delete this message" testID={`message-delete-${m.id}`} onPress={() => { setOpen(false); extras.onDelete?.(m); }} className="rounded-full" /> : null}
           </View>
           {onReact ? (
             <ReactionBox

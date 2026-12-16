@@ -20,7 +20,7 @@ import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 import { askUntilArrived, announceToAll } from './space-ask.js'
 import { recordUpTo, sendToOne } from './space-tell.js'
-import { MovedState, chainFileOf, readBefore, verifyTakeover } from './account-move.js'
+import { MovedState, chainFileOf, leftBehindOf, makeLeftBehind, readBefore, verifyLeftBehind, verifyTakeover } from './account-move.js'
 import { DEVICE_PLAIN, DEVICE_SIGNS, DEVICE_WIDE, deviceChildRefusal, isDeviceLabel, isTopKey, signsAgents } from './device-signs.js'
 
 export { DEVICE_PLAIN, DEVICE_WIDE }
@@ -129,6 +129,8 @@ export class Room extends EventEmitter {
     this.#tidyPending()
     // what this device was told about a move of the account, and what its person answered. Kept, never deleted.
     this.moves = store.readJSON('move.json', [])
+    // the owner's statements that keys of the lists before stay behind (account-move.js, "leave behind")
+    this.leftBehind = store.readJSON('left-behind.json', [])
   }
 
   get isOwner () { return !!this.rootSigner }
@@ -255,7 +257,7 @@ export class Room extends EventEmitter {
     let yes = false
     for (const b of this.before) {
       for (const m of b.chain?.state.members() ?? []) {
-        if (m.depth === 0 || m.status !== 'active' || !m.label?.startsWith('device:') || b.retired.has(m.ref) || m.ref === this.device.ref) continue
+        if (m.depth === 0 || m.status !== 'active' || !m.label?.startsWith('device:') || b.retired.has(m.ref) || this.#left().has(m.ref) || m.ref === this.device.ref) continue
         if (!s?.isActive(m.ref)) { yes = true; break }
       }
       if (yes) break
@@ -291,6 +293,7 @@ export class Room extends EventEmitter {
       // the lists this project moved from go first: what was said under them is judged by them
       for (const b of this.before) if (b.chain) await this.#send('chain', { entries: b.chain.toJSON(), pending: [] })
       if (this.chain) await this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending })
+      if (this.leftBehind.length) await this.#send('left-behind', { statements: this.leftBehind })
       // this device's person said yes to a move: it asks to come along until the new list holds it
       const follow = await this.#followBody().catch((err) => { console.error(`[account] ${this.cfg.name}: could not ask to follow (${err.message})`); return null })
       if (follow) await this.#send('follow', follow)
@@ -425,7 +428,42 @@ export class Room extends EventEmitter {
   get trust () {
     const s = this.state
     if (!this.before.length) return s
-    return new MovedState(s, this.before.map((b) => ({ state: b.chain?.state ?? null, at: b.at, retired: b.retired })))
+    return new MovedState(s, this.before.map((b) => ({ state: b.chain?.state ?? null, at: b.at, retired: b.retired })), this.#left())
+  }
+
+  // The keys of the lists before that the owner left behind after the move: Map ref -> { ts, by }.
+  #left () {
+    const mark = `${this.leftBehind.length}:${this.cfg.root}`
+    if (this.leftAt !== mark) { this.leftAt = mark; this.leftIs = leftBehindOf(this.leftBehind, { room: this.topic, root: this.cfg.root }) }
+    return this.leftIs
+  }
+
+  /** The keys of a person or agent that is here only on a list this project moved from (it has not followed). */
+  #waitingKeys (name) {
+    if (!this.before.length) return []
+    return this.membersAll().filter((m) => m.waiting && m.name === name && !isDeviceLabel(m.label)).map((m) => m.ref)
+  }
+
+  /** The owner leaves keys of the lists before behind (`on`), or takes that back. Signed, kept, sent to everyone. */
+  async leaveBehind (keys, on = true) {
+    if (!this.isOwner) throw new Error('only the room owner can remove others')
+    const st = await makeLeftBehind(this.rootSigner, { room: this.topic, keys, on })
+    this.#takeLeftBehind([st])
+    await this.#send('left-behind', { statements: [st] })
+    return st
+  }
+
+  // Statements from the owner, from this device or another: kept when they hold and are new.
+  #takeLeftBehind (list) {
+    const have = new Set(this.leftBehind.map((x) => x.sig))
+    const fresh = (Array.isArray(list) ? list : []).slice(0, 200).filter((st) => st && !have.has(st.sig) && verifyLeftBehind(st, { room: this.topic, root: this.cfg.root }))
+    if (!fresh.length) return 0
+    this.leftBehind = [...this.leftBehind, ...fresh]
+    this.store.writeJSON('left-behind.json', this.leftBehind)
+    this.oldNeededAt = null
+    this.emit('chain')
+    this.emit('changed')
+    return fresh.length
   }
 
   // The members of every list of this project: in a project that moved, the ones that have not followed yet are
@@ -866,6 +904,8 @@ export class Room extends EventEmitter {
         return
       case 'follow':
         return this.#onFollow(content, { on, from: fromDevice })
+      case 'left-behind':
+        return this.#takeLeftBehind(content.statements)
       case 'presence':
         if (this.trust?.can(fromDevice, SCOPES.host)) {
           this.presence.set(fromDevice, { ts: Date.now(), participants: content.participants ?? [] })
@@ -1072,7 +1112,7 @@ export class Room extends EventEmitter {
     if (!this.isOwner || !os || content?.to !== this.chain?.root) return
     const req = content.request
     if (!req?.device || req.device.ref !== from || !Array.isArray(req.participants) || req.participants.length > 200) return
-    const was = (ref) => (typeof ref === 'string' && !old.retired.has(ref) && os.isActive(ref)) ? os.get(ref) : null
+    const was = (ref) => (typeof ref === 'string' && !old.retired.has(ref) && !this.#left().has(ref) && os.isActive(ref)) ? os.get(ref) : null
     const good = (ref, sig, after) => { try { return verifyConsent(this.chain.root, ref, sig, after) === true } catch { return false } }
     const dn = was(from)
     if (!dn?.label?.startsWith('device:') || !good(from, req.device.consent, req.device.after)) return
@@ -1125,7 +1165,7 @@ export class Room extends EventEmitter {
     if (!os) return []
     return os.members().filter((m) => m.depth > 0 && m.status === 'active').map((m) => ({
       ref: m.ref, name: nameOf(m.label), device: m.label?.startsWith('device:') ? m.label.slice(7) : deviceOf(m.label), isDevice: !!m.label?.startsWith('device:'), parent: m.parent,
-      human: m.scope.includes(SCOPES.admin), state: old.retired.has(m.ref) ? 'retired' : s?.isActive(m.ref) ? 'moved' : 'waiting'
+      human: m.scope.includes(SCOPES.admin), state: old.retired.has(m.ref) || this.#left().has(m.ref) ? 'retired' : s?.isActive(m.ref) ? 'moved' : 'waiting'
     }))
   }
 
@@ -1322,7 +1362,13 @@ export class Room extends EventEmitter {
     const all = this.members(); const byRef = (ref) => all.find((x) => x.ref === ref)
     // a top key: under the root, or an agent's account a computer of the account signed in under its own key
     let tops = all.filter((x) => x.status === 'active' && x.name === name && isTopKey(x, byRef) && !isDeviceLabel(x.label))
-    if (!tops.length) throw new Error(`nobody called ${name} in this room`)
+    if (!tops.length) {
+      // here only on a list this project moved from (it never followed the move): left behind, by a statement
+      const waiting = this.#waitingKeys(name)
+      if (!waiting.length) throw new Error(`nobody called ${name} in this room`)
+      await this.leaveBehind(waiting, true)
+      return { revoked: waiting, devices: [], keys: waiting }
+    }
     if (reason !== 'banned' && tops.some((x) => x.scope.includes('delegate')) && tops.some((x) => !x.scope.includes('delegate'))) tops = tops.filter((x) => !x.scope.includes('delegate'))
     const before = new Set(this.members().filter((m) => m.status === 'active' && m.label?.startsWith('device:')).map((m) => m.ref))
     // every key that is this person here: what a later ask from them would carry
@@ -1340,6 +1386,12 @@ export class Room extends EventEmitter {
     const root = this.chain.root
     const cut = this.members().filter((m) => m.name === name && !m.label?.startsWith('device:') && m.revokedBy)
     const mine = cut.filter((m) => this.putOut(m.ref))
+    const left = this.before.length ? this.membersAll().filter((m) => m.left && m.name === name && !isDeviceLabel(m.label)).map((m) => m.ref) : []
+    if (!mine.length && left.length) {
+      // left behind after the move: the undo of that statement; it is as it was, waiting to follow
+      await this.leaveBehind(left, false)
+      return { name, back: left, devices: [], older: [] }
+    }
     if (!mine.length) {
       if (cut.some((m) => m.reason === 'compromised')) throw new Error(`${name}'s key was marked compromised: they join again with new keys, through an invitation`)
       if (cut.length) throw new Error(`${name} left by themselves: invite them again`)
@@ -2521,6 +2573,24 @@ export class Room extends EventEmitter {
     if (!this.#ingest(rec)) throw new Error('only the room\'s admins can remove messages')
     await this.#send('rec', { rec })
     return rec
+  }
+
+  // Files deleted for everyone, by an admin (the owner): blocked in the room, so no device offers, fetches or places
+  // them again (a copy in somebody's folder stays theirs), and this device's own copy goes. One record for all of
+  // them. Undone one at a time with unblockFile. Guy, 2026-12-15: "this is my space ... I should be able to clear
+  // any of this stuff".
+  async deleteFiles (name, hashes) {
+    const p = this.local[name]
+    if (!p || p.role !== 'human') throw new Error('only a person can delete files')
+    const known = this.files()
+    const atts = [...new Set((Array.isArray(hashes) ? hashes : [hashes]).map(String))].map((h) => known.find((a) => a.hash === h || (h.length >= 16 && a.hash.startsWith(h)))).filter(Boolean)
+    if (!atts.length) throw new Error('no such file in this room')
+    if (atts.length > 64) throw new Error('at most 64 files at a time')
+    const rec = await makeRedaction(p.signer, { room: this.topic, target: '', hashes: atts.map((a) => a.hash), reason: 'files deleted' })
+    if (!this.#ingest(rec)) throw new Error("only the room's admins can delete files")
+    await this.#send('rec', { rec })
+    for (const att of atts) if (this.localFile(att.hash) && !this.fetching.has(att.hash)) await this.removeLocalFile(att).catch(() => {})
+    return { deleted: atts.map((a) => a.hash) }
   }
 
   // Lift a block put on a file earlier. Admin-only, like the block itself.

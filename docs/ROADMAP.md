@@ -7,6 +7,26 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Dismiss always works; long posts fold; a post and files can be deleted** (Guy, 2026-12-15, two debug notes on the
+  phone in rKeyChat Lab: "I try to hit dismiss and it says nobody called Kimi-Zorin in this room ... I should never
+  not have control over removing an agent. Like, I'm just kicking their key out"; "any absolutely huge posts like
+  this should be truncated ... half of a window before it says show more ... and then you should be able to quickly
+  minimize it as well"; "I should be able to delete a post"; "since this is my space, I should be able to ... select
+  and just be like, okay, let's just get rid of all of this").
+  Found: claude, kimi-mini and kimi-zorin are in rKeyChat Lab only on the member list from before the account move
+  (they never followed it), so the room still trusts them and lists them, while the remove looked in the new list
+  alone. Built the same day, tried on the dev page, not yet on a device:
+  (1) the owner leaves such a key behind with a signed statement of its own (`left-behind`, src/account-move.js),
+  sent to every device; it is out from that moment, what it said before stays its own, and Undo takes the
+  statement back (test/account-move.test.js); (2) a message taller than half the window folds, with Show more,
+  and open, a Show less that stays on screen while the message is; (3) Delete on a message's strip, for the
+  owner's devices, asked first (the daemon's redact, which the app never offered); (4) the owner's Files: Delete
+  for everyone from a file's menu, or Select, then several at once (`POST /api/files/delete`, a block of their
+  hashes). The files that stayed "Not downloaded": no device that is online has a copy (0 holders on the Mac too).
+  Wanted later, the open question: **a very big post becomes a file** ("anything over a certain size should turn
+  into a file ... so that we can kind of limit how things are blasted into the room"): where the line is, and
+  whether the agent's message carries the start of it and a tile, or only the tile.
+
 - **Conversations that opened empty, and a key change shown as an event** (Guy, 2026-12-15, a debug note on the Mac
   in 0.3.23: "I've got a full-on failure to load any message history ... if this is related to us having to issue
   new keys and then re-sign in all of the agents, then we need to have some sort of a way to show that the key

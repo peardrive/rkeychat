@@ -12,7 +12,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Chain, generate, consent, enroll, revoke } from 'rkey'
-import { makeTakeover, verifyTakeover, readBefore, chainFileOf, keyCode, MovedState } from '../src/account-move.js'
+import { makeTakeover, verifyTakeover, readBefore, chainFileOf, keyCode, MovedState, makeLeftBehind, verifyLeftBehind, leftBehindOf } from '../src/account-move.js'
 import { saveConfig, loadConfig, newConfig, unusableConfig, startAsNewDevice } from '../src/config.js'
 import { SCOPES } from '../src/proto.js'
 
@@ -201,7 +201,7 @@ test('it refuses on a device that is set up, and on a folder with no config', in
 //
 // The room is the phone's, after the move: the new list in its own file, the old one kept beside it. Messages are
 // put on its wire by hand, as pearcore would hand them over: `topic` is the space they came in on.
-async function movedRoom () {
+async function movedRoom ({ owner = false } = {}) {
   const { EventEmitter } = await import('node:events')
   const { RoomStore } = await import('../src/store.js')
   const { Room } = await import('../src/room.js')
@@ -216,7 +216,10 @@ async function movedRoom () {
   const emitter = new EventEmitter()
   const spaces = [ROOM, SPACE].map((topicHash) => ({ isSync: true, topicHash, readWhitelist: [], broadcastWhitelist: [] }))
   const core = { emitter, space: { list: async () => spaces, update: async () => {} }, messages: { send: async () => {} }, managers: { message: {}, connection: {}, sockets: {} } }
-  const room = new Room({ core, store, room: rcfg, device: m.phone, participants: { guy: { signer: m.guyPhone, role: 'human' } } })
+  const sent = []
+  core.messages.send = async (space, env) => { sent.push(env) }
+  const room = new Room({ core, store, room: rcfg, device: m.phone, root: owner ? m.newRoot : null, participants: { guy: { signer: m.guyPhone, role: 'human' } } })
+  m.sent = sent
   const alarms = []
   room.on('old-key', (row) => alarms.push(row))
   await room.start()
@@ -270,5 +273,69 @@ test('a member that has not followed yet is still heard on the old space, and ra
     assert.equal(alarms.length, 0)
     assert.equal(kept(store).length, 0)
     assert.equal(room.trust.status(friend.ref), 'active')
+  } finally { await done() }
+})
+
+// ---------- an agent that never followed the move, put out by the owner (Guy, 2026-12-15) ----------
+//
+// "I should never not have control over removing an agent. Like, I'm just kicking their key out." The phone said
+// "nobody called kimi-zorin in this room" for agents that were here only on the list from before the move: the
+// remove looked in the new list alone. The owner now leaves such a key behind by a statement of its own.
+
+test('leave behind: signed by the key of now, for this project; the newest statement about a key holds', async () => {
+  const root = generate('bip340'); const other = generate('bip340'); const k = generate('ed25519').ref
+  const out = await makeLeftBehind(root, { room: ROOM, keys: [k], on: true, ts: 10 })
+  assert.equal(verifyLeftBehind(out, { room: ROOM, root: root.ref }), true)
+  assert.equal(verifyLeftBehind(out, { room: ROOM, root: other.ref }), false, 'only the account key of now says it')
+  assert.equal(verifyLeftBehind(out, { room: 'cd'.repeat(32), root: root.ref }), false, 'and only for its own project')
+  assert.equal(verifyLeftBehind({ ...out, on: false }, { room: ROOM, root: root.ref }), false, 'nothing in it can be changed')
+  const forged = await makeLeftBehind(other, { room: ROOM, keys: [k], on: true, ts: 11 })
+  assert.equal(leftBehindOf([forged], { room: ROOM, root: root.ref }).size, 0)
+  const undo = await makeLeftBehind(root, { room: ROOM, keys: [k], on: false, ts: 20 })
+  assert.equal(leftBehindOf([out], { room: ROOM, root: root.ref }).get(k).ts, 10)
+  assert.equal(leftBehindOf([undo, out], { room: ROOM, root: root.ref }).has(k), false, 'the undo is newer')
+})
+
+test('a member left behind after the move: out from then on, and what it said before still its own', async () => {
+  const { now, old, statement, AT, newRoot, nova } = await moved()
+  const st = await makeLeftBehind(newRoot, { room: ROOM, keys: [nova.ref], ts: AT + 100 })
+  const t = new MovedState(now.state, [{ state: old.state, at: AT, retired: new Set(statement.retire) }], leftBehindOf([st], { room: ROOM, root: newRoot.ref }))
+  assert.equal(t.isActive(nova.ref), false); assert.equal(t.can(nova.ref, SCOPES.chat), false); assert.equal(t.status(nova.ref), 'revoked')
+  assert.equal(t.trustedAt(nova.ref, AT + 50), true, 'a message from after the move and before the remove stays')
+  assert.equal(t.trustedAt(nova.ref, AT + 101), false)
+  const m = t.members().find((x) => x.ref === nova.ref)
+  assert.equal(m.status, 'revoked'); assert.equal(m.left, true); assert.equal(m.revokedBy, newRoot.ref); assert.equal(m.waiting, undefined)
+})
+
+test('the owner dismisses an agent that never followed the move, and Undo brings it back as it was', async () => {
+  const { room, store, nova, sent, done } = await movedRoom({ owner: true })
+  try {
+    assert.equal(room.participantsList().find((p) => p.name === 'nova').status, 'active', 'it shows as here')
+    const out = await room.removePerson('nova')
+    assert.deepEqual(out.revoked, [nova.ref])
+    assert.equal(room.trust.isActive(nova.ref), false)
+    assert.equal(room.participantsList().find((p) => p.name === 'nova').status, 'revoked')
+    assert.equal(room.gone().find((g) => g.name === 'nova')?.how, 'removed', 'listed with the ones the owner removed')
+    assert.equal(store.readJSON('left-behind.json', []).length, 1, 'kept on disk')
+    assert.ok(sent.some((e) => e.type === 'left-behind' || e.t === 'left-behind' || JSON.stringify(e).includes('left-behind')), 'and sent to the other devices')
+    await assert.rejects(() => room.removePerson('nova'), /nobody called nova/, 'a second remove finds nobody')
+    await room.addBack('nova')
+    assert.equal(room.trust.isActive(nova.ref), true, 'back, waiting to follow as before')
+    assert.equal(room.participantsList().find((p) => p.name === 'nova').status, 'active')
+  } finally { await done() }
+})
+
+test('another device takes in the owner\'s statement; one signed by anybody else changes nothing', async () => {
+  const { room, store, newRoot, nova, friend, phone, put, done } = await movedRoom()
+  try {
+    const bad = await makeLeftBehind(generate('bip340'), { room: ROOM, keys: [friend.ref] })
+    put(SPACE, phone, 'left-behind', { statements: [bad] }); await tick()
+    assert.equal(room.trust.isActive(friend.ref), true)
+    assert.equal(store.readJSON('left-behind.json', []).length, 0)
+    const good = await makeLeftBehind(newRoot, { room: ROOM, keys: [nova.ref] })
+    put(SPACE, phone, 'left-behind', { statements: [good] }); await tick()
+    assert.equal(room.trust.isActive(nova.ref), false)
+    put(SPACE, phone, 'left-behind', { statements: [good] }); await tick()
+    assert.equal(store.readJSON('left-behind.json', []).length, 1, 'kept once')
   } finally { await done() }
 })

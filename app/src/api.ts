@@ -47,6 +47,8 @@ export interface Api {
    * own; `fetchFile` brings it back.
    */
   removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
+  /** Delete files for everyone (an admin: the owner's devices). They leave every device's list. */
+  deleteFiles(body: { room: string; hashes: string[] }): Promise<{ deleted: string[] }>;
   /** Make an invitation to this room: a pearcore:// link, good once, for an hour. Only on the owner's device. */
   offerInvitation(room: string, conv?: string | null): Promise<Invitation>;
   /**
@@ -175,6 +177,8 @@ export interface Api {
   removePlace(body: { path: string }): Promise<PlacesInfo>;
   bindFolder(body: { room: string; folder: string }): Promise<RoomSummary>;
   react(body: { room: string; as?: string; target: string; emoji: string; on?: boolean }): Promise<Rec>;
+  /** Delete a message for everyone (`POST /api/redact`): your own, or any when you own the project. */
+  redact(body: { room: string; target: string; reason?: string }): Promise<Rec>;
   charter(body: { room: string } & Charter): Promise<unknown>;
   setAgentVia(body: { name: string; via: 'acp' | 'cli' }): Promise<unknown>;
   /**
@@ -291,6 +295,7 @@ export const httpApi: Api = {
   setPlace: (b) => post('places', b),
   removePlace: (b) => post('places/remove', b),
   react: (b) => post('react', b),
+  redact: (b) => post('redact', b),
   charter: ({ room, text, order, agents }) => post('control', { room, action: 'charter', text, order, agents }),
   renameRoom: ({ room, name }) => post('control', { room, action: 'rename', name }),
   setRoomOrg: (b) => post('rooms/org', b),
@@ -301,6 +306,7 @@ export const httpApi: Api = {
   files: (room) => get('files', { room }),
   fetchFile: (b) => post('fetch', b),
   removeFile: (b) => post('files/remove', b),
+  deleteFiles: (b) => post('files/delete', b),
   offerInvitation: (room, conv) => post('login/offer', { room, conv: conv ?? undefined }),
   showDeviceCode: () => post('login/show', {}),
   deviceCode: () => get('login/show'),
