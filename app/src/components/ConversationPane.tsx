@@ -13,10 +13,12 @@ import { glassDockSpace } from '../pending-pearkit/GlassDock';
 import { loadFixes, realEngine, useSpeak } from '../pending-pearkit/Dictate';
 import { useProposal } from '../proposals/registry';
 import { WIDE_CSS, WideRow } from '../proposals/WideRow';
+import { MessageLooksRow } from '../proposals/MessageLooksRow';
+import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
-import { ActivityFold, AddFilesSheet, AddStack, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, NoticeStrip, Pane, RoomMessage, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { ActivityFold, AddFilesSheet, AddStack, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { getApi } from '../api';
 import { failureNote, waitingState } from '../files';
@@ -311,6 +313,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   // the proposal `wide` (more words on the screen): every message drawn by WideRow, which needs to know where a run
   // by one author starts and ends
   const wide = proposal?.id === 'wide' ? proposal.option : 0;
+  // the proposal `messages` (messages edge to edge): its five looks are drawn by the old row (proposals/MessageLooks)
+  const looks = proposal?.id === 'messages';
   const runs = useMemo(() => {
     const out = new Map<string, { first: boolean; last: boolean }>();
     if (!wide) return out;
@@ -479,7 +483,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           {/* names in the messages are buttons (Mentions.tsx) */}
           <MentionsProvider topic={topic} onOpenProfile={onOpenProfile}>
           <MessageLinks describe={links.describe}>
-          <MessageList
+          <RoomList
             look="bubbles"
             messages={messages}
             currentUserId={state.me?.human ?? undefined}
@@ -507,13 +511,14 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                     />
                   );
                 }
-                // every other message: PearKit's row with the names, link blocks and fold PearKit 0.4.0 cannot be
-                // given yet, and PearKit's set under it (RoomMessage)
+                // every other message: PearKit's own row (RoomList gives it the names, links, blocks and fold); the
+                // app's old row only while the `messages` proposal shows its looks
+                if (!looks) return undefined;
                 const i = indexOf.get(m.id) ?? 0;
                 const { first, last } = placeOf(messages, i);
                 const mine = !!state.me?.human && m.author.id === state.me.human;
                 return (
-                  <RoomMessage
+                  <MessageLooksRow
                     message={m}
                     mine={mine}
                     first={first}
@@ -537,7 +542,6 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             }}
             onReact={react}
             recentReactions={favourites}
-            actions="under"
             onDelete={(id) => void deleteMessage(id)}
             canDelete={canDelete}
             onAuthorPress={(au) => onOpenProfile(au.name)}
@@ -610,7 +614,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           {/* the @ list over the field, and the gold @ of mentions of you elsewhere (Mentions.tsx) */}
           {topic ? <MentionLayer topic={topic} draft={draft} setDraft={changeDraft} inputRef={composerRef} /> : null}
           {/* what is picked waits over the field; the mic's words and its fixes (Dictate.tsx) */}
-          {tray.length ? <Tray files={tray} onRemove={(i) => setTray((t) => t.filter((_, j) => j !== i))} onSend={draft.trim() ? undefined : () => void send()} /> : null}
+          {tray.length ? <Tray files={tray} onRemove={(i) => setTray((t) => t.filter((_, j) => j !== i))} /> : null}
           {speak.above}
           {/* a record bar that takes the field's place (proposal speak, option 5) stands over the field instead */}
           {speak.field ? <View className="flex-row">{speak.field}</View> : null}
@@ -642,8 +646,12 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                 {speak.send}
               </>
             }
-            // the field sits on the page, not on a band of its own; `rkc-composer`: one height, dark glass (glass.tsx)
-            className="rkc-composer border-t-0 bg-transparent"
+            // the field sits on the page, not on a band of its own: one height with the mic and Send (44), dark glass
+            size="lg"
+            fieldClassName="rkc-field-glass"
+            // picked files are enough to send, with no words
+            sendable={tray.length > 0}
+            className="border-t-0 bg-transparent"
             // a long message: ten lines, then it scrolls inside the field (Guy's note 2026-12-16T17-43-59)
             maxLines={10}
           />
@@ -754,10 +762,10 @@ function RuntimeDialog({ open, onClose, value, onSave }: { open: boolean; onClos
 }
 
 /**
- * What the add button picked, waiting over the field for the next Send: a row of small cards, each with a ✕. With no
- * words in the field, PearKit's Send stays off, so the row has its own Send.
+ * What the add button picked, waiting over the field for the next Send: a row of small cards, each with a ✕. PearKit's Send
+ * sends them (`sendable`), with words or without.
  */
-function Tray({ files, onRemove, onSend }: { files: File[]; onRemove: (i: number) => void; onSend?: () => void }) {
+function Tray({ files, onRemove }: { files: File[]; onRemove: (i: number) => void }) {
   const urls = useMemo(() => files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [files]);
   useEffect(() => () => urls.forEach((u) => u && URL.revokeObjectURL(u)), [urls]);
   return (
@@ -775,12 +783,6 @@ function Tray({ files, onRemove, onSend }: { files: File[]; onRemove: (i: number
           <IconButton icon="close" size="xs" variant="ghost" accessibilityLabel={`Take ${f.name} off`} onPress={() => onRemove(i)} />
         </View>
       ))}
-      {onSend ? (
-        <Pressable onPress={onSend} accessibilityRole="button" accessibilityLabel={`Send ${files.length === 1 ? 'the file' : `${files.length} files`}`} testID="composer-tray-send" className="h-[42px] flex-row items-center gap-1.5 rounded-full bg-primary px-3.5">
-          <Icon name="arrow-up" size={16} tone="primary-foreground" />
-          <Text variant="caption" weight="semibold" tone="primary-foreground">Send</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }

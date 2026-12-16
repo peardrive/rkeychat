@@ -106,7 +106,9 @@ cross-repo; the local one is fine for questions that stay inside this repo.
 - Work is on the branch `projects` (Guy, 2026-11-18); `master` is not touched.
 - The projects shell is `app/` (React, PearKit). It imports PearKit from one place, `app/src/kit.ts`; a piece PearKit
   does not have yet is staged in `app/src/pending-pearkit/`, never drawn a second time in the app. PearKit is the
-  released package (`github:peardrive/pearkit#semver:^0.4.0`, root and `app/`, since 2026-12-16), imported by name
+  package from GitHub (root and `app/`): since 2026-12-16 the `develop` commit `github:peardrive/pearkit#6445f40`
+  (PRs #62 and #63; PearKit's guides allow a `develop` commit), to become `#semver:^0.5.0` once v0.5.0 is released;
+  imported by name
   from `'pearkit'` (update names from `'pearkit/updates'`), never by a path into it; no checkout beside the repo.
   Every pop-up goes through PearKit's `AppModal` (`import { AppModal as Modal } from 'pearkit'`).
 - The daemon serves the shell as a bundle. `rkeychat start`, the ship and the phone read `app/dist`
@@ -126,6 +128,8 @@ PearKit's guides `Chat/USING.md` and `AddMenu/USING.md` ask these once; the answ
 - **Delete: the author, and the project's owner** (`canDelete`: the author's own message, and any message for the
   owner).
 - Done 2026-12-16 on PearKit v0.4.0: `AddStack` in PearKit's `Composer` `add`, `MessageActions` under every message;
-  the staged `add/`, `GlassComposer`, `AddFanIcon`, `EmojiReactions` and the rest are deleted. The messages are still
-  drawn by the app's `RoomMessage` (through `MessageList` `renderMessage`) only because PearKit 0.4.0's row cannot be
-  given the names, link blocks and fold; it goes when PearKit's MessageRow can.
+  the staged `add/`, `GlassComposer`, `AddFanIcon`, `EmojiReactions` and the rest are deleted. Then on PearKit
+  `develop` 6445f40 the same day: every message is PearKit's own MessageRow (`app/src/components/RoomList.tsx` gives
+  it `renderText`, `below` and `foldLines`), and the field is PearKit's `size="lg"`, `fieldClassName`, `sendable`.
+  The old row lives on only as the looks of the `messages` proposal (`app/src/proposals/MessageLooksRow.tsx`).
+- Open (Chat/USING.md at 6445f40 asks again, four options): delete for me / for everyone, "lost" messages.
