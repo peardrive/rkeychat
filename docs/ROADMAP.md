@@ -58,13 +58,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   are in AGENTS.md. Still open: the swap below; the field while typing (his note: "I actually wonder if when I do the
   text input field if the doc should change again", the Claude app's composer in mind: text over a row of buttons),
   a proposal.
-- **The app on PearKit develop, its copies gone** (2026-12-16; PearKit's guides, "Ways it has been got wrong" 4:
-  "Copies of Pearkit pieces kept in the app ... Update the app's Pearkit instead"). PearKit's `feat/chat-guides` is
-  in develop (0ed7202); `feat/chat-shell`, which the app runs on, is being reviewed into develop by the PearKit
-  session at Guy's word. Then: point the app at that develop commit (or the v0.4.0 release that follows it, with
-  PearKit's AppModal queue), use `Chat`'s pieces (`Composer` `add`, `AddStack`, `MessageList` `actions="under"`,
-  `MessageActions` with `canDelete`, voice input with rKeyChat's engines as its `transcribe`), and delete
-  `pending-pearkit/add/`, `GlassComposer`, `AddFanIcon`, the staged `MessageRow`, `EmojiReactions` and the rest.
+- **The last staged PearKit pieces** (2026-12-16, after the move to PearKit v0.4.0, Done below). What 0.4.0 lacks
+  and the app still keeps, each to go into PearKit: MarkdownText `renderText` (the names in a message) and a
+  MessageRow slot for link blocks and the fold of a long post (then `RoomMessage` and the app's `SelectionReply`
+  copy go, and `MessageList` `actions="under"` draws every message); the Dialog's screen fit, `step`,
+  `actionsLayout`, `testID`; the glass dock, `GlassPress`, `glass.tsx`; `chats-circle-solid`; and the pieces PearKit
+  never had (SidebarRows, SwipeRow, StepsDialog, KeyTree, LinkBlock, links, WebQRCamera, DocumentViewer…). Open:
+  whether rKeyChat's live dictation (words while you speak) becomes PearKit `VoiceButton`'s engine; 0.4.0's
+  voice input writes the words only after the recording, so the mic stays beside it as `Composer` `trailing`.
 
 - **Talk to it: the mic comes back, with fixes kept per project** (Guy, 2026-12-16, debug note 15-34-34: "a microphone
   button that is our speech to text model and system that we did a long time ago, and even had a really clever 'when
@@ -1577,6 +1578,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **The app on PearKit v0.4.0, its copies gone** (2026-12-16; PearKit's guides, "Ways it has been got wrong" 4). The
+  root and `app/` depend on `github:peardrive/pearkit#semver:^0.4.0`; the checkout beside the repo, the vite
+  redirects into it and `scripts/pearkit-beside.mjs` are gone. The field is PearKit's `Composer` with `AddStack`
+  inside its right end (Dock stack), then the mic, then Send; under every message PearKit's `MessageActions`
+  (reactions, emoji button, Reply, Copy, Delete for the author and the owner, asked by a second press); every pop-up
+  through PearKit's `AppModal`; bold icons by PearKit's `IconLook`. Deleted: `add/`, `GlassComposer`, `AddFanIcon`,
+  `EmojiReactions`, `reactionsLogic`, `Attachments`, `AgentMark`, `Icon`, `solidIcons`, `Dock`, `StepFlow`,
+  `DeviceTile`, `deviceKind`, `PeerChoice`, `KeyboardSheet`, `QRScanner`, `MessageExtras`. Branch `pearkit-0.4.0`.
 
 - **Dismiss always works; long posts fold; a post and files can be deleted** (Guy, 2026-12-15, two debug notes on the
   phone in rKeyChat Lab: "I try to hit dismiss and it says nobody called Kimi-Zorin in this room ... I should never
