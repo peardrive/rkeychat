@@ -34,7 +34,8 @@ export interface Actions {
   reload(): Promise<RoomSummary[]>;
   select(topic: string | null, conv: string | null): Promise<void>;
   loadOlder(topic: string, conv: string): Promise<void>;
-  send(topic: string, conv: string, text: string, re?: string[]): Promise<void>;
+  /** `voice`: the words were spoken (signed `via: 'voice'`, so the agents read them as dictated, src/agents.js). */
+  send(topic: string, conv: string, text: string, re?: string[], voice?: boolean): Promise<void>;
   /**
    * Files into the conversation, as one message (Guy, 2026-12-08: "it should just show a little message in the chat
    * that Guy added 4 files ... with little thumbnails or icons"): each file uploaded (or fetched from its address),
@@ -179,13 +180,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           throw e;
         }
       },
-      async send(topic, conv, text, re) {
+      async send(topic, conv, text, re, voice) {
         const me = stateRef.current.me?.human;
         if (!me) throw new Error('No human on this device to post as.');
         const localId = `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         dispatch({ type: 'sendPending', topic, conv, rec: { id: localId, kind: 'msg', ts: Date.now(), name: me, human: true, text, re: re ?? [], conv } });
         try {
-          const rec = await api().send({ room: topic, as: me, text, conv, re });
+          const rec = await api().send({ room: topic, as: me, text, conv, re, ...(voice ? { via: 'voice' as const } : {}) });
           dispatch({ type: 'sendDone', topic, conv, localId, rec });
         } catch (e) {
           dispatch({ type: 'sendFailed', topic, conv, localId });

@@ -9,6 +9,12 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
+import { glassDockSpace } from '../pending-pearkit/GlassDock';
+import { GlassComposer } from '../pending-pearkit/GlassComposer';
+import { AddStack } from '../pending-pearkit/add/AddStack';
+import { standardAddItems } from '../pending-pearkit/add/addMenuLogic';
+import { loadFixes, realEngine, useSpeak } from '../pending-pearkit/Dictate';
+import { useProposal } from '../proposals/registry';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
@@ -40,6 +46,8 @@ const TABS: FolderTab[] = CONVERSATION_TABS.map((t) => ({ value: t.key, label: t
 
 export interface ConversationPaneProps {
   phone: boolean;
+  /** The glass dock carries the way back and the tabs (the proposal `glass`): a glass header of one line instead. */
+  glass?: boolean;
   /** The open tab, kept by the shell (⌘I opens the settings; a debug note says which page it was made on). */
   tab: ConversationTab;
   onTab: (tab: ConversationTab) => void;
@@ -57,7 +65,7 @@ const BAR = 56;
 
 type Reply = { id: string; name: string; text: string; quote?: string };
 
-export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, composerRef, settings, onSetup }: ConversationPaneProps) {
+export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfile, composerRef, settings, onSetup }: ConversationPaneProps) {
   const { state, actions, dispatch } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -192,17 +200,43 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
     else if (items.length) toast({ title: 'Only files for now', description: 'A folder dropped here is not added yet; drop the files in it.' });
   };
 
-  const send = async () => {
-    const text = draft;
-    if (!topic || !convId || !text.trim()) return;
+  // The add button's picks (PearKit's AddStack, AddMenu/USING.md: "a pick calls that item's handler ... as a rule the
+  // system's file or photo picker"): what is picked waits over the field and goes with the next Send.
+  const [tray, setTray] = useState<File[]>([]);
+  const pick = (accept?: string) => {
+    if (typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    if (accept) input.accept = accept;
+    input.onchange = () => {
+      const files = [...(input.files ?? [])];
+      if (files.length) setTray((t) => [...t, ...files]);
+    };
+    input.click();
+  };
+  // words that came from the mic: the message is signed as dictated, so the agents read it as spoken
+  const spoken = useRef(false);
+
+  const send = async (given?: string) => {
+    const text = given ?? draft;
+    if (!topic || !convId || (!text.trim() && !tray.length)) return;
     setSending(true);
     const body = reply?.quote ? `> ${reply.quote.replace(/\n/g, '\n> ')}\n\n${text}` : text;
     const re = reply ? [reply.id] : undefined;
+    const files = tray;
+    const voice = spoken.current;
+    spoken.current = false;
     changeDraft('');
     setReply(null);
+    setTray([]);
     try {
-      await actions.send(topic, convId, body, re);
+      if (files.length) {
+        const r = await actions.sendFiles(topic, convId, files.map((file) => ({ file, name: file.name })), body);
+        if (r.failed.length) toast({ title: 'Some files were not added', description: r.failed.join('\n'), tone: 'danger' });
+      } else await actions.send(topic, convId, body, re, voice);
     } catch (e) {
+      setTray(files);
       changeDraft(text);
       toast({ title: 'Could not send', description: (e as Error).message, tone: 'danger' });
     } finally {
@@ -253,7 +287,27 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
   const title = convTitle(conv);
   // Under the composer: the home bar's inset while the keyboard is down; with the keyboard up the inset is covered,
   // so only a hair of space, and the field sits right on the keyboard.
-  const composerStyle = phone ? ({ paddingBottom: keyboard ? 4 : `calc(8px + ${SAFE_BOTTOM})` } as never) : { paddingBottom: 10 };
+  // the mic of the glass page (proposal `speak`; Live words everywhere else the glass is on)
+  const proposal = useProposal();
+  const speakOption = proposal?.id === 'speak' ? proposal.option : 1;
+  const project = room?.name ?? '';
+  const engine = useMemo(() => realEngine(project, proposal?.id === 'speak' ? proposal.example : 1), [project, proposal?.id, proposal?.example]);
+  useEffect(() => void loadFixes(project), [project]);
+  const speak = useSpeak(speakOption, {
+    project,
+    draft,
+    setDraft: (t) => {
+      spoken.current = true;
+      changeDraft(t);
+    },
+    sendText: (t) => {
+      spoken.current = true;
+      void send(t);
+    },
+    engine,
+  });
+  // the glass page: the dock already holds the bottom of the page, so the field sits right on it
+  const composerStyle = glass ? { paddingBottom: 2 } : phone ? ({ paddingBottom: keyboard ? 4 : `calc(8px + ${SAFE_BOTTOM})` } as never) : { paddingBottom: 10 };
   // The glass bar is absolute inside a box of its own height, so it reads as a pinned bar under the safe area.
   const barBox = phone ? ({ height: `calc(${BAR}px + ${SAFE_TOP})`, paddingTop: SAFE_TOP } as never) : { height: BAR };
   const back = onBack ? <IconButton icon="chevron-left" size="sm" hitSlop={10} accessibilityLabel="Back" onPress={onBack} className="-ml-1 app-region-no-drag" /> : undefined;
@@ -315,22 +369,77 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
     </View>
   );
 
-  return (
-    <Pane glow>
-      <FolderTabs
-        tabs={TABS}
-        value={tab}
-        onChange={(t) => onTab(t as ConversationTab)}
-        iconOnly
-        iconSize={phone ? 20 : 18}
-        padded={false}
-        accessibilityLabel="Chat, files, project settings"
-        leading={leading}
-        trailing={<DebugButton className="mb-1 mr-1 self-end app-region-no-drag" expanded={!phone} />}
-        className={phone ? 'min-h-0 flex-1 px-1' : 'min-h-0 flex-1 px-2 pb-2'}
-        rowStyle={barBox}
-        pageClassName="min-h-0 flex-1 overflow-hidden"
+  const overlays = (
+    <>
+      <AddFilesSheet
+        open={!!adding}
+        initial={adding?.files}
+        onClose={() => setAdding(null)}
+        where={room ? `To ${room.name} · ${convTitle(state.convs[topic!]?.find((c) => c.conv === convId) ?? null) || 'this conversation'}` : undefined}
+        onAdd={async (items, text) => {
+          const r = await actions.sendFiles(topic!, convId!, items, text);
+          if (r.failed.length) toast({ title: `${r.added} added, ${r.failed.length} could not be`, description: r.failed.join('; '), tone: 'danger', duration: 12_000 });
+          if (!r.added) throw new Error('nothing added');
+        }}
+      />
+      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={canSaveCopy() ? saveCopy : undefined} shareLabel="Save a copy" insets={viewerInsets()} />
+      <DocumentViewer
+        open={reading !== null}
+        item={reading}
+        onClose={() => setReading(null)}
+        onSave={canSaveCopy() ? saveCopy : undefined}
+        onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
+        onLinkPress={(url) => void openOutside(url)}
+        insets={viewerInsets()}
+      />
+      {links.dialog}
+      <Dialog
+        open={deleting !== null}
+        onClose={() => (deletingBusy ? undefined : setDeleting(null))}
+        icon="alert-circle"
+        title="Delete this message?"
+        description={deleting ? `${deleting.author.name === state.me?.human ? 'Your message' : `${deleting.author.name}'s message`} goes for everyone in this project. It shows as "Message removed".` : undefined}
+        actions={
+          <>
+            <Button label="Cancel" variant="ghost" disabled={deletingBusy} onPress={() => setDeleting(null)} testID="message-delete-no" />
+            <Button label="Delete" variant="danger" loading={deletingBusy} onPress={() => void deleteMessage()} testID="message-delete-yes" />
+          </>
+        }
+      />
+      <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
+      <Dialog
+        open={renaming}
+        onClose={() => setRenaming(false)}
+        icon="document"
+        title="Conversation"
+        actions={
+          <>
+            <Button label="Delete" variant="ghost" disabled={convId === 'main'} onPress={() => { setRenaming(false); void remove(); }} />
+            <Button label="Archive" variant="ghost" disabled={convId === 'main'} onPress={() => { setRenaming(false); void archive(); }} />
+            <Button label="Runtime…" variant="ghost" onPress={() => { setRenaming(false); setRuntimeOpen(true); }} />
+          </>
+        }
       >
+        {renaming ? <RenameField initial={title} onDone={rename} onCancel={() => setRenaming(false)} /> : null}
+      </Dialog>
+      <RuntimeDialog
+        open={runtimeOpen}
+        onClose={() => setRuntimeOpen(false)}
+        value={conv.runtime}
+        onSave={async (rt) => {
+          setRuntimeOpen(false);
+          try {
+            await actions.setRuntime(topic!, convId!, rt);
+            toast({ title: rt ? `Runtime switched to ${rt}` : 'Runtime set to the seat default', description: 'The next turn starts a fresh session with the same history.' });
+          } catch (e) {
+            toast({ title: 'Could not switch the runtime', description: (e as Error).message, tone: 'danger' });
+          }
+        }}
+      />
+    </>
+  );
+  const body = (
+    <>
       {/* one pixel in from the page's frame, and clipped to its corners, so what scrolls never covers the lit edge */}
       {/* files dropped on the chat or the files tab open the add window with them (Guy, 2026-12-08) */}
       <DropZone onDrop={dropFiles} disabled={tab === 'settings' || !!closed || !state.me?.human} overlay="Drop files to add them to this conversation" className="m-px min-h-0 flex-1 overflow-hidden rounded-[11px]">
@@ -452,6 +561,42 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
           ) : null}
           {/* the @ list over the field, and the gold @ of mentions of you elsewhere (Mentions.tsx) */}
           {topic ? <MentionLayer topic={topic} draft={draft} setDraft={changeDraft} inputRef={composerRef} /> : null}
+          {/* the new field everywhere but the phone's old page (proposal glass, option 3): the computer gets the mic too */}
+          {glass || !phone ? (
+            <GlassComposer
+              ref={composerRef}
+              value={draft}
+              onChangeText={changeDraft}
+              onSend={() => void send()}
+              sending={sending}
+              placeholder={`Message ${room.name}`}
+              replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
+              onCancelReply={() => setReply(null)}
+              disabled={!state.me?.human}
+              // the add button inside the field at its right end, the Dock stack (Guy, 2026-12-16; PearKit
+              // AddMenu/USING.md); then the mic and Send
+              add={
+                <View testID="composer-attach">
+                  <AddStack
+                    size="sm"
+                    accessibilityLabel="Add to the message"
+                    disabled={!state.me?.human || !!closed}
+                    items={standardAddItems({ files: () => pick(), media: () => pick('image/*,video/*') })}
+                  />
+                </View>
+              }
+              ready={tray.length > 0}
+              trailing={speak.trailing}
+              above={
+                <>
+                  {tray.length ? <Tray files={tray} onRemove={(i) => setTray((t) => t.filter((_, j) => j !== i))} /> : null}
+                  {speak.above}
+                </>
+              }
+              field={speak.field}
+              send={speak.send}
+            />
+          ) : (
           <Composer
             ref={composerRef}
             value={draft}
@@ -467,76 +612,62 @@ export function ConversationPane({ phone, tab, onTab, onBack, onOpenProfile, com
             // the field sits on the page, not on a band of its own
             className="border-t-0 bg-transparent"
           />
+          )}
         </View>
       ) : null}
       </View>
       </DropZone>
-      </FolderTabs>
-      <AddFilesSheet
-        open={!!adding}
-        initial={adding?.files}
-        onClose={() => setAdding(null)}
-        where={room ? `To ${room.name} · ${convTitle(state.convs[topic!]?.find((c) => c.conv === convId) ?? null) || 'this conversation'}` : undefined}
-        onAdd={async (items, text) => {
-          const r = await actions.sendFiles(topic!, convId!, items, text);
-          if (r.failed.length) toast({ title: `${r.added} added, ${r.failed.length} could not be`, description: r.failed.join('; '), tone: 'danger', duration: 12_000 });
-          if (!r.added) throw new Error('nothing added');
-        }}
-      />
-      <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={canSaveCopy() ? saveCopy : undefined} shareLabel="Save a copy" insets={viewerInsets()} />
-      <DocumentViewer
-        open={reading !== null}
-        item={reading}
-        onClose={() => setReading(null)}
-        onSave={canSaveCopy() ? saveCopy : undefined}
-        onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
-        onLinkPress={(url) => void openOutside(url)}
-        insets={viewerInsets()}
-      />
-      {links.dialog}
-      <Dialog
-        open={deleting !== null}
-        onClose={() => (deletingBusy ? undefined : setDeleting(null))}
-        icon="alert-circle"
-        title="Delete this message?"
-        description={deleting ? `${deleting.author.name === state.me?.human ? 'Your message' : `${deleting.author.name}'s message`} goes for everyone in this project. It shows as "Message removed".` : undefined}
-        actions={
-          <>
-            <Button label="Cancel" variant="ghost" disabled={deletingBusy} onPress={() => setDeleting(null)} testID="message-delete-no" />
-            <Button label="Delete" variant="danger" loading={deletingBusy} onPress={() => void deleteMessage()} testID="message-delete-yes" />
-          </>
-        }
-      />
-      <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
-      <Dialog
-        open={renaming}
-        onClose={() => setRenaming(false)}
-        icon="document"
-        title="Conversation"
-        actions={
-          <>
-            <Button label="Delete" variant="ghost" disabled={convId === 'main'} onPress={() => { setRenaming(false); void remove(); }} />
-            <Button label="Archive" variant="ghost" disabled={convId === 'main'} onPress={() => { setRenaming(false); void archive(); }} />
-            <Button label="Runtime…" variant="ghost" onPress={() => { setRenaming(false); setRuntimeOpen(true); }} />
-          </>
-        }
+    </>
+  );
+
+  if (glass) {
+    // Guy, 2026-12-16: "the top of the page just has one big line, and it's the header with the name and a little
+    // debug note in the top right ... I don't think we need the name to be editable from that window" (a rename is
+    // still in the project list's menu). The way back and the three tabs are in the dock.
+    return (
+      <Pane glow>
+        <View style={{ paddingTop: SAFE_TOP } as never} className="px-3 pb-2 pt-1">
+          <View className="rkc-glass-surface mt-1.5 flex-row items-center gap-2 rounded-full pl-5 pr-2" style={{ height: 58 }} testID="glass-header">
+            <View className="min-w-0 flex-1">
+              <Text variant="body-lg" weight="bold" numberOfLines={1} style={{ fontSize: 19, lineHeight: 24 }}>
+                {title}
+              </Text>
+              <Text variant="caption" tone="subtle" numberOfLines={1}>
+                {room.name}
+              </Text>
+            </View>
+            <IconButton icon="more" size="sm" variant="subtle" accessibilityLabel="Conversation" onPress={() => setRenaming(true)} testID="glass-conv-menu" />
+            <DebugButton />
+          </View>
+        </View>
+        {/* the dock stays while typing (Guy, 2026-12-16), so the page always ends where the dock begins */}
+        <View className="min-h-0 flex-1" style={{ paddingBottom: glassDockSpace(keyboard) as never }}>
+          {body}
+        </View>
+        {overlays}
+      </Pane>
+    );
+  }
+
+  return (
+    <Pane glow>
+      <FolderTabs
+        tabs={TABS}
+        value={tab}
+        onChange={(t) => onTab(t as ConversationTab)}
+        iconOnly
+        iconSize={phone ? 20 : 18}
+        padded={false}
+        accessibilityLabel="Chat, files, project settings"
+        leading={leading}
+        trailing={<DebugButton className="mb-1 mr-1 self-end app-region-no-drag" expanded={!phone} />}
+        className={phone ? 'min-h-0 flex-1 px-1' : 'min-h-0 flex-1 px-2 pb-2'}
+        rowStyle={barBox}
+        pageClassName="min-h-0 flex-1 overflow-hidden"
       >
-        {renaming ? <RenameField initial={title} onDone={rename} onCancel={() => setRenaming(false)} /> : null}
-      </Dialog>
-      <RuntimeDialog
-        open={runtimeOpen}
-        onClose={() => setRuntimeOpen(false)}
-        value={conv.runtime}
-        onSave={async (rt) => {
-          setRuntimeOpen(false);
-          try {
-            await actions.setRuntime(topic!, convId!, rt);
-            toast({ title: rt ? `Runtime switched to ${rt}` : 'Runtime set to the seat default', description: 'The next turn starts a fresh session with the same history.' });
-          } catch (e) {
-            toast({ title: 'Could not switch the runtime', description: (e as Error).message, tone: 'danger' });
-          }
-        }}
-      />
+      {body}
+      </FolderTabs>
+      {overlays}
     </Pane>
   );
 }
@@ -585,5 +716,28 @@ function RuntimeDialog({ open, onClose, value, onSave }: { open: boolean; onClos
     >
       <SegmentedControl options={RUNTIMES} value={pick} onChange={setPick} fullWidth />
     </Dialog>
+  );
+}
+
+/** What the add button picked, waiting over the field for the next Send: a row of small cards, each with a ✕. */
+function Tray({ files, onRemove }: { files: File[]; onRemove: (i: number) => void }) {
+  const urls = useMemo(() => files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [files]);
+  useEffect(() => () => urls.forEach((u) => u && URL.revokeObjectURL(u)), [urls]);
+  return (
+    <View className="flex-row flex-wrap gap-2 px-1 pb-1.5" testID="composer-tray">
+      {files.map((f, i) => (
+        <View key={`${f.name}-${i}`} className="rkc-glass-dark flex-row items-center gap-2 rounded-2xl py-1.5 pl-1.5 pr-1" style={{ maxWidth: 220 }}>
+          {urls[i] ? (
+            <img src={urls[i]!} alt="" style={{ width: 30, height: 30, borderRadius: 9, objectFit: 'cover' }} />
+          ) : (
+            <View className="h-[30px] w-[30px] items-center justify-center rounded-[9px] bg-overlay/10">
+              <Icon name={(f.type.startsWith('video/') ? 'video-solid' : 'document-solid') as never} size={16} tone="icon-strong" />
+            </View>
+          )}
+          <Text variant="caption" tone="foreground" numberOfLines={1} className="min-w-0 shrink">{f.name}</Text>
+          <IconButton icon="close" size="xs" variant="ghost" accessibilityLabel={`Take ${f.name} off`} onPress={() => onRemove(i)} />
+        </View>
+      ))}
+    </View>
   );
 }

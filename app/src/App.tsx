@@ -26,11 +26,15 @@ import { ProposalBar, setProposalNavigator } from './proposals/ProposalBar';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
-import { rkc, useShortcuts, useViewport, type TextInputRef } from './hooks';
+import { SAFE_TOP, rkc, useKeyboardOpen, useShortcuts, useViewport, type TextInputRef } from './hooks';
+import { GlassDock, glassDockBottom } from './pending-pearkit/GlassDock';
+import { useGlassPress } from './pending-pearkit/GlassPress';
+import { useGlassPage } from './pending-pearkit/glass';
+import { useGlassOn, useProposalOption } from './proposals/registry';
 import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { needsYou } from './store/home';
-import { conversationPageName, quietSelect, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
+import { CONVERSATION_TABS, conversationPageName, quietSelect, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
 import { convTitle, orgNames, orderedRooms, selectedConv, selectedRoom } from './store/selectors';
 import { needsAgent, needsSetup } from './store/setup';
 
@@ -78,6 +82,13 @@ function Shell() {
   const openSetup = useCallback(() => setSetupOpen(true), []);
   const [projectDialog, setProjectDialog] = useState<{ action: ProjectAction; topic: string } | null>(null);
   const searchRef = useRef<TextInputRef>(null);
+  // the glass dock on the phone (picked 2026-12-16: the slide, the pages at 115%): its buttons like the dock (the
+  // proposal `buttons` tries the other looks), every press answered by the shockwave (picked the same day)
+  const glass = phone && useGlassOn();
+  const skin = useProposalOption('buttons');
+  useGlassPage(glass, glass ? (skin ?? 1) : null);
+  useGlassPress(glass);
+  const keyboard = useKeyboardOpen();
   const composerRef = useRef<TextInputRef>(null);
 
   const setDock = useCallback((p: DockPage) => {
@@ -308,7 +319,7 @@ function Shell() {
 
   const overlayNode =
     overlay.kind === 'conversation' ? (
-      <ConversationPane phone={phone} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />
+      <ConversationPane phone={phone} glass={glass} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />
     ) : overlay.kind === 'profile' ? (
       <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onMessage={messageIn} onBack={() => setOverlay(state.selected.topic && state.selected.conv && !phone ? { kind: 'conversation' } : { kind: 'none' })} />
     ) : null;
@@ -321,6 +332,49 @@ function Shell() {
     return (
       <AppWindow>
         <SetupFlow onDone={() => setSetupOpen(false)} onClose={setupOpen && state.setup?.done ? () => setSetupOpen(false) : undefined} />
+      </AppWindow>
+    );
+  }
+
+  if (glass) {
+    // Guy, 2026-12-16: one dock that stays; in a conversation it is the way back and the three tabs. The pages a
+    // little bigger ("maybe like 15 or 20% ... someone like my dad will have an even harder time").
+    const on = (k: DockPage) => phoneDock === k;
+    const glassItems = [
+      { key: 'home', label: 'Home', icon: <Icon name="bell-solid" size={34} tone={on('home') ? 'primary' : 'icon-strong'} emboss />, badge: unread || undefined },
+      { key: 'projects', label: 'Chats', icon: <Glyph name="chats-circle-solid" size={32} tone={on('projects') ? 'primary' : 'icon-strong'} /> },
+      { key: 'peers', label: 'Peers', icon: <Glyph name="users-three-solid" size={32} tone={on('peers') ? 'primary' : 'icon-strong'} /> },
+      { key: 'account', label: 'Account', icon: <Avatar seed={state.me?.human ?? 'me'} size={34} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} /> },
+    ];
+    const glassTabs = CONVERSATION_TABS.map((t) => ({ key: t.key, label: t.label, icon: <Icon name={t.icon as never} size={28} tone={tab === t.key ? 'primary' : 'icon-strong'} emboss /> }));
+    const profileBack = () => setOverlay({ kind: 'none' });
+    return (
+      <AppWindow>
+        <View className="relative min-h-0 flex-1">
+          {overlayNode ?? (
+            <div style={{ zoom: 1.15, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} data-testid="glass-page">
+              {pageNode(phoneDock)}
+            </div>
+          )}
+          <GlassDock
+            mode={overlay.kind === 'conversation' ? 'conversation' : overlay.kind === 'profile' ? 'back' : 'home'}
+            items={glassItems}
+            value={phoneDock}
+            onChange={(k) => setDock(k as DockPage)}
+            travels="projects"
+            tabs={glassTabs}
+            tab={tab}
+            onTab={(k) => setTab(k as ConversationTab)}
+            onBack={overlay.kind === 'profile' ? profileBack : closeOverlay}
+            backIcon={<Icon name="chevron-left" size={30} tone="icon-strong" emboss />}
+            // it stays while the keyboard is up, just over it (Guy, 2026-12-16: "the dock needs to be there")
+            bottom={glassDockBottom(keyboard)}
+          />
+          <DebugSyncBubble phone />
+          {/* over the dock; in a conversation under its header, so the field and what sits over it stay in sight */}
+          {overlay.kind === 'conversation' ? <ProposalBar top={`calc(${SAFE_TOP} + 74px)`} /> : <ProposalBar bottom={keyboard ? 70 : 96} />}
+        </View>
+        {dialogs}
       </AppWindow>
     );
   }

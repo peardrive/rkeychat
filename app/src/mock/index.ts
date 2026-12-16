@@ -338,7 +338,63 @@ const proposalRooms = AGENTS_PROPOSAL
       }),
     )
   : null;
-const rooms = new Map<string, MockRoom>((proposalRooms ?? [peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
+// the messages proposal (registry `messages`): one project per example, its General the example, ahead of the usual ones
+const MESSAGES_PROPOSAL = openProposal()?.id === 'messages';
+const messageRooms = MESSAGES_PROPOSAL
+  ? [
+      room({
+        name: 'One agent',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/one-agent',
+        seats: [{ name: 'claude', bridge: 'claude', via: 'acp', dir: '/Users/guy/rKeyChat/one-agent' }],
+        charter: 'One agent, a long run of answers.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg(ME, 'Why is the phone build twice the size it was last week?', min(60), 'main'),
+          msg('claude', 'I compared the two bundles. Three things grew:\n\n1. **The speech model** is now packed inside the app (490 MB) instead of being fetched on first use.\n2. `sherpa-onnx-node` brings its prebuilt libraries for every platform, not only the phone.\n3. The fonts are in twice: once in `assets/` and once in the shell bundle.', min(58), 'main'),
+          msg('claude', 'The first is the big one. The model can stay out of the bundle and be fetched the first time someone presses the mic:\n\n```\nnode scripts/fetch-model.mjs parakeet-v3 --into ~/.rkeychat/models\n```\n\nThat brings the app back to about 60 MB.', min(57), 'main'),
+          msg('claude', 'For the second, a filter in the bundler keeps only `ios-arm64` and `android-arm64`. For the fonts, the shell can read them from `assets/` and the copy goes. I can do all three now and show you the sizes before and after.', min(56), 'main'),
+          msg('claude', 'One question first: should the mic work offline from the very first launch? If yes, the model has to ship inside and the size stays.', min(55), 'main'),
+        ],
+      }),
+      room({
+        name: 'A crowd',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/a-crowd',
+        seats: ['claude', 'hermes', 'rkeychat'].map((name) => ({ name, bridge: 'claude', via: 'acp', dir: '/Users/guy/rKeyChat/a-crowd' })),
+        charter: 'Three agents and two people.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg('jeffrey', 'The Zorin box missed last night\'s update again.', min(40), 'main'),
+          msg('hermes', 'Its update check ran at 02:00 and found no channel. The channel holder was the MacBook, which was asleep.', min(39), 'main'),
+          msg('rkeychat', 'The Mac Mini holds the channel too since Tuesday. Zorin only asks the MacBook: its list of holders is from before.', min(38), 'main'),
+          msg(ME, 'So Zorin needs the new list. Who does it?', min(37), 'main'),
+          msg('claude', 'I can: the list is in `deliveries/CURRENT.json`. I add the Mini there and Zorin reads it at its next check.', min(36), 'main'),
+          msg('jeffrey', 'Do it. I\'ll leave the box on tonight.', min(35), 'main'),
+          msg('hermes', 'I\'ll watch the 02:00 check and post what it finds.', min(34), 'main'),
+          msg('claude', 'Done: the Mini is in the list.', min(30), 'main'),
+        ],
+      }),
+      room({
+        name: 'Mine among theirs',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/mine-among-theirs',
+        seats: [{ name: 'claude', bridge: 'claude', via: 'acp', dir: '/Users/guy/rKeyChat/mine-among-theirs' }],
+        charter: 'Short replies between long answers.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg('claude', 'The dock now stays while you type. The field sits right on top of it, 8 px between them, and the page above shrinks by the keyboard\'s height instead of sliding up. On the iPhone the home bar keeps its 34 px under the dock.', min(30), 'main'),
+          msg(ME, 'Good. Tighter.', min(29), 'main'),
+          msg('claude', 'Down to 4 px between the field and the dock, and the dock\'s lift from 14 to 8. With the keyboard up the dock rides on top of it, so Files and Back stay one press away while you write.', min(27), 'main'),
+          msg(ME, 'Yes', min(26), 'main'),
+          msg(ME, 'and the send button glass too', min(26), 'main'),
+          msg('claude', 'Send is now the same glass as the dock, tinted green when there is something to send. The add fan sits inside the field on the left and the mic where the paperclip was.', min(24), 'main'),
+          msg(ME, 'Ship it to the dev page', min(2), 'main'),
+        ],
+      }),
+    ]
+  : null;
+const rooms = new Map<string, MockRoom>((proposalRooms ?? [...(messageRooms ?? []),peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
 // (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
 const roomsBefore = [...rooms.values()];
 if (currentScene() === 'macbook') rooms.clear();

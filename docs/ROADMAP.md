@@ -7,6 +7,99 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The glass dock: Back and the three tabs at the bottom; liquid glass; everything a little bigger** (Guy,
+  2026-12-16, on the phone: "the navigation at the top, after you click on a conversation, is really clunky and far
+  away, because the main dock is at the bottom ... keep the dock right there ... one circle button, and it's the back
+  button to the main. And on the right side we have a 3-button dock, and it's the 3 tabs we now have up top ... in the
+  same style and layout as the action button on the liquid glass layout"; "the top of the page just has one big line
+  ... I don't think we need the name to be editable from that window ... a number of times I've tried to go back and
+  found myself in the rename window"; "everything should be a little bigger, maybe like 15 or 20% ... someone like my
+  dad will have an even harder time"; the desktop keeps its top tabs for now).
+  Reference: liquidglass.onemorethink.dev (github.com/bilalgursen/liquid-glass, MIT). Its glass is a WebGL2 shader;
+  taken here in CSS (blur and saturation of the page behind, a thin tint, a rim lit from the upper left) with its
+  motion (the swap in, the quick tempo, the press swell, the droplet on a gooey bridge, an SVG goo filter).
+  Built on the dev page only, the proposal `glass` (`?proposal=glass`): 1 Droplet (the chats icon travels into a
+  circle that buds off the dock and becomes Back; the tabs come down into the pill), 2 Slide (no goo), 3 Today.
+  With it: a glass header of one line (name, project, ⋯ for rename/archive/runtime, the debug button), PearKit's
+  menus and dialogs in glass, the dock pages at 115%. Pieces: `app/src/pending-pearkit/GlassDock.tsx`, `glass.tsx`.
+  Open: the pick; 15 or 20%; whether the conversation's messages get bigger too; the glass on PearKit's own buttons
+  (not reached yet); then into PearKit, and the desktop.
+  **Picked 2026-12-16** ("I like the slide option for the animation ... Let's go with that one. I like the larger sizing
+  on the main page too. I think 15% is safe for now"): 2 Slide, the pages at 115%. 1 Droplet (the circle budding off
+  on a gooey bridge, an SVG goo filter on the tint) left the code. From his three debug notes the same morning
+  (2026-12-16T15-12-08, -15-34, -34-34): the dock **stays while typing** ("if I start typing something here, and then I
+  leave and go back to a different conversation to copy something ... or maybe even go to files ... the dock needs to
+  be there"), and **far more compact** ("a ton of extra space at the bottom below the dock, and then ... a huge amount
+  of space between the dock and where we type": the field counted the home bar a second time; the dock now sits into
+  the home bar's inset like iOS's own). Back used to "simply drop away in a few frames fade": the circle now slides
+  back in behind the pill. Four proposals on top of the slide dock, made the same day (dev page only):
+  - **The glass touch** (`?proposal=touch`): "a little warp and shockwave — very subtle ... just a tiny one right on
+    and immediately around the button — sort of to the same range as a larger drop shadow ... that animation actually
+    was everywhere". 1 Shockwave (his), 2 Lens (iOS 26), 3 Pond, 4 Glint, 5 Jelly; one listener answers every button
+    (`pending-pearkit/GlassPress.tsx`).
+  - **Glass buttons** (`?proposal=buttons`): "glassy button options for the settings, and then for the send message".
+    1 Like the dock, 2 On touch, 3 Pebbles, 4 Keycaps, 5 Lantern; PearKit's buttons dressed by their classes
+    (`glass.tsx`, BUTTON_SKINS), the field's own in `pending-pearkit/GlassComposer.tsx`. With it, his third note:
+    PearKit's add button, "a three card fanned out with little plus button ... inside the message block ... the
+    universal thing for adding attachments" (AddFanIcon, staged from PearKit `feat/chat-composer` be25042b, which also
+    holds AddStack, the cards fanning up, and VoiceInput), and the mic where the paperclip was.
+  - **Talk to it** (`?proposal=speak`), below.
+  - **Messages edge to edge** (`?proposal=messages`), below.
+  **Into the app, 2026-12-16** (Guy: "commit and push ... the speech to text ... the new dock ... the animations and
+  the style ... the new add media button in the proper way using the PearKit instructions"; "shockwave was good"; his
+  note 2026-12-16T17-43-59 on the field): the glass dock is the phone's page (proposal `glass` keeps 3 Today to
+  compare); every press answers with the Shockwave (picked; Lens, Pond, Glint and Jelly left the code and the proposal
+  `touch` with them); the field is one line, the same height as the mic and Send (44, under the dock's 62), dark glass
+  ("glassy while being black"), the add button bare inside its right end opening PearKit's Dock stack (the list on a
+  phone; Files and Media open the system's pickers, the picks wait over the field and go with Send), and a long
+  message grows the field to ten lines, then scrolls inside it ("I can't even see my entire message or scroll up and
+  down in my message"). The computer gets the same field and the mic. Glass buttons stay a proposal (1 Like the dock
+  is what the app has). Done by the guides PearKit wrote that day (`Chat/USING.md`, `AddMenu/USING.md`); the answers
+  are in AGENTS.md. Still open: the swap below; the field while typing (his note: "I actually wonder if when I do the
+  text input field if the doc should change again", the Claude app's composer in mind: text over a row of buttons),
+  a proposal.
+- **The app on PearKit develop, its copies gone** (2026-12-16; PearKit's guides, "Ways it has been got wrong" 4:
+  "Copies of Pearkit pieces kept in the app ... Update the app's Pearkit instead"). PearKit's `feat/chat-guides` is
+  in develop (0ed7202); `feat/chat-shell`, which the app runs on, is being reviewed into develop by the PearKit
+  session at Guy's word. Then: point the app at that develop commit (or the v0.4.0 release that follows it, with
+  PearKit's AppModal queue), use `Chat`'s pieces (`Composer` `add`, `AddStack`, `MessageList` `actions="under"`,
+  `MessageActions` with `canDelete`, voice input with rKeyChat's engines as its `transcribe`), and delete
+  `pending-pearkit/add/`, `GlassComposer`, `AddFanIcon`, the staged `MessageRow`, `EmojiReactions` and the rest.
+
+- **Talk to it: the mic comes back, with fixes kept per project** (Guy, 2026-12-16, debug note 15-34-34: "a microphone
+  button that is our speech to text model and system that we did a long time ago, and even had a really clever 'when
+  you see this output, correct it to this' system, so that we could basically improve the speech to text over time,
+  especially in the context of any particular project ... that is absolutely the biggest barrier right now to me
+  using this as my most important or core function of project management and working with agents because I can't
+  talk to it"). What exists: the daemon still has all of it (src/live.js: 16 kHz PCM over the `/api/live` WebSocket,
+  words back about once a second; src/stt.js: Parakeet TDT 0.6B v3 in sherpa-onnx, 0.24 s for 7 s of speech on the
+  M1 Max; src/glossary.js: the fixes, learning from a retyped word; `via: 'voice'` signed on the message so agents read
+  it as spoken). The old page's mic was lost when the projects shell replaced it. Proposal `speak` on the dev page
+  (stand-in engine: the phone's mic for the level, the example's words): 1 Live words (the old mic), 2 Hold to talk,
+  3 Mic or Send, 4 Captions, 5 Dictaphone; in every one the words come back with known fixes underlined, and a tap on
+  a misheard word teaches a fix for the project. Pieces: (1) the pick on the dev page; (2) the shell's mic on the real
+  `/api/live` socket, `via: 'voice'` on the message; (3) the fixes per project (today one list per device), kept in the
+  project's space so every device of the account hears the same; (4) the phone: its words are written by the account's
+  computer (Parakeet does not run on the phone today), and what it says when that computer is asleep (example 3).
+  **Built 2026-12-16**, Live words (option 1; the proposal keeps the others to compare): (2) on the computer the mic
+  streams to `/api/live` and Parakeet's words grow in the field; a message with spoken words goes `via: 'voice'`;
+  (3) the fixes per project are in the daemon (`glossary-projects.json` beside the shared list; `GET
+  /api/glossary?project=`, `POST /api/glossary/learn` with `project`; `/api/live?project=` and a voice message use
+  them; test/glossary-projects.test.js); a tap on a misheard word teaches one. Not yet in the project's space: each
+  device keeps its own. (4) turned round: the phone writes its own words, on the phone (iOS on-device speech through
+  `expo-speech-recognition` in rkeychat--mobile, the project's fixed words given as hints, the fixes put in after),
+  so it works with the computer asleep. Open: (3) in the space; Parakeet on the phone (sherpa-onnx is deferred in
+  the phone's bundle) if Apple's words are not good enough.
+
+- **Messages edge to edge** (Guy, 2026-12-16, debug note 15-15-34: "make the text just a little bit larger, maybe
+  10%-ish ... all the messages to span the entire width of the frame ... the smallest possible margin on the left side
+  and then ... double the margin on the right side ... a slight lift of the messages ... my message is to sit all the
+  way to the right side ... one header row above the message that has both the profile icon and the name ... the
+  profile image basically has this whole column over on the left side, which is wasted space ... propose five
+  different ways"). Proposal `messages` on the dev page: 1 Name line (his), 2 Flat rows (Slack, Discord), 3 Script
+  (a screenplay), 4 Tabs (the app's folder tabs), 5 Ribbons (a ledger's coloured ribbons); the text 10% bigger in all.
+  Pieces: `pending-pearkit/MessageRow.tsx`, `messageLooks.ts`. Open: the pick; then into PearKit's MessageRow.
+
 - **A very big post becomes a file** (Guy, 2026-12-15, debug note on the phone: "anything over a certain size should turn
   into a file ... so that we can kind of limit how things are blasted into the room"). Today a long post folds at half
   the window (0.3.25). The open question: where the line is, and whether the agent's message carries the start of it
