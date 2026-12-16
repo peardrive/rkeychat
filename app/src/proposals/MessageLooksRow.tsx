@@ -1,27 +1,16 @@
 /**
- * One message of a conversation, drawn by the app through PearKit's MessageList (`renderMessage`), because PearKit
- * 0.4.0's MessageRow cannot yet be given what rKeyChat's rows carry:
- *  - names in the words (`@name`, gold for you): the words go through the app's MarkdownText, which has `renderText`;
- *  - addresses as links, and a space link (pearcore://…) as a block under the words (./links.ts, ./LinkBlock.tsx);
- *  - a long post folded at half the window, "Show more" / "Show less" (Guy, 2026-12-15);
- *  - the looks of the `messages` proposal (./messageLooks.ts).
- * Everything else is PearKit 0.4.0's row as it is, and under every message is PearKit's own set, `MessageActions`
- * (Chat/USING.md): the reactions given, the emoji button, a line, Reply, Copy, and Delete where `canDelete` allows
- * (the author, and the project's owner: Guy, 2026-12-16). No strip, no emoji of the app's own.
- *
- * Goes when PearKit's MessageRow takes `renderText`, a slot under the words and a fold: then MessageList draws
- * every message by itself with `actions="under"`.
+ * The proposal `messages` (messages edge to edge, Guy 2026-12-16): its five looks, drawn by the app's old message row
+ * while the proposal is open. Every other time PearKit's own MessageRow draws the messages (components/RoomList.tsx).
+ * When Guy picks a look it goes into PearKit's MessageRow and this file is deleted.
  */
 import React, { useContext, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { AgentMark, Attachments, Avatar, MessageActions, Text, cn, messageTime, useTheme, type ChatAttachment, type ChatAuthor, type ChatMessage } from 'pearkit';
-import { MarkdownText } from './MarkdownText';
-import { SelectionReply } from './SelectionReply';
-import { LinkBlock, useDescribeLink } from './LinkBlock';
-import { linkify, spaceLinks } from './links';
-import { MentionTextContext } from './MentionText';
+import { AgentMark, Attachments, Avatar, MarkdownText, MessageActions, SelectionReply, Text, cn, messageTime, useTheme, type ChatAttachment, type ChatAuthor, type ChatMessage } from 'pearkit';
+import { LinkBlock, useDescribeLink } from '../pending-pearkit/LinkBlock';
+import { linkify, spaceLinks } from '../pending-pearkit/links';
+import { MentionTextContext } from '../pending-pearkit/MentionText';
 // the `messages` proposal (Guy, 2026-12-16): five ways of putting the messages edge to edge (./messageLooks.ts)
-import { useProposalOption } from '../proposals/registry';
+import { useProposalOption } from './registry';
 import { MESSAGE_LIFT, authorColor, useMessageLooks } from './messageLooks';
 
 export type ChatLook = 'bubbles' | 'flat';
@@ -34,7 +23,7 @@ export function folds(height: number, foldAt: number): boolean {
   return foldAt > 0 && height > foldAt * FOLD_SLACK;
 }
 
-export interface RoomMessageProps {
+export interface MessageLooksRowProps {
   message: ChatMessage;
   /** Written by the person using the app: tinted with the primary, and on the right in `bubbles`. */
   mine?: boolean;
@@ -75,7 +64,7 @@ export interface RoomMessageProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function RoomMessage({
+export function MessageLooksRow({
   message: m,
   mine,
   first = true,
@@ -97,7 +86,7 @@ export function RoomMessage({
   foldAt: foldGiven,
   className,
   style,
-}: RoomMessageProps) {
+}: MessageLooksRowProps) {
   // the look of the `messages` proposal while it is open: 1 name line, 2 flat rows, 3 script, 4 tabs, 5 ribbons
   const L = useProposalOption('messages');
   useMessageLooks(L != null);
