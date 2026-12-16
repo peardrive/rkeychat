@@ -15,6 +15,7 @@ import { AddStack } from '../pending-pearkit/add/AddStack';
 import { standardAddItems } from '../pending-pearkit/add/addMenuLogic';
 import { loadFixes, realEngine, useSpeak } from '../pending-pearkit/Dictate';
 import { useProposal } from '../proposals/registry';
+import { WIDE_CSS, WideRow } from '../proposals/WideRow';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
@@ -289,6 +290,23 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   // so only a hair of space, and the field sits right on the keyboard.
   // the mic of the glass page (proposal `speak`; Live words everywhere else the glass is on)
   const proposal = useProposal();
+  // the proposal `wide` (more words on the screen): every message drawn by WideRow, which needs to know where a run
+  // by one author starts and ends
+  const wide = proposal?.id === 'wide' ? proposal.option : 0;
+  const runs = useMemo(() => {
+    const out = new Map<string, { first: boolean; last: boolean }>();
+    if (!wide) return out;
+    const plain = messages.filter((m) => !folds.has(m.id) && !m.system);
+    plain.forEach((m, i) => out.set(m.id, { first: plain[i - 1]?.author.name !== m.author.name, last: plain[i + 1]?.author.name !== m.author.name }));
+    return out;
+  }, [wide, messages, folds]);
+  useEffect(() => {
+    if (!wide || typeof document === 'undefined' || document.getElementById('rkc-wide-css')) return;
+    const tag = document.createElement('style');
+    tag.id = 'rkc-wide-css';
+    tag.textContent = WIDE_CSS;
+    document.head.appendChild(tag);
+  }, [wide]);
   const speakOption = proposal?.id === 'speak' ? proposal.option : 1;
   const project = room?.name ?? '';
   const engine = useMemo(() => realEngine(project, proposal?.id === 'speak' ? proposal.example : 1), [project, proposal?.id, proposal?.example]);
@@ -467,7 +485,25 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
               const f = folds.get(m.id);
               if (f?.fold) return <ActivityFold agent={f.name} line={f.text ?? ''} items={f.fold.items ?? []} live={f.fold.live ?? null} className="my-0.5" />;
               const a = asks.get(m.id);
-              if (!a) return undefined;
+              if (!a) {
+                const run = wide ? runs.get(m.id) : undefined;
+                if (!run) return undefined;
+                return (
+                  <WideRow
+                    m={m}
+                    mine={m.author.name === state.me?.human}
+                    first={run.first}
+                    last={run.last}
+                    option={wide}
+                    onAuthorPress={(n) => onOpenProfile(n)}
+                    onReply={(x) => {
+                      setReply({ id: x.id, name: x.author.name, text: x.text });
+                      composerRef.current?.focus();
+                    }}
+                    onLinkPress={(u) => links.onLinkPress?.(u)}
+                  />
+                );
+              }
               return <AskCard agent={a.rec.name} tool={a.rec.tool ?? ''} what={a.rec.what ?? ''} detail={a.rec.input} ts={a.rec.ts} expires={a.rec.expires ?? 0} always={a.rec.rule ? (a.rec.ruleLabel ?? a.rec.rule) : null} answer={a.answer} canAnswer={canAnswer} lockHint="Only the owner's own devices can answer" busy={answering === m.id} onAnswer={(c) => void answerAsk(m.id, c)} className="my-1" />;
             }}
             onReact={react}

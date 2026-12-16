@@ -18,9 +18,10 @@ export const setProposalNavigator = (f: ((project: string) => void) | null) => (
 const EXAMPLE_PROJECT: Record<string, Record<number, string>> = {
   agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' },
   messages: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
+  wide: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
 };
 /** The examples that happen in the conversation itself, not in its settings: the Chat tab is pressed once it opens. */
-const EXAMPLE_IN_CHAT = new Set(['messages']);
+const EXAMPLE_IN_CHAT = new Set(['messages', 'wide']);
 
 export function runExample(id: string, n: number) {
   setExample(n);

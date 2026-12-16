@@ -339,7 +339,7 @@ const proposalRooms = AGENTS_PROPOSAL
     )
   : null;
 // the messages proposal (registry `messages`): one project per example, its General the example, ahead of the usual ones
-const MESSAGES_PROPOSAL = openProposal()?.id === 'messages';
+const MESSAGES_PROPOSAL = openProposal()?.id === 'messages' || openProposal()?.id === 'wide';
 const messageRooms = MESSAGES_PROPOSAL
   ? [
       room({

@@ -58,6 +58,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   are in AGENTS.md. Still open: the swap below; the field while typing (his note: "I actually wonder if when I do the
   text input field if the doc should change again", the Claude app's composer in mind: text over a row of buttons),
   a proposal.
+- **More words on the screen, and who is talking** (Guy, 2026-12-16: "a proposal separately on how to get the text
+  as wide as possible in the view or in the layout ... 5 different options on how to get as much text as possible
+  without losing who's in the conversation and which agents are talking and which chats are mine ... how should we
+  make the style and aesthetic continue to be in line with everything else"). Proposal `wide` on the dev page:
+  1 Name line, 2 Inline (IRC), 3 Stripe (a ledger), 4 Wash (a highlighter), 5 Margin (marginalia); the words 10%
+  bigger in all; drawn through MessageList's `renderMessage` (`app/src/proposals/WideRow.tsx`), so it lives on after
+  the move to PearKit 0.4.0. Open: the pick, then into PearKit's MessageRow.
+- **The computer, like the phone** (Guy, 2026-12-16: "how to bring everything that we've worked out and the style and
+  the new elements that we have on mobile into an intuitive and familiar interface for the desktop ... whether or not
+  we need a dock or where the dock should be, if it's up in the top ... make 5 proposals"). Proposal `desktop` (open
+  the dev page on the Mac in a wide window): 1 Sidebar (Slack, the Claude app), 2 Dock (the phone's, at the bottom),
+  3 Top bar (Safari, visionOS), 4 Rail + tabs (a browser), 5 Stage (Stage Manager); made of the app's own pages and
+  the phone's glass (`app/src/proposals/DesktopShell.tsx`). Open: the pick; then the desktop build.
 - **The app on PearKit develop, its copies gone** (2026-12-16; PearKit's guides, "Ways it has been got wrong" 4:
   "Copies of Pearkit pieces kept in the app ... Update the app's Pearkit instead"). PearKit's `feat/chat-guides` is
   in develop (0ed7202); `feat/chat-shell`, which the app runs on, is being reviewed into develop by the PearKit
