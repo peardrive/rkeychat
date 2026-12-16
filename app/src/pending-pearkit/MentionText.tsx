@@ -11,8 +11,7 @@
  */
 import React, { createContext } from 'react';
 import { Platform, Pressable, View } from 'react-native';
-import { Text } from '../../../../pearkit--projects-shell/src/components/Text/Text';
-import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
+import { Text, cn } from 'pearkit';
 
 export type MentionRender = (text: string, mine: boolean) => React.ReactNode | null;
 export const MentionTextContext = createContext<MentionRender | null>(null);

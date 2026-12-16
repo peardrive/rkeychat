@@ -10,15 +10,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { glassDockSpace } from '../pending-pearkit/GlassDock';
-import { GlassComposer } from '../pending-pearkit/GlassComposer';
-import { AddStack } from '../pending-pearkit/add/AddStack';
-import { standardAddItems } from '../pending-pearkit/add/addMenuLogic';
 import { loadFixes, realEngine, useSpeak } from '../pending-pearkit/Dictate';
 import { useProposal } from '../proposals/registry';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
-import { ActivityFold, AddFilesSheet, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmojiPicker, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, NoticeStrip, Pane, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { ActivityFold, AddFilesSheet, AddStack, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, MessageList, NoticeStrip, Pane, RoomMessage, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { getApi } from '../api';
 import { failureNote, waitingState } from '../files';
@@ -35,7 +32,6 @@ import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
 import { DebugButton } from './DebugButton';
 import { MessageLinks, useMessageLinks } from './MessageLinks';
-import { MessageExtrasContext, type MessageExtras } from '../pending-pearkit/MessageExtras';
 import { openOutside } from '../store/outside';
 import { CONVERSATION_TABS, type ConversationTab } from '../store/nav';
 
@@ -83,7 +79,6 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const [renaming, setRenaming] = useState(false);
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const [allSteps, setAllSteps] = useState(() => localStorage.getItem(STEPS_KEY) === '1');
-  const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [emojiCounts, setEmojiCounts] = useState(readEmojiCounts);
   const drafts = useRef<Record<string, string>>({});
 
@@ -156,12 +151,36 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     }
   };
   const hasSteps = !!activity?.length || asks.size > 0;
+  const replyTo = (id: string) => {
+    const m = byId.get(id);
+    if (m) setReply({ id: m.id, name: m.author.name, text: m.text });
+    composerRef.current?.focus();
+  };
+  const replyToSelection = (m: ChatMessage, text: string) => {
+    setReply({ id: m.id, name: m.author.name, text, quote: text });
+    composerRef.current?.focus();
+  };
+  const copied = (_text: string, ok: boolean) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 });
+  const openAttachment = (a: ChatAttachment) => {
+    // not on this device: the touch brings it; the next one opens it
+    if (a.state === 'fetching') return;
+    if (a.state === 'away') return void download(a);
+    const i = attachmentIndex(attachments, a);
+    // a touch opens the file: media in the media viewer, everything else in the document viewer
+    if (i >= 0 && viewableAttachments(attachments).some((v) => v.index === i)) setViewing(i);
+    else setReading(a);
+  };
   const favourites = useMemo(() => topEmoji(emojiCounts, 6), [emojiCounts]);
 
   const thinking = topic && convId ? thinkingIn(state, topic, convId) : [];
 
-  const react = (id: string, emoji: string) => {
-    const mine = byId.get(id)?.reactions?.find((r) => r.emoji === emoji)?.mine;
+  // PearKit's MessageActions sends the heart as '+' (the like, Chat/USING.md); a heart of mine that came as ❤️ is
+  // taken back as it was stored
+  const react = (id: string, picked: string) => {
+    const same = (e: string) => (isHeart(picked) ? isHeart(e) : e === picked);
+    const had = byId.get(id)?.reactions?.find((r) => r.mine && same(r.emoji));
+    const emoji = had ? had.emoji : sendReaction(picked);
+    const mine = !!had;
     if (!mine) {
       const next = bumpEmoji(emojiCounts, emoji);
       setEmojiCounts(next);
@@ -170,27 +189,22 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     actions.react(topic!, id, emoji, !mine).catch((e) => toast({ title: 'Could not react', description: (e as Error).message, tone: 'danger' }));
   };
 
-  // Delete on a message's strip: your own, or any in a project of yours (the daemon's admins). Asked first.
-  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
-  const [deletingBusy, setDeletingBusy] = useState(false);
+  // Delete under a message (PearKit's MessageActions): the author, and the project's owner (Guy, 2026-12-16,
+  // AGENTS.md). The set asks once itself: the first press turns the trash can red, a second within three seconds
+  // deletes. It shows as "Message removed" for everyone.
   const mayDeleteAny = !!(topic && (state.details[topic]?.ownerDevice || state.details[topic]?.owner));
-  const extras = useMemo<MessageExtras>(() => ({
-    canDelete: (_m, mine) => !!state.me?.human && (mine || mayDeleteAny),
-    onDelete: (m) => setDeleting(m),
-  }), [state.me?.human, mayDeleteAny]);
-  const deleteMessage = async () => {
-    if (!topic || !deleting) return;
-    setDeletingBusy(true);
+  const canDelete = useCallback((_m: ChatMessage, mine: boolean) => !!state.me?.human && (mine || mayDeleteAny), [state.me?.human, mayDeleteAny]);
+  const deleteMessage = async (id: string) => {
+    if (!topic) return;
     try {
-      await getApi().redact({ room: topic, target: deleting.id });
-      dispatch({ type: 'redacted', topic, id: deleting.id, by: state.me?.human ?? '', ts: Date.now() });
-      setDeleting(null);
+      await getApi().redact({ room: topic, target: id });
+      dispatch({ type: 'redacted', topic, id, by: state.me?.human ?? '', ts: Date.now() });
     } catch (e) {
       toast({ title: 'Could not delete it', description: (e as Error).message, tone: 'danger' });
-    } finally {
-      setDeletingBusy(false);
     }
   };
+  // where each message sits in its run (the first shows the name, the last the time), for the rows the app draws
+  const indexOf = useMemo(() => new Map(messages.map((m, i) => [m.id, i])), [messages]);
 
   // the add window: open with what was dropped, or empty from the paperclip
   const [adding, setAdding] = useState<{ files: File[] } | null>(null);
@@ -213,7 +227,11 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
       const files = [...(input.files ?? [])];
       if (files.length) setTray((t) => [...t, ...files]);
     };
-    input.click();
+    // the picker opens as the add stack closes: on an iPhone it waits for the stack to be gone (PearKit's
+    // whenModalsSettled), or iOS drops it; on a page (the web, the phone app's web view) it opens in the press itself,
+    // which a browser asks of a file picker
+    if (Platform.OS === 'ios') void whenModalsSettled().then(() => input.click());
+    else input.click();
   };
   // words that came from the mic: the message is signed as dictated, so the agents read it as spoken
   const spoken = useRef(false);
@@ -394,20 +412,6 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
       />
       {links.dialog}
       <Dialog
-        open={deleting !== null}
-        onClose={() => (deletingBusy ? undefined : setDeleting(null))}
-        icon="alert-circle"
-        title="Delete this message?"
-        description={deleting ? `${deleting.author.name === state.me?.human ? 'Your message' : `${deleting.author.name}'s message`} goes for everyone in this project. It shows as "Message removed".` : undefined}
-        actions={
-          <>
-            <Button label="Cancel" variant="ghost" disabled={deletingBusy} onPress={() => setDeleting(null)} testID="message-delete-no" />
-            <Button label="Delete" variant="danger" loading={deletingBusy} onPress={() => void deleteMessage()} testID="message-delete-yes" />
-          </>
-        }
-      />
-      <EmojiPicker open={!!pickerFor} onClose={() => setPickerFor(null)} recent={favourites} onPick={(e) => pickerFor && react(pickerFor, e)} />
-      <Dialog
         open={renaming}
         onClose={() => setRenaming(false)}
         icon="document"
@@ -456,7 +460,6 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}>
           {/* names in the messages are buttons (Mentions.tsx) */}
           <MentionsProvider topic={topic} onOpenProfile={onOpenProfile}>
-          <MessageExtrasContext.Provider value={extras}>
           <MessageLinks describe={links.describe}>
           <MessageList
             look="bubbles"
@@ -467,35 +470,45 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
               const f = folds.get(m.id);
               if (f?.fold) return <ActivityFold agent={f.name} line={f.text ?? ''} items={f.fold.items ?? []} live={f.fold.live ?? null} className="my-0.5" />;
               const a = asks.get(m.id);
-              if (!a) return undefined;
+              if (!a) {
+                // every other message: PearKit's row with the names, link blocks and fold PearKit 0.4.0 cannot be
+                // given yet, and PearKit's set under it (RoomMessage)
+                const i = indexOf.get(m.id) ?? 0;
+                const { first, last } = placeOf(messages, i);
+                const mine = !!state.me?.human && m.author.id === state.me.human;
+                return (
+                  <RoomMessage
+                    message={m}
+                    mine={mine}
+                    first={first}
+                    last={last}
+                    quoted={quotedMessages(m, byId)}
+                    look="bubbles"
+                    onReact={react}
+                    recentReactions={favourites}
+                    onReply={replyTo}
+                    onDelete={(id) => void deleteMessage(id)}
+                    canDelete={canDelete}
+                    onReplyToSelection={replyToSelection}
+                    onAuthorPress={(au) => onOpenProfile(au.name)}
+                    onCopy={copied}
+                    onOpenAttachment={openAttachment}
+                    onLinkPress={links.onLinkPress}
+                  />
+                );
+              }
               return <AskCard agent={a.rec.name} tool={a.rec.tool ?? ''} what={a.rec.what ?? ''} detail={a.rec.input} ts={a.rec.ts} expires={a.rec.expires ?? 0} always={a.rec.rule ? (a.rec.ruleLabel ?? a.rec.rule) : null} answer={a.answer} canAnswer={canAnswer} lockHint="Only the owner's own devices can answer" busy={answering === m.id} onAnswer={(c) => void answerAsk(m.id, c)} className="my-1" />;
             }}
             onReact={react}
-            quickReactions={favourites}
-            onAuthorPress={(a) => onOpenProfile(a.name)}
-            onMore={(m) => setPickerFor(m.id)}
-            onReply={(id) => {
-              const m = byId.get(id);
-              if (m) setReply({ id: m.id, name: m.author.name, text: m.text });
-              composerRef.current?.focus();
-            }}
-            onReplyToSelection={(m, text) => {
-              setReply({ id: m.id, name: m.author.name, text, quote: text });
-              composerRef.current?.focus();
-            }}
-            onCopy={(text) => {
-              void copyToClipboard(text);
-              toast({ title: 'Copied', duration: 1200 });
-            }}
-            onOpenAttachment={(a) => {
-              // not on this device: the touch brings it; the next one opens it
-              if (a.state === 'fetching') return;
-              if (a.state === 'away') return void download(a);
-              const i = attachmentIndex(attachments, a);
-              // a touch opens the file: media in the media viewer, everything else in the document viewer
-              if (i >= 0 && viewableAttachments(attachments).some((v) => v.index === i)) setViewing(i);
-              else setReading(a);
-            }}
+            recentReactions={favourites}
+            actions="under"
+            onDelete={(id) => void deleteMessage(id)}
+            canDelete={canDelete}
+            onAuthorPress={(au) => onOpenProfile(au.name)}
+            onReply={replyTo}
+            onReplyToSelection={replyToSelection}
+            onCopy={copied}
+            onOpenAttachment={openAttachment}
             onLinkPress={links.onLinkPress}
             header={
               !thread.hasOlder && messages.length ? (
@@ -511,7 +524,6 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
           />
           </MessageLinks>
-          </MessageExtrasContext.Provider>
           </MentionsProvider>
         </View>
       )}
@@ -561,58 +573,42 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           ) : null}
           {/* the @ list over the field, and the gold @ of mentions of you elsewhere (Mentions.tsx) */}
           {topic ? <MentionLayer topic={topic} draft={draft} setDraft={changeDraft} inputRef={composerRef} /> : null}
-          {/* the new field everywhere but the phone's old page (proposal glass, option 3): the computer gets the mic too */}
-          {glass || !phone ? (
-            <GlassComposer
-              ref={composerRef}
-              value={draft}
-              onChangeText={changeDraft}
-              onSend={() => void send()}
-              sending={sending}
-              placeholder={`Message ${room.name}`}
-              replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
-              onCancelReply={() => setReply(null)}
-              disabled={!state.me?.human}
-              // the add button inside the field at its right end, the Dock stack (Guy, 2026-12-16; PearKit
-              // AddMenu/USING.md); then the mic and Send
-              add={
-                <View testID="composer-attach">
-                  <AddStack
-                    size="sm"
-                    accessibilityLabel="Add to the message"
-                    disabled={!state.me?.human || !!closed}
-                    items={standardAddItems({ files: () => pick(), media: () => pick('image/*,video/*') })}
-                  />
-                </View>
-              }
-              ready={tray.length > 0}
-              trailing={speak.trailing}
-              above={
-                <>
-                  {tray.length ? <Tray files={tray} onRemove={(i) => setTray((t) => t.filter((_, j) => j !== i))} /> : null}
-                  {speak.above}
-                </>
-              }
-              field={speak.field}
-              send={speak.send}
-            />
-          ) : (
+          {/* what is picked waits over the field; the mic's words and its fixes (Dictate.tsx) */}
+          {tray.length ? <Tray files={tray} onRemove={(i) => setTray((t) => t.filter((_, j) => j !== i))} /> : null}
+          {speak.above}
+          {/* a record bar that takes the field's place (proposal speak, option 5) stands over the field instead */}
+          {speak.field ? <View className="flex-row">{speak.field}</View> : null}
+          {/* PearKit's Composer (AddMenu/USING.md): the field with the add button inside its right end, the Dock stack
+              (Guy, 2026-12-16), then the mic (rKeyChat's live dictation, Dictate.tsx), then Send */}
           <Composer
             ref={composerRef}
             value={draft}
             onChangeText={changeDraft}
-            onSend={send}
+            onSend={() => void send()}
             sending={sending}
             placeholder={`Message ${room.name}`}
             replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
             onCancelReply={() => setReply(null)}
-            // the paperclip on the right of the field (Guy, 2026-12-08): the add window, as PearDrive's
-            trailing={<IconButton icon="paperclip" size="sm" variant="subtle" accessibilityLabel="Add files" onPress={() => setAdding({ files: [] })} disabled={!state.me?.human || !!closed} testID="composer-attach" />}
             disabled={!state.me?.human}
+            add={
+              <View testID="composer-attach">
+                <AddStack
+                  size="sm"
+                  accessibilityLabel="Add to the message"
+                  disabled={!state.me?.human || !!closed}
+                  items={standardAddItems({ files: () => pick(), media: () => pick('image/*,video/*') })}
+                />
+              </View>
+            }
+            trailing={
+              <>
+                {speak.trailing}
+                {speak.send}
+              </>
+            }
             // the field sits on the page, not on a band of its own
             className="border-t-0 bg-transparent"
           />
-          )}
         </View>
       ) : null}
       </View>

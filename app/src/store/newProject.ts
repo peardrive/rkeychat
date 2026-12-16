@@ -4,8 +4,8 @@
  * people it can start with. Kept apart from the drawing so it can be tested.
  */
 // straight from the staged files, not ../kit: kit pulls in React Native, and this module is tested without it
-import { deviceKind, type DeviceChoice } from '../pending-pearkit/deviceKind';
-import type { AgentState } from '../pending-pearkit/PeerChoice';
+import { deviceKind, type DeviceChoice } from 'pearkit';
+import type { AgentState } from 'pearkit';
 import type { Device, Person, Provider, RoomSummary } from '../types';
 import { orgOf } from './selectors';
 
