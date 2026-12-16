@@ -881,6 +881,9 @@ export function serve ({ app }) {
       ka = setInterval(() => w(JSON.stringify({ type: 'ka' }) + '\n'), 30000)
     },
 
+    // Live dictation is a WebSocket on this path (src/live.js, attachLive, which takes the upgrade); a plain request
+    // gets told so
+    'GET /api/live': () => { throw Object.assign(new Error('live dictation is a WebSocket: open /api/live with an upgrade'), { status: 426 }) },
     // Dictation: audio in, text out. Transcribed on this machine; fixes applied.
     'POST /api/dictate': async (req) => {
       need(canTranscribe(cfg), 'no local transcriber on this device')
