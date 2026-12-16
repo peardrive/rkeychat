@@ -17,9 +17,8 @@
  */
 import React from 'react';
 import { View } from 'react-native';
-import { Button } from 'pearkit';
+import { Button, type IconSource } from 'pearkit';
 import { Dialog } from './Dialog';
-import type { IconSource } from './Icon';
 
 export interface ProcessStep {
   key: string;

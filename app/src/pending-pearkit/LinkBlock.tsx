@@ -12,11 +12,7 @@
  */
 import React, { createContext, useContext } from 'react';
 import { Platform, Pressable, View } from 'react-native';
-import type { ChatMessage } from '../../../../pearkit--projects-shell/src/components/Chat/types';
-import type { IconName } from '../../../../pearkit--projects-shell/src/icons/registry';
-import { Text } from '../../../../pearkit--projects-shell/src/components/Text/Text';
-import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
-import { Icon } from './Icon';
+import { Icon, Text, cn, type ChatMessage, type IconName } from 'pearkit';
 
 export interface LinkCard {
   icon: IconName;

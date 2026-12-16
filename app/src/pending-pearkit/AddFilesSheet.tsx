@@ -13,8 +13,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, View } from 'react-native';
-import { Button, Icon, Text, TextField, cn } from 'pearkit';
-import { KeyboardSheet } from './KeyboardSheet';
+import { Button, Icon, KeyboardSheet, Text, TextField, cn } from 'pearkit';
 
 export type AddItem = { file?: File; name?: string; url?: string };
 

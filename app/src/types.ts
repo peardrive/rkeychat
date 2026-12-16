@@ -1,4 +1,4 @@
-import type { FoldedAsk } from 'pearkit/asks';
+import type { FoldedAsk } from 'pearkit';
 
 /**
  * Shapes from docs/projects-api.md plus the record fields the daemon already emits (src/room.js view()).

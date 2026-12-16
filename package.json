@@ -26,7 +26,7 @@
     "@noble/hashes": "^2.4.0",
     "hyperdht": "^6.34.0",
     "pearcore": "file:vendor/pearcore-156a268-resume-rate.tgz",
-    "pearkit": "file:../pearkit--projects-shell",
+    "pearkit": "github:peardrive/pearkit#semver:^0.4.0",
     "qrcode": "^1.5.4",
     "rkey": "file:vendor/rkey-a698e13.tgz",
     "sherpa-onnx-node": "^1.13.8",

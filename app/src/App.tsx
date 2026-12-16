@@ -31,7 +31,7 @@ import { GlassDock, glassDockBottom } from './pending-pearkit/GlassDock';
 import { useGlassPress } from './pending-pearkit/GlassPress';
 import { useGlassPage } from './pending-pearkit/glass';
 import { useGlassOn, useProposalOption } from './proposals/registry';
-import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
+import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, IconLook, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { needsYou } from './store/home';
 import { CONVERSATION_TABS, conversationPageName, quietSelect, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
@@ -54,14 +54,18 @@ export function App() {
   // the phone app is always dark (userInterfaceStyle); the live dev page is dark too, whatever Safari's setting
   return (
     <ThemeProvider theme={import.meta.env?.VITE_THEME === 'dark' ? 'dark' : 'system'} overrides={THEME_OVERRIDES}>
-      <ToastProvider>
-        <StoreProvider>
-          <Shell />
-          <DeviceCodeWatcher />
-          <KeyMoveWatcher />
-          <AgentsBackWatcher />
-        </StoreProvider>
-      </ToastProvider>
+      {/* every icon bold, filled and embossed, PearKit's own included (Guy, 2026-12-08: "always use the bold, filled,
+          embossed icons for all things"): PearKit's IconLook, in place of the staged Icon this app used to carry */}
+      <IconLook solid emboss>
+        <ToastProvider>
+          <StoreProvider>
+            <Shell />
+            <DeviceCodeWatcher />
+            <KeyMoveWatcher />
+            <AgentsBackWatcher />
+          </StoreProvider>
+        </ToastProvider>
+      </IconLook>
     </ThemeProvider>
   );
 }
@@ -297,7 +301,7 @@ function Shell() {
   const dockItems: DockItem[] = [
     { key: 'home', icon: <Icon name="bell-solid" size={dockSize('home')} tone={dockTone('home')} emboss />, label: 'Home', badge: unread || undefined },
     { key: 'projects', icon: <Glyph name="chats-circle-solid" size={dockSize('projects') - 3} tone={dockTone('projects')} />, label: 'Chats' },
-    { key: 'peers', icon: <Glyph name="users-three-solid" size={dockSize('peers') - 3} tone={dockTone('peers')} />, label: 'Peers' },
+    { key: 'peers', icon: <Icon name="users-three-solid" size={dockSize('peers') - 3} tone={dockTone('peers')} emboss />, label: 'Peers' },
     // the account: your own picture, as PearKit draws a person (Guy, 2026-12-07: "a pear kit item for my peer or my account")
     { key: 'account', icon: <Avatar seed={state.me?.human ?? 'me'} size={dockSize('account')} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} />, label: 'Account' },
   ];
@@ -343,7 +347,7 @@ function Shell() {
     const glassItems = [
       { key: 'home', label: 'Home', icon: <Icon name="bell-solid" size={34} tone={on('home') ? 'primary' : 'icon-strong'} emboss />, badge: unread || undefined },
       { key: 'projects', label: 'Chats', icon: <Glyph name="chats-circle-solid" size={32} tone={on('projects') ? 'primary' : 'icon-strong'} /> },
-      { key: 'peers', label: 'Peers', icon: <Glyph name="users-three-solid" size={32} tone={on('peers') ? 'primary' : 'icon-strong'} /> },
+      { key: 'peers', label: 'Peers', icon: <Icon name="users-three-solid" size={32} tone={on('peers') ? 'primary' : 'icon-strong'} emboss /> },
       { key: 'account', label: 'Account', icon: <Avatar seed={state.me?.human ?? 'me'} size={34} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} /> },
     ];
     const glassTabs = CONVERSATION_TABS.map((t) => ({ key: t.key, label: t.label, icon: <Icon name={t.icon as never} size={28} tone={tab === t.key ? 'primary' : 'icon-strong'} emboss /> }));
@@ -384,7 +388,7 @@ function Shell() {
       <AppWindow>
         <View className="relative min-h-0 flex-1">
           {overlayNode ?? pageNode(phoneDock)}
-          {overlay.kind === 'none' ? <Dock items={dockItems} value={phoneDock} onChange={(k) => setDock(k as DockPage)} placement="float" size="lg" labels={false} lift={DOCK_LIFT} side={DOCK_SIDE} /> : null}
+          {overlay.kind === 'none' ? <Dock items={dockItems} value={phoneDock} onChange={(k) => setDock(k as DockPage)} placement="float" size="lg" labels={false} inset={DOCK_LIFT - 12} style={{ paddingHorizontal: DOCK_SIDE }} /> : null}
           <DebugSyncBubble phone />
           <ProposalBar bottom={overlay.kind === 'none' ? 104 : 92} />
         </View>

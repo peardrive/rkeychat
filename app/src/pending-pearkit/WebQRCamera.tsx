@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import jsQR from 'jsqr';
-import type { QRCameraPermission, QRCameraProps } from './QRScanner';
+import type { QRCameraPermission, QRCameraProps } from 'pearkit';
 
 export function hasWebCamera(): boolean {
   return Platform.OS === 'web' && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;

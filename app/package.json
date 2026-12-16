@@ -21,7 +21,7 @@
     "@fontsource/plus-jakarta-sans": "^5.1.0",
     "jsqr": "^1.4.0",
     "nativewind": "^4.2.7",
-    "pearkit": "file:../../pearkit--projects-shell",
+    "pearkit": "github:peardrive/pearkit#semver:^0.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-native-svg": "^15.16.0",
