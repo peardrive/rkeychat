@@ -74,21 +74,13 @@ rkeychat start --background
 
 ## 5b. When this machine runs a git checkout instead of the kit (the Zorin box, since 2026-12)
 
-Two folders, side by side, each on its own branch:
-
-| Folder | Repository | Branch |
-|---|---|---|
-| `~/Anjou/rKeyChat` | `github.com/peardrive/rkeychat` | `projects` |
-| `~/Anjou/pearkit--projects-shell` | `github.com/peardrive/pearkit` | `feat/chat-shell` |
-
-The page the daemon serves (`app/`) is built on PearKit's source in the second folder, and on PearKit's built `lib/`
-(made by `npm ci` inside PearKit; npm does not build a linked package by itself any more). A PearKit on another
-branch, or not built, stops the build with one message that names the commands (`scripts/pearkit-beside.mjs`).
+One folder, `~/Anjou/rKeyChat` (`github.com/peardrive/rkeychat`), on the branch `projects`. PearKit is a released
+version that `npm ci` installs by itself (`github:peardrive/pearkit#semver:^0.4.0`, since 2026-12-16); the old
+`~/Anjou/pearkit--projects-shell` checkout is no longer read and can be removed.
 
 To update, in this order (the same steps the Linux build on GitHub runs, `.github/workflows/linux.yml`):
 
 ```
-cd ~/Anjou/pearkit--projects-shell && git fetch origin && git checkout feat/chat-shell && git pull && npm ci
 cd ~/Anjou/rKeyChat && git status --short        # anything listed is work made here: commit it or set it aside first
 git checkout projects && git pull
 npm ci && npm --prefix app ci
