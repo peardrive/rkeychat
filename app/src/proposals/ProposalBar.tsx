@@ -15,16 +15,25 @@ const glass = Platform.OS === 'web' ? ({ backdropFilter: 'blur(22px) saturate(1.
 let goTo: ((project: string) => void) | null = null;
 export const setProposalNavigator = (f: ((project: string) => void) | null) => (goTo = f);
 
-const EXAMPLE_PROJECT: Record<string, Record<number, string>> = { agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' } };
+const EXAMPLE_PROJECT: Record<string, Record<number, string>> = {
+  agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' },
+  messages: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
+};
+/** The examples that happen in the conversation itself, not in its settings: the Chat tab is pressed once it opens. */
+const EXAMPLE_IN_CHAT = new Set(['messages']);
 
 export function runExample(id: string, n: number) {
   setExample(n);
   if (id === 'agents') resetWorld(n);
   const p = EXAMPLE_PROJECT[id]?.[n];
   if (p) goTo?.(p);
+  // the navigator opens the project's settings; these examples are read in the chat (the dock's tab, or the folder tab)
+  if (p && EXAMPLE_IN_CHAT.has(id) && typeof document !== 'undefined') {
+    setTimeout(() => (document.querySelector('[data-testid="glass-tab-chat"], [role="tab"][aria-label="Chat"]') as HTMLElement | null)?.click(), 400);
+  }
 }
 
-export function ProposalBar({ bottom = 16 }: { bottom?: number }) {
+export function ProposalBar({ bottom = 16, top }: { bottom?: number; top?: string }) {
   const open = useProposal();
   const [info, setInfo] = useState(false);
   useWorld(); // the asleep switch follows the world
@@ -33,7 +42,7 @@ export function ProposalBar({ bottom = 16 }: { bottom?: number }) {
   const opt = p.options.find((o) => o.n === open.option) ?? p.options[0];
   const kindWord = { familiar: 'Familiar', analogue: 'Analogue', creative: 'Creative' }[opt.kind];
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom, zIndex: 900, alignItems: 'center' }} testID="proposal-bar">
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, ...(top ? { top } : { bottom }), zIndex: 900, alignItems: 'center', flexDirection: top ? 'column-reverse' : 'column' } as object} testID="proposal-bar">
       {info ? (
         <View className="mb-2 w-[340px] max-w-[94%] gap-2 rounded-[20px] border border-overlay/15 bg-pane/80 p-3.5" style={[glass, { boxShadow: '0px 12px 32px -8px rgba(0,0,0,0.6)' } as object]} testID="proposal-info">
           <View className="flex-row items-center gap-2">

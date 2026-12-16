@@ -114,3 +114,16 @@ cross-repo; the local one is fine for questions that stay inside this repo.
   brought over by hand before every phone bundle.
 - `~/.rkeychat/config.json` and every seat's `agent.json` hold secret keys: never read them aloud, print only room
   names and topics. This repo is public on GitHub (`peardrive/rkeychat`): nothing secret is committed.
+
+# PearKit's chat sets: the owner's answers (Guy, 2026-12-16)
+
+PearKit's guides `Chat/USING.md` and `AddMenu/USING.md` ask these once; the answers, so no agent asks again:
+
+- **Add button: the Dock stack** (`addLook: 'stack'`; on a phone it is the small list by itself). Inside the field at
+  its right end, then the mic, then Send, all one height.
+- **Delete: the author, and the project's owner** (`canDelete`: the author's own message, and any message for the
+  owner).
+- Until the app's PearKit is on `develop` with both `feat/chat-shell` and `feat/chat-guides`, `AddStack` is a staged
+  copy in `app/src/pending-pearkit/add/` (Guy: release first, swap after). When PearKit's develop has both, point the
+  app at it and delete that folder, `GlassComposer`, `AddFanIcon` and the staged `MessageRow`: the guides' "Ways it
+  has been got wrong" 4.

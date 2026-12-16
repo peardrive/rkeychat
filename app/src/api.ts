@@ -15,7 +15,7 @@ export interface Api {
   /** Delete a conversation (never the main one), or bring it back with `deleted: false`. */
   deleteConv(body: { room: string; conv: string; deleted?: boolean }): Promise<Conversation>;
   setConvRuntime(body: { room: string; conv: string; runtime: string | null }): Promise<Conversation>;
-  send(body: { room: string; as: string; text: string; conv: string; re?: string[]; att?: SharedFile[] }): Promise<Rec>;
+  send(body: { room: string; as: string; text: string; conv: string; re?: string[]; att?: SharedFile[]; via?: 'voice' }): Promise<Rec>;
   /** A file from this device into the room's files (POST /api/upload, the bytes as the body): what a message carries. */
   upload(room: string, file: Blob, name: string): Promise<SharedFile>;
   /** A file fetched from an address into the room's files (POST /api/upload-link). */

@@ -59,7 +59,87 @@ export const PROPOSALS: Proposal[] = [
       { n: 11, name: 'One list', kind: 'familiar', from: 'Your pick, 2026-12-15', why: 'Picked: agents and teams in one list, Dismiss (the bold wave) in sight on each, a tap opens the page. Built for agents; teams wait for the daemon.', newPiece: 'GroupBubble, DismissPad' },
     ],
   },
+  {
+    id: 'glass',
+    title: 'The glass dock',
+    asked: 'Guy, 2026-12-16: "keep the dock right there ... one circle button, and it\'s the back button ... a 3-button dock, and it\'s the 3 tabs we now have up top"',
+    where: 'The phone: every page, and any conversation',
+    examples: [
+      { n: 1, title: 'Into a conversation and back', task: 'Chats › a conversation: the dock splits; Back melts it into one again.' },
+      { n: 2, title: 'The three tabs', task: 'In a conversation, Chat · Files · Settings from the dock.' },
+      { n: 3, title: 'Type', task: 'Tap the field: the dock tucks away under the keyboard and comes back.' },
+    ],
+    // picked 2026-12-16: 2 Slide, the pages 15% bigger ("I like the slide option for the animation"). 1 Droplet (the
+    // gooey bud) is recorded in docs/ROADMAP.md and left the code. The four proposals below all run on the slide dock.
+    options: [
+      { n: 2, name: 'Slide', kind: 'analogue', from: 'iOS 26 tab bar with its separate search circle · picked', why: 'Picked. The pill makes room and the circle grows out from behind it; the dock stays while you type. Glass header, menus and dialogs; the pages 15% bigger.', newPiece: 'GlassDock, glass' },
+      { n: 3, name: 'Today', kind: 'familiar', from: 'The app as it is', why: 'The dock hides in a conversation and the tabs sit at the top. Here to compare against.' },
+    ],
+  },
+  {
+    id: 'buttons',
+    title: 'Glass buttons',
+    asked: 'Guy, 2026-12-16: "glassy button options for the settings, and then for the send message ... It\'s not too far gone ... just enough that it looks clean"',
+    where: 'A conversation\'s field (add, the mic, Send) and its Settings tab',
+    examples: [
+      { n: 1, title: 'Send', task: 'Type a few words and send them.' },
+      { n: 2, title: 'Add', task: 'The fan in the field: pick a picture.' },
+      { n: 3, title: 'Settings', task: 'The Settings tab in the dock: its buttons and switches.' },
+    ],
+    options: [
+      { n: 1, name: 'Like the dock', kind: 'familiar', from: 'Your dock', why: 'Each button a small glass circle with the dock\'s rim; Send the same glass, tinted green. The fan sits inside the field, the mic where the paperclip was.', newPiece: 'glass buttons, AddFanIcon (from PearKit feat/chat-composer)' },
+      { n: 2, name: 'On touch', kind: 'analogue', from: 'iOS 26 toolbars', why: 'Plain icons at rest; the glass appears under the finger. Send stays a solid green circle.', newPiece: 'glass buttons' },
+      { n: 3, name: 'Pebbles', kind: 'creative', from: 'Polished stones', why: 'Rounder and deeper: a stronger emboss and a soft shadow, like a pebble on the page.', newPiece: 'glass buttons' },
+      { n: 4, name: 'Keycaps', kind: 'creative', from: 'A mechanical keyboard', why: 'A lip at the bottom of each button; a press pushes it down two pixels.', newPiece: 'glass buttons' },
+      { n: 5, name: 'Lantern', kind: 'creative', from: 'A paper lantern', why: 'Quiet glass, and Send glows faintly from inside once there is something to send.', newPiece: 'glass buttons' },
+    ],
+  },
+  {
+    id: 'speak',
+    title: 'Talk to it',
+    asked: 'Guy, 2026-12-16: "where the attachment button is now ... a microphone button that is our speech to text ... when you see this output, correct it to this ... the biggest barrier right now to me using this"',
+    where: 'A conversation\'s field: the mic',
+    examples: [
+      { n: 1, title: 'Say a message', task: 'Press the mic, say a sentence, put it in the field and send.' },
+      { n: 2, title: 'Fix a word', task: '"pair core" heard: tap it, write pearcore. Every later "pair core" in this project is fixed.' },
+      { n: 3, title: 'The computer is asleep', task: 'The words are written on the MacBook, which is asleep: what the mic says.' },
+    ],
+    options: [
+      { n: 1, name: 'Live words', kind: 'familiar', from: 'Your old rKeyChat mic (Parakeet on the computer)', why: 'Tap, talk, tap. The words stream into the field as you speak; a fixed word is underlined, a tap teaches a new fix.', newPiece: 'DictateButton' },
+      { n: 2, name: 'Hold to talk', kind: 'analogue', from: 'WhatsApp voice notes, a walkie-talkie', why: 'Hold the mic and talk; let go and the words are in the field. Slide up to keep it listening.', newPiece: 'DictateButton' },
+      { n: 3, name: 'Mic or Send', kind: 'familiar', from: 'iMessage, ChatGPT', why: 'An empty field shows a big glass mic where Send is; once there are words it becomes Send.', newPiece: 'DictateButton' },
+      { n: 4, name: 'Captions', kind: 'creative', from: 'Film subtitles', why: 'While you talk the words run as a caption over the conversation; ✓ drops them in the field.', newPiece: 'DictateButton' },
+      { n: 5, name: 'Dictaphone', kind: 'creative', from: 'A pocket voice recorder', why: 'The field becomes a glass record bar with a live wave and the words above it; Stop, then Send or Edit.', newPiece: 'DictateButton' },
+    ],
+  },
+  {
+    id: 'messages',
+    title: 'Messages edge to edge',
+    asked: 'Guy, 2026-12-16: "the messages to span the entire width ... one header row above the message that has both the profile icon and the name ... a little bit higher contrast, a little bit more separation"',
+    where: 'Any conversation',
+    examples: [
+      { n: 1, title: 'One agent', task: 'A long run of answers from one agent, as Claude Code is.' },
+      { n: 2, title: 'A crowd', task: 'Three agents and two people in one conversation: who said what, at a glance.' },
+      { n: 3, title: 'Mine among theirs', task: 'Your short replies between long answers.' },
+    ],
+    options: [
+      { n: 1, name: 'Name line', kind: 'familiar', from: 'Your description', why: 'No avatar column: a small line with the picture and the name above each run; theirs from the left edge, yours to the right edge; a lifted glass bubble; text 10% bigger.' },
+      { n: 2, name: 'Flat rows', kind: 'analogue', from: 'Slack, Discord', why: 'No bubbles: each run edge to edge under its name line; yours shaded and named on the right.' },
+      { n: 3, name: 'Script', kind: 'creative', from: 'A screenplay', why: 'The name centred above its lines in small capitals; the lines full width; yours set in from the left.' },
+      { n: 4, name: 'Tabs', kind: 'creative', from: 'The app\'s own folder tabs', why: 'Each run a full-width glass card with its author on a tab sticking up from its top edge.' },
+      { n: 5, name: 'Ribbons', kind: 'creative', from: 'A ledger with coloured ribbons', why: 'Full width, no bubble: a thin stripe of the author\'s colour down the left edge, the name at the start of the first line.' },
+    ],
+  },
 ];
+
+/**
+ * The glass dock is the phone's page (picked 2026-12-16, released the same day): on, except while the proposal
+ * `glass` shows option 3, the page as it was before, for comparing.
+ */
+export function useGlassOn(): boolean {
+  const o = useProposal();
+  return !(o?.id === 'glass' && o.option === 3);
+}
 
 const KEY = 'rkc.proposal';
 type Open = { id: string; option: number; example: number } | null;
@@ -72,7 +152,9 @@ function read(): Open {
     const p = PROPOSALS.find((x) => x.id === id);
     if (!p) return null;
     const kept = JSON.parse(window.localStorage?.getItem(KEY) ?? 'null');
-    const option = Number(q.get('option') ?? (kept?.id === id ? kept.option : 1)) || 1;
+    const asked = Number(q.get('option') ?? (kept?.id === id ? kept.option : 0));
+    // an option that left the code (a pick was made) opens the first one there is
+    const option = p.options.some((o) => o.n === asked) ? asked : p.options[0].n;
     const example = Number(q.get('example') ?? (kept?.id === id ? kept.example : 1)) || 1;
     return { id, option, example };
   } catch {
