@@ -23,6 +23,7 @@ import { type ProjectAction } from './components/ProjectList';
 import { removalDone, type RemoveMode } from './store/removing';
 import { ProjectPane } from './components/ProjectPane';
 import { ProposalBar, setProposalNavigator } from './proposals/ProposalBar';
+import { DesktopShell } from './proposals/DesktopShell';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
@@ -86,6 +87,8 @@ function Shell() {
   // proposal `buttons` tries the other looks), every press answered by the shockwave (picked the same day)
   const glass = phone && useGlassOn();
   const skin = useProposalOption('buttons');
+  const desktopPick = useProposalOption('desktop');
+  const desktopOption = phone ? 0 : desktopPick ?? 0;
   useGlassPage(glass, glass ? (skin ?? 1) : null);
   useGlassPress(glass);
   const keyboard = useKeyboardOpen();
@@ -389,6 +392,36 @@ function Shell() {
           <ProposalBar bottom={overlay.kind === 'none' ? 104 : 92} />
         </View>
         {dialogs}
+      </AppWindow>
+    );
+  }
+
+  // The proposal `desktop` (the computer, like the phone): the window drawn by one of its five shells.
+  if (desktopOption) {
+    const deskItems = [
+      { key: 'home', label: 'Home', icon: <Icon name="bell-solid" size={26} tone={phoneDock === 'home' && overlay.kind !== 'conversation' ? 'primary' : 'icon-strong'} emboss />, badge: unread || undefined },
+      { key: 'projects', label: 'Chats', icon: <Glyph name="chats-circle-solid" size={25} tone={phoneDock === 'projects' && overlay.kind !== 'conversation' ? 'primary' : 'icon-strong'} /> },
+      { key: 'peers', label: 'Peers', icon: <Glyph name="users-three-solid" size={25} tone={phoneDock === 'peers' && overlay.kind !== 'conversation' ? 'primary' : 'icon-strong'} /> },
+      { key: 'account', label: 'Account', icon: <Avatar seed={state.me?.human ?? 'me'} size={26} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} /> },
+    ];
+    return (
+      <AppWindow>
+        <DesktopShell
+          option={desktopOption}
+          page={(k) => pageNode(k)}
+          conversation={(glassHeader) => <ConversationPane phone={false} glass={glassHeader} tab={tab} onTab={setTab} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />}
+          inConv={overlay.kind === 'conversation' && !!state.selected.conv}
+          place={phoneDock}
+          onPlace={(k) => setDock(k)}
+          items={deskItems}
+          tab={tab}
+          onTab={setTab}
+          onOpenConv={goConversation}
+          onLeaveConv={closeOverlay}
+        />
+        {dialogs}
+        <DebugSyncBubble phone={false} />
+        <ProposalBar bottom={130} />
       </AppWindow>
     );
   }

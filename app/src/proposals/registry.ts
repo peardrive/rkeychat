@@ -130,6 +130,42 @@ export const PROPOSALS: Proposal[] = [
       { n: 5, name: 'Ribbons', kind: 'creative', from: 'A ledger with coloured ribbons', why: 'Full width, no bubble: a thin stripe of the author\'s colour down the left edge, the name at the start of the first line.' },
     ],
   },
+  {
+    id: 'wide',
+    title: 'More words on the screen',
+    asked: 'Guy, 2026-12-16: "how to get the text as wide as possible in the view ... without losing who\'s in the conversation and which agents are talking and which chats are mine ... how should we make the style and aesthetic continue to be in line with everything else"',
+    where: 'A conversation\'s messages, on the phone (and the computer)',
+    examples: [
+      { n: 1, title: 'One agent', task: 'An agent and you, back and forth: read it from top to bottom.' },
+      { n: 2, title: 'A crowd', task: 'Two agents and two people in one conversation: who said what?' },
+      { n: 3, title: 'Mine among theirs', task: 'Find your own messages at a glance, then press and hold one to reply.' },
+    ],
+    options: [
+      { n: 1, name: 'Name line', kind: 'familiar', from: 'Your description', why: 'A name line over each run (the mark and the name), no avatar column; the bubble from the left edge, yours to the right.', newPiece: 'WideRow' },
+      { n: 2, name: 'Inline', kind: 'analogue', from: 'IRC, a terminal', why: 'The name is the first word; nothing above or beside the words. Yours on a faint band of the brand\'s colour.', newPiece: 'WideRow' },
+      { n: 3, name: 'Stripe', kind: 'creative', from: 'A ledger, email quoting', why: 'No bubble: a thin stripe of the author\'s colour down the edge of a run; yours on the right.', newPiece: 'WideRow' },
+      { n: 4, name: 'Wash', kind: 'creative', from: 'A highlighter on paper', why: 'Each run a full-bleed band washed in its author\'s colour, the name a tag in its corner. No margins at all.', newPiece: 'WideRow' },
+      { n: 5, name: 'Margin', kind: 'creative', from: 'A book\'s marginalia', why: 'A hairline gutter holds the author\'s mark once a run and a thin line down it; the words take the rest.', newPiece: 'WideRow' },
+    ],
+  },
+  {
+    id: 'desktop',
+    title: 'The computer, like the phone',
+    asked: 'Guy, 2026-12-16: "bring everything that we\'ve worked out and the style and the new elements that we have on mobile into an intuitive and familiar interface for the desktop ... taking advantage of the fact that we have a bigger screen ... whether or not we need a dock or where the dock should be, if it\'s up in the top"',
+    where: 'The whole window on the computer (open the dev page on the Mac, a wide window)',
+    examples: [
+      { n: 1, title: 'Find a conversation', task: 'Go from Home to a conversation in a project, then to another one.' },
+      { n: 2, title: 'Files and settings', task: 'In a conversation, open its Files, then its Settings, then come back to the chat.' },
+      { n: 3, title: 'Two at once', task: 'Keep two conversations going and switch between them.' },
+    ],
+    options: [
+      { n: 1, name: 'Sidebar', kind: 'familiar', from: 'Slack, the Claude app', why: 'A glass column on the left: the four places on top, the recent conversations under them.', newPiece: 'DesktopShell' },
+      { n: 2, name: 'Dock', kind: 'analogue', from: 'The phone, the Mac\'s Dock', why: 'No sidebar: the phone\'s glass dock at the bottom centre, Back and the three tabs in it inside a conversation.', newPiece: 'DesktopShell' },
+      { n: 3, name: 'Top bar', kind: 'creative', from: 'Safari\'s toolbar, visionOS', why: 'The dock floats at the top centre; the recent conversations in a glass column on the left.', newPiece: 'DesktopShell' },
+      { n: 4, name: 'Rail + tabs', kind: 'creative', from: 'A browser, Arc, VS Code', why: 'A slim rail of the four places; the conversations you opened as tabs across the top.', newPiece: 'DesktopShell' },
+      { n: 5, name: 'Stage', kind: 'creative', from: 'Stage Manager', why: 'The conversation a glass window in the middle; the recent ones as small cards on the left; the dock at the bottom.', newPiece: 'DesktopShell' },
+    ],
+  },
 ];
 
 /**
