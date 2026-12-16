@@ -1729,6 +1729,15 @@ export const mockApi: Api = {
     }, 50);
     return { id: id(), kind: 'redact', ts, name: ME, text: '' };
   },
+  // a message deleted for me: marked on this device only, nothing sent to the room (the daemon's hidden-messages.json)
+  async hideMessage({ room: key, target, hidden }) {
+    await sleep(LATENCY);
+    const r = find(key);
+    const m = r.log.find((x) => x.id === target && x.kind === 'msg');
+    if (!m) throw new ApiError(404, 'no such message');
+    m.hidden = hidden === false ? undefined : true;
+    return { id: target, hidden: hidden !== false };
+  },
   async charter({ room: key, text, order, agents }) {
     await sleep(LATENCY);
     const r = find(key);

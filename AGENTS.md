@@ -125,11 +125,14 @@ PearKit's guides `Chat/USING.md` and `AddMenu/USING.md` ask these once; the answ
 
 - **Add button: the Dock stack** (`addLook: 'stack'`; on a phone it is the small list by itself). Inside the field at
   its right end, then the mic, then Send, all one height.
-- **Delete: the author, and the project's owner** (`canDelete`: the author's own message, and any message for the
-  owner).
+- **Delete: two kinds** (Guy, 2026-12-16 evening, asked again by Chat/USING.md at PearKit 6445f40; it replaces his
+  earlier "the author and the project's owner"): anyone may delete any message **for me** (gone from this device only,
+  `hidden-messages.json`, `POST /api/messages/hide`, Undo in the toast), and its author or the project's owner **for
+  everyone** (`POST /api/redact`, "Message removed"). `onDeleteForMe`, `onDeleteForEveryone`, `roomOwnerId`. Not yet:
+  an agent's person deleting its message for everyone (`onBehalfOf`) and "lost", both need a room rule; see the
+  roadmap.
 - Done 2026-12-16 on PearKit v0.4.0: `AddStack` in PearKit's `Composer` `add`, `MessageActions` under every message;
   the staged `add/`, `GlassComposer`, `AddFanIcon`, `EmojiReactions` and the rest are deleted. Then on PearKit
   `develop` 6445f40 the same day: every message is PearKit's own MessageRow (`app/src/components/RoomList.tsx` gives
   it `renderText`, `below` and `foldLines`), and the field is PearKit's `size="lg"`, `fieldClassName`, `sendable`.
   The old row lives on only as the looks of the `messages` proposal (`app/src/proposals/MessageLooksRow.tsx`).
-- Open (Chat/USING.md at 6445f40 asks again, four options): delete for me / for everyone, "lost" messages.

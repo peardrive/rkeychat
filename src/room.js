@@ -633,7 +633,32 @@ export class Room extends EventEmitter {
     const w = windowOf(list, { before, after, around, limit })
     if (!w) return null
     const { ids } = this.blocked()
-    return { log: list.slice(w.start, w.end).map((r) => this.decorate(this.#viewLogged(r, ids), ids)), hasOlder: w.hasOlder, hasNewer: w.hasNewer }
+    const hidden = this.hiddenMessages()
+    return {
+      log: list.slice(w.start, w.end).map((r) => {
+        const v = this.decorate(this.#viewLogged(r, ids), ids)
+        return hidden.has(r.id) ? { ...v, hidden: true } : v
+      }),
+      hasOlder: w.hasOlder,
+      hasNewer: w.hasNewer,
+    }
+  }
+
+  // Messages deleted "for me" (PearKit Chat/USING.md, the owner's answer 2026-12-16: two kinds): gone from this
+  // device's conversation only. Nothing about the room changes and nobody else is told; the record stays in the log,
+  // so a reply that quotes it still finds it. Kept in hidden-messages.json, beside hidden-members.json.
+  hiddenMessages () {
+    return new Set(this.store.readJSON('hidden-messages.json', []))
+  }
+
+  hideMessage (target, hide = true) {
+    const msg = this.store.get(target)
+    if (!msg || msg.kind !== 'msg') throw new Error('no such message')
+    const hidden = this.hiddenMessages()
+    hide ? hidden.add(target) : hidden.delete(target)
+    this.store.writeJSON('hidden-messages.json', [...hidden])
+    this.emit('changed')
+    return { id: target, hidden: hide }
   }
 
   // ---------- conversations ----------

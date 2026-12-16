@@ -78,7 +78,7 @@ html .rkc-field-glass.rkc-field-glass ${ICON_BTN}, html .rkc-glass-dark ${ICON_B
   background:linear-gradient(165deg,rgba(255,255,255,.13),rgba(255,255,255,.02) 38%,rgba(255,255,255,0) 60%,rgba(255,255,255,.04));
   box-shadow:inset 1px 1.2px .5px rgba(255,255,255,.24),inset -.5px -1px 1px rgba(0,0,0,.4),0 14px 32px -6px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.3)}
 /* PearKit's menus and dialogs, while the proposal is open: the same glass, and the quick swap in */
-html.rkc-glass .absolute.rounded-lg.border.bg-pane{background-color:rgba(34,37,31,.55)!important;
+html.rkc-glass .absolute.rounded-lg.border.bg-pane{background-color:rgba(34,37,31,.92)!important;
   -webkit-backdrop-filter:blur(26px) saturate(1.8);backdrop-filter:blur(26px) saturate(1.8);border-color:rgba(255,255,255,.08)!important;
   border-radius:20px!important;box-shadow:inset 1px 1.2px .5px rgba(255,255,255,.22),inset -.5px -1px 1px rgba(0,0,0,.4),0 22px 48px -10px rgba(0,0,0,.7)!important;
   animation:rkc-glass-in .25s ${GLASS_EASE} both}

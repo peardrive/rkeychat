@@ -71,6 +71,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the dev page on the Mac in a wide window): 1 Sidebar (Slack, the Claude app), 2 Dock (the phone's, at the bottom),
   3 Top bar (Safari, visionOS), 4 Rail + tabs (a browser), 5 Stage (Stage Manager); made of the app's own pages and
   the phone's glass (`app/src/proposals/DesktopShell.tsx`). Open: the pick; then the desktop build.
+- **Delete for me, delete for everyone** (Guy, 2026-12-16 evening, picking option 1 of PearKit's Chat/USING.md:
+  "Two kinds"). Built: for me (this device only: `hidden-messages.json` per room, `POST /api/messages/hide`, the
+  message leaves this device's conversation, Undo in the toast; nothing is sent to the room) and for everyone (the
+  author, or any message for the project's owner: the existing redaction). Open, both a rule every device must
+  accept, so explained to Guy before building: (1) the person an agent works for deleting its message for everyone
+  (`onBehalfOf`): today the room accepts a redaction only from the author or an admin; (2) "lost" (every person
+  deleted it for themselves): needs each "for me" to be told to the room, which today it is not, so the others would
+  learn who hid what.
+
 - **The last staged PearKit pieces** (2026-12-16, after the move to PearKit v0.4.0, Done below). Asked of PearKit the
   same day and built in its PRs #62 and #63, merged into PearKit `develop` at 6445f40 (not released: v0.5.0 waits on
   Guy). rKeyChat moved onto that commit the same evening (branch `pearkit-6445f40`): PearKit's MessageRow draws every
@@ -78,7 +87,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   window); the field is `size="lg"` with `fieldClassName="rkc-field-glass"` and `sendable`; RoomMessage (kept only as
   the `messages` proposal's looks), the SelectionReply and MarkdownText copies, the `.rkc-composer` CSS and the tray's
   own Send are gone. Still to do: `#semver:^0.5.0` once released; `scripts/pearkit-beside.mjs` after the next ship;
-  Guy's answer to the new delete question (four options: for me / for everyone and "lost", or one kind). Live
+  delete, answered (two kinds) and built the same evening, two parts open (the entry below). Live
   dictation (words while you speak) is a separate PearKit piece, for Guy. Still kept, each to go into PearKit: the
   Dialog's screen fit, `step`, `actionsLayout`, `testID`; the glass dock, `GlassPress`, `glass.tsx`;
   `chats-circle-solid`; and the pieces PearKit

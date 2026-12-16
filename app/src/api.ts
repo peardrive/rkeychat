@@ -179,6 +179,8 @@ export interface Api {
   react(body: { room: string; as?: string; target: string; emoji: string; on?: boolean }): Promise<Rec>;
   /** Delete a message for everyone (`POST /api/redact`): your own, or any when you own the project. */
   redact(body: { room: string; target: string; reason?: string }): Promise<Rec>;
+  /** Delete a message for me (`POST /api/messages/hide`): gone from this device only; `hidden: false` brings it back. */
+  hideMessage(body: { room: string; target: string; hidden?: boolean }): Promise<{ id: string; hidden: boolean }>;
   charter(body: { room: string } & Charter): Promise<unknown>;
   setAgentVia(body: { name: string; via: 'acp' | 'cli' }): Promise<unknown>;
   /**
@@ -296,6 +298,7 @@ export const httpApi: Api = {
   removePlace: (b) => post('places/remove', b),
   react: (b) => post('react', b),
   redact: (b) => post('redact', b),
+  hideMessage: (b) => post('messages/hide', b),
   charter: ({ room, text, order, agents }) => post('control', { room, action: 'charter', text, order, agents }),
   renameRoom: ({ room, name }) => post('control', { room, action: 'rename', name }),
   setRoomOrg: (b) => post('rooms/org', b),

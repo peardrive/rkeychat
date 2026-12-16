@@ -484,6 +484,8 @@ export type Rec = {
   att?: Attachment[];
   via?: string;
   redacted?: { by: string; ts: number };
+  /** Deleted for me: gone from this device's conversation only (POST /api/messages/hide). */
+  hidden?: boolean;
   action?: string;
   /** budget controls: rounds / extend / limit take `n`; until carries the time */
   n?: number;
