@@ -33,8 +33,9 @@ export function saveSettings (patch) {
 // Guards keep noise out: 1–3 words each side, not just case or punctuation,
 // and nothing that would rewrite common words.
 const COMMON = new Set('a an the and or but to of in on at for with from by is are was were be been it this that i you he she we they my your our me us them not no yes so if as do did done have has had can could will would should just like'.split(' '))
-export function learn (pairs) {
-  const g = loadGlossary()
+export function learn (pairs, project) {
+  const all = project ? loadProjectGlossaries() : null
+  const g = project ? (all[project] ??= {}) : loadGlossary()
   const learned = []
   for (const [heardRaw, meantRaw] of pairs ?? []) {
     const heard = String(heardRaw ?? '').trim().replace(/[.,!?;:]+$/, '')
@@ -49,8 +50,27 @@ export function learn (pairs) {
     g[key] = meant
     learned.push([key, meant])
   }
-  if (learned.length) saveGlossary(g)
+  if (learned.length) {
+    if (project) saveProjectGlossaries(all)
+    else saveGlossary(g)
+  }
   return learned
+}
+
+// Fixes kept per project (Guy, 2026-12-16: "especially in the context of any particular project"): a project's own
+// heard → meant, laid over the shared ones. `{ "<project name>": { heard: meant } }`.
+const projectsPath = () => join(dataDir(), 'glossary-projects.json')
+export function loadProjectGlossaries () {
+  try { return JSON.parse(readFileSync(projectsPath(), 'utf8')) } catch { return {} }
+}
+export function saveProjectGlossaries (all) { writeFileSync(projectsPath(), JSON.stringify(all, null, 2)) }
+/** The fixes that apply in one project: the shared ones, then the project's own over them. */
+export function glossaryFor (project) {
+  return { ...loadGlossary(), ...(project ? loadProjectGlossaries()[project] ?? {} : {}) }
+}
+/** applyGlossary with a project's fixes, when fixing is on. */
+export function applyFor (text, project) {
+  return applyGlossary(text, loadSettings().autofix ? glossaryFor(project) : {})
 }
 
 export function loadGlossary () {

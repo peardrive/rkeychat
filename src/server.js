@@ -6,7 +6,7 @@ import { cleanPlaces, placeOptions } from './places.js'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { loadGlossary, saveGlossary, applyGlossary, learn, loadSettings, saveSettings } from './glossary.js'
+import { loadGlossary, saveGlossary, applyGlossary, applyFor, glossaryFor, learn, loadSettings, saveSettings } from './glossary.js'
 import { sttAvailable, MODELS } from './stt.js'
 import { transcribe, canTranscribe } from './transcribe.js'
 import { attachLive } from './live.js'
@@ -631,7 +631,7 @@ export function serve ({ app }) {
       if (pass) { runner?.answered({ passed: true, conv }); return { ok: true, passed: true, room: room.cfg.name } }
       const reIds = re.length ? re : (runner?.offered ?? [])
       // dictated messages get the transcription fixes before they're signed
-      const fixed = via === 'voice' ? applyGlossary(text) : { text, fixes: [] }
+      const fixed = via === 'voice' ? applyFor(text, room.cfg.name) : { text, fixes: [] }
       // a file belongs with its message: one this device shared into another of its rooms is moved here first
       for (const a of Array.isArray(att) ? att : []) {
         if (a?.kind !== 'file' || room.localFile(String(a.hash))) continue
@@ -1066,7 +1066,10 @@ export function serve ({ app }) {
       need(id, 'nothing to react to')
       return room.react(as, id, String(emoji).trim(), on)
     },
-    'POST /api/glossary/learn': async (req) => ({ learned: learn((await body(req)).pairs) }),
+    'POST /api/glossary/learn': async (req) => {
+      const { pairs, project } = await body(req)
+      return { learned: learn(pairs, project ? String(project) : undefined) }
+    },
     'GET /api/settings': () => ({ ...loadSettings(), downloads: app.downloads(), fixes: Object.keys(loadGlossary()).length, speech: sttAvailable() ? MODELS[0].credit : (canTranscribe(cfg) ? 'Whisper (Python service)' : null) }),
     'POST /api/settings': async (req) => {
       const { autofix, downloads } = await body(req)
@@ -1079,7 +1082,8 @@ export function serve ({ app }) {
       }
       return { ...saveSettings(autofix === undefined ? {} : { autofix: !!autofix }), downloads: app.downloads() }
     },
-    'GET /api/glossary': () => loadGlossary(),
+    // with ?project=: the fixes that apply there (the shared ones and the project's own)
+    'GET /api/glossary': (req, res, url) => (url?.searchParams.get('project') ? glossaryFor(url.searchParams.get('project')) : loadGlossary()),
     'POST /api/glossary': async (req) => {
       const { from, to, remove } = await body(req)
       const g = loadGlossary()

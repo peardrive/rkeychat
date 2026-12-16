@@ -15,7 +15,8 @@
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "NSCameraUsageDescription": "rKeyChat uses the camera to scan login codes and room invites."
+        "NSCameraUsageDescription": "rKeyChat uses the camera to scan login codes and room invites.",
+        "NSSpeechRecognitionUsageDescription": "rKeyChat writes down what you say into the message field. On this iPhone it is done on the device."
       },
       "buildNumber": "17"
     },
@@ -43,6 +44,15 @@
     "backgroundColor": "#09090b",
     "splash": {
       "backgroundColor": "#09090b"
-    }
+    },
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "rKeyChat records voice memos and dictation. Audio stays on your devices.",
+          "speechRecognitionPermission": "rKeyChat writes down what you say into the message field. On this iPhone it is done on the device."
+        }
+      ]
+    ]
   }
 }

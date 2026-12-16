@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { dataDir } from './config.js'
 import { transcribe, canTranscribe } from './transcribe.js'
-import { applyGlossary } from './glossary.js'
+import { applyFor } from './glossary.js'
 import { sttAvailable, transcribeSamples } from './stt.js'
 
 const RATE = 16000
@@ -29,7 +29,8 @@ function wav (pcm) {
   return Buffer.concat([h, pcm])
 }
 
-function rolling (cfg, ws) {
+function rolling (cfg, ws, project) {
+  const applyGlossary = (t) => applyFor(t, project)
   const chunks = []
   let bytes = 0
   let doneBytes = 0 // audio length covered by the last transcription
@@ -84,7 +85,8 @@ function rolling (cfg, ws) {
 // In-process engine: re-decode the current utterance every ~400 ms with
 // Parakeet (tens to hundreds of ms per pass), and lock an utterance in once
 // there's a pause, so each pass stays short no matter how long you talk.
-function sherpaLive (ws) {
+function sherpaLive (ws, project) {
+  const applyGlossary = (t) => applyFor(t, project)
   const send = (m) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)) }
   let done = '' // finalized text
   let seg = [] // Float32Array chunks of the current utterance
@@ -163,8 +165,9 @@ export function attachLive (server, cfg, authorized = () => true) {
     if (!authorized(req)) return socket.destroy()
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.send(JSON.stringify({ type: 'ready', rate: RATE, engine: sttAvailable() ? 'parakeet' : 'whisper' }))
-      if (sttAvailable()) sherpaLive(ws)
-      else rolling(cfg, ws)
+      const project = url.searchParams.get('project') || undefined
+      if (sttAvailable()) sherpaLive(ws, project)
+      else rolling(cfg, ws, project)
     })
   })
 }
