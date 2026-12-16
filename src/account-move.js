@@ -42,6 +42,40 @@ export function verifyTakeover (st) {
   try { return verifySig(st.to, sig, digest(DOMAIN, body)) } catch { return false }
 }
 
+// A key the move did not retire, and that has not followed, can still be put out by the account's owner: a member
+// list this project moved from is never written again, so the owner says it in a statement of its own, signed by
+// the key of the list of now ("leave behind"). `on: false` is the undo. The newest statement about a key is the
+// one that holds. What the key signed before the statement stays good: its old messages are still its messages.
+const LEFT_DOMAIN = 'rkeychat-left-behind'
+
+/** Sign "these keys of the lists before stay behind" (`on`), or its undo, with the key of the list of now. */
+export async function makeLeftBehind (rootSigner, { room, keys, on = true, ts = Date.now() }) {
+  const body = { v: 0, kind: 'left-behind', room, by: rootSigner.ref, keys: [...new Set(keys)].sort(), on: !!on, ts }
+  return { ...body, sig: bytesToHex(await rootSigner.sign(digest(LEFT_DOMAIN, body))) }
+}
+
+/** Is this a well-formed leave-behind statement for `room`, signed by `root` (the key of the list of now)? */
+export function verifyLeftBehind (st, { room, root }) {
+  if (!st || typeof st !== 'object' || st.v !== 0 || st.kind !== 'left-behind' || st.room !== room || st.by !== root) return false
+  if (!Array.isArray(st.keys) || !st.keys.length || st.keys.length > 200 || !st.keys.every(isRef) || typeof st.on !== 'boolean') return false
+  if (!Number.isSafeInteger(st.ts) || typeof st.sig !== 'string') return false
+  const { sig, ...body } = st
+  try { return verifySig(st.by, sig, digest(LEFT_DOMAIN, body)) } catch { return false }
+}
+
+/** The keys left behind now, from the statements that hold: Map ref -> { ts, by }. The newest statement about a
+ *  key decides (an undo takes it off). */
+export function leftBehindOf (statements, { room, root }) {
+  const last = new Map()
+  for (const st of statements ?? []) {
+    if (!verifyLeftBehind(st, { room, root })) continue
+    for (const k of st.keys) { const had = last.get(k); if (!had || st.ts > had.ts || (st.ts === had.ts && st.sig > had.sig)) last.set(k, st) }
+  }
+  const out = new Map()
+  for (const [k, st] of last) if (st.on) out.set(k, { ts: st.ts, by: st.by })
+  return out
+}
+
 /** A `before` entry of a room's config or card, checked: { root, space, statement } (+ sharelink where it is known).
  *  `next` is the root that took over from it. Throws on anything else. */
 export function readBefore (b, next) {
@@ -77,12 +111,15 @@ export function keyCode (ref) {
  *     after it does.
  *
  * `olds`: oldest first, [{ state, at, retired: Set }] (`state`: that list's rKey state, frozen at the takeover).
+ * `left`: the keys the owner left behind after the move (leftBehindOf): out from that moment, what they signed
+ * before it still good.
  * It answers the questions rKey's own state answers, so the places that only read can use either.
  */
 export class MovedState {
-  constructor (now, olds) {
+  constructor (now, olds, left = new Map()) {
     this.now = now ?? null
     this.olds = olds.filter((o) => o.state)
+    this.left = left
     this.root = now?.root ?? null
   }
 
@@ -101,7 +138,7 @@ export class MovedState {
   isActive (ref) {
     if (this.now?.get(ref)) return this.now.isActive(ref)
     const o = this.#oldOf(ref)
-    return !!o && !o.retired.has(ref) && o.state.isActive(ref)
+    return !!o && !o.retired.has(ref) && !this.left.has(ref) && o.state.isActive(ref)
   }
 
   can (ref, scope) {
@@ -114,7 +151,9 @@ export class MovedState {
     if (this.now?.get(ref)) return this.now.status(ref)
     const o = this.#oldOf(ref)
     if (!o) return 'unknown'
-    return o.retired.has(ref) ? 'retired' : o.state.status(ref)
+    if (o.retired.has(ref)) return 'retired'
+    const st = o.state.status(ref)
+    return st === 'active' && this.left.has(ref) ? 'revoked' : st
   }
 
   trustedAt (ref, ts) {
@@ -122,7 +161,8 @@ export class MovedState {
     for (const o of this.olds) if (ts <= o.at && o.state.get(ref)) return o.state.trustedAt(ref, ts)
     if (this.now?.get(ref)) return this.now.trustedAt(ref, ts)
     const o = this.#oldOf(ref)
-    return !!o && !o.retired.has(ref) && o.state.trustedAt(ref, ts)
+    const left = this.left.get(ref)
+    return !!o && !o.retired.has(ref) && (!left || ts <= left.ts) && o.state.trustedAt(ref, ts)
   }
 
   /** The members of every list, the new one first: a key the new list knows is listed once, as the new list has it;
@@ -134,6 +174,8 @@ export class MovedState {
       const o = this.olds[i]
       for (const m of o.state.members()) {
         if (out.has(m.ref) || m.depth === 0) continue
+        const left = m.status === 'active' && !o.retired.has(m.ref) ? this.left.get(m.ref) : null
+        if (left) { out.set(m.ref, { ...m, status: 'revoked', reason: 'removed', revokedBy: left.by, revokedAt: left.ts, left: true }); continue }
         out.set(m.ref, o.retired.has(m.ref) ? { ...m, status: m.status === 'active' ? 'retired' : m.status, retired: true } : { ...m, waiting: m.status === 'active' })
       }
     }
