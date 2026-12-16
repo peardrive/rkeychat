@@ -20,7 +20,6 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
 import { Icon, Text, cn } from '../kit';
-import { COMPOSER_H, GlassRoundButton } from './GlassComposer';
 import { GLASS_EASE } from './glass';
 import { MOCK } from '../api';
 
@@ -362,10 +361,37 @@ export function useDictation(engine: Engine, project: string, onDone: (pieces: P
 
 // ---- the pieces of the mic -------------------------------------------------------------------------------------
 
+/**
+ * The mic sits in PearKit's Composer (2026-12-16, PearKit 0.4.0) between the field and Send. Guy's note the same day:
+ * the field, the mic and Send all one height, a little under the dock's 62 ("that should all be one consistent
+ * height"): 44, the field and Send brought to it by `.rkc-composer` (glass.tsx) until PearKit's Composer takes a size.
+ */
+const MIC = 44;
+const COMPOSER_H = 44;
+
+/** A round button the size of Send, dressed by the proposal `buttons` (`.rkc-gbtn`). */
+function GlassRoundButton({ children, onPress, label, testID, active, disabled, size = MIC, className, ...rest }: { children: React.ReactNode; onPress?: () => void; label: string; testID?: string; active?: boolean; disabled?: boolean; size?: number; className?: string } & Record<string, unknown>) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, selected: !!active }}
+      onPress={onPress}
+      disabled={disabled}
+      testID={testID}
+      className={cn('rkc-gbtn rkc-glass-dark items-center justify-center rounded-full', Platform.OS === 'web' && 'cursor-pointer select-none', disabled && 'opacity-40', className)}
+      style={{ width: size, height: size }}
+      {...rest}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** The mic: at rest a mic; listening a red stop with a ring that breathes with the voice. */
-function MicButton({ listening, level, onPress, size = COMPOSER_H, testID = 'speak-mic', handlers }: { listening: boolean; level: number; onPress?: () => void; size?: number; testID?: string; handlers?: object }) {
+function MicButton({ listening, level, onPress, size = MIC, testID = 'speak-mic', handlers }: { listening: boolean; level: number; onPress?: () => void; size?: number; testID?: string; handlers?: object }) {
   return (
     <View style={{ width: size, height: size }}>
       {listening ? (
@@ -633,7 +659,7 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
       ) : undefined,
       trailing: listening ? <MicButton listening level={d.level} onPress={toggle} /> : review ? null : <MicButton listening={false} level={0} onPress={toggle} />,
       send: review && !listening ? (
-        <Pressable onPress={() => { sendText(joinPieces(review)); setReview(null); }} accessibilityRole="button" accessibilityLabel="Send" testID="speak-dictaphone-send" className="rkc-send items-center justify-center rounded-full bg-primary" style={{ width: COMPOSER_H, height: COMPOSER_H }} {...({ dataSet: { ready: '' } } as object)}>
+        <Pressable onPress={() => { sendText(joinPieces(review)); setReview(null); }} accessibilityRole="button" accessibilityLabel="Send" testID="speak-dictaphone-send" className="rkc-send items-center justify-center rounded-full bg-primary" style={{ width: MIC, height: MIC }} {...({ dataSet: { ready: '' } } as object)}>
           <Icon name="arrow-up" size={22} tone="primary-foreground" />
         </Pressable>
       ) : listening ? <View /> : undefined,

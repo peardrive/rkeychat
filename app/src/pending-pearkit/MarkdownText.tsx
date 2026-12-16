@@ -1,18 +1,12 @@
 /**
- * PearKit's MarkdownText with one addition, staged here until PearKit takes it: `renderText`, the plain words drawn by
- * the app, so a name in a message is a button in the middle of formatted words (the mentions, Guy 2026-12-15).
- * Everything else is PearKit's own, unchanged (pearkit--projects-shell/src/components/MarkdownText).
+ * PearKit's MarkdownText with one addition, kept here because PearKit 0.4.0 does not have it: `renderText`, the plain
+ * words drawn by the app, so a name in a message is a button in the middle of formatted words (the mentions, Guy
+ * 2026-12-15). Everything else is PearKit 0.4.0's own: its parser (`parseMarkdown`, imported from 'pearkit') and its
+ * rule that only a link `safeHref` accepts is ever opened. Goes when PearKit's MarkdownText takes `renderText`.
  */
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
-import { copyToClipboard } from '../../../../pearkit--projects-shell/src/utils/clipboard';
-import { Icon } from '../../../../pearkit--projects-shell/src/icons/Icon';
-import type { ColorToken } from '../../../../pearkit--projects-shell/src/theme/tokens';
-import { Text, type TextVariant } from '../../../../pearkit--projects-shell/src/components/Text/Text';
-import { parseMarkdown, type Block, type Inline } from '../../../../pearkit--projects-shell/src/components/MarkdownText/markdown';
-
-export * from '../../../../pearkit--projects-shell/src/components/MarkdownText/markdown';
+import { Icon, Text, cn, copyToClipboard, parseMarkdown, safeHref, type Block, type ColorToken, type Inline, type TextVariant } from 'pearkit';
 
 export type MarkdownVariant = 'body' | 'body-sm';
 
@@ -61,8 +55,10 @@ export function MarkdownText({ text, variant = 'body', onLinkPress, tone = 'fore
   const blocks = useMemo(() => parseMarkdown(text, { softBreaks }), [text, softBreaks]);
   const s = scale[variant];
   const open = (href: string) => {
-    if (onLinkPress) onLinkPress(href);
-    else void Linking.openURL(href).catch(() => {});
+    const safe = safeHref(href);
+    if (!safe) return; // a link the parser kept but a host built by hand: never opened
+    if (onLinkPress) onLinkPress(safe);
+    else void Linking.openURL(safe).catch(() => {});
   };
   return (
     <RenderText.Provider value={renderText ?? null}>

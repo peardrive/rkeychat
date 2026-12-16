@@ -105,8 +105,10 @@ cross-repo; the local one is fine for questions that stay inside this repo.
 - The roadmap: `docs/ROADMAP.md`. Read it first, add what you heard, dated.
 - Work is on the branch `projects` (Guy, 2026-11-18); `master` is not touched.
 - The projects shell is `app/` (React, PearKit). It imports PearKit from one place, `app/src/kit.ts`; a piece PearKit
-  does not have yet is staged in `app/src/pending-pearkit/`, never drawn a second time in the app. PearKit's source
-  is the checkout beside this repo, `~/Anjou/pearkit--projects-shell`.
+  does not have yet is staged in `app/src/pending-pearkit/`, never drawn a second time in the app. PearKit is the
+  released package (`github:peardrive/pearkit#semver:^0.4.0`, root and `app/`, since 2026-12-16), imported by name
+  from `'pearkit'` (update names from `'pearkit/updates'`), never by a path into it; no checkout beside the repo.
+  Every pop-up goes through PearKit's `AppModal` (`import { AppModal as Modal } from 'pearkit'`).
 - The daemon serves the shell as a bundle. `rkeychat start`, the ship and the phone read `app/dist`
   (`npm run app:build` after a shell change); the test build keeps its own in `.start/shell` and makes it again by
   itself.
@@ -123,7 +125,7 @@ PearKit's guides `Chat/USING.md` and `AddMenu/USING.md` ask these once; the answ
   its right end, then the mic, then Send, all one height.
 - **Delete: the author, and the project's owner** (`canDelete`: the author's own message, and any message for the
   owner).
-- Until the app's PearKit is on `develop` with both `feat/chat-shell` and `feat/chat-guides`, `AddStack` is a staged
-  copy in `app/src/pending-pearkit/add/` (Guy: release first, swap after). When PearKit's develop has both, point the
-  app at it and delete that folder, `GlassComposer`, `AddFanIcon` and the staged `MessageRow`: the guides' "Ways it
-  has been got wrong" 4.
+- Done 2026-12-16 on PearKit v0.4.0: `AddStack` in PearKit's `Composer` `add`, `MessageActions` under every message;
+  the staged `add/`, `GlassComposer`, `AddFanIcon`, `EmojiReactions` and the rest are deleted. The messages are still
+  drawn by the app's `RoomMessage` (through `MessageList` `renderMessage`) only because PearKit 0.4.0's row cannot be
+  given the names, link blocks and fold; it goes when PearKit's MessageRow can.

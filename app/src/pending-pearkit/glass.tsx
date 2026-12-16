@@ -64,8 +64,14 @@ const CSS = `
 .rkc-glass-dark{position:relative;isolation:isolate;background-color:rgba(9,10,9,.8)!important;
   -webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);
   box-shadow:inset .5px 1px .5px rgba(255,255,255,.15),inset -.5px -1px 1px rgba(0,0,0,.55),0 8px 22px -6px rgba(0,0,0,.65),0 1px 3px rgba(0,0,0,.4)}
+/* PearKit's Composer as Guy asked (2026-12-16): the field, the mic and Send one height (44), the field dark glass, the
+   add button bare inside it, Send round. Until PearKit's Composer takes a size and a field class. */
+.rkc-composer [class~="bg-inset"]{min-height:44px!important;padding-top:10px!important;padding-bottom:10px!important;border-radius:22px!important;
+  background-color:rgba(9,10,9,.8)!important;-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);
+  box-shadow:inset .5px 1px .5px rgba(255,255,255,.15),inset -.5px -1px 1px rgba(0,0,0,.55),0 8px 22px -6px rgba(0,0,0,.65),0 1px 3px rgba(0,0,0,.4)}
+.rkc-composer :is([aria-label="Send"],[aria-label="Sending"],[aria-label="Stop"]){width:44px!important;height:44px!important;border-radius:999px!important}
 /* the add button inside the field is bare: no backdrop, no round of its own (AddMenu/USING.md) */
-html.rkc-glass .rkc-glass-dark ${ICON_BTN}{background:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html .rkc-composer [class~="bg-inset"] ${ICON_BTN}, html .rkc-glass-dark ${ICON_BTN}{background:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 @keyframes rkc-glass-in{from{opacity:0;filter:blur(3px);transform:translateY(4px) scale(.98)}}
 .rkc-glass-surface{position:relative;isolation:isolate}
 .rkc-glass-surface::before{content:'';position:absolute;inset:0;border-radius:inherit;z-index:-1;

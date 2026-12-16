@@ -13,7 +13,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
-import { ALL_ORGS, AgentMark, Avatar, GlassBarButton, Glyph, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, Text } from '../kit';
+import { ALL_ORGS, AgentMark, Avatar, GlassBarButton, Icon, OrgTabs, Pane, PaneBody, PaneHeader, SettingsBlock, SettingsRow, StatusDot, Text } from '../kit';
 import { useStore } from '../store/context';
 import { inOrg, peersOf, type Peer } from '../store/peers';
 import { allRooms, orgOf } from '../store/selectors';
@@ -47,7 +47,7 @@ const Empty = ({ text }: { text: string }) => (
 function AddButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
   return (
     <View testID={testID}>
-      <GlassBarButton icon={<Glyph name="plus-solid" size={16} tone="foreground" />} accessibilityLabel={label} onPress={onPress} />
+      <GlassBarButton icon={<Icon name="plus-solid" size={16} tone="foreground" emboss />} accessibilityLabel={label} onPress={onPress} />
     </View>
   );
 }
@@ -112,11 +112,11 @@ export function PeersPage({ phone, onOpenProfile }: { phone: boolean; onOpenProf
         <View className="w-full max-w-[720px] gap-3 self-center" testID="peers-page">
           {orgs.length ? <OrgTabs items={orgs.map((o) => ({ key: o, name: o, count: inOrg(peers, o).length, avatar: { seed: `org:${o}` } }))} value={chosen ?? ALL_ORGS} onChange={setOrg} className="-mx-4" /> : null}
 
-          <SettingsBlock icon={<Glyph name="users-three-solid" size={18} />} title={chosen ? `People in ${chosen}` : 'People'} trailing={<AddButton label="Invite someone" onPress={() => setAdding('person')} testID="peers-add-person" />}>
+          <SettingsBlock icon={<Icon name="users-three-solid" size={18} tone="icon-strong" emboss />} title={chosen ? `People in ${chosen}` : 'People'} trailing={<AddButton label="Invite someone" onPress={() => setAdding('person')} testID="peers-add-person" />}>
             <View testID="peers-people">{humans.length ? humans.map(row) : <Empty text={chosen ? `No one in ${chosen} yet` : 'No one yet'} />}</View>
           </SettingsBlock>
 
-          <SettingsBlock icon={<Glyph name="robot-solid" size={18} />} title={chosen ? `Agents in ${chosen}` : 'Agents'} trailing={<AddButton label="Add an agent" onPress={() => setAdding('agent')} testID="peers-add-agent" />}>
+          <SettingsBlock icon={<Icon name="robot-solid" size={18} tone="icon-strong" emboss />} title={chosen ? `Agents in ${chosen}` : 'Agents'} trailing={<AddButton label="Add an agent" onPress={() => setAdding('agent')} testID="peers-add-agent" />}>
             <View testID="peers-agents">{agents.length ? agents.map(row) : <Empty text={chosen ? `No agent in ${chosen} yet` : 'No agent yet'} />}</View>
           </SettingsBlock>
         </View>

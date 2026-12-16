@@ -109,15 +109,15 @@ fi
 ELECTRON_RUN_AS_NODE=1 "$ELECTRON" -e "require(process.argv[1])" "$BIN" || { rm -f "$SIDE/built-for"; echo "npm start: the database module in .start/ does not load in Electron $EV; run npm start again to compile it" >&2; exit 1; }
 export RKEYCHAT_SQLITE_BINDING="$BIN"
 
-# 4. THE SHELL, FROM ITS SOURCE AS IT IS. The daemon serves the projects shell as a bundle of app/src (and PearKit's
-#    source beside this repo). The test build keeps its own bundle in the ignored .start/shell and makes it again
-#    whenever a source file is newer, so the window never shows an older shell than the source. app/dist is left
+# 4. THE SHELL, FROM ITS SOURCE AS IT IS. The daemon serves the projects shell as a bundle of app/src (on the
+#    released PearKit installed in app/node_modules). The test build keeps its own bundle in the ignored .start/shell
+#    and makes it again whenever a source file is newer, so the window never shows an older shell than the source. app/dist is left
 #    alone: that one belongs to the ship, `rkeychat start` and the phone bundle (npm run app:build).
 SHELL_OUT="$HERE/.start/shell"; STAMP="$HERE/.start/shell.built"
-PEARKIT_SRC="$(cd "$HERE/.." && pwd)/pearkit--projects-shell/src"
+PEARKIT_PKG="$HERE/app/node_modules/pearkit/package.json"
 STALE=0
 if [[ ! -f "$SHELL_OUT/index.html" || ! -f "$STAMP" ]]; then STALE=1
-elif [[ -n "$(find app/src app/index.html app/package.json app/vite.config.ts app/tailwind.config.cjs app/postcss.config.cjs "$PEARKIT_SRC" -type f -newer "$STAMP" -print -quit 2>/dev/null || true)" ]]; then STALE=1; fi
+elif [[ -n "$(find app/src app/index.html app/package.json app/vite.config.ts app/tailwind.config.cjs app/postcss.config.cjs "$PEARKIT_PKG" -type f -newer "$STAMP" -print -quit 2>/dev/null || true)" ]]; then STALE=1; fi
 if (( STALE )); then
   VITE="$HERE/app/node_modules/.bin/vite"
   [[ -x "$VITE" ]] || { echo "npm start: the shell's modules are missing. Once: npm --prefix app install" >&2; exit 1; }

@@ -1,17 +1,21 @@
 /**
- * The one place the app imports PearKit from. While a component is still being added to PearKit
- * (feat/chat-shell) its stand-in lives under ./pending-pearkit with the same props and is exported from here,
- * so swapping it for the real one is a one-line change in this file.
+ * The one place the app imports PearKit from: the released package (`github:peardrive/pearkit#semver:^0.4.0`,
+ * 2026-12-16), everything by name from 'pearkit' (and the update names from 'pearkit/updates', store/updates.ts).
  *
- * 2026-11-19: everything from rounds 1 and 2 (Chat, Menu, Toast, DropZone, Toggle, SegmentedControl, MarkdownText,
- * ActivityFeed, GlassBar, EmojiPicker, ProfileCard, SettingsBlock) is used from PearKit directly.
- * Dock, OrgTabs and the Home blocks came with cfe787f. 2026-12-01: the files page is PearKit's FileViews (the
- * stand-in file rows are gone) and the conversation's places are FolderTabs. Still stand-ins: the two-line sidebar
- * rows and the swipe row.
+ * The pieces PearKit 0.4.0 does not have yet are the app's own, in ./pending-pearkit, exported from here below the
+ * PearKit list. The staged copies of PearKit pieces that 0.4.0 now holds (AddStack, AddFanIcon, the emoji reactions,
+ * Attachments, AgentMark, Icon, Dock, StepFlow, DeviceTile, PeerChoice, KeyboardSheet, QRScanner, GlassComposer) are
+ * gone; the app uses PearKit's.
  */
 export {
   AccessList,
   ActivityFeed,
+  AddFanIcon,
+  AddStack,
+  AgentBadge,
+  AgentChip,
+  AgentMark,
+  AppModal,
   AppWindow,
   AskCard,
   AskFold,
@@ -26,6 +30,11 @@ export {
   CountBadge,
   DangerZone,
   DebugNotesButton,
+  DeviceCarousel,
+  DeviceMark,
+  DeviceTile,
+  Dock,
+  DockButton,
   dockSpace,
   Divider,
   DropZone,
@@ -40,20 +49,25 @@ export {
   HomeGrid,
   Icon,
   IconButton,
+  IconLook,
+  InsideModal,
   Kbd,
+  KeyboardSheet,
   LinkField,
   QRCode,
+  QRScanner,
   ShareLinkCard,
   MarkdownText,
   MediaViewer,
   Menu,
   MenuButton,
+  MessageActions,
   MessageList,
-  MessageRow,
   OrgTabs,
   Pane,
   PaneBody,
   PaneHeader,
+  PersonChip,
   PresenceRow,
   ProfileCard,
   SearchField,
@@ -73,12 +87,12 @@ export {
   SidebarToggle,
   StatusDot,
   StatusPill,
+  StepFlow,
   SyncBubble,
   Text,
   TextField,
   ThemeProvider,
   darkTheme,
-  AgentMark,
   Thumbnail,
   ToastProvider,
   Toggle,
@@ -89,67 +103,104 @@ export {
   WindowControls,
   cn,
   copyToClipboard,
+  deviceKind,
   ALL_ORGS,
   DEFAULT_QUICK_EMOJI,
   fileKindFromName,
   formatBytes,
+  isHeart,
   messageTime,
   nextStepKey,
   placeOf,
   prevStepKey,
   applicableSteps,
   quotedMessages,
+  sendReaction,
+  standardAddItems,
   syncBubbleLinger,
   syncProgressLabel,
   syncStateMeta,
-  noticeFor,
+  useKeyboardInset,
   viewableAttachments,
   useSidebar,
   useTheme,
   useToast,
+  whenModalsSettled,
   withAlpha,
 } from 'pearkit';
-export type { AccessItem, ActivityItem, ActivityKind, AskAnswer, AskChoice, ChatAttachment, ChatMessage, ColorToken,  DroppedItem, IconName, IconSource, FileViewColors, FileViewItem, FileViewMode, FolderTab, MenuItem, NetworkState, OrgTabItem, PaneHeaderAction, PresencePerson, ProfileSection, StatusTone, SyncState, ToastOptions, UpdateChannelState, UpdateRelease, UpdateVersion, UpdatesStatus } from 'pearkit';
+export type {
+  AccessItem,
+  ActivityItem,
+  ActivityKind,
+  AgentState,
+  AskAnswer,
+  AskChoice,
+  ChatAttachment,
+  ChatMessage,
+  ColorToken,
+  DeviceChoice,
+  DeviceKind,
+  DeviceTileProps,
+  DockButtonProps,
+  DockItem,
+  DockProps,
+  DroppedItem,
+  FlowStep,
+  IconName,
+  IconSource,
+  FileViewColors,
+  FileViewItem,
+  FileViewMode,
+  FolderTab,
+  MenuItem,
+  NetworkState,
+  OrgTabItem,
+  PaneHeaderAction,
+  PresencePerson,
+  ProfileSection,
+  QRCameraPermission,
+  QRCameraProps,
+  QRScannerProps,
+  StatusTone,
+  SyncState,
+  ToastOptions,
+  UpdateRelease,
+  UpdateVersion,
+  UpdatesStatus,
+} from 'pearkit';
+// The update names (noticeFor, UpdateChannelState, ...) come only from 'pearkit/updates' in 0.4.0.
+export { noticeFor } from 'pearkit/updates';
+export type { UpdateChannelState } from 'pearkit/updates';
 
-// Pending in PearKit: sidebar rows with two lines (a group head with avatar + subtitle; a thread with a snippet).
+// ---- The app's own: pieces PearKit 0.4.0 does not have (each goes when PearKit takes it) ----------------------
+
+// sidebar rows with two lines (a group head with avatar + subtitle; a thread with a snippet)
 export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRows';
-
-// Pending in PearKit: a list row that slides left to show its actions (a phone's Delete / Archive / More).
+// a list row that slides left to show its actions (a phone's Delete / Archive / More)
 export { SwipeRow, swipeOffset, swipeRest } from './pending-pearkit/SwipeRow';
 export type { SwipeAction } from './pending-pearkit/SwipeRow';
 export { OptionsPad, OptionsMenu } from './pending-pearkit/OptionsPad';
 export { DismissPad } from './pending-pearkit/DismissPad';
-
-// Pending in PearKit: the two ways to start at the top of Home, new (left) and join with a key (right), as PearDrive.
+// the two ways to start at the top of Home, new (left) and join with a key (right), as PearDrive
 export { StartTiles } from './pending-pearkit/StartTiles';
-// 2026-12-07, the new-project steps: a device as a square, an agent or a person as a chip with one badge, steps that
-// shrink as they are done, a window that rests on the keyboard
-export { DeviceCarousel, DeviceGlyph, DeviceMark, DeviceTile, deviceKind } from './pending-pearkit/DeviceTile';
-export type { DeviceChoice, DeviceKind, DeviceTileProps } from './pending-pearkit/DeviceTile';
-export { AgentBadge, AgentChip, PersonChip } from './pending-pearkit/PeerChoice';
-export type { AgentState } from './pending-pearkit/PeerChoice';
-export { StepFlow } from './pending-pearkit/StepFlow';
-// 2026-12-11: a key and what is signed under it as a tree (the account and its devices), and a meter in a few
-// segments with one word (how well a new key was verified)
+export type { StartTile, StartTilesProps } from './pending-pearkit/StartTiles';
+// 2026-12-11: a key and what is signed under it as a tree, and a meter in a few segments with one word
 export { KeyTree } from './pending-pearkit/KeyTree';
 export type { KeyTreeNode, KeyTreeProps } from './pending-pearkit/KeyTree';
 export { StrengthMeter } from './pending-pearkit/StrengthMeter';
 // a statement a person ticks (any number of several; ChoiceCard is one of a few)
 export { CheckCard } from './pending-pearkit/CheckCard';
-// a warning that stands before an act that changes who holds an account (CalloutBlock is an offer; this is not)
+// a warning that stands before an act that changes who holds an account
 export { AlarmBlock } from './pending-pearkit/AlarmBlock';
 // 2026-12-11: the Dialog that sits inside the screen (under the phone's top zone, above the keyboard, the title and
-// the buttons pinned). vite.config.ts puts it in place of PearKit's own inside PearKit too; here it is exported from
-// its file so its added props (step, actionsLayout, testID) are known to the app.
+// the buttons pinned), with `step`, `actionsLayout` and `testID`. PearKit 0.4.0's Dialog has none of these; this one
+// goes through PearKit's AppModal like every other pop-up. PearKit's own pieces draw PearKit's Dialog.
 export { Dialog } from './pending-pearkit/Dialog';
 export type { DialogProps } from './pending-pearkit/Dialog';
 export { fitRoom, screenWords, showFieldIn, useScreenFit } from './pending-pearkit/screenFit';
 export type { Room, ScreenEdges } from './pending-pearkit/screenFit';
-// 2026-12-11, after the first walk through a process drawn on the dev page ("where those problems arose ought to be
-// pearkit style modals and processes and thus fixing them once ought to fix them everywhere they are applied"):
-// a process one step to a screen (StepsDialog), a key by its two ends (KeyText) and one key taking another's place
-// (KeyChangeCard), a name typed as the yes (TypeToConfirm), instructions in order (NumberedLines), and a standing
-// that can be tapped for what it means (StatusRow)
+// 2026-12-11: a process one step to a screen, a key by its two ends, one key taking another's place, a name typed as
+// the yes, instructions in order, and a standing that can be tapped for what it means
 export { StepsDialog } from './pending-pearkit/StepsDialog';
 export type { ProcessStep, StepsDialogProps } from './pending-pearkit/StepsDialog';
 export { KeyText } from './pending-pearkit/KeyText';
@@ -161,37 +212,30 @@ export { sameName, typedSoFar } from './pending-pearkit/confirmName';
 export { NumberedLines } from './pending-pearkit/NumberedLines';
 export type { NumberedLine } from './pending-pearkit/NumberedLines';
 export { StatusRow } from './pending-pearkit/StatusRow';
-// 2026-12-12: a standing notice inside a page, with at most one button (why nobody answers in a conversation, and
-// the one thing to do about it; a project that was closed)
+// 2026-12-12: a standing notice inside a page, with at most one button
 export { NoticeStrip } from './pending-pearkit/NoticeStrip';
 export type { NoticeStripProps } from './pending-pearkit/NoticeStrip';
-export { Dock, DockButton } from './pending-pearkit/Dock';
+// the dock's Chats glyph (chats-circle-solid), the one solid icon PearKit's registry lacks
 export { Glyph } from './pending-pearkit/DockGlyphs';
+export type { GlyphName } from './pending-pearkit/DockGlyphs';
+// the add window for files dropped on a conversation (not the add button: that is PearKit's AddStack)
 export { AddFilesSheet } from './pending-pearkit/AddFilesSheet';
+export type { AddFilesSheetProps } from './pending-pearkit/AddFilesSheet';
+// the permissions of one stretch of an agent's work, as one block
 export { ActivityFold } from './pending-pearkit/ActivityFold';
-// 2026-12-11: addresses in a message. A bare address is a link (linkify, inside the staged MessageRow), and a space
-// link (pearcore://…) is drawn as a block under its message when the app says what it is (LinkBlocks).
+export type { ActivityFoldItem, ActivityFoldProps } from './pending-pearkit/ActivityFold';
+// 2026-12-11: addresses in a message. A bare address is a link (linkify), and a space link (pearcore://…) is drawn
+// as a block under its message when the app says what it is (LinkBlocks).
 export { LinkBlock, LinkBlocks } from './pending-pearkit/LinkBlock';
 export type { DescribeLink, LinkCard } from './pending-pearkit/LinkBlock';
 export { findLinks, isSpaceLink, isWebLink, linkify, previewWords, spaceLinks } from './pending-pearkit/links';
-// 2026-12-09: PearKit's emoji-reaction tool (its branch feat/emoji-reactions): the emoji-plus button and the pill it
-// opens. The message row that uses them is ./pending-pearkit/MessageRow.tsx, put in place of PearKit's by
-// vite.config.ts, so `MessageRow` and `MessageList` above already draw it.
-export { ReactionAddButton, ReactionBox } from './pending-pearkit/EmojiReactions';
-export type { ReactionAddButtonProps, ReactionBoxProps } from './pending-pearkit/EmojiReactions';
-export type { ActivityFoldItem, ActivityFoldProps } from './pending-pearkit/ActivityFold';
-export type { AddFilesSheetProps, AddItem } from './pending-pearkit/AddFilesSheet';
-export type { GlyphName } from './pending-pearkit/DockGlyphs';
-export type { DockButtonProps, DockItem, DockProps } from './pending-pearkit/Dock';
-export type { FlowStep } from './pending-pearkit/StepFlow';
-export { KeyboardSheet, useKeyboardInset } from './pending-pearkit/KeyboardSheet';
-export type { StartTile, StartTilesProps } from './pending-pearkit/StartTiles';
-// 2026-12-07: QRScanner is PearKit develop's own, staged until rKeyChat moves to develop; WebQRCamera is its camera
-// for a page in a web view (the phone app), to go to PearKit beside it.
-export { QRScanner } from './pending-pearkit/QRScanner';
-export type { QRCameraPermission, QRCameraProps, QRScannerProps } from './pending-pearkit/QRScanner';
+// the camera of a page in a web view (the phone app), for PearKit's QRScanner
 export { WebQRCamera, hasWebCamera, useWebQRCamera } from './pending-pearkit/WebQRCamera';
-// 2026-12-15: names in a message (the mentions proposal): the row asks MentionTextContext for its words drawn with
-// their names; MentionPill is one name in a line (pill, ink, mark, face).
+// 2026-12-15: names in a message: the row asks MentionTextContext for its words drawn with their names
 export { MentionPill, MentionTextContext } from './pending-pearkit/MentionText';
 export type { MentionLook, MentionPillProps, MentionRender } from './pending-pearkit/MentionText';
+// One message of a conversation, drawn by the app through MessageList's renderMessage: PearKit's row with what 0.4.0
+// cannot yet be given (names in the words, link blocks, the fold of a long post, the `messages` proposal's looks).
+// Under it, PearKit's MessageActions: reactions, emoji button, Reply, Copy, Delete (Chat/USING.md).
+export { RoomMessage } from './pending-pearkit/RoomMessage';
+export type { RoomMessageProps } from './pending-pearkit/RoomMessage';

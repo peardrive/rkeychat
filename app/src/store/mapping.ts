@@ -2,7 +2,7 @@
  * Daemon records → PearKit chat shapes.
  */
 import type { AskAnswer, AskChoice, ChatMessage } from '../kit';
-import { askStatus, type FoldedAsk } from 'pearkit/asks';
+import { askStatus, type FoldedAsk } from 'pearkit';
 import type { Attachment, Reactions, Rec } from '../types';
 import { autoWords, runLine } from './seatSettings';
 

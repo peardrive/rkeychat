@@ -8,9 +8,10 @@
  * hands over a name and where the file is.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { vars } from 'nativewind';
-import { Button, Icon, IconButton, MarkdownText, Text, formatBytes, themeToCssVariables, useTheme } from 'pearkit';
+// through PearKit's one queue of pop-ups (AppModal), like every pop-up in the app
+import { AppModal as Modal, Button, Icon, IconButton, MarkdownText, Text, formatBytes, themeToCssVariables, useTheme } from 'pearkit';
 import { DOCUMENT_MAX_BYTES, NotTextError, documentKindOf, readDocument, type DocumentKind, type DocumentText } from './document';
 
 export interface DocumentViewerItem {

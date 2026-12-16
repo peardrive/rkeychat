@@ -110,7 +110,11 @@ function inLine(line: string, offset: number, found: FoundLink[]) {
 const forHref = (href: string) => href.replace(/\(/g, '%28').replace(/\)/g, '%29');
 const forWords = (href: string) => href.replace(/\]/g, '%5D').replace(/([\\`*_[])/g, '\\$1');
 
-/** The words with every bare address written as a Markdown link. Words without one come back as they are. */
+/**
+ * The words with every bare web address written as a Markdown link, and every space address as its two words. PearKit
+ * 0.4.0's Markdown opens only web, mail and phone links (`safeHref`), so a space's address is not a link in the words:
+ * its block under them (LinkBlock) is what a tap takes, and asks before it joins. Words without one come back as they are.
+ */
 export function linkify(text: string): string {
   const links = findLinks(text);
   if (!links.length) return text;
@@ -118,7 +122,7 @@ export function linkify(text: string): string {
   let at = 0;
   for (const l of links) {
     out += text.slice(at, l.start);
-    out += `[${l.kind === 'space' ? SPACE_LINK_WORDS : forWords(l.href)}](${forHref(l.href)})`;
+    out += l.kind === 'space' ? SPACE_LINK_WORDS : `[${forWords(l.href)}](${forHref(l.href)})`;
     at = l.end;
   }
   return out + text.slice(at);

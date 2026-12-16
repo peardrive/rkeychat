@@ -18,14 +18,10 @@
  * so every dialog follows the rules without being touched. Staged here until it moves into PearKit.
  */
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { vars } from 'nativewind';
-import { cn } from '../../../../pearkit--projects-shell/src/utils/cn';
-import { useTheme } from '../../../../pearkit--projects-shell/src/theme/ThemeProvider';
-import { themeToCssVariables } from '../../../../pearkit--projects-shell/src/theme/createTheme';
-import { IconButton } from '../../../../pearkit--projects-shell/src/components/IconButton/IconButton';
-import { Text } from '../../../../pearkit--projects-shell/src/components/Text/Text';
-import { renderIcon, type IconSource } from './Icon';
+// every pop-up of the app and of PearKit goes through PearKit's one queue (AppModal): an iPhone never has two up
+import { AppModal as Modal, IconButton, Text, cn, renderIcon, themeToCssVariables, useTheme, type IconSource } from 'pearkit';
 import { fitRoom, showFieldIn, useScreenFit } from './screenFit';
 
 export interface DialogProps {
