@@ -71,7 +71,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the dev page on the Mac in a wide window): 1 Sidebar (Slack, the Claude app), 2 Dock (the phone's, at the bottom),
   3 Top bar (Safari, visionOS), 4 Rail + tabs (a browser), 5 Stage (Stage Manager); made of the app's own pages and
   the phone's glass (`app/src/proposals/DesktopShell.tsx`). Open: the pick; then the desktop build.
-- **The last staged PearKit pieces** (2026-12-16, after the move to PearKit v0.4.0, Done below). What 0.4.0 lacks
+- **The last staged PearKit pieces** (2026-12-16, after the move to PearKit v0.4.0, Done below). Asked of PearKit the
+  same day and built in its PR #63 (feat/composer-room, waiting for Guy's merge and a release): MarkdownText
+  `renderText`, MessageRow `below` and `foldLines`, SelectionReply exported; Composer `size="lg"` (44, the field, mic,
+  Stop and Send one height and round) with `fieldClassName`; `sendable` with files and no words. Once released: drop
+  RoomMessage, the SelectionReply copy, the `.rkc-composer` CSS and the tray's own Send; and `scripts/pearkit-beside.mjs`
+  after the next ship. Live dictation (words while you speak) is a separate PearKit piece, for Guy. What 0.4.0 lacks
   and the app still keeps, each to go into PearKit: MarkdownText `renderText` (the names in a message) and a
   MessageRow slot for link blocks and the fold of a long post (then `RoomMessage` and the app's `SelectionReply`
   copy go, and `MessageList` `actions="under"` draws every message); the Dialog's screen fit, `step`,
