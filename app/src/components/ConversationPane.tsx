@@ -16,6 +16,7 @@ import { useProposal } from '../proposals/registry';
 import { WIDE_CSS, WideRow } from '../proposals/WideRow';
 import { MessageLooksRow } from '../proposals/MessageLooksRow';
 import { LONG_DRAFT, TYPING_CSS, TypingField, useTyping } from '../proposals/TypingField';
+import { WriterField } from '../proposals/WriterField';
 import { useFixWord } from '../proposals/FixWord';
 import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
@@ -359,7 +360,10 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   // the proposal `typing` (while you write, the field takes the width and the dock steps aside; Guy's phone note
   // 2026-12-16T23-06-51): its five shapes are TypingField's; example 2 starts with a long message in the field
   const typingOption = proposal?.id === 'typing' ? proposal.option : 0;
-  const writing = useTyping() && !!typingOption;
+  // the proposal `writer` (Guy, 2026-12-17): the second round, footer bar (1-4) and panel (5-8), each mixing a version
+  // of the buttons, the mic, the wave cursor and the scroll fade; the "Always?" of a misheard word is on in it
+  const writerOption = proposal?.id === 'writer' ? proposal.option : 0;
+  const writing = useTyping() && (!!typingOption || !!writerOption);
   useEffect(() => {
     if (!typingOption || typeof document === 'undefined' || document.getElementById('rkc-typing-css')) return;
     const tag = document.createElement('style');
@@ -372,6 +376,15 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     if (typingExample === 2) changeDraft(LONG_DRAFT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typingExample]);
+  const writerExample = proposal?.id === 'writer' ? proposal.example : 0;
+  useEffect(() => {
+    if (writerExample === 1) changeDraft(`${LONG_DRAFT}\n\n${LONG_DRAFT}`);
+    if (writerExample === 3) {
+      changeDraft('Tell a mere the build is ready, and a mere can test it tonight');
+      spoken.current = true;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writerExample]);
   const speakOption = proposal?.id === 'speak' ? proposal.option : 1;
   const project = room?.name ?? '';
   const engine = useMemo(() => realEngine(project, proposal?.id === 'speak' ? proposal.example : 1), [project, proposal?.id, proposal?.example]);
@@ -392,7 +405,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   });
   // the proposal `fixword` (Guy, 2026-12-16 evening): a misheard word put right in the field itself, kept as a fix in
   // Settings › Dictation; its examples start with a dictated message holding a misheard word
-  const fixOption = proposal?.id === 'fixword' ? proposal.option : 0;
+  const fixOption = proposal?.id === 'fixword' ? proposal.option : writerOption ? 2 : 0;
   const fixword = useFixWord(fixOption, {
     field: composerRef,
     draft,
@@ -683,7 +696,25 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           {speak.field ? <View className="flex-row">{speak.field}</View> : null}
           {/* PearKit's Composer (AddMenu/USING.md): the field with the add button inside its right end, the Dock stack
               (Guy, 2026-12-16), then the mic (rKeyChat's live dictation, Dictate.tsx), then Send */}
-          {typingOption ? (
+          {writerOption ? (
+            <WriterField
+              option={writerOption}
+              value={draft}
+              onChangeText={changeDraft}
+              onSend={() => void send()}
+              sending={sending}
+              sendable={tray.length > 0}
+              disabled={!state.me?.human}
+              placeholder={`Message ${room.name}`}
+              replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
+              onCancelReply={() => setReply(null)}
+              addItems={standardAddItems({ files: () => pick(), media: () => pick('image/*,video/*') })}
+              addDisabled={!state.me?.human || !!closed}
+              talk={speak.live}
+              fix={{ chip: fixword.chip, at: fixword.chipAt ?? null, marks: fixword.callout }}
+              inputRef={composerRef as React.MutableRefObject<unknown>}
+            />
+          ) : typingOption ? (
             <TypingField
               option={typingOption}
               value={draft}

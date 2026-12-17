@@ -56,6 +56,10 @@ export interface FixWordSlots {
   beforeSend: () => void;
   /** Dictated words just went into the field (option 2 marks the fixed ones). Call before the draft changes. */
   spokenIn: (text: string, spoken?: Spoken) => void;
+  /** Option 2's offer as a small chip, for a field that places it itself (the proposal `writer`), and the place in the
+   *  text it is about. */
+  chip?: React.ReactNode;
+  chipAt?: number | null;
 }
 
 /** A word a kept rule changed in the field: where it is now, and what was heard. */
@@ -206,7 +210,7 @@ export function useFixWord(
   const inMark = caret == null ? null : marks.find((m) => caret >= m.start && caret <= m.end) ?? null;
   const editEnd = e ? e.start + e.inserted.length : -1;
   const want: Offer | null =
-    option !== 2 ? null : inMark ? { kind: 'revert', mark: inMark } : pair && spoken() && caret != null && caret >= (e?.start ?? 0) && caret <= editEnd ? { kind: 'always', ...pair } : null;
+    option !== 2 ? null : inMark ? { kind: 'revert', mark: inMark } : pair && spoken() && caret != null && caret >= (e?.start ?? 0) && caret <= editEnd ? { kind: 'always', ...pair, at: editEnd } : null;
   const wantKey = !want ? '' : want.kind === 'revert' ? `r${want.mark.start}:${want.mark.heard}` : `a${want.heard}=${want.meant}`;
   const [offer, setOffer] = useState<Offer | null>(null);
   const [leaving, setLeaving] = useState(0); // when the countdown began (0: not counting)
@@ -285,7 +289,14 @@ export function useFixWord(
       trailing: step ? <Pill label={label} icon={step === 'keep' ? 'check-solid' : 'pencil-solid'} faint={step === 'type'} onPress={press} keep={keep} testID="fixword-button" /> : null,
     };
   }
-  if (option === 2) return { ...blank, trailing: <Linger offer={offer} leaving={leaving} onAlways={always} onRevert={revert} keep={keep} />, callout: <Marks field={el()} marks={marks} draft={draft} /> };
+  if (option === 2)
+    return {
+      ...blank,
+      trailing: <Linger offer={offer} leaving={leaving} onAlways={always} onRevert={revert} keep={keep} />,
+      chip: <Linger inline offer={offer} leaving={leaving} onAlways={always} onRevert={revert} keep={keep} />,
+      chipAt: offer ? (offer.kind === 'revert' ? offer.mark.end : offer.at) : null,
+      callout: <Marks field={el()} marks={marks} draft={draft} />,
+    };
   if (option === 3) {
     return { ...blank, callout: step ? <Callout field={el()} at={armed ? (edit.current ? edit.current.start + edit.current.inserted.length : armed.end) : sel?.[1] ?? 0} label={label} faint={step === 'type'} onPress={press} /> : null };
   }
@@ -383,17 +394,43 @@ function Callout({ field, at, label, faint, onPress }: { field: Field; at: numbe
   );
 }
 
-type Offer = { kind: 'always'; heard: string; meant: string } | { kind: 'revert'; mark: Mark };
+type Offer = { kind: 'always'; heard: string; meant: string; at: number } | { kind: 'revert'; mark: Mark };
 
 const LINGER_CSS = `@keyframes rkc-fix-ring{from{stroke-dashoffset:0}to{stroke-dashoffset:44}}
 @keyframes rkc-fix-out{to{opacity:0;transform:translateY(6px) scale(.96)}}
 @keyframes rkc-fix-new{0%{background:${TEAL}55}100%{background:transparent}}`;
 
 /** Option 2's one pill over the mic: "Always? heard = meant" or "Revert", and the ring that runs out once you move away. */
-function Linger({ offer, leaving, onAlways, onRevert, keep }: { offer: Offer | null; leaving: number; onAlways: () => void; onRevert: () => void; keep: object }) {
+function Linger({ offer, leaving, onAlways, onRevert, keep, inline }: { offer: Offer | null; leaving: number; onAlways: () => void; onRevert: () => void; keep: object; inline?: boolean }) {
   if (!offer) return null;
   const revert = offer.kind === 'revert';
   const label = revert ? `Revert to “${offer.mark.heard}”` : `${offer.heard} = ${offer.meant}`;
+  if (inline) {
+    // inside the field: no glass of its own, a faint teal tint, the words at the field's own size
+    return (
+      <button
+        type="button"
+        key={leaving}
+        onMouseDown={(ev) => ev.preventDefault()}
+        onClick={revert ? onRevert : onAlways}
+        aria-label={revert ? label : `Always? ${label}`}
+        data-testid={revert ? 'fixword-revert' : 'fixword-always'}
+        style={{
+          position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 15, border: 0,
+          background: `${TEAL}1f`, color: '#d8f7f1', font: 'inherit', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer', maxWidth: '100%',
+          animation: leaving ? `rkc-fix-out .4s ${LINGER - 400}ms both` : 'rkc-glass-in .22s both', WebkitTapHighlightColor: 'transparent',
+        } as React.CSSProperties}
+      >
+        <style>{LINGER_CSS}</style>
+        <View pointerEvents="none">
+          <Icon name={(revert ? 'reply-solid' : 'check-solid') as never} size={13} color={TEAL} />
+        </View>
+        {revert ? null : <span style={{ opacity: 0.6 }}>Always?</span>}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        {leaving ? <Ring /> : null}
+      </button>
+    );
+  }
   return (
     <View style={{ width: 0, alignSelf: 'stretch', position: 'relative', marginLeft: -6 }}>
       <style>{LINGER_CSS}</style>
@@ -419,16 +456,20 @@ function Linger({ offer, leaving, onAlways, onRevert, keep }: { offer: Offer | n
         <Text variant="caption" weight="semibold" numberOfLines={1}>
           {label}
         </Text>
-        {leaving ? (
-          // the ring in the top corner: no number, it just runs out
-          <View pointerEvents="none" style={{ position: 'absolute', top: -5, right: -5, width: 16, height: 16 }}>
-            <svg width={16} height={16} viewBox="0 0 16 16" style={{ transform: 'rotate(-90deg)' }}>
-              <circle cx={8} cy={8} r={7} fill="rgba(20,20,22,.9)" />
-              <circle cx={8} cy={8} r={7} fill="none" stroke="#f2f2ee" strokeWidth={2} strokeDasharray={44} style={{ animation: `rkc-fix-ring ${LINGER - 400}ms linear both` }} />
-            </svg>
-          </View>
-        ) : null}
+        {leaving ? <Ring /> : null}
       </Pressable>
+    </View>
+  );
+}
+
+/** The ring in the offer's top corner: no number, it just runs out. */
+function Ring() {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: -5, right: -5, width: 16, height: 16 }}>
+      <svg width={16} height={16} viewBox="0 0 16 16" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx={8} cy={8} r={7} fill="rgba(20,20,22,.9)" />
+        <circle cx={8} cy={8} r={7} fill="none" stroke="#f2f2ee" strokeWidth={2} strokeDasharray={44} style={{ animation: `rkc-fix-ring ${LINGER - 400}ms linear both` }} />
+      </svg>
     </View>
   );
 }

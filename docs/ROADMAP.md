@@ -34,6 +34,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   rule stays). Next: try it on the phone, then make it the field's own (out of the proposal, into PearKit's Composer
   as a text-marks piece). The fixes kept per project (`glossary-projects.json`, today) are still applied by the daemon;
   nothing in the shell adds to them now.
+- **The writing field, round 2** (Guy, 2026-12-17, after `typing`: "I like either the footer bar or the panel, but
+  both still need changes"). His notes: the buttons just icons inside the field, no dark background behind them, no
+  second bar ("we're beginning to add too many layers"); Back becomes ⌄, which puts the keyboard down to read; the
+  field grows a line at a time to about half the remaining screen, then scrolls, always cut through half a line, the
+  words fading (an inner shadow) at the top and the bottom; the mic with no ring, red and breathing a little; while
+  dictating, a small live wave in front of the words in place of the cursor, with strong contrast between quiet and
+  loud, that spins away into the cursor on stop; the footer's middle holds "Always?" of a misheard word, and the panel
+  needs a place for it. Proposal `writer` (`app/src/proposals/WriterField.tsx`): 1-4 footer (One box, Floating,
+  Tucked, Status line), 5-8 panel (Top strip, At the word, Over the field, Ghost line), each mixing one version of the
+  buttons, the mic, the wave and the edges, so he picks piece by piece. Waiting for his picks; then into PearKit's
+  Composer.
 - **While you type: the field takes the width, the dock steps aside** (Guy's phone note 2026-12-16T23-06-51, in the
   real app: "this text field should span all the way across ... like in Claude Code, how it's actually part of the
   message blob ... a footer bar on the message bar ... so that the dock is no longer in the way ... there should be an

@@ -149,6 +149,28 @@ export const PROPOSALS: Proposal[] = [
     ],
   },
   {
+    id: 'writer',
+    title: 'The writing field, round 2',
+    asked: 'Guy, 2026-12-17: “I like either the footer bar or the panel, but both still need changes ... just the icons looking like they’re inside the text field ... a collapse the keyboard button ... the mic should just turn red and start breathing ... the waveform as a little signal that replaces the cursor ... an inner shadow at the top and the bottom ... max at something like 50% of the remaining screen”. Each option mixes one version of every piece: pick piece by piece.',
+    where: 'Any conversation: tap the field (and the mic)',
+    examples: [
+      { n: 1, title: 'A long message', task: 'Two long paragraphs: the field stops at half the screen, cut through half a line; scroll and watch the edges fade.' },
+      { n: 2, title: 'Talk', task: 'Tap the field, then the mic: watch the mic and the wave in front of the words; stop, and the wave becomes the cursor.' },
+      { n: 3, title: 'A misheard word', task: '“a mere” was heard twice: retype one as Amir, and see where “Always?” sits in this layout.' },
+      { n: 4, title: 'A short reply', task: 'Write two lines, put the keyboard down with ⌄, read, come back, send.' },
+    ],
+    options: [
+      { n: 1, name: 'Footer · One box', kind: 'familiar', from: 'Your footer bar, one layer', why: 'One glass box: the words, and under them ⌄ on the left, “Always?” in the middle, add · mic · Send on the right. Buttons: bare icons, Send a green dot. Mic: breathes. Wave: bars. Edges: fade out.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 2, name: 'Footer · Floating', kind: 'analogue', from: 'Claude Code’s prompt box', why: 'The footer is not a row: its buttons float over the bottom of the words, which scroll and fade under them. Buttons: all icons, Send a green arrow. Mic: moves with your voice. Wave: a scope line. Edges: inner shadow.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 3, name: 'Footer · Tucked', kind: 'creative', from: 'iMessage, Notes', why: '⌄ tucked into the top corner; the footer is add on the left, “Always?” in the middle, mic and Send on the right. Buttons: small icons with hairlines. Mic: a red glow that breathes. Wave: the cursor stretches. Edges: blur.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 4, name: 'Footer · Status line', kind: 'creative', from: 'A code editor’s status bar', why: 'A slimmer footer with a quiet status in its middle (words, Listening…), which “Always?” takes over when it comes. Buttons: big embossed icons, Send a green tile. Mic: fills with your voice. Wave: three dots. Edges: a long soft fade.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 5, name: 'Panel · Top strip', kind: 'familiar', from: 'Your panel', why: 'The column inside the field (⌄ on top, add · mic · Send at the bottom). “Always?” slides in as a strip above the words. Buttons: small icons with hairlines. Mic: moves with your voice. Wave: three dots. Edges: inner shadow.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 6, name: 'Panel · At the word', kind: 'analogue', from: 'A spell check’s suggestion', why: 'The column holds ⌄, mic, Send; add sits under the words. “Always?” hangs right at the word it is about. Buttons: all icons, Send a green arrow. Mic: a red glow that breathes. Wave: bars. Edges: a long soft fade.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 7, name: 'Panel · Over the field', kind: 'creative', from: 'iOS autocorrect’s bubble', why: 'Every button stacked at the column’s foot, by the thumb. “Always?” sits just over the field, by the column. Buttons: bare icons, Send a green dot. Mic: fills with your voice. Wave: a scope line. Edges: blur.', newPiece: 'WriterField (into PearKit Composer)' },
+      { n: 8, name: 'Panel · Ghost line', kind: 'creative', from: 'A code suggestion written after the text', why: 'The column as in 5. “Always?” is written in faintly after the last word, like the next line. Buttons: big embossed icons, Send a green tile. Mic: breathes. Wave: the cursor stretches. Edges: fade out.', newPiece: 'WriterField (into PearKit Composer)' },
+    ],
+  },
+  {
     id: 'typing',
     title: 'While you type',
     asked: 'Guy, phone note 2026-12-16T23-06-51: "this text field should span all the way across ... like in Claude Code, how it\'s actually part of the message blob ... a footer bar on the message bar ... so that the dock is no longer in the way ... and there should be an animation"',

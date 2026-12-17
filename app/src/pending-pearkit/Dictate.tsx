@@ -480,6 +480,8 @@ function Wave({ level }: { level: number }) {
 // ---- the five options ------------------------------------------------------------------------------------------
 
 export interface SpeakSlots {
+  /** The mic's state, for a field that draws its own mic (the proposal `writer`). */
+  live?: { listening: boolean; level: number; toggle: () => void };
   trailing?: ReactNode;
   send?: ReactNode;
   above?: ReactNode;
@@ -628,6 +630,7 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
   }
   // 1, Live words
   return {
+    live: { listening, level: d.level, toggle },
     trailing: <MicButton listening={listening} level={d.level} onPress={toggle} />,
     above: trouble,
   };
