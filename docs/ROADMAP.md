@@ -14,6 +14,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   marginalia: a hairline gutter). 2-5 left the code. To build: PearKit's MessageRow has an avatar column always, so the
   look is asked of PearKit (message to the PearKit session, 2026-12-16), not drawn in the app; when it is on PearKit
   develop, rKeyChat moves to that commit, turns it on for every conversation and deletes `proposals/WideRow.tsx`.
+  PearKit's answer the same evening: PR #64 (feat/name-line), not merged until Guy says; the API is `avatars="line"`
+  and `textScale={1.1}` on RoomList's MessageList (a person's name in `personColor`, never green).
 - **Fix a misheard word in the field itself** (Guy, 2026-12-16 evening: "The fix misheard words system is insane and
   I want none of it at all ... an old item in settings that let me change a word often heard incorrectly, names being a
   good example, and then setting a replacement for it ... highlight a word in the normal text field and then hit an
