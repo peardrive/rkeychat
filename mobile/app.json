@@ -2,7 +2,7 @@
   "expo": {
     "name": "rKeyChat",
     "slug": "rkeychat",
-    "version": "0.3.21",
+    "version": "0.3.22",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
         "NSCameraUsageDescription": "rKeyChat uses the camera to scan login codes and room invites.",
         "NSSpeechRecognitionUsageDescription": "rKeyChat writes down what you say into the message field. On this iPhone it is done on the device."
       },
-      "buildNumber": "18"
+      "buildNumber": "19"
     },
     "android": {
       "adaptiveIcon": {
@@ -28,7 +28,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.bitcoinaudible.rkeychat",
-      "versionCode": 18,
+      "versionCode": 19,
       "usesCleartextTraffic": true,
       "permissions": [
         "android.permission.RECORD_AUDIO",
