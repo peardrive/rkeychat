@@ -379,8 +379,9 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const speak = useSpeak(speakOption, {
     project,
     draft,
-    setDraft: (t) => {
+    setDraft: (t, sp) => {
       spoken.current = true;
+      fixword.spokenIn(t, sp);
       changeDraft(t);
     },
     sendText: (t) => {
@@ -395,12 +396,13 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const fixword = useFixWord(fixOption, {
     field: composerRef,
     draft,
+    setDraft: changeDraft,
     spoken: () => spoken.current,
     onSaved: (h, m) => toast({ title: `Kept: ${h} → ${m}`, duration: 1800 }),
   });
   const fixExample = proposal?.id === 'fixword' ? proposal.example : 0;
   useEffect(() => {
-    const said = fixExample === 1 ? 'Ask pair core to sync the files from the Mac' : fixExample === 2 ? 'Tell a mere the build is ready to test' : null;
+    const said = fixExample === 1 ? 'Ask pair core to sync the files from the Mac, then tell pair core to restart' : fixExample === 2 ? 'Tell a mere the build is ready, and a mere can test it tonight' : null;
     if (!said) return;
     changeDraft(said);
     spoken.current = true;
