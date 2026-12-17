@@ -7,6 +7,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Fix a misheard word in the field itself** (Guy, 2026-12-16 evening: "The fix misheard words system is insane and
+  I want none of it at all ... an old item in settings that let me change a word often heard incorrectly, names being a
+  good example, and then setting a replacement for it ... highlight a word in the normal text field and then hit an
+  option ... 'fix transcriber' ... no new text blocks or windows or modals at all"). Done on `projects`: the card that
+  showed the dictated words a second time (FixStrip) is deleted; Settings › Dictation is back (the switch, heard →
+  meant, Add, remove; the daemon's shared `/api/glossary`). Proposal `fixword` (`app/src/proposals/FixWord.tsx`):
+  1 Fix button, 2 Always?, 3 Callout, 4 Teach key, 5 By itself; each puts the word right by typing over it in the field.
+  Waiting for his pick. The fixes kept per project (`glossary-projects.json`, today) are still applied by the daemon;
+  nothing in the shell adds to them now.
 - **While you type: the field takes the width, the dock steps aside** (Guy's phone note 2026-12-16T23-06-51, in the
   real app: "this text field should span all the way across ... like in Claude Code, how it's actually part of the
   message blob ... a footer bar on the message bar ... so that the dock is no longer in the way ... there should be an

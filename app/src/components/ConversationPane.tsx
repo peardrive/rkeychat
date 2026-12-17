@@ -16,6 +16,7 @@ import { useProposal } from '../proposals/registry';
 import { WIDE_CSS, WideRow } from '../proposals/WideRow';
 import { MessageLooksRow } from '../proposals/MessageLooksRow';
 import { LONG_DRAFT, TYPING_CSS, TypingField, useTyping } from '../proposals/TypingField';
+import { useFixWord } from '../proposals/FixWord';
 import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
@@ -267,6 +268,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const send = async (given?: string) => {
     const text = given ?? draft;
     if (!topic || !convId || (!text.trim() && !tray.length)) return;
+    fixword.beforeSend();
     setSending(true);
     const body = reply?.quote ? `> ${reply.quote.replace(/\n/g, '\n> ')}\n\n${text}` : text;
     const re = reply ? [reply.id] : undefined;
@@ -387,6 +389,23 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     },
     engine,
   });
+  // the proposal `fixword` (Guy, 2026-12-16 evening): a misheard word put right in the field itself, kept as a fix in
+  // Settings › Dictation; its examples start with a dictated message holding a misheard word
+  const fixOption = proposal?.id === 'fixword' ? proposal.option : 0;
+  const fixword = useFixWord(fixOption, {
+    field: composerRef,
+    draft,
+    spoken: () => spoken.current,
+    onSaved: (h, m) => toast({ title: `Kept: ${h} → ${m}`, duration: 1800 }),
+  });
+  const fixExample = proposal?.id === 'fixword' ? proposal.example : 0;
+  useEffect(() => {
+    const said = fixExample === 1 ? 'Ask pair core to sync the files from the Mac' : fixExample === 2 ? 'Tell a mere the build is ready to test' : null;
+    if (!said) return;
+    changeDraft(said);
+    spoken.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixExample]);
   // the glass page: the dock already holds the bottom of the page, so the field sits right on it
   const composerStyle = glass ? { paddingBottom: 2 } : phone ? ({ paddingBottom: keyboard ? 4 : `calc(8px + ${SAFE_BOTTOM})` } as never) : { paddingBottom: 10 };
   // The glass bar is absolute inside a box of its own height, so it reads as a pinned bar under the safe area.
@@ -703,8 +722,10 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             }
             trailing={
               <>
-                {speak.trailing}
+                {fixword.trailing}
+                {fixword.mic ?? speak.trailing}
                 {speak.send}
+                {fixword.callout}
               </>
             }
             // the field sits on the page, not on a band of its own: one height with the mic and Send (44), dark glass

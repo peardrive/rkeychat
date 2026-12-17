@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { DownloadsSetting } from './DownloadsSetting';
+import { DictationSetting } from './DictationSetting';
 import { View } from 'react-native';
 import { getApi } from '../api';
 import { SAFE_TOP } from '../hooks';
@@ -181,6 +182,7 @@ export function SettingsPage({ phone, onBack, dock, bare }: { phone: boolean; on
       </SettingsBlock>
 
       <DownloadsSetting />
+      <DictationSetting />
 
       <SettingsBlock icon="folder" title="Project folders" description="where each organization's projects live on this computer">
         <ProjectFolders orgs={orgNames(orderedRooms(state))} canHost={canHost} />

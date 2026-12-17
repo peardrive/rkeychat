@@ -15,7 +15,8 @@
  *
  * Five ways to hold the mic, the proposal `speak` (proposals/registry.ts): `useSpeak(option)` hands the glass
  * composer its pieces (the mic beside the field, a mic in place of Send, the words above, a record bar in place of
- * the field), and every option has the same fixes strip once the words are in.
+ * the field). A misheard word is fixed in the field itself (Guy, 2026-12-16 evening: no window of the words a second
+ * time); the fixes it learns are listed in Settings › Dictation.
  */
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
@@ -30,11 +31,9 @@ import { MOCK } from '../api';
  * project), this is the page's copy for marking the words as they come in. The dev page keeps them here only.
  */
 const fixes = new Map<string, Map<string, string>>();
-const fixesOf = (project: string) => {
-  let m = fixes.get(project);
-  if (!m) fixes.set(project, (m = new Map([['pair core', 'pearcore']])));
-  return m;
-};
+/** The shared list (Settings › Dictation): on the dev page the page's own, seeded with one fix. */
+const shared = new Map<string, string>([['pair core', 'pearcore']]);
+const fixesOf = (project: string) => fixes.get(project) ?? shared;
 /** Fetch a project's fixes from the daemon (the shared ones and the project's own). */
 export async function loadFixes(project: string): Promise<void> {
   if (MOCK) return;
@@ -49,10 +48,41 @@ export async function loadFixes(project: string): Promise<void> {
 }
 /** The words a recognizer should listen for: every fix's meaning, and the project's name. */
 export const hintWords = (project: string) => [...new Set([project, ...fixesOf(project).values()].filter(Boolean))];
-export function teachFix(project: string, heard: string, meant: string) {
-  fixesOf(project).set(heard.toLowerCase().trim(), meant.trim());
-  if (!MOCK) void fetch('/api/glossary/learn', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pairs: [[heard, meant]], project }) }).catch(() => {});
+
+/**
+ * The shared list of fixes, heard → meant (Settings › Dictation, as the old page had it: "Like autocorrect for your
+ * voice"). The daemon keeps it (GET/POST /api/glossary); the dev page keeps it here.
+ */
+export async function listFixes(): Promise<[string, string][]> {
+  if (!MOCK) {
+    try {
+      const res = await fetch('/api/glossary');
+      if (res.ok) {
+        const g = (await res.json()) as Record<string, string>;
+        shared.clear();
+        Object.entries(g).forEach(([k, v]) => shared.set(k, String(v)));
+      }
+    } catch {
+      /* offline: the last list */
+    }
+  }
+  return [...shared.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
+/** Keep a fix (heard → meant) in the shared list, or take it out with `meant` null. */
+export async function saveFix(heard: string, meant: string | null): Promise<void> {
+  const k = heard.trim().toLowerCase();
+  if (!k) return;
+  if (meant == null) shared.delete(k);
+  else if (meant.trim()) shared.set(k, meant.trim());
+  else return;
+  fixes.forEach((m) => (meant == null ? m.delete(k) : m.set(k, meant.trim())));
+  if (!MOCK) {
+    await fetch('/api/glossary', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(meant == null ? { from: k, remove: true } : { from: k, to: meant.trim() }) });
+  }
+}
+/** Taught from the field: the same shared list. */
+export const teachFix = (heard: string, meant: string) => saveFix(heard, meant);
+
 export interface Piece { text: string; fixed?: string }
 /** The words, with every known fix put in (whole words only, any case); each fixed phrase is one piece. */
 export function applyFixes(project: string, text: string): Piece[] {
@@ -416,68 +446,6 @@ function Card({ children, className, testID }: { children: ReactNode; className?
   );
 }
 
-/** The words, each fixed one underlined; a tap picks a word (a second tap on the next one stretches it), Fix teaches. */
-function FixStrip({ pieces, project, onFixed, onClose }: { pieces: Piece[]; project: string; onFixed: (pieces: Piece[]) => void; onClose: () => void }) {
-  const [sel, setSel] = useState<[number, number] | null>(null);
-  const [meant, setMeant] = useState('');
-  const picked = sel ? pieces.slice(sel[0], sel[1] + 1).map((p) => p.fixed ?? p.text).join(' ').replace(/[.,!?;:]+$/, '') : '';
-  const tap = (i: number) => {
-    if (sel && i === sel[1] + 1 && i - sel[0] < 3) return setSel([sel[0], i]);
-    if (sel && i >= sel[0] && i <= sel[1]) return setSel(null);
-    setSel([i, i]);
-    setMeant('');
-  };
-  const save = () => {
-    if (!sel || !meant.trim()) return;
-    teachFix(project, picked, meant);
-    const next = [...pieces.slice(0, sel[0]), { text: meant.trim(), fixed: picked }, ...pieces.slice(sel[1] + 1)];
-    setSel(null);
-    setMeant('');
-    onFixed(next);
-  };
-  return (
-    <Card testID="speak-fixes">
-      <View className="flex-row items-center gap-2 pb-1">
-        <Icon name={'pencil-solid' as never} size={12} tone="subtle" />
-        <Text variant="micro" tone="subtle" className="flex-1">Tap a misheard word</Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done fixing" testID="speak-fixes-done" hitSlop={8}>
-          <Icon name={'x-solid' as never} size={12} tone="subtle" />
-        </Pressable>
-      </View>
-      <View className="flex-row flex-wrap" style={{ rowGap: 4, columnGap: 4 }}>
-        {pieces.map((p, i) => {
-          const on = !!sel && i >= sel[0] && i <= sel[1];
-          return (
-            <Pressable key={i} onPress={() => tap(i)} accessibilityRole="button" accessibilityLabel={p.fixed ? `${p.text}, fixed from ${p.fixed}` : p.text} testID={`speak-word-${i}`} className={cn('rounded-md px-1', on ? 'bg-primary/30' : '')}>
-              <Text variant="body" tone="foreground" style={p.fixed ? ({ textDecorationLine: 'underline', textDecorationColor: 'rgb(var(--pk-primary))', textDecorationThickness: 2, textUnderlineOffset: 3 } as object) : undefined}>
-                {p.text}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {sel ? (
-        <View className="mt-2 flex-row items-center gap-2">
-          <Text variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: 110 }}>“{picked}” →</Text>
-          <TextInput
-            value={meant}
-            onChangeText={setMeant}
-            onSubmitEditing={save}
-            autoFocus
-            placeholder="what you said"
-            testID="speak-fix-input"
-            className="min-w-0 flex-1 rounded-full bg-overlay/[0.08] px-3 text-foreground"
-            style={{ height: 34, fontSize: 16, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) } as object}
-          />
-          <Pressable onPress={save} accessibilityRole="button" accessibilityLabel="Keep this fix" testID="speak-fix-save" className="h-[34px] items-center justify-center rounded-full bg-primary px-3">
-            <Text variant="caption" weight="semibold" tone="primary-foreground">Fix</Text>
-          </Pressable>
-        </View>
-      ) : null}
-    </Card>
-  );
-}
-
 /** What the mic says when it cannot write: the gold clock of a computer away, and Try again. */
 function Trouble({ words, onRetry, onClose }: { words: string; onRetry: () => void; onClose: () => void }) {
   return (
@@ -523,7 +491,6 @@ export interface SpeakSlots {
 export function useSpeak(option: number, { project, draft, setDraft, sendText, engine }: { project: string; draft: string; setDraft: (t: string) => void; sendText: (t: string) => void; engine: Engine }): SpeakSlots {
   // the field as it was when listening began: the words are added to it, live
   const base = useRef('');
-  const [fixing, setFixing] = useState<Piece[] | null>(null);
   const [review, setReview] = useState<Piece[] | null>(null); // the dictaphone's words after Stop
   const [locked, setLocked] = useState(false);
   const live = option === 1 || option === 2 || option === 3;
@@ -531,15 +498,13 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
   const d = useDictation(engine, project, (p) => {
     if (option === 5) return setReview(p);
     if (option !== 4) put(joinPieces(p));
-    if (option !== 4) setFixing(p);
-    else setReview(p);
+    if (option === 4) setReview(p);
   });
   useEffect(() => {
     if (live && d.state === 'listening' && d.pieces.length) put(d.text);
   }, [d.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const begin = () => {
     base.current = draft;
-    setFixing(null);
     setReview(null);
     d.start();
   };
@@ -573,17 +538,6 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
     },
   };
 
-  const fixes = fixing && !listening ? (
-    <FixStrip
-      pieces={fixing}
-      project={project}
-      onClose={() => setFixing(null)}
-      onFixed={(p) => {
-        setFixing(p);
-        put(joinPieces(p));
-      }}
-    />
-  ) : null;
   const trouble = d.state === 'error' && d.error ? <Trouble words={d.error} onRetry={begin} onClose={d.cancel} /> : null;
 
   if (option === 2) {
@@ -598,14 +552,14 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
             <Text variant="caption" tone="subtle" className="flex-1 text-right">{locked ? 'Kept listening · tap stop' : 'Let go to place · slide up to keep'}</Text>
             {!locked ? <Icon name={'chevron-up' as never} size={14} tone="subtle" /> : null}
           </Card>
-        ) : fixes),
+        ) : null),
     };
   }
   if (option === 3) {
     const empty = !draft.trim();
     return {
       send: listening || (empty && d.state !== 'writing') ? <MicButton listening={listening} level={d.level} onPress={toggle} testID="speak-mic" /> : undefined,
-      above: trouble ?? fixes,
+      above: trouble,
     };
   }
   if (option === 4) {
@@ -626,13 +580,13 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
                 <Pressable onPress={() => setReview(null)} accessibilityRole="button" accessibilityLabel="Throw away" testID="speak-caption-drop" className="h-9 w-9 items-center justify-center rounded-full bg-overlay/10">
                   <Icon name={'x-solid' as never} size={14} tone="icon-strong" />
                 </Pressable>
-                <Pressable onPress={() => { put(joinPieces(review)); setFixing(review); setReview(null); }} accessibilityRole="button" accessibilityLabel="Put in the field" testID="speak-caption-ok" className="h-9 w-9 items-center justify-center rounded-full bg-primary">
+                <Pressable onPress={() => { put(joinPieces(review)); setReview(null); }} accessibilityRole="button" accessibilityLabel="Put in the field" testID="speak-caption-ok" className="h-9 w-9 items-center justify-center rounded-full bg-primary">
                   <Icon name={'check-solid' as never} size={16} tone="primary-foreground" />
                 </Pressable>
               </View>
             ) : null}
           </Card>
-        ) : fixes),
+        ) : null),
     };
   }
   if (option === 5) {
@@ -642,7 +596,7 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
         <Card testID="speak-dictaphone-words">
           <Text variant="body" tone="foreground">{joinPieces(words)}{listening ? ' …' : ''}</Text>
         </Card>
-      ) : fixes),
+      ) : null),
       field: listening ? (
         <View className="rkc-glass-dark flex-1 flex-row items-center gap-2.5 rounded-[22px] px-4" style={{ height: COMPOSER_H }} testID="speak-recordbar">
           <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: '#FF453A' }} />
@@ -651,7 +605,7 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
         </View>
       ) : review ? (
         <View className="flex-1 flex-row items-center justify-end gap-2" style={{ height: COMPOSER_H }}>
-          <Pressable onPress={() => { put(joinPieces(review)); setFixing(review); setReview(null); }} accessibilityRole="button" accessibilityLabel="Edit the words" testID="speak-dictaphone-edit" className="rkc-gbtn h-[44px] flex-row items-center gap-1.5 rounded-full bg-overlay/[0.06] px-4">
+          <Pressable onPress={() => { put(joinPieces(review)); setReview(null); }} accessibilityRole="button" accessibilityLabel="Edit the words" testID="speak-dictaphone-edit" className="rkc-gbtn h-[44px] flex-row items-center gap-1.5 rounded-full bg-overlay/[0.06] px-4">
             <Icon name={'pencil-solid' as never} size={14} tone="icon-strong" />
             <Text variant="caption" weight="semibold">Edit</Text>
           </Pressable>
@@ -668,6 +622,6 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
   // 1, Live words
   return {
     trailing: <MicButton listening={listening} level={d.level} onPress={toggle} />,
-    above: trouble ?? fixes,
+    above: trouble,
   };
 }
