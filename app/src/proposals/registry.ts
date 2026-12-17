@@ -178,11 +178,7 @@ export const PROPOSALS: Proposal[] = [
       { n: 3, title: 'Mine among theirs', task: 'Find your own messages at a glance, then press and hold one to reply.' },
     ],
     options: [
-      { n: 1, name: 'Name line', kind: 'familiar', from: 'Your description', why: 'A name line over each run (the mark and the name), no avatar column; the bubble from the left edge, yours to the right.', newPiece: 'WideRow' },
-      { n: 2, name: 'Inline', kind: 'analogue', from: 'IRC, a terminal', why: 'The name is the first word; nothing above or beside the words. Yours on a faint band of the brand\'s colour.', newPiece: 'WideRow' },
-      { n: 3, name: 'Stripe', kind: 'creative', from: 'A ledger, email quoting', why: 'No bubble: a thin stripe of the author\'s colour down the edge of a run; yours on the right.', newPiece: 'WideRow' },
-      { n: 4, name: 'Wash', kind: 'creative', from: 'A highlighter on paper', why: 'Each run a full-bleed band washed in its author\'s colour, the name a tag in its corner. No margins at all.', newPiece: 'WideRow' },
-      { n: 5, name: 'Margin', kind: 'creative', from: 'A book\'s marginalia', why: 'A hairline gutter holds the author\'s mark once a run and a thin line down it; the words take the rest.', newPiece: 'WideRow' },
+      { n: 1, name: 'Name line', kind: 'familiar', from: 'Your description', why: 'Picked. A name line over each run (the mark and the name), no avatar column; the bubble from the left edge, yours to the right. Coming as a PearKit look.', newPiece: 'WideRow (to PearKit MessageRow)' },
     ],
   },
   {
