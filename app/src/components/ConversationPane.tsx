@@ -363,6 +363,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   // the proposal `writer` (Guy, 2026-12-17): the second round, footer bar (1-4) and panel (5-8), each mixing a version
   // of the buttons, the mic, the wave cursor and the scroll fade; the "Always?" of a misheard word is on in it
   const writerOption = proposal?.id === 'writer' ? proposal.option : 0;
+  const [composerH, setComposerH] = useState(0);
   const writing = useTyping() && (!!typingOption || !!writerOption);
   useEffect(() => {
     if (!typingOption || typeof document === 'undefined' || document.getElementById('rkc-typing-css')) return;
@@ -635,6 +636,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                 </View>
               ) : undefined
             }
+            footer={writerOption ? <View style={{ height: composerH }} /> : undefined}
             onReachTop={thread.hasOlder ? loadOlder : undefined}
             loadingOlder={thread.loadingOlder}
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
@@ -648,7 +650,13 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           <NoticeStrip icon="alert-circle" title={closedNotice(closed, state.me?.human)} />
         </View>
       ) : tab === 'chat' ? (
-        <View className="gap-1 px-3" style={composerStyle}>
+        // the writing field of the proposal `writer` lies over the conversation, which runs on behind its rounded corners
+        // (Guy, 2026-12-17: "the text field should just look like it's resting over top of everything")
+        <View
+          className="gap-1 px-3"
+          style={writerOption ? ({ ...composerStyle, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 } as never) : composerStyle}
+          onLayout={writerOption ? (e) => setComposerH(Math.ceil(e.nativeEvent.layout.height)) : undefined}
+        >
           {/* someone knocking at this conversation: let them in here (Invitations.tsx, KnockCard) */}
           <KnocksAt topic={topic} conv={convId ?? 'main'} />
           {/* nobody answers here: why, and the one thing to do about it */}
