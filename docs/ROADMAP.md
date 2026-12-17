@@ -52,7 +52,10 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   that is always there (the last line sits just above it); a grab bar on top to drag the field taller, up to the top of
   the screen, or shorter (a double tap gives it back its own height); a drag on the words scrolls the words, never the
   page; the field lies over the conversation at 88% glass, the conversation running on behind its rounded corners;
-  "Always?" small over "heard = meant" in the footer's middle. Still to do:
+  "Always?" small over "heard = meant" in the footer's middle. The wave: the bars (Guy: "I like the very first one ...
+  except that it seems way too staccato"), now eased (up quickly, down to silence in about half a second), each bar
+  swaying slowly; it waits a little ahead of where the words will end and glides there, and the words write in up to
+  it. Still to do:
   1. On his phone in the real app, to play with (his word: "build it in the official GUI version on my phone ...
      and then we can push a new version"). The proposal bar shows only on the dev page today.
   2. The add menu keeps the keyboard up: PearKit's AddLayer is a Modal that takes the focus (the field gets it back

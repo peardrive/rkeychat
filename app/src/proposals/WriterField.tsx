@@ -52,7 +52,7 @@ export const WRITER_LOOKS: Record<number, Look> = {
   1: { shape: 'footer', layout: 1, buttons: 1, mic: 1, wave: 1, fade: 1 },
   2: { shape: 'footer', layout: 2, buttons: 2, mic: 2, wave: 2, fade: 2 },
   3: { shape: 'footer', layout: 3, buttons: 3, mic: 3, wave: 3, fade: 4 },
-  4: { shape: 'footer', layout: 4, buttons: 4, mic: 4, wave: 4, fade: 3 },
+  4: { shape: 'footer', layout: 4, buttons: 4, mic: 4, wave: 1, fade: 3 },
   5: { shape: 'panel', layout: 1, buttons: 3, mic: 2, wave: 4, fade: 2 },
   6: { shape: 'panel', layout: 2, buttons: 2, mic: 3, wave: 1, fade: 3 },
   7: { shape: 'panel', layout: 3, buttons: 1, mic: 4, wave: 2, fade: 4 },
@@ -72,6 +72,8 @@ const TIDY_TOP = 14;
 const TIDY_FADE = 14;
 const TIDY_GAP = 18;
 const TIDY_ADD = 36;
+/** How far in front of the last word the wave sits (Guy: "a little bit further ahead of the text"). */
+const WAVE_AHEAD = 9;
 
 /** The buttons: the icon's size, the press area, and how Send looks. */
 const BTN = {
@@ -122,13 +124,13 @@ function useHalfScreen() {
 }
 
 /** Where character `i` of the field is, inside the field (its own scroll taken off). */
-function spot(t: HTMLTextAreaElement, i: number) {
+function spot(t: HTMLTextAreaElement, i: number, text = t.value) {
   const cs = getComputedStyle(t);
   const m = document.createElement('div');
   for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'boxSizing', 'whiteSpace', 'wordWrap', 'overflowWrap'] as const)
     (m.style as unknown as Record<string, string>)[k] = cs[k];
   m.style.cssText += `;position:absolute;visibility:hidden;top:0;left:-9999px;white-space:pre-wrap;word-wrap:break-word;width:${t.clientWidth}px`;
-  m.textContent = t.value.slice(0, i);
+  m.textContent = text.slice(0, i);
   const mark = document.createElement('span');
   mark.textContent = '​';
   m.appendChild(mark);
@@ -148,6 +150,31 @@ export function WriterField(p: WriterFieldProps) {
   const active = focused || addOpen;
   useEffect(() => setTyping(active), [active]);
   useEffect(() => () => setTyping(false), []);
+
+  // Words that come in by voice are written in, a few letters a frame, not dropped in all at once (Guy, 2026-12-17:
+  // "the text should write in smoothly"). Only while listening, and only when the new words follow the old ones.
+  const [shown, setShown] = useState(value);
+  const shownRef = useRef(value);
+  useEffect(() => {
+    if (!listening || !value.startsWith(shownRef.current)) {
+      shownRef.current = value;
+      setShown(value);
+      return;
+    }
+    let f = 0;
+    const step = () => {
+      const have = shownRef.current;
+      if (have.length >= value.length) return;
+      const left = value.length - have.length;
+      const next = value.slice(0, have.length + Math.max(1, Math.ceil(left / 10)));
+      shownRef.current = next;
+      setShown(next);
+      f = requestAnimationFrame(step);
+    };
+    f = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(f);
+  }, [value, listening]);
+  const text = listening ? shown : value;
 
   // the wave in front of the words: there while listening, and for its spin away after
   const [waveOut, setWaveOut] = useState(false);
@@ -207,7 +234,7 @@ export function WriterField(p: WriterFieldProps) {
     el.style.transition = tr;
     el.scrollTop = keep;
     setH(tidy && userH != null ? Math.max(shortest, Math.min(userH, tallest())) : Math.max(minH, Math.min(content, room)));
-  }, [value, room, minH, active, p.option, padBottom, userH]);
+  }, [value, shown, room, minH, active, p.option, padBottom, userH]);
   useEffect(() => setUserH(null), [p.option]);
   // while words come in by voice, the field follows them down
   useLayoutEffect(() => {
@@ -327,7 +354,8 @@ export function WriterField(p: WriterFieldProps) {
     const wantChip = chip && look.shape === 'panel' && look.layout === 2 && at != null;
     const next = wantChip ? spot(el, Math.min(at!, value.length)) : null;
     setChipPos((o) => (JSON.stringify(o) === JSON.stringify(next) ? o : next));
-    const e = waving || ghost ? spot(el, value.length) : null;
+    // the wave waits where the words will end, and the words write in up to it: it is always ahead of them
+    const e = waving || ghost ? spot(el, value.length, value) : null;
     setEndPos((o) => (JSON.stringify(o) === JSON.stringify(e) ? o : e));
   });
 
@@ -351,8 +379,11 @@ export function WriterField(p: WriterFieldProps) {
             ta.current = el;
             p.inputRef.current = el;
           }}
-          value={value}
-          onChange={(e) => onChangeText(e.target.value)}
+          value={text}
+          onChange={(e) => {
+            shownRef.current = e.target.value;
+            onChangeText(e.target.value);
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onScroll={readEdge}
@@ -385,7 +416,7 @@ export function WriterField(p: WriterFieldProps) {
       ) : null}
       {waving && endPos ? (
         // at the end of the words (kept inside the field's width at the end of a full line)
-        <Wave variant={look.wave} level={p.talk?.level ?? 0} out={!listening} x={Math.min(endPos.x, endPos.w - 32)} y={endPos.y} />
+        <Wave variant={look.wave} level={p.talk?.level ?? 0} out={!listening} x={Math.min(endPos.x + WAVE_AHEAD, endPos.w - 30)} y={endPos.y} />
       ) : null}
       {ghost && endPos ? (
         // 8: the chip is the next line of the text, like a suggestion written after it
@@ -576,16 +607,28 @@ function Wave({ variant, level, out, x, y }: { variant: number; level: number; o
     f = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(f);
   }, [out]);
-  const v = loud(level);
+  // The voice's level, eased: it rises quickly and falls slowly, to silence in about half a second (Guy: "it shouldn't
+  // just jump straight from like max to nothing ... drop to silence in maybe half a second"), so it reads as a live wave.
   const t = performance.now() / 1000;
+  const eased = useRef({ v: 0, at: t });
+  {
+    const e = eased.current;
+    const dt = Math.min(0.1, Math.max(0, t - e.at));
+    const target = loud(level);
+    const tau = target > e.v ? 0.07 : 0.16;
+    e.v += (target - e.v) * (1 - Math.exp(-dt / tau));
+    e.at = t;
+  }
+  const v = eased.current.v;
   const fg = (a: number) => `rgba(242,242,238,${a})`;
   let inner: React.ReactNode;
   let w = 24;
   if (variant === 1) {
+    // five bars, each swaying slowly on its own around the voice's level: fluid, never a flicker
     const shape = [0.5, 0.85, 1, 0.8, 0.55];
     w = shape.length * 5;
     inner = shape.map((s, i) => (
-      <span key={i} style={{ width: 3, borderRadius: 2, height: 3 + v * 22 * s * (0.7 + 0.3 * Math.abs(Math.sin(t * (7 + i * 1.7) + i))), background: fg(0.35 + 0.65 * v), transition: 'height 60ms linear' }} />
+      <span key={i} style={{ width: 3, borderRadius: 2, height: 3 + v * 24 * s * (0.72 + 0.28 * Math.sin(t * (2.6 + i * 0.7) + i * 1.3)), background: fg(0.4 + 0.6 * v) }} />
     ));
   } else if (variant === 2) {
     w = 30;
@@ -618,7 +661,9 @@ function Wave({ variant, level, out, x, y }: { variant: number; level: number; o
       aria-hidden
       data-testid="writer-wave"
       style={{
-        position: 'absolute', left: x + 1, top: y + LINE / 2 - 12, height: 24, width: w, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2,
+        position: 'absolute', left: x + 1, top: y + LINE / 2 - 12, height: 24, width: w,
+        // it glides after the words instead of jumping with each one
+        transition: `left .26s ${GLASS_EASE}, top .26s ${GLASS_EASE}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2,
         pointerEvents: 'none', zIndex: 2, transformOrigin: '2px 12px',
         animation: out ? `rkc-wv-out${variant} .55s ${GLASS_EASE} both` : `rkc-wv-in .35s ${GLASS_GEL} both`,
       }}
