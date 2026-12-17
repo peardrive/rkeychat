@@ -101,11 +101,11 @@ export const PROPOSALS: Proposal[] = [
     where: 'A conversation\'s field: the mic',
     examples: [
       { n: 1, title: 'Say a message', task: 'Press the mic, say a sentence, put it in the field and send.' },
-      { n: 2, title: 'Fix a word', task: '"pair core" heard: tap it, write pearcore. Every later "pair core" in this project is fixed.' },
+      { n: 2, title: 'A known fix', task: '"pair core" is heard and arrives as pearcore: a fix kept in Settings › Dictation.' },
       { n: 3, title: 'The computer is asleep', task: 'The words are written on the MacBook, which is asleep: what the mic says.' },
     ],
     options: [
-      { n: 1, name: 'Live words', kind: 'familiar', from: 'Your old rKeyChat mic (Parakeet on the computer)', why: 'Tap, talk, tap. The words stream into the field as you speak; a fixed word is underlined, a tap teaches a new fix.', newPiece: 'DictateButton' },
+      { n: 1, name: 'Live words', kind: 'familiar', from: 'Your old rKeyChat mic (Parakeet on the computer)', why: 'Tap, talk, tap. The words stream into the field as you speak; a known fix is put in as the words arrive.', newPiece: 'DictateButton' },
       { n: 2, name: 'Hold to talk', kind: 'analogue', from: 'WhatsApp voice notes, a walkie-talkie', why: 'Hold the mic and talk; let go and the words are in the field. Slide up to keep it listening.', newPiece: 'DictateButton' },
       { n: 3, name: 'Mic or Send', kind: 'familiar', from: 'iMessage, ChatGPT', why: 'An empty field shows a big glass mic where Send is; once there are words it becomes Send.', newPiece: 'DictateButton' },
       { n: 4, name: 'Captions', kind: 'creative', from: 'Film subtitles', why: 'While you talk the words run as a caption over the conversation; ✓ drops them in the field.', newPiece: 'DictateButton' },
@@ -128,6 +128,24 @@ export const PROPOSALS: Proposal[] = [
       { n: 3, name: 'Script', kind: 'creative', from: 'A screenplay', why: 'The name centred above its lines in small capitals; the lines full width; yours set in from the left.' },
       { n: 4, name: 'Tabs', kind: 'creative', from: 'The app\'s own folder tabs', why: 'Each run a full-width glass card with its author on a tab sticking up from its top edge.' },
       { n: 5, name: 'Ribbons', kind: 'creative', from: 'A ledger with coloured ribbons', why: 'Full width, no bubble: a thin stripe of the author\'s colour down the left edge, the name at the start of the first line.' },
+    ],
+  },
+  {
+    id: 'fixword',
+    title: 'Fix a misheard word',
+    asked: 'Guy, 2026-12-16 evening: "highlight a word in the normal text field and then hit an option ... that says fix transcriber ... and it saves a rule to replace it with something else. But there should be no new text blocks or windows or modals at all"',
+    where: 'Any conversation: the message field (the list is Settings › Dictation)',
+    examples: [
+      { n: 1, title: 'A word', task: '"pair core" was heard: make it pearcore, and keep the fix.' },
+      { n: 2, title: 'A name', task: '"a mere" was heard for Amir: make it Amir, and keep the fix.' },
+      { n: 3, title: 'The list', task: 'Settings › Dictation: the fixes kept, remove one, add one by hand.' },
+    ],
+    options: [
+      { n: 1, name: 'Fix button', kind: 'familiar', from: 'Your description', why: 'Select the word: "Fix transcriber" appears beside the mic. Press it, type the right word over it, press the tick (or just send).' },
+      { n: 2, name: 'Always?', kind: 'analogue', from: 'iOS autocorrect', why: 'Nothing to press first: retype a word the mic wrote and "Always pearcore?" appears beside the mic; one press keeps it.' },
+      { n: 3, name: 'Callout', kind: 'creative', from: 'The phone\'s own edit menu; a right click', why: 'Select the word (or right-click it on a computer): a small "Fix transcriber" sits just over it. Then type over it.' },
+      { n: 4, name: 'Teach key', kind: 'creative', from: 'A highlighter pen', why: 'Select the word: the mic turns into a pencil. Press it, type the right word, press the tick.' },
+      { n: 5, name: 'By itself', kind: 'creative', from: 'A keyboard that learns your words', why: 'No button at all: a word the mic wrote that you retyped is learned when the message is sent.' },
     ],
   },
   {
