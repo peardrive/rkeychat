@@ -15,9 +15,20 @@
  *    through half a line, and the words fade out at the top and the bottom where there is more to see.
  *
  * Drawn on the page (the dev page is a web page) like TypingField; the pick is built in PearKit's Composer.
+ *
+ * Option 4 is the pick, made again from Guy's notes of 2026-12-17 ("I think the closest thing is number four, except for
+ * the separation, the spacing, and where that bottom bar stops ... and the size of the add media button"):
+ *  - the buttons never move: the footer is there at rest too, and the words always run the field's whole width;
+ *  - more room between the buttons, the add button as tall as the mic and as bright, and twice as wide (it is a wide icon);
+ *  - the words go behind the footer: a short fade, then the plain glass the buttons sit on, always there; the last line
+ *    sits just above it, and only words scrolled down pass under it;
+ *  - a grab bar on the top: drag the field taller (up to the top of the screen) or shorter; a double tap gives it back
+ *    its own height;
+ *  - a drag on the words always scrolls the words, never the page, with the keyboard up or down;
+ *  - the field lies over the conversation, which runs on behind its rounded corners (ConversationPane).
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AddFanIcon, AddStack, Icon, type standardAddItems } from '../kit';
+import { AddFanIcon, AddStack, Icon, ResizeHandle, type standardAddItems } from '../kit';
 import { GLASS_EASE, GLASS_GEL } from '../pending-pearkit/glass';
 import { setTyping } from './TypingField';
 
@@ -54,6 +65,13 @@ export const PIECES = {
   wave: { 1: 'Bars', 2: 'A scope line', 3: 'The cursor stretches', 4: 'Three dots' },
   fade: { 1: 'Fade out', 2: 'Inner shadow', 3: 'A long soft fade', 4: 'Blur' },
 } as const;
+
+/** 4, the pick: the footer's height, the grab bar's strip, the fade above the footer, the room between buttons, the add icon. */
+const TIDY_FOOT = 48;
+const TIDY_TOP = 14;
+const TIDY_FADE = 14;
+const TIDY_GAP = 18;
+const TIDY_ADD = 36;
 
 /** The buttons: the icon's size, the press area, and how Send looks. */
 const BTN = {
@@ -148,11 +166,21 @@ export function WriterField(p: WriterFieldProps) {
   // ---- the height: a line at a time, up to half the visible screen, cut through half a line, then it scrolls ----
   const ta = useRef<HTMLTextAreaElement | null>(null);
   const half = useHalfScreen();
-  const footerH = look.shape === 'footer' && active ? (look.layout === 4 ? 36 : b.box + 4) : 0;
-  const floating = look.shape === 'footer' && look.layout === 2 && active; // the footer over the words' last part
+  // 4, the pick: the footer always there, the words going behind it, the grab bar on top
+  const tidy = look.shape === 'footer' && look.layout === 4;
+  const footerH = tidy ? TIDY_FOOT : look.shape === 'footer' && active ? b.box + 4 : 0;
+  const floating = look.shape === 'footer' && ((look.layout === 2 && active) || tidy); // the footer over the words' last part
   const ghost = look.shape === 'panel' && look.layout === 4 && !!p.fix?.chip && !listening;
-  const padBottom = (floating ? footerH : 0) + (ghost ? LINE + 10 : 0);
-  const room = Math.max(3.5 * LINE, (Math.floor((half - 24 - (floating ? 0 : footerH)) / LINE) + 0.5) * LINE) + padBottom;
+  const padTop = tidy ? TIDY_TOP : 0;
+  const padBottom = (floating ? footerH : 0) + (tidy ? TIDY_FADE : 0) + (ghost ? LINE + 10 : 0);
+  const room = tidy
+    ? Math.max(1.5 * LINE, (Math.floor((half - 24 - footerH - TIDY_FADE - TIDY_TOP) / LINE) + 0.5) * LINE) + padTop + padBottom
+    : Math.max(3.5 * LINE, (Math.floor((half - 24 - (floating ? 0 : footerH)) / LINE) + 0.5) * LINE) + padBottom;
+  // the height the grab bar was dragged to (null: the field's own height, a line at a time)
+  const [userH, setUserH] = useState<number | null>(null);
+  const dragFrom = useRef(0);
+  const tallest = () => (window.visualViewport?.height ?? window.innerHeight) - 110;
+  const shortest = padTop + LINE + padBottom;
   const colH = 4 * b.box + 3 * 4; // the panel's column
   const minH = look.shape === 'panel' && active ? colH - 16 : LINE;
   const [h, setH] = useState(LINE);
@@ -178,8 +206,9 @@ export function WriterField(p: WriterFieldProps) {
     void el.offsetHeight;
     el.style.transition = tr;
     el.scrollTop = keep;
-    setH(Math.max(minH, Math.min(content, room)));
-  }, [value, room, minH, active, p.option, padBottom]);
+    setH(tidy && userH != null ? Math.max(shortest, Math.min(userH, tallest())) : Math.max(minH, Math.min(content, room)));
+  }, [value, room, minH, active, p.option, padBottom, userH]);
+  useEffect(() => setUserH(null), [p.option]);
   // while words come in by voice, the field follows them down
   useLayoutEffect(() => {
     const el = ta.current;
@@ -190,6 +219,33 @@ export function WriterField(p: WriterFieldProps) {
     }
     readEdge();
   });
+
+  // A drag that starts on the field moves the words, never the page behind (Guy: "if I'm scrolling or moving in this
+  // text field, it should just be moving the text, whether the cursor's active or whatever"). Where the words cannot go
+  // any further, the drag is stopped instead of handed on to the page.
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let y0 = 0;
+    const start = (e: TouchEvent) => (y0 = e.touches[0]?.clientY ?? 0);
+    const move = (e: TouchEvent) => {
+      const t = ta.current;
+      if (!t || e.touches.length !== 1) return;
+      const dy = (e.touches[0]?.clientY ?? 0) - y0;
+      const max = t.scrollHeight - t.clientHeight;
+      const onWords = t.contains(e.target as Node);
+      if (!onWords || max <= 1 || (dy > 0 && t.scrollTop <= 0) || (dy < 0 && t.scrollTop >= max - 1)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+    };
+  }, []);
 
   const can = (!!value.trim() || !!p.sendable) && !p.sending && !disabled;
   const send = () => {
@@ -203,10 +259,30 @@ export function WriterField(p: WriterFieldProps) {
       {child}
     </button>
   );
-  const down = bare('Put the keyboard down', 'writer-down', () => ta.current?.blur(), <Icon name={'chevron-down' as never} size={b.icon + 2} tone="icon-strong" emboss={look.buttons === 4} />);
+  const down = bare('Put the keyboard down', 'writer-down', () => ta.current?.blur(), <span style={{ display: 'flex', opacity: tidy && !focused ? 0.3 : 1, transition: 'opacity .2s' }}><Icon name={'chevron-down' as never} size={b.icon + 2} tone="icon-strong" emboss={look.buttons === 4} /></span>);
+  // the add button: a tap opens it at once and the field stays the one being written in (the keyboard is not taken away)
+  const hadFocus = useRef(false);
+  const onAddOpen = (o: boolean) => {
+    if (o) hadFocus.current = document.activeElement === ta.current;
+    else if (hadFocus.current) ta.current?.focus();
+    setAddOpen(o);
+  };
+  const addW = tidy ? Math.round(TIDY_ADD * 1.5) : b.box;
   const add = (
-    <div style={{ width: b.box, height: b.box, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }} data-testid="writer-add">
-      <AddStack size="sm" icon={<AddFanIcon size={b.icon + 1} />} accessibilityLabel="Add to the message" disabled={p.addDisabled} items={p.addItems} onOpenChange={setAddOpen} />
+    <div
+      style={{ width: addW, height: b.box, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none', ...(tidy ? { overflow: 'visible' } : {}) }}
+      data-testid="writer-add"
+      onMouseDownCapture={(e) => e.preventDefault()}
+    >
+      <AddStack
+        size="sm"
+        icon={<AddFanIcon size={tidy ? TIDY_ADD : b.icon + 1} tone={tidy ? 'icon-strong' : undefined} />}
+        accessibilityLabel="Add to the message"
+        disabled={p.addDisabled}
+        items={p.addItems}
+        onOpenChange={onAddOpen}
+        style={tidy ? ({ width: addW, height: b.box, alignItems: 'center', justifyContent: 'center' } as never) : undefined}
+      />
     </div>
   );
   const mic = bare(listening ? 'Stop listening' : 'Talk', 'writer-mic', () => p.talk?.toggle(), <Mic variant={look.mic} listening={listening} level={p.talk?.level ?? 0} size={b.icon} emboss={look.buttons === 4} />);
@@ -260,8 +336,11 @@ export function WriterField(p: WriterFieldProps) {
   const topF = edge.top ? F : 0;
   const botF = floating ? footerH + 14 : edge.bottom ? F : 0;
   const soft = look.fade === 3 ? 'rgba(0,0,0,.4)' : 'rgba(0,0,0,0)';
-  const mask =
-    look.fade === 1 || look.fade === 3
+  // 4: always there, never appearing: the words fade in under the grab bar, and fade out just above the buttons' glass
+  const tidyMask = `linear-gradient(to bottom, transparent 2px, #000 ${TIDY_TOP + 4}px, #000 calc(100% - ${footerH + TIDY_FADE}px), rgba(0,0,0,.35) calc(100% - ${footerH + 5}px), transparent calc(100% - ${footerH}px))`;
+  const mask = tidy
+    ? tidyMask
+    : look.fade === 1 || look.fade === 3
       ? `linear-gradient(to bottom, transparent 0, ${topF ? soft : '#000'} ${topF * 0.45}px, #000 ${topF}px, #000 calc(100% - ${botF}px), ${botF ? soft : '#000'} calc(100% - ${botF * 0.45}px), ${botF ? 'transparent' : '#000'} 100%)`
       : undefined;
   const words = (
@@ -291,13 +370,14 @@ export function WriterField(p: WriterFieldProps) {
           style={{
             display: 'block', width: '100%', boxSizing: 'border-box', resize: 'none', border: 0, outline: 'none', background: 'transparent',
             color: 'var(--color-foreground, #f2f2ee)', font: 'inherit', fontSize: FONT, lineHeight: `${LINE}px`, fontWeight: 500,
-            height: h, overflowY: 'auto', scrollbarWidth: 'none', padding: `0 ${look.shape === 'footer' && look.layout === 3 && active ? b.box : 0}px ${padBottom}px 0`, margin: 0,
+            height: h, overflowY: 'auto', scrollbarWidth: 'none', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
+            padding: `${padTop}px ${look.shape === 'footer' && look.layout === 3 && active ? b.box : 0}px ${padBottom}px 0`, margin: 0,
             caretColor: waving ? 'transparent' : undefined, transition: `height .26s ${GLASS_EASE}`,
           } as React.CSSProperties}
         />
       </div>
       {/* 2 inner shadow, 4 blur: laid over the words' edges */}
-      {look.fade === 2 || look.fade === 4 ? (
+      {!tidy && (look.fade === 2 || look.fade === 4) ? (
         <>
           <Edge at="top" size={topF ? F + 4 : 0} blur={look.fade === 4} />
           <Edge at="bottom" size={botF ? botF + 4 : 0} blur={look.fade === 4} />
@@ -335,17 +415,19 @@ export function WriterField(p: WriterFieldProps) {
       {listening ? 'Listening…' : value.trim() ? `${value.trim().split(/\s+/).length} words` : ''}
     </span>
   ) : null;
-  const middle = <div key="m" style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: look.layout === 4 ? 'flex-start' : 'center', padding: '0 4px', ...(chip ? {} : {}) }}>{inMiddle ? chip : status}</div>;
+  const middle = <div key="m" style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: look.layout === 4 ? 'flex-start' : 'center', padding: tidy ? '0 6px 0 8px' : '0 4px' }}>{inMiddle ? chip : status}</div>;
 
   // One tree for rest and writing, so the field is never made again (it would lose the keyboard): the words always in
   // the same place, what is around them shown or not.
-  const footer = look.shape === 'footer' && active;
+  const footer = look.shape === 'footer' && (active || tidy);
   const panel = look.shape === 'panel' && active;
   const foot = !footer
     ? null
     : look.layout === 3
       ? [<div key="a" style={pop(0)}>{add}</div>, middle, <div key="t" style={pop(1)}>{row([mic, sendBtn])}</div>]
-      : [<div key="d" style={pop(0)}>{down}</div>, middle, <div key="t" style={pop(1)}>{tools}</div>];
+      : tidy
+        ? [<div key="d" style={{ width: 30, display: 'flex', justifyContent: 'center' }}>{down}</div>, middle, <div key="t" style={{ display: 'flex', alignItems: 'center', gap: TIDY_GAP }}>{add}{mic}{sendBtn}</div>]
+        : [<div key="d" style={pop(0)}>{down}</div>, middle, <div key="t" style={pop(1)}>{tools}</div>];
   const col = !panel
     ? null
     : look.layout === 2
@@ -353,21 +435,40 @@ export function WriterField(p: WriterFieldProps) {
       : look.layout === 3
         ? [null, down, add, mic, sendBtn]
         : [down, null, add, mic, sendBtn];
+  const grab = tidy ? (
+    <div
+      data-testid="writer-grab"
+      onMouseDownCapture={(e) => e.preventDefault()}
+      style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', width: 140, zIndex: 3 }}
+    >
+      <ResizeHandle
+        orientation="horizontal"
+        thickness={TIDY_TOP + 6}
+        barLength={36}
+        accessibilityLabel="Make the field taller or shorter"
+        onResizeStart={() => (dragFrom.current = ta.current?.offsetHeight ?? h)}
+        onResize={(d) => setUserH(Math.max(shortest, Math.min(dragFrom.current - d, tallest())))}
+        onReset={() => setUserH(null)}
+        onStep={(dir) => setUserH(Math.max(shortest, Math.min((userH ?? h) - dir * LINE, tallest())))}
+      />
+    </div>
+  ) : null;
   const body = (
     <div style={{ position: 'relative' }}>
+      {grab}
       {footer && look.layout === 3 ? <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 2, ...pop(0) }}>{down}</div> : null}
       {panel && look.layout === 1 && chip && !listening ? <div style={{ padding: '8px 10px 0', animation: `rkc-wr-strip .3s ${GLASS_EASE} both` }}>{chip}</div> : null}
       <div style={{ display: 'flex', alignItems: panel ? 'stretch' : 'flex-end', gap: 2 }}>
         <div
           style={{
             flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
-            padding: footer ? `8px 10px ${floating ? 0 : 2}px 10px` : panel ? '10px 4px 10px 10px' : `${(b.box - LINE) / 2}px 0 ${(b.box - LINE) / 2}px 10px`,
+            padding: tidy ? '0 12px 0 14px' : footer ? `8px 10px ${floating ? 0 : 2}px 10px` : panel ? '10px 4px 10px 10px' : `${(b.box - LINE) / 2}px 0 ${(b.box - LINE) / 2}px 10px`,
           }}
         >
           {words}
           {panel && look.layout === 2 ? <div style={{ marginTop: 2, marginLeft: -8, ...pop(1) }}>{add}</div> : null}
         </div>
-        {!active ? tools : null}
+        {!active && !tidy ? tools : null}
         {panel ? (
           <div data-testid="writer-column" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '4px 2px 4px 0', minHeight: colH }}>
             {col!.map((x, i) => (x ? <div key={i} style={pop(col!.length - i)}>{x}</div> : <div key={i} style={{ flex: 1 }} />))}
@@ -379,7 +480,7 @@ export function WriterField(p: WriterFieldProps) {
           data-testid="writer-footer"
           style={{
             display: 'flex', alignItems: 'center', height: footerH, ...(floating ? { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2 } : {}),
-            ...(look.layout === 4 ? { padding: '0 2px', transform: 'scale(.92)', transformOrigin: 'bottom' } : {}),
+            ...(tidy ? { padding: '0 8px 4px 4px' } : {}),
           }}
         >
           {foot}
@@ -389,7 +490,7 @@ export function WriterField(p: WriterFieldProps) {
   );
 
   return (
-    <div data-testid={`writer-${p.option}`} style={{ position: 'relative', margin: active ? '0 -8px' : 0, transition: `margin .4s ${GLASS_EASE}` }}>
+    <div data-testid={`writer-${p.option}`} style={{ position: 'relative', margin: active || tidy ? '0 -8px' : 0, transition: `margin .4s ${GLASS_EASE}` }}>
       <style>{WRITER_CSS}</style>
       {reply}
       {chipOver ? <div className="rkc-glass-dark" style={{ position: 'absolute', right: 6, bottom: '100%', marginBottom: 6, zIndex: 4, borderRadius: 15 }}>{chip}</div> : null}
@@ -399,7 +500,7 @@ export function WriterField(p: WriterFieldProps) {
           <span aria-hidden style={{ position: 'absolute', left: Math.min(Math.max(14, chipPos.x - Math.max(0, Math.min(chipPos.x - 70, chipPos.w - 200)) + 2), 186), top: '100%', width: 0, height: 0, borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderTop: '6px solid rgba(45,212,191,.35)' }} />
         </div>
       ) : null}
-      <div className="rkc-field-glass" style={{ position: 'relative', borderRadius: active ? 24 : 22, transition: `border-radius .4s ${GLASS_EASE}` }}>
+      <div ref={box} className={tidy ? 'rkc-field-glass rkc-writer-glass' : 'rkc-field-glass'} style={{ position: 'relative', borderRadius: active || tidy ? 24 : 22, transition: `border-radius .4s ${GLASS_EASE}` }}>
         {body}
       </div>
     </div>
@@ -532,6 +633,7 @@ const WRITER_CSS = `
   -webkit-tap-highlight-color:transparent;border-radius:999px;transition:transform .15s,opacity .15s,background .15s}
 .rkc-bare:active{transform:scale(.86);opacity:.75}
 .rkc-bare:disabled{cursor:default}
+html .rkc-field-glass.rkc-writer-glass{background-color:rgba(9,10,9,.88)!important}
 @keyframes rkc-wr-pop{from{opacity:0;transform:translateY(8px) scale(.7)}to{opacity:1;transform:none}}
 @keyframes rkc-wr-strip{from{opacity:0;max-height:0}to{opacity:1;max-height:48px}}
 @keyframes rkc-mic-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}

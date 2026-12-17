@@ -43,8 +43,24 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   loud, that spins away into the cursor on stop; the footer's middle holds "Always?" of a misheard word, and the panel
   needs a place for it. Proposal `writer` (`app/src/proposals/WriterField.tsx`): 1-4 footer (One box, Floating,
   Tucked, Status line), 5-8 panel (Top strip, At the word, Over the field, Ghost line), each mixing one version of the
-  buttons, the mic, the wave and the edges, so he picks piece by piece. Waiting for his picks; then into PearKit's
-  Composer.
+  buttons, the mic, the wave and the edges, so he picks piece by piece.
+  **Picked: 4, the footer** (Guy's notes 2026-12-17T14-19-26 and 14-32-24: "I want the footer just because ... those
+  buttons basically stay where they are"; "I think the closest thing is number four, except for the separation, the
+  spacing, and where that bottom bar stops ... and the size of the add media button"). Made again the same day as
+  option 4: the footer there at rest too and the words always the field's whole width; more room between the buttons;
+  the add button as tall as the mic, as bright, and twice as wide; the words go behind the footer through a short fade
+  that is always there (the last line sits just above it); a grab bar on top to drag the field taller, up to the top of
+  the screen, or shorter (a double tap gives it back its own height); a drag on the words scrolls the words, never the
+  page; the field lies over the conversation at 88% glass, the conversation running on behind its rounded corners;
+  "Always?" small over "heard = meant" in the footer's middle. Still to do:
+  1. On his phone in the real app, to play with (his word: "build it in the official GUI version on my phone ...
+     and then we can push a new version"). The proposal bar shows only on the dev page today.
+  2. The add menu keeps the keyboard up: PearKit's AddLayer is a Modal that takes the focus (the field gets it back
+     when the menu closes). To ask PearKit.
+  3. One universal piece in PearKit (Guy: "one universal component ... that I can place anywhere in anything"): the
+     field, the footer, the grab bar, lying over what is behind it.
+  4. Later: a picture or file put right in the middle of the words (Guy: "I want to make it so that we can actually
+     add media right in the middle of text ... put that on the roadmap").
 - **While you type: the field takes the width, the dock steps aside** (Guy's phone note 2026-12-16T23-06-51, in the
   real app: "this text field should span all the way across ... like in Claude Code, how it's actually part of the
   message blob ... a footer bar on the message bar ... so that the dock is no longer in the way ... there should be an

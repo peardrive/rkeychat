@@ -416,17 +416,26 @@ function Linger({ offer, leaving, onAlways, onRevert, keep, inline }: { offer: O
         aria-label={revert ? label : `Always? ${label}`}
         data-testid={revert ? 'fixword-revert' : 'fixword-always'}
         style={{
-          position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 15, border: 0,
-          background: `${TEAL}1f`, color: '#d8f7f1', font: 'inherit', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer', maxWidth: '100%',
+          position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 5, height: revert ? 30 : 36, padding: '0 12px', borderRadius: revert ? 15 : 12, border: 0,
+          background: `${TEAL}1f`, color: '#d8f7f1', font: 'inherit', fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer', maxWidth: '100%',
           animation: leaving ? `rkc-fix-out .4s ${LINGER - 400}ms both` : 'rkc-glass-in .22s both', WebkitTapHighlightColor: 'transparent',
         } as React.CSSProperties}
       >
         <style>{LINGER_CSS}</style>
-        <View pointerEvents="none">
-          <Icon name={(revert ? 'reply-solid' : 'check-solid') as never} size={13} color={TEAL} />
-        </View>
-        {revert ? null : <span style={{ opacity: 0.6 }}>Always?</span>}
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        {/* Revert carries its icon; Always? sits small over "heard = meant", so the pair has the footer's narrow middle */}
+        {revert ? (
+          <>
+            <View pointerEvents="none">
+              <Icon name="reply-solid" size={13} color={TEAL} />
+            </View>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+          </>
+        ) : (
+          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, lineHeight: '15px' }}>
+            <span style={{ color: TEAL, fontSize: 11, lineHeight: '13px' }}>Always?</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{label}</span>
+          </span>
+        )}
         {leaving ? <Ring /> : null}
       </button>
     );
