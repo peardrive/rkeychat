@@ -56,8 +56,10 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   except that it seems way too staccato"), now eased (up quickly, down to silence in about half a second), each bar
   swaying slowly; it waits a little ahead of where the words will end and glides there, and the words write in up to
   it. Still to do:
-  1. On his phone in the real app, to play with (his word: "build it in the official GUI version on my phone ...
-     and then we can push a new version"). The proposal bar shows only on the dev page today.
+  1. On his phone in the real app (his word: "build it in the official GUI version on my phone ... and then we can
+     push a new version"). Done the same day: option 4 is the real field everywhere (Guy: "yes lets do option 4 as
+     the real field"), staged as `app/src/pending-pearkit/WriterField.tsx`; the proposals about the older field
+     (typing, speak, fixword) still show PearKit's Composer.
   2. The add menu keeps the keyboard up: PearKit's AddLayer is a Modal that takes the focus (the field gets it back
      when the menu closes). To ask PearKit.
   3. One universal piece in PearKit (Guy: "one universal component ... that I can place anywhere in anything"): the

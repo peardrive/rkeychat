@@ -29,8 +29,8 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AddFanIcon, AddStack, Icon, ResizeHandle, type standardAddItems } from '../kit';
-import { GLASS_EASE, GLASS_GEL } from '../pending-pearkit/glass';
-import { setTyping } from './TypingField';
+import { GLASS_EASE, GLASS_GEL } from './glass';
+import { setTyping } from '../proposals/TypingField';
 
 type AddItem = ReturnType<typeof standardAddItems>[number];
 
@@ -511,6 +511,8 @@ export function WriterField(p: WriterFieldProps) {
           data-testid="writer-footer"
           style={{
             display: 'flex', alignItems: 'center', height: footerH, ...(floating ? { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2 } : {}),
+            // over the words: a tap between the buttons reaches the field below (the buttons and the chip take their own)
+            ...(floating ? { pointerEvents: 'none' } : {}),
             ...(tidy ? { padding: '0 8px 4px 4px' } : {}),
           }}
         >
@@ -678,6 +680,7 @@ const WRITER_CSS = `
   -webkit-tap-highlight-color:transparent;border-radius:999px;transition:transform .15s,opacity .15s,background .15s}
 .rkc-bare:active{transform:scale(.86);opacity:.75}
 .rkc-bare:disabled{cursor:default}
+[data-testid="writer-footer"] button,[data-testid="writer-footer"] [role="button"],[data-testid="writer-add"]{pointer-events:auto}
 html .rkc-field-glass.rkc-writer-glass{background-color:rgba(9,10,9,.88)!important}
 @keyframes rkc-wr-pop{from{opacity:0;transform:translateY(8px) scale(.7)}to{opacity:1;transform:none}}
 @keyframes rkc-wr-strip{from{opacity:0;max-height:0}to{opacity:1;max-height:48px}}
