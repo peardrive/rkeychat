@@ -9,11 +9,13 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
-import { glassDockSpace } from '../pending-pearkit/GlassDock';
+import { glassDockBottom, glassDockSpace } from '../pending-pearkit/GlassDock';
+import { GLASS_EASE } from '../pending-pearkit/glass';
 import { loadFixes, realEngine, useSpeak } from '../pending-pearkit/Dictate';
 import { useProposal } from '../proposals/registry';
 import { WIDE_CSS, WideRow } from '../proposals/WideRow';
 import { MessageLooksRow } from '../proposals/MessageLooksRow';
+import { LONG_DRAFT, TYPING_CSS, TypingField, useTyping } from '../proposals/TypingField';
 import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
@@ -241,10 +243,18 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     input.type = 'file';
     input.multiple = true;
     if (accept) input.accept = accept;
+    // in the page while it is open: the phone app's web view (WKWebView) opens no picker for an input that is not in
+    // the page, and can drop the answer of one that is not held (Guy's phone note 2026-12-16T23-06-51: "Photos and
+    // video", then nothing)
+    input.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    const done = () => input.remove();
     input.onchange = () => {
       const files = [...(input.files ?? [])];
       if (files.length) setTray((t) => [...t, ...files]);
+      done();
     };
+    input.addEventListener('cancel', done);
     // the picker opens as the add stack closes: on an iPhone it waits for the stack to be gone (PearKit's
     // whenModalsSettled), or iOS drops it; on a page (the web, the phone app's web view) it opens in the press itself,
     // which a browser asks of a file picker
@@ -344,6 +354,22 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     tag.textContent = WIDE_CSS;
     document.head.appendChild(tag);
   }, [wide]);
+  // the proposal `typing` (while you write, the field takes the width and the dock steps aside; Guy's phone note
+  // 2026-12-16T23-06-51): its five shapes are TypingField's; example 2 starts with a long message in the field
+  const typingOption = proposal?.id === 'typing' ? proposal.option : 0;
+  const writing = useTyping() && !!typingOption;
+  useEffect(() => {
+    if (!typingOption || typeof document === 'undefined' || document.getElementById('rkc-typing-css')) return;
+    const tag = document.createElement('style');
+    tag.id = 'rkc-typing-css';
+    tag.textContent = TYPING_CSS;
+    document.head.appendChild(tag);
+  }, [typingOption]);
+  const typingExample = proposal?.id === 'typing' ? proposal.example : 0;
+  useEffect(() => {
+    if (typingExample === 2) changeDraft(LONG_DRAFT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typingExample]);
   const speakOption = proposal?.id === 'speak' ? proposal.option : 1;
   const project = room?.name ?? '';
   const engine = useMemo(() => realEngine(project, proposal?.id === 'speak' ? proposal.example : 1), [project, proposal?.id, proposal?.example]);
@@ -636,6 +662,25 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           {speak.field ? <View className="flex-row">{speak.field}</View> : null}
           {/* PearKit's Composer (AddMenu/USING.md): the field with the add button inside its right end, the Dock stack
               (Guy, 2026-12-16), then the mic (rKeyChat's live dictation, Dictate.tsx), then Send */}
+          {typingOption ? (
+            <TypingField
+              option={typingOption}
+              value={draft}
+              onChangeText={changeDraft}
+              onSend={() => void send()}
+              sending={sending}
+              sendable={tray.length > 0}
+              disabled={!state.me?.human}
+              placeholder={`Message ${room.name}`}
+              replyTo={reply ? { name: reply.name, text: reply.quote ? `“${reply.quote}”` : reply.text } : null}
+              onCancelReply={() => setReply(null)}
+              addItems={standardAddItems({ files: () => pick(), media: () => pick('image/*,video/*') })}
+              addDisabled={!state.me?.human || !!closed}
+              mic={speak.trailing}
+              onBack={onBack}
+              inputRef={composerRef as React.MutableRefObject<unknown>}
+            />
+          ) : (
           <Composer
             ref={composerRef}
             value={draft}
@@ -671,6 +716,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             // a long message: ten lines, then it scrolls inside the field (Guy's note 2026-12-16T17-43-59)
             maxLines={10}
           />
+          )}
         </View>
       ) : null}
       </View>
@@ -699,7 +745,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           </View>
         </View>
         {/* the dock stays while typing (Guy, 2026-12-16), so the page always ends where the dock begins */}
-        <View className="min-h-0 flex-1" style={{ paddingBottom: glassDockSpace(keyboard) as never }}>
+        <View className="min-h-0 flex-1" style={{ paddingBottom: (writing ? glassDockBottom(keyboard) : glassDockSpace(keyboard)) as never, transition: `padding-bottom .42s ${GLASS_EASE}` } as never}>
           {body}
         </View>
         {overlays}

@@ -131,6 +131,25 @@ export const PROPOSALS: Proposal[] = [
     ],
   },
   {
+    id: 'typing',
+    title: 'While you type',
+    asked: 'Guy, phone note 2026-12-16T23-06-51: "this text field should span all the way across ... like in Claude Code, how it\'s actually part of the message blob ... a footer bar on the message bar ... so that the dock is no longer in the way ... and there should be an animation"',
+    where: 'Any conversation: tap the field',
+    examples: [
+      { n: 1, title: 'A quick reply', task: 'Tap the field, write a line, send it.' },
+      { n: 2, title: 'A long message', task: 'A long message is already in the field: read all of it, then send.' },
+      { n: 3, title: 'A picture and words', task: 'While writing, add a picture with the add button, then send both.' },
+      { n: 4, title: 'Leave mid-sentence', task: 'Write half a sentence, then go back to Chats and return: it waits.' },
+    ],
+    options: [
+      { n: 1, name: 'Footer bar', kind: 'familiar', from: 'Your description, Claude Code', why: 'One glass box: the words take its whole width, a footer under them holds Back on the left, add, the mic and Send on the right. The dock slides away.', newPiece: 'TypingField (into PearKit Composer)' },
+      { n: 2, name: 'Toolbar', kind: 'analogue', from: 'iOS Notes and Mail', why: 'The field is all words; a flat strip on top of the keyboard holds Back and the tools, edge to edge.', newPiece: 'TypingField (into PearKit Composer)' },
+      { n: 3, name: 'Hotbar', kind: 'creative', from: 'A game\'s hotbar under its chat line', why: 'The dock keeps its shape: the circle is Back, its three tabs turn into add, the mic and Send. The field takes the width above it.', newPiece: 'TypingField (into PearKit Composer)' },
+      { n: 4, name: 'Notepad', kind: 'creative', from: 'A notepad pulled up over the table', why: 'The field opens into a tall sheet with room to read it all; the conversation dims behind; the handle or a tap outside puts it down.', newPiece: 'TypingField (into PearKit Composer)' },
+      { n: 5, name: 'Panel', kind: 'creative', from: 'A lift\'s button panel', why: 'The buttons stand in a column at the right of the field, Send at the bottom; the field grows as tall as the column.', newPiece: 'TypingField (into PearKit Composer)' },
+    ],
+  },
+  {
     id: 'wide',
     title: 'More words on the screen',
     asked: 'Guy, 2026-12-16: "how to get the text as wide as possible in the view ... without losing who\'s in the conversation and which agents are talking and which chats are mine ... how should we make the style and aesthetic continue to be in line with everything else"',

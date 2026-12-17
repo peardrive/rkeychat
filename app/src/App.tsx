@@ -24,6 +24,7 @@ import { removalDone, type RemoveMode } from './store/removing';
 import { ProjectPane } from './components/ProjectPane';
 import { ProposalBar, setProposalNavigator } from './proposals/ProposalBar';
 import { DesktopShell } from './proposals/DesktopShell';
+import { useTyping } from './proposals/TypingField';
 import { SettingsPage } from './components/SettingsPage';
 import { SetupFlow } from './components/SetupFlow';
 import { setDebugWhere } from './debugNotes';
@@ -96,6 +97,7 @@ function Shell() {
   useGlassPage(glass, glass ? (skin ?? 1) : null);
   useGlassPress(glass);
   const keyboard = useKeyboardOpen();
+  const typingNow = useTyping();
   const composerRef = useRef<TextInputRef>(null);
 
   const setDock = useCallback((p: DockPage) => {
@@ -376,6 +378,8 @@ function Shell() {
             backIcon={<Icon name="chevron-left" size={30} tone="icon-strong" emboss />}
             // it stays while the keyboard is up, just over it (Guy, 2026-12-16: "the dock needs to be there")
             bottom={glassDockBottom(keyboard)}
+            // the proposal `typing`: the dock steps aside while the field is written in
+            hidden={typingNow && overlay.kind === 'conversation'}
           />
           <DebugSyncBubble phone />
           {/* over the dock; in a conversation under its header, so the field and what sits over it stay in sight */}

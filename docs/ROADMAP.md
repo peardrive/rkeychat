@@ -7,6 +7,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **While you type: the field takes the width, the dock steps aside** (Guy's phone note 2026-12-16T23-06-51, in the
+  real app: "this text field should span all the way across ... like in Claude Code, how it's actually part of the
+  message blob ... a footer bar on the message bar ... so that the dock is no longer in the way ... there should be an
+  animation"; "the media plus icon right now is ... absolutely tiny ... too far to the right ... map basically the
+  microphone"). Today the field, add, mic and Send sit over the dock while typing. Proposal `typing` on the dev page
+  (`?proposal=typing`, `app/src/proposals/TypingField.tsx`): 1 Footer bar (his description), 2 Toolbar (iOS Notes),
+  3 Hotbar (the dock's shape, tabs swapped for the tools), 4 Notepad (a tall sheet), 5 Panel (a column of buttons);
+  in each the add button is the mic's size. Waiting for his pick; the pick goes into PearKit's Composer.
+  The same note: "Photos and video" opened nothing in the phone app. Fix on `projects` (the picker's input is put in
+  the page while open, which WKWebView needs); proven only by the next phone install.
 - **The glass dock: Back and the three tabs at the bottom; liquid glass; everything a little bigger** (Guy,
   2026-12-16, on the phone: "the navigation at the top, after you click on a conversation, is really clunky and far
   away, because the main dock is at the bottom ... keep the dock right there ... one circle button, and it's the back
