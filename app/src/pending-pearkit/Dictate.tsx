@@ -107,7 +107,9 @@ export function applyFixes(project: string, text: string): Piece[] {
   }
   return out;
 }
-const joinPieces = (p: Piece[]) => p.map((x) => x.text).join(' ');
+export const joinPieces = (p: Piece[]) => p.map((x) => x.text).join(' ');
+/** Dictated words as they went into the field: where they start in it, and the pieces (a fixed one says so). */
+export interface Spoken { at: number; pieces: Piece[] }
 
 // ---- the engine ------------------------------------------------------------------------------------------------
 
@@ -488,20 +490,25 @@ export interface SpeakSlots {
  * The composer's pieces for option `option` (1 Live words, 2 Hold to talk, 3 Mic or Send, 4 Captions, 5 Dictaphone).
  * `draft` and `setDraft` are the field's; `sendText` sends words straight away (the dictaphone's Send).
  */
-export function useSpeak(option: number, { project, draft, setDraft, sendText, engine }: { project: string; draft: string; setDraft: (t: string) => void; sendText: (t: string) => void; engine: Engine }): SpeakSlots {
+export function useSpeak(option: number, { project, draft, setDraft, sendText, engine }: { project: string; draft: string; setDraft: (t: string, spoken?: Spoken) => void; sendText: (t: string) => void; engine: Engine }): SpeakSlots {
   // the field as it was when listening began: the words are added to it, live
   const base = useRef('');
   const [review, setReview] = useState<Piece[] | null>(null); // the dictaphone's words after Stop
   const [locked, setLocked] = useState(false);
   const live = option === 1 || option === 2 || option === 3;
-  const put = (text: string) => setDraft(base.current ? `${base.current.replace(/\s+$/, '')} ${text}` : text);
+  // the words go in after what was there; where they start goes along, so a fix put in can be marked in the field
+  const put = (p: Piece[]) => {
+    const text = joinPieces(p);
+    const full = base.current ? `${base.current.replace(/\s+$/, '')} ${text}` : text;
+    setDraft(full, { at: full.length - text.length, pieces: p });
+  };
   const d = useDictation(engine, project, (p) => {
     if (option === 5) return setReview(p);
-    if (option !== 4) put(joinPieces(p));
+    if (option !== 4) put(p);
     if (option === 4) setReview(p);
   });
   useEffect(() => {
-    if (live && d.state === 'listening' && d.pieces.length) put(d.text);
+    if (live && d.state === 'listening' && d.pieces.length) put(d.pieces);
   }, [d.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const begin = () => {
     base.current = draft;
@@ -580,7 +587,7 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
                 <Pressable onPress={() => setReview(null)} accessibilityRole="button" accessibilityLabel="Throw away" testID="speak-caption-drop" className="h-9 w-9 items-center justify-center rounded-full bg-overlay/10">
                   <Icon name={'x-solid' as never} size={14} tone="icon-strong" />
                 </Pressable>
-                <Pressable onPress={() => { put(joinPieces(review)); setReview(null); }} accessibilityRole="button" accessibilityLabel="Put in the field" testID="speak-caption-ok" className="h-9 w-9 items-center justify-center rounded-full bg-primary">
+                <Pressable onPress={() => { put(review); setReview(null); }} accessibilityRole="button" accessibilityLabel="Put in the field" testID="speak-caption-ok" className="h-9 w-9 items-center justify-center rounded-full bg-primary">
                   <Icon name={'check-solid' as never} size={16} tone="primary-foreground" />
                 </Pressable>
               </View>
@@ -605,7 +612,7 @@ export function useSpeak(option: number, { project, draft, setDraft, sendText, e
         </View>
       ) : review ? (
         <View className="flex-1 flex-row items-center justify-end gap-2" style={{ height: COMPOSER_H }}>
-          <Pressable onPress={() => { put(joinPieces(review)); setReview(null); }} accessibilityRole="button" accessibilityLabel="Edit the words" testID="speak-dictaphone-edit" className="rkc-gbtn h-[44px] flex-row items-center gap-1.5 rounded-full bg-overlay/[0.06] px-4">
+          <Pressable onPress={() => { put(review); setReview(null); }} accessibilityRole="button" accessibilityLabel="Edit the words" testID="speak-dictaphone-edit" className="rkc-gbtn h-[44px] flex-row items-center gap-1.5 rounded-full bg-overlay/[0.06] px-4">
             <Icon name={'pencil-solid' as never} size={14} tone="icon-strong" />
             <Text variant="caption" weight="semibold">Edit</Text>
           </Pressable>

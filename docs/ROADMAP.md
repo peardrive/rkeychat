@@ -23,7 +23,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   showed the dictated words a second time (FixStrip) is deleted; Settings › Dictation is back (the switch, heard →
   meant, Add, remove; the daemon's shared `/api/glossary`). Proposal `fixword` (`app/src/proposals/FixWord.tsx`):
   1 Fix button, 2 Always?, 3 Callout, 4 Teach key, 5 By itself; each puts the word right by typing over it in the field.
-  Waiting for his pick. The fixes kept per project (`glossary-projects.json`, today) are still applied by the daemon;
+  **Picked 2026-12-17: 2, Always?**, drawn further by Guy: "always? Pair cord = pearcore so I can see what it's
+  changing exactly. If I select away it stays for a few more seconds then fades away. A little circle timer (no
+  numbers, just the circle disappearing) in the top corner ... first apply the update to that exact message/post. And
+  they should shift and leave a dotted line like the grammar and spell check, but some other color ... if you tap it
+  it should give a revert button option." Built in the proposal: the pill reads "Always? a mere = Amir"; moved away
+  it lingers 4 s with a ring running out in its corner, then fades (back on the word, it stays); pressed, the rule is
+  kept and put in across the message, each changed word glowing then carrying a teal dotted line; a word a kept rule
+  changed in dictation carries the same line; a tap on a marked word offers "Revert to 'a mere'" (that one place; the
+  rule stays). Next: try it on the phone, then make it the field's own (out of the proposal, into PearKit's Composer
+  as a text-marks piece). The fixes kept per project (`glossary-projects.json`, today) are still applied by the daemon;
   nothing in the shell adds to them now.
 - **While you type: the field takes the width, the dock steps aside** (Guy's phone note 2026-12-16T23-06-51, in the
   real app: "this text field should span all the way across ... like in Claude Code, how it's actually part of the

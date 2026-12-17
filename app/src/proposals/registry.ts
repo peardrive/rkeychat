@@ -136,13 +136,13 @@ export const PROPOSALS: Proposal[] = [
     asked: 'Guy, 2026-12-16 evening: "highlight a word in the normal text field and then hit an option ... that says fix transcriber ... and it saves a rule to replace it with something else. But there should be no new text blocks or windows or modals at all"',
     where: 'Any conversation: the message field (the list is Settings › Dictation)',
     examples: [
-      { n: 1, title: 'A word', task: '"pair core" was heard: make it pearcore, and keep the fix.' },
-      { n: 2, title: 'A name', task: '"a mere" was heard for Amir: make it Amir, and keep the fix.' },
+      { n: 1, title: 'A word', task: '"pair core" was heard twice: retype the first as pearcore, keep it, watch the second change.' },
+      { n: 2, title: 'A name', task: '"a mere" was heard twice for Amir: retype one as Amir, keep it, then tap a teal word and revert it.' },
       { n: 3, title: 'The list', task: 'Settings › Dictation: the fixes kept, remove one, add one by hand.' },
     ],
     options: [
       { n: 1, name: 'Fix button', kind: 'familiar', from: 'Your description', why: 'Select the word: "Fix transcriber" appears beside the mic. Press it, type the right word over it, press the tick (or just send).' },
-      { n: 2, name: 'Always?', kind: 'analogue', from: 'iOS autocorrect', why: 'Nothing to press first: retype a word the mic wrote and "Always pearcore?" appears beside the mic; one press keeps it.' },
+      { n: 2, name: 'Always?', kind: 'analogue', from: 'iOS autocorrect · picked', why: 'Picked (Guy, 2026-12-17). Retype a word the mic wrote: "Always? pair core = pearcore" over the mic. Move away and it lingers, a ring in its corner running out, then fades. Pressed: kept, and put in across this message, each changed word with a teal dotted line. Tap a teal word: Revert.' },
       { n: 3, name: 'Callout', kind: 'creative', from: 'The phone\'s own edit menu; a right click', why: 'Select the word (or right-click it on a computer): a small "Fix transcriber" sits just over it. Then type over it.' },
       { n: 4, name: 'Teach key', kind: 'creative', from: 'A highlighter pen', why: 'Select the word: the mic turns into a pencil. Press it, type the right word, press the tick.' },
       { n: 5, name: 'By itself', kind: 'creative', from: 'A keyboard that learns your words', why: 'No button at all: a word the mic wrote that you retyped is learned when the message is sent.' },

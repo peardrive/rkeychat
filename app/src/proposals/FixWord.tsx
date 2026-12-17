@@ -6,16 +6,20 @@
  * The same way under all five: the misheard word is put right in the message field itself, by typing over it; the
  * pair (heard → meant) goes into the one list of Settings › Dictation. What differs is what you press:
  *  1 Fix button  (his words): a word selected, a "Fix transcriber" button beside the mic; then type it right.
- *  2 Always?     (iOS autocorrect): nothing to press first; retype a dictated word and "Always pearcore?" appears.
+ *  2 Always?     (iOS autocorrect; Guy picked it, 2026-12-17, and drew it further): retype a dictated word and
+ *                 "Always? pair core = pearcore" appears over the mic. Move away and it stays a few seconds, a small ring
+ *                 in its corner running out, then fades. Pressed, the rule is kept and put in across this message at
+ *                 once: each word it changed carries a teal dotted line (like a spell check's, its own colour), and so
+ *                 does every word a kept rule changes in dictation. Tap a marked word: "Revert" puts back what was heard.
  *  3 Callout     (the phone's own edit menu; a right click on a computer): "Fix transcriber" just over the word.
  *  4 Teach key   (a highlighter): a word selected, the mic turns into a pencil; press it, type, press the tick.
  *  5 By itself   (a keyboard that learns your words): no button: a dictated word you retyped is learned when it is sent.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pressable, View } from 'react-native';
 import { Icon, Text } from '../kit';
-import { teachFix } from '../pending-pearkit/Dictate';
+import { teachFix, type Spoken } from '../pending-pearkit/Dictate';
 
 type Field = HTMLTextAreaElement | null;
 /** One edit in progress: the text before it, where it starts, how much was taken out and what was typed in. */
@@ -50,11 +54,21 @@ export interface FixWordSlots {
   callout: React.ReactNode;
   /** Before a message goes: a fix being written is kept (1, 3, 4), or a retyped dictated word learned (5). */
   beforeSend: () => void;
+  /** Dictated words just went into the field (option 2 marks the fixed ones). Call before the draft changes. */
+  spokenIn: (text: string, spoken?: Spoken) => void;
 }
+
+/** A word a kept rule changed in the field: where it is now, and what was heard. */
+interface Mark { start: number; end: number; heard: string; meant: string; fresh?: boolean }
+/** How long the offer stays once you move away (option 2), and its fade at the end. */
+const LINGER = 4000;
+/** The marks' colour: not a spell check's red nor a grammar check's blue. */
+const TEAL = '#2dd4bf';
+const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function useFixWord(
   option: number,
-  { field, draft, spoken, onSaved }: { field: React.RefObject<unknown>; draft: string; spoken: () => boolean; onSaved: (heard: string, meant: string) => void },
+  { field, draft, setDraft, spoken, onSaved }: { field: React.RefObject<unknown>; draft: string; setDraft: (t: string) => void; spoken: () => boolean; onSaved: (heard: string, meant: string) => void },
 ): FixWordSlots {
   const el = () => field.current as Field;
   // the selection in the field, and the last one that held something (a press elsewhere clears it)
@@ -65,12 +79,19 @@ export function useFixWord(
   const edit = useRef<Edit | null>(null);
   const prev = useRef(draft);
   const [, bump] = useState(0);
+  // option 2: where the caret rests (null while a selection is made or the field is left), and the marked words
+  const [caret, setCaret] = useState<number | null>(null);
+  const [marks, setMarks] = useState<Mark[]>([]);
 
   useEffect(() => {
     if (!option) return;
     const read = () => {
       const t = el();
-      if (!t || document.activeElement !== t) return setSel(null);
+      if (!t || document.activeElement !== t) {
+        setCaret(null);
+        return setSel(null);
+      }
+      setCaret(t.selectionEnd === t.selectionStart ? t.selectionStart : null);
       const s: [number, number] | null = t.selectionEnd > t.selectionStart ? [t.selectionStart, t.selectionEnd] : null;
       setSel(s);
       if (s) lastSel.current = s;
@@ -80,9 +101,12 @@ export function useFixWord(
       const t = el();
       if (option === 3 && t && ev.target === t && t.selectionEnd > t.selectionStart) ev.preventDefault();
     };
+    const left = () => setTimeout(read, 0);
     document.addEventListener('selectionchange', read);
     document.addEventListener('contextmenu', menu);
+    document.addEventListener('focusout', left);
     return () => {
+      document.removeEventListener('focusout', left);
       document.removeEventListener('selectionchange', read);
       document.removeEventListener('contextmenu', menu);
     };
@@ -96,9 +120,13 @@ export function useFixWord(
     if (!draft) {
       edit.current = null;
       setArmed(null);
+      setMarks([]);
       return bump((n) => n + 1);
     }
     const d = diff(a, draft);
+    // the marks move with the words around them; one the edit touches is gone
+    const by = d.inserted.length - d.removed;
+    setMarks((ms) => (ms.length ? ms.flatMap((m) => (d.at >= m.end ? [m] : d.at + d.removed <= m.start ? [{ ...m, start: m.start + by, end: m.end + by }] : [])) : ms));
     const e = edit.current;
     if (e && d.removed === 0 && d.at === e.start + e.inserted.length) e.inserted += d.inserted;
     else if (e && d.inserted === '' && d.at >= e.start && d.at + d.removed === e.start + e.inserted.length && d.removed <= e.inserted.length) e.inserted = e.inserted.slice(0, e.inserted.length - d.removed);
@@ -147,7 +175,100 @@ export function useFixWord(
       setArmed(null);
     }
   };
-  const blank: FixWordSlots = { trailing: null, mic: null, callout: null, beforeSend };
+  // ---- option 2 ----
+  // put text in the field ourselves (the rule across the message, a revert): no edit to follow, the caret kept
+  const put = (text: string, ms: Mark[], at: number) => {
+    prev.current = text;
+    edit.current = null;
+    setMarks(ms);
+    setDraft(text);
+    requestAnimationFrame(() => {
+      const t = el();
+      if (t && document.activeElement === t) t.setSelectionRange(at, at);
+    });
+  };
+  const spokenIn = (text: string, sp?: Spoken) => {
+    if (option !== 2 || !sp) return;
+    prev.current = text;
+    edit.current = null;
+    const ms: Mark[] = [];
+    let at = sp.at;
+    for (const pc of sp.pieces) {
+      if (pc.fixed) {
+        const word = pc.text.replace(/[.,!?;:]+$/, '');
+        ms.push({ start: at, end: at + word.length, heard: pc.fixed.replace(/[.,!?;:]+$/, ''), meant: word });
+      }
+      at += pc.text.length + 1;
+    }
+    setMarks((old) => [...old.filter((m) => m.end <= sp.at), ...ms]);
+  };
+  // what to offer: a marked word the caret is in (Revert), or a dictated word just retyped (Always?)
+  const inMark = caret == null ? null : marks.find((m) => caret >= m.start && caret <= m.end) ?? null;
+  const editEnd = e ? e.start + e.inserted.length : -1;
+  const want: Offer | null =
+    option !== 2 ? null : inMark ? { kind: 'revert', mark: inMark } : pair && spoken() && caret != null && caret >= (e?.start ?? 0) && caret <= editEnd ? { kind: 'always', ...pair } : null;
+  const wantKey = !want ? '' : want.kind === 'revert' ? `r${want.mark.start}:${want.mark.heard}` : `a${want.heard}=${want.meant}`;
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [leaving, setLeaving] = useState(0); // when the countdown began (0: not counting)
+  useEffect(() => {
+    if (option !== 2) return;
+    if (want) {
+      setOffer(want);
+      setLeaving(0);
+    } else if (offer) setLeaving(Date.now());
+  }, [wantKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => {
+      setOffer(null);
+      setLeaving(0);
+    }, LINGER);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  // Always: kept, then put in across this message at once, each word it changed marked
+  const always = () => {
+    if (offer?.kind !== 'always') return;
+    const { heard, meant } = offer;
+    void teachFix(heard, meant);
+    onSaved(heard, meant);
+    setArmed(null);
+    setOffer(null);
+    setLeaving(0);
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escape(heard)}(?![\\p{L}\\p{N}])`, 'giu');
+    const hits = [...draft.matchAll(re)].map((h) => ({ i: h.index ?? 0, n: h[0].length, was: h[0] }));
+    if (!hits.length) return;
+    // how far a place in the old text moves: every hit before it changes length
+    const shift = (pos: number) => hits.reduce((n, h) => (h.i + h.n <= pos ? n + meant.length - h.n : n), 0);
+    let out = '';
+    let last = 0;
+    const made: Mark[] = [];
+    for (const h of hits) {
+      out += draft.slice(last, h.i);
+      made.push({ start: out.length, end: out.length + meant.length, heard: h.was, meant, fresh: true });
+      out += meant;
+      last = h.i + h.n;
+    }
+    out += draft.slice(last);
+    const kept = marks
+      .filter((m) => !hits.some((h) => h.i < m.end && h.i + h.n > m.start))
+      .map((m) => ({ ...m, start: m.start + shift(m.start), end: m.end + shift(m.start), fresh: false }));
+    const t = el();
+    const cur = t && document.activeElement === t ? t.selectionStart : draft.length;
+    put(out, [...kept, ...made].sort((x, y) => x.start - y.start), cur + shift(cur));
+  };
+  // Revert: what was heard, back in this one place (the rule stays)
+  const revert = () => {
+    if (offer?.kind !== 'revert') return;
+    const m = marks.find((x) => x.start === offer.mark.start && x.heard === offer.mark.heard);
+    setOffer(null);
+    setLeaving(0);
+    if (!m) return;
+    const by = m.heard.length - (m.end - m.start);
+    const text = draft.slice(0, m.start) + m.heard + draft.slice(m.end);
+    put(text, marks.filter((x) => x !== m).map((x) => (x.start >= m.end ? { ...x, start: x.start + by, end: x.end + by } : x)), m.start + m.heard.length);
+  };
+
+  const blank: FixWordSlots = { trailing: null, mic: null, callout: null, beforeSend, spokenIn };
   if (!option) return blank;
 
   const selected = !!sel && !!words(draft, sel[0], sel[1]);
@@ -164,10 +285,7 @@ export function useFixWord(
       trailing: step ? <Pill label={label} icon={step === 'keep' ? 'check-solid' : 'pencil-solid'} faint={step === 'type'} onPress={press} keep={keep} testID="fixword-button" /> : null,
     };
   }
-  if (option === 2) {
-    const offer = pair && spoken() ? pair : null;
-    return { ...blank, trailing: offer ? <Pill label={`Always “${offer.meant}”?`} icon="check-solid" onPress={() => save(offer)} keep={keep} testID="fixword-always" /> : null };
-  }
+  if (option === 2) return { ...blank, trailing: <Linger offer={offer} leaving={leaving} onAlways={always} onRevert={revert} keep={keep} />, callout: <Marks field={el()} marks={marks} draft={draft} /> };
   if (option === 3) {
     return { ...blank, callout: step ? <Callout field={el()} at={armed ? (edit.current ? edit.current.start + edit.current.inserted.length : armed.end) : sel?.[1] ?? 0} label={label} faint={step === 'type'} onPress={press} /> : null };
   }
@@ -262,5 +380,119 @@ function Callout({ field, at, label, faint, onPress }: { field: Field; at: numbe
       {label}
     </div>,
     document.body,
+  );
+}
+
+type Offer = { kind: 'always'; heard: string; meant: string } | { kind: 'revert'; mark: Mark };
+
+const LINGER_CSS = `@keyframes rkc-fix-ring{from{stroke-dashoffset:0}to{stroke-dashoffset:44}}
+@keyframes rkc-fix-out{to{opacity:0;transform:translateY(6px) scale(.96)}}
+@keyframes rkc-fix-new{0%{background:${TEAL}55}100%{background:transparent}}`;
+
+/** Option 2's one pill over the mic: "Always? heard = meant" or "Revert", and the ring that runs out once you move away. */
+function Linger({ offer, leaving, onAlways, onRevert, keep }: { offer: Offer | null; leaving: number; onAlways: () => void; onRevert: () => void; keep: object }) {
+  if (!offer) return null;
+  const revert = offer.kind === 'revert';
+  const label = revert ? `Revert to “${offer.mark.heard}”` : `${offer.heard} = ${offer.meant}`;
+  return (
+    <View style={{ width: 0, alignSelf: 'stretch', position: 'relative', marginLeft: -6 }}>
+      <style>{LINGER_CSS}</style>
+      <Pressable
+        key={leaving}
+        onPress={revert ? onRevert : onAlways}
+        accessibilityRole="button"
+        accessibilityLabel={revert ? label : `Always? ${label}`}
+        testID={revert ? 'fixword-revert' : 'fixword-always'}
+        className="rkc-gbtn rkc-glass-dark flex-row items-center gap-1.5 rounded-full px-3.5"
+        style={{
+          position: 'absolute', right: -94, bottom: 52, height: 40, whiteSpace: 'nowrap',
+          animation: leaving ? `rkc-fix-out .4s ${LINGER - 400}ms both` : 'rkc-glass-in .22s both',
+        } as object}
+        {...keep}
+      >
+        <Icon name={(revert ? 'reply-solid' : 'check-solid') as never} size={15} tone="icon-strong" emboss />
+        {revert ? null : (
+          <Text variant="caption" weight="semibold" tone="subtle">
+            Always?
+          </Text>
+        )}
+        <Text variant="caption" weight="semibold" numberOfLines={1}>
+          {label}
+        </Text>
+        {leaving ? (
+          // the ring in the top corner: no number, it just runs out
+          <View pointerEvents="none" style={{ position: 'absolute', top: -5, right: -5, width: 16, height: 16 }}>
+            <svg width={16} height={16} viewBox="0 0 16 16" style={{ transform: 'rotate(-90deg)' }}>
+              <circle cx={8} cy={8} r={7} fill="rgba(20,20,22,.9)" />
+              <circle cx={8} cy={8} r={7} fill="none" stroke="#f2f2ee" strokeWidth={2} strokeDasharray={44} style={{ animation: `rkc-fix-ring ${LINGER - 400}ms linear both` }} />
+            </svg>
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * The teal dotted lines under the words a rule changed: a copy of the field's text laid exactly over it, the words
+ * unseen, only the lines showing (and a short glow on the words just changed). Nothing to press: a tap goes to the field.
+ */
+function Marks({ field, marks, draft }: { field: Field; marks: Mark[]; draft: string }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [, tick] = useState(0);
+  // the field moves and grows: follow it while there is anything to draw
+  useEffect(() => {
+    if (!marks.length || !field) return;
+    let raf = 0;
+    let was = '';
+    const loop = () => {
+      const now = `${field.offsetLeft},${field.offsetTop},${field.offsetWidth},${field.offsetHeight},${field.scrollTop}`;
+      if (now !== was) {
+        was = now;
+        tick((n) => n + 1);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  }, [marks.length, field]);
+  useLayoutEffect(() => {
+    if (box.current && field) box.current.scrollTop = field.scrollTop;
+  });
+  if (!field || !marks.length || !field.parentElement || typeof document === 'undefined') return null;
+  const cs = getComputedStyle(field);
+  const style: React.CSSProperties = {
+    // a little taller than the field, so the last line's dots are not cut off
+    position: 'absolute', left: field.offsetLeft, top: field.offsetTop, width: field.offsetWidth, height: field.offsetHeight + 6,
+    pointerEvents: 'none', overflow: 'hidden', color: 'transparent', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', wordWrap: 'break-word',
+    boxSizing: cs.boxSizing as never, fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight as never, lineHeight: cs.lineHeight,
+    letterSpacing: cs.letterSpacing, padding: cs.padding, paddingBottom: `calc(${cs.paddingBottom} + 6px)`, borderStyle: 'solid', borderColor: 'transparent', borderWidth: cs.borderWidth, textAlign: cs.textAlign as never,
+  };
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  marks.forEach((m, i) => {
+    if (m.start < at || m.end > draft.length) return;
+    parts.push(draft.slice(at, m.start));
+    parts.push(
+      <span
+        key={`${i}-${m.start}`}
+        data-testid="fixword-mark"
+        style={{
+          textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: TEAL, textDecorationThickness: 2, textUnderlineOffset: 4,
+          borderRadius: 4, animation: m.fresh ? 'rkc-fix-new 1.4s ease-out both' : undefined,
+        }}
+      >
+        {draft.slice(m.start, m.end)}
+      </span>,
+    );
+    at = m.end;
+  });
+  parts.push(draft.slice(at) + '\u200b');
+  return createPortal(
+    <div ref={box} aria-hidden style={style}>
+      <style>{LINGER_CSS}</style>
+      {parts}
+    </div>,
+    field.parentElement,
   );
 }
