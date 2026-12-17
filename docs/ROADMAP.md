@@ -7,6 +7,34 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **More than one account on a device, to walk "start from nothing"** (Guy, 2026-12-17: "My brother was still having a
+  lot of trouble with this side of it ... a separate "rKeyChat2" or something that loads from a totally different set
+  of keys and spaces ... maybe this is solved just by having multiple accounts ... Then i have something completely
+  fresh and i can swap back and forth without trouble right in the mobile AND desktop app"). Today: one data folder
+  per device (`~/.rkeychat`, the phone's `Documents/rkeychat`), chosen by `RKEYCHAT_DATA` (`src/config.js`). The
+  practice profile (`npm start -- --practice`) is already a second copy beside the installed app, with its own data
+  folder, window storage, port, projects folder and single-instance lock, but it is not what a new person meets: it
+  is made by `rkeychat init` (so the first run never shows), it is on its own network, and it exists only from a
+  terminal on the Mac. Proposed, not built, waiting for Guy's answers:
+  1. An account is a data folder. The one there today stays where it is, untouched ("Main"); each other account is
+     `~/.rkeychat-accounts/<id>/` (phone: `Documents/rkeychat-accounts/<id>/`): its own keys, projects, agents,
+     settings, window storage and projects folder, on the real network. A small list beside them names them. Nothing
+     of Main is moved or migrated.
+  2. Settings › Account › Accounts: the accounts on this device, the open one ticked, "Start a new account". A new
+     one opens on the real first run, exactly what a new person sees, with nothing of Main in it.
+  3. The computer opens another account beside Main, in its own window on its own port (what the practice profile
+     does today), so Main keeps serving the agents listening in its rooms, and the two accounts can invite each
+     other on one Mac. The phone runs one at a time: choosing an account stops the backend and starts it on that
+     folder (a few seconds).
+  4. The open account is always visible: its name and a colour of its own at the top of the page and on its window,
+     so the fresh one is never mistaken for Main.
+  5. Removing an account moves its folder aside (never deletes), like every other identity file. "Start again" on a
+     fresh account is the same thing followed by a new one.
+  Open questions: on the computer, beside Main (piece 3) or one at a time like the phone; does a fresh account get
+  the `rkeychat` command in a terminal (agents for it) from the start or later; is this also what a person would
+  use for, say, work and family, or only a way to test. Tried first on the practice profile and as a practice scene
+  (it changes what is kept on disk).
+
 - **More words on the screen: picked 1, Name line** (Guy, 2026-12-16 evening: "For the More Words on Screen is
   absolutely #1"). Proposed the same day: 1 Name line (his description: a name line with the mark over each run, no
   avatar column, the bubble from the left edge, yours to the right), 2 Inline (IRC: the name the first word), 3 Stripe
@@ -59,7 +87,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   1. On his phone in the real app (his word: "build it in the official GUI version on my phone ... and then we can
      push a new version"). Done the same day: option 4 is the real field everywhere (Guy: "yes lets do option 4 as
      the real field"), staged as `app/src/pending-pearkit/WriterField.tsx`; the proposals about the older field
-     (typing, speak, fixword) still show PearKit's Composer.
+     (typing, speak, fixword) still show PearKit's Composer. Shipped and released as 0.3.27 (f3ad00b, Mac and
+     Linux); on the iPhone as 0.3.22 (build 19), the APK beside it.
   2. The add menu keeps the keyboard up: PearKit's AddLayer is a Modal that takes the focus (the field gets it back
      when the menu closes). To ask PearKit.
   3. One universal piece in PearKit (Guy: "one universal component ... that I can place anywhere in anything"): the
