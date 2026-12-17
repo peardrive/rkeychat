@@ -182,7 +182,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
 
   const thinking = topic && convId ? thinkingIn(state, topic, convId) : [];
 
-  // PearKit's MessageActions sends the heart as '+' (the like, Chat/USING.md); a heart of mine that came as ❤️ is
+  // PearKit's MessageActions sends the heart as '+' (the like, Chat/USING.md); a heart of mine that came as the red heart emoji is
   // taken back as it was stored
   const react = (id: string, picked: string) => {
     const same = (e: string) => (isHeart(picked) ? isHeart(e) : e === picked);
