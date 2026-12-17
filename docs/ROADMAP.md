@@ -7,6 +7,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **More words on the screen: picked 1, Name line** (Guy, 2026-12-16 evening: "For the More Words on Screen is
+  absolutely #1"). Proposed the same day: 1 Name line (his description: a name line with the mark over each run, no
+  avatar column, the bubble from the left edge, yours to the right), 2 Inline (IRC: the name the first word), 3 Stripe
+  (a ledger: a stripe of the author's colour, no bubble), 4 Wash (a highlighter: full-bleed bands), 5 Margin (a book's
+  marginalia: a hairline gutter). 2-5 left the code. To build: PearKit's MessageRow has an avatar column always, so the
+  look is asked of PearKit (message to the PearKit session, 2026-12-16), not drawn in the app; when it is on PearKit
+  develop, rKeyChat moves to that commit, turns it on for every conversation and deletes `proposals/WideRow.tsx`.
 - **Fix a misheard word in the field itself** (Guy, 2026-12-16 evening: "The fix misheard words system is insane and
   I want none of it at all ... an old item in settings that let me change a word often heard incorrectly, names being a
   good example, and then setting a replacement for it ... highlight a word in the normal text field and then hit an
