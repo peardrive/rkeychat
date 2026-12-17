@@ -1053,6 +1053,13 @@ export function serve ({ app }) {
       const { room } = pick(key)
       return room.redact(localHuman(), target, reason, { blockFiles })
     },
+    // Delete a message for me: gone from this device's conversation, nobody else told. { room, target, hidden? }
+    'POST /api/messages/hide': async (req) => {
+      const { room: key, target, hidden } = await body(req)
+      const { room } = pick(key)
+      need(target, 'which message? pass its id')
+      return room.hideMessage(String(target), hidden !== false)
+    },
     'POST /api/unblock': async (req) => {
       const { room: key, hash } = await body(req)
       const { room } = pick(key)
