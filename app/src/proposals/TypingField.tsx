@@ -21,7 +21,7 @@ import { GLASS_EASE, GLASS_GEL } from '../pending-pearkit/glass';
 // ---- whether the field is being written in: the app hides the dock while it is ----
 let typing = false;
 const subs = new Set<() => void>();
-function setTyping(v: boolean) {
+export function setTyping(v: boolean) {
   if (typing === v) return;
   typing = v;
   subs.forEach((f) => f());
