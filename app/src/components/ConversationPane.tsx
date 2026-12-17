@@ -16,7 +16,7 @@ import { useProposal } from '../proposals/registry';
 import { WIDE_CSS, WideRow } from '../proposals/WideRow';
 import { MessageLooksRow } from '../proposals/MessageLooksRow';
 import { LONG_DRAFT, TYPING_CSS, TypingField, useTyping } from '../proposals/TypingField';
-import { WriterField } from '../proposals/WriterField';
+import { WriterField } from '../pending-pearkit/WriterField';
 import { useFixWord } from '../proposals/FixWord';
 import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
@@ -360,9 +360,12 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   // the proposal `typing` (while you write, the field takes the width and the dock steps aside; Guy's phone note
   // 2026-12-16T23-06-51): its five shapes are TypingField's; example 2 starts with a long message in the field
   const typingOption = proposal?.id === 'typing' ? proposal.option : 0;
-  // the proposal `writer` (Guy, 2026-12-17): the second round, footer bar (1-4) and panel (5-8), each mixing a version
-  // of the buttons, the mic, the wave cursor and the scroll fade; the "Always?" of a misheard word is on in it
-  const writerOption = proposal?.id === 'writer' ? proposal.option : 0;
+  // The writing field (pending-pearkit/WriterField.tsx): Guy picked option 4 of the proposal `writer`, the footer, on
+  // 2026-12-17 ("yes lets do option 4 as the real field"), with the "Always?" of a misheard word in its middle. The
+  // proposal still shows its eight options; the proposals about the older field (typing, speak, fixword) keep PearKit's
+  // Composer so they can still be compared.
+  const oldField = proposal?.id === 'typing' || proposal?.id === 'speak' || proposal?.id === 'fixword';
+  const writerOption = proposal?.id === 'writer' ? proposal.option : oldField ? 0 : 4;
   const [composerH, setComposerH] = useState(0);
   const writing = useTyping() && (!!typingOption || !!writerOption);
   useEffect(() => {
