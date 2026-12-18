@@ -10,7 +10,8 @@ import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
 import { queryFileRegistryRecords } from 'pearcore/src/utils/files.utils.js'
-import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
+import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions, recordHash, makeChainPin } from './proto.js'
+import { MessageChains } from './msg-chain.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
 import { RoomSearch } from './search.js'
@@ -131,6 +132,10 @@ export class Room extends EventEmitter {
     this.moves = store.readJSON('move.json', [])
     // the owner's statements that keys of the lists before stay behind (account-move.js, "leave behind")
     this.leftBehind = store.readJSON('left-behind.json', [])
+    // per-author per-room hash-linked message chains, fork proofs, and revocation pins
+    this.msgChains = new MessageChains(store, room.topic)
+    this._authorLocks = new Map()
+    this.gapTimer = null
   }
 
   get isOwner () { return !!this.rootSigner }
@@ -211,7 +216,7 @@ export class Room extends EventEmitter {
   stop () {
     for (const [name, fn] of Object.entries(this.onCore ?? {})) this.core.emitter.removeListener?.(name, fn)
     this.onCore = null
-    clearTimeout(this.helloTimer); clearTimeout(this.reofferTimer)
+    clearTimeout(this.helloTimer); clearTimeout(this.reofferTimer); clearTimeout(this.gapTimer)
     this.#stop()
   }
 
@@ -294,6 +299,9 @@ export class Room extends EventEmitter {
       for (const b of this.before) if (b.chain) await this.#send('chain', { entries: b.chain.toJSON(), pending: [] })
       if (this.chain) await this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending })
       if (this.leftBehind.length) await this.#send('left-behind', { statements: this.leftBehind })
+      const pins = this.msgChains.allPins()
+      if (pins.length) await this.#send('chain-pin', { pins })
+      for (const proof of this.msgChains.allForkProofs()) await this.#send('msg-fork', { proof })
       // this device's person said yes to a move: it asks to come along until the new list holds it
       const follow = await this.#followBody().catch((err) => { console.error(`[account] ${this.cfg.name}: could not ask to follow (${err.message})`); return null })
       if (follow) await this.#send('follow', follow)
@@ -780,8 +788,9 @@ export class Room extends EventEmitter {
   // that message is outside the window it holds. `v` is a decorated record; returns it, with `q` when it has one.
   withQuote (v, ids = this.blocked().ids) {
     const id = v?.re?.[0]
-    const r = id && this.store.get(id)
-    if (!r) return v
+    if (!id) return v
+    const r = this.store.get(id)
+    if (!r) return { ...v, q: { id, name: '', text: 'unavailable', unavailable: true } }
     const q = this.view(r)
     const file = q.att?.find((a) => a.kind === 'file')
     const text = ids.has(r.id) ? '(removed)' : q.text || (file ? `File: ${file.name}` : q.att?.length ? 'Voice memo' : '')
@@ -814,24 +823,96 @@ export class Room extends EventEmitter {
   // just before its revocation, and trustedAt(author, ts) would take it. A live record is therefore admitted only
   // if its author is active now, whatever `ts` says. History keeps trustedAt: a catch-up batch (hist-res) brings
   // records written earlier, and keys removed normally keep their history.
-  #trustedAuthor (rec, live) {
-    return live ? !!this.trust.isActive(rec.author) : this.trust.trustedAt(rec.author, rec.ts)
+  #trustedAuthor (rec, live, { pinChecked = false } = {}) {
+    if (this.msgChains.isForked(rec.author) && live) return false
+    if (live) return !!this.trust.isActive(rec.author)
+    if (pinChecked) return !!this.trust.get?.(rec.author)
+    return this.trust.trustedAt(rec.author, rec.ts)
+  }
+
+  // Who may sign a chain-pin for this room: the current or prior account root, any owner/admin key,
+  // or the author key itself (self-seal on normal leave).
+  #isAuthorizedPinSigner (pin) {
+    if (!pin?.by) return false
+    if (pin.by === this.cfg.root || this.before.some((b) => b.root === pin.by)) return true
+    if (pin.by === pin.author && this.trust?.get?.(pin.author)) return true
+    if (this.isOwnerKey(pin.by)) return true
+    return !!this.trust?.scopeOf?.(pin.by)?.includes(SCOPES.admin)
+  }
+
+  // Human-readable name for a key ref (for fork alerts).
+  #labelOf (ref) {
+    const n = this.trust?.get?.(ref)
+    if (!n?.label) return String(ref).slice(0, 16)
+    return n.label
+  }
+
+  // Build the user-facing fork explanation and announce it locally and to peers.
+  #handleForkProof (proof, { broadcast = true } = {}) {
+    const saved = this.msgChains.addForkProof(proof)
+    if (!saved) return false
+    const label = this.#labelOf(saved.author)
+    const isLocal = Object.values(this.local).some((p) => p?.signer?.ref === saved.author) || this.device?.ref === saved.author
+    const message = isLocal
+      ? `This device's history split (${label} at message #${saved.seq}): the key signed two different entries for the same position and was signed out locally.`
+      : `Device history split for ${label} at message #${saved.seq}: this key signed two different entries for the same position and was signed out locally.`
+    this.emit('msg-fork', { author: saved.author, name: label, seq: saved.seq, room: this.topic, local: isLocal, message, proof: saved })
+    this.emit('changed')
+    if (broadcast) this.#send('msg-fork', { proof: saved }).catch(() => {})
+    return true
+  }
+
+  // List of active message-chain forks in this room (with user-facing explanations).
+  messageForks () {
+    return this.msgChains.allForkProofs().map((p) => {
+      const label = this.#labelOf(p.author)
+      const isLocal = Object.values(this.local).some((x) => x?.signer?.ref === p.author) || this.device?.ref === p.author
+      return {
+        author: p.author,
+        name: label,
+        seq: p.seq,
+        room: p.room,
+        local: isLocal,
+        message: isLocal
+          ? `This device's history split (${label} at message #${p.seq}): the key signed two different entries for the same position and was signed out locally.`
+          : `Device history split for ${label} at message #${p.seq}: this key signed two different entries for the same position and was signed out locally.`
+      }
+    })
+  }
+
+  // Request missing history when an out-of-order chained record arrives with a gap (debounced).
+  #requestMissingHistory () {
+    if (this.stopped || this.gapTimer) return
+    this.gapTimer = setTimeout(() => {
+      this.gapTimer = null
+      if (this.stopped) return
+      const since = 0
+      const have = this.store.ordered.map((r) => r.id)
+      this.#send('hist-req', { since, have }).catch(() => {})
+    }, 200)
+    this.gapTimer.unref?.()
   }
 
   #admitReason (rec, { live = false } = {}) {
     if (!this.state) return 'no-chain'
     if (!verifyRecord(rec)) return 'bad-sig'
     if (rec.room !== this.topic) return 'wrong-room'
-    if (!this.#trustedAuthor(rec, live)) return live ? 'not-active' : 'untrusted-at-ts'
-    return this.#admits(rec, { live }) ? 'ok' : 'scope'
+    const chk = this.msgChains.checkRecord(rec, { live, trust: this.trust })
+    if (chk.status === 'fork') return 'fork'
+    if (chk.status === 'reject' && chk.reason !== 'legacy-after-chain') return chk.reason
+    if (chk.status === 'dup') return 'dup'
+    if (!this.#trustedAuthor(rec, live, { pinChecked: chk.pinChecked })) return live ? 'not-active' : 'untrusted-at-ts'
+    if (!this.#admits(rec, { live, pinChecked: chk.pinChecked, skipAnswerTarget: chk.status === 'pending' })) return 'scope'
+    if (chk.status === 'reject') return chk.reason
+    return chk.status === 'pending' ? 'pending' : 'ok'
   }
 
-  #admits (rec, { live = false } = {}) {
+  #admits (rec, { live = false, pinChecked = false, skipAnswerTarget = false } = {}) {
     if (!this.state || !verifyRecord(rec) || rec.room !== this.topic) return false
     // in a project that moved, what was signed under the list of before is judged by that list (account-move.js)
     const s = this.trust
     // live: the author must be active now (see #trustedAuthor: a backdated `ts` must not let a removed key in)
-    if (!this.#trustedAuthor(rec, live)) return false
+    if (!this.#trustedAuthor(rec, live, { pinChecked })) return false
     // a computer's key signs agents in; it never writes in a conversation itself
     if (isDeviceLabel(s.get?.(rec.author)?.label)) return false
     // a file of the sources folder is anyone's to add who may write here, like a file in a message (the owner,
@@ -855,8 +936,11 @@ export class Room extends EventEmitter {
     }
     // an answer names an ask this room holds, with one of the known choices; the first admitted answer wins
     if (rec.kind === 'control' && rec.action === 'answer') {
-      const a = this.store.get(rec.ask)
-      if (!a || a.kind !== 'ask' || !ASK_CHOICES.includes(rec.choice)) return false
+      if (!ASK_CHOICES.includes(rec.choice)) return false
+      if (!skipAnswerTarget) {
+        const a = this.store.get(rec.ask)
+        if (!a || a.kind !== 'ask') return false
+      }
     }
     // a hash the room removed can't come back in a new message
     if (rec.kind === 'msg' && (rec.att ?? []).some((a) => this.blocked().hashes.has(a.hash))) return false
@@ -868,9 +952,7 @@ export class Room extends EventEmitter {
   // A record handed in from outside the space transport (a test, another carrier): taken exactly as a peer's
   // would be. Returns 'ok' or why it was refused.
   receive (rec) {
-    const why = this.#admitReason(rec, { live: true })
-    if (why === 'ok') this.#ingest(rec, { live: true })
-    return why
+    return this.#ingestWithReason(rec, { live: true })
   }
 
   async #onSpaceMessage ({ message, content }) {
@@ -889,11 +971,30 @@ export class Room extends EventEmitter {
       case 'rec':
         // a fresh write from a peer: its author must be active now
         return this.#ingest(content.rec, { live: true })
+      case 'msg-fork': {
+        if (content.proof) this.#handleForkProof(content.proof, { broadcast: true })
+        return
+      }
+      case 'chain-pin': {
+        let added = 0
+        for (const pin of Array.isArray(content.pins) ? content.pins.slice(0, 200) : []) {
+          if (this.msgChains.addPin(pin, (p) => this.#isAuthorizedPinSigner(p))) added++
+        }
+        if (added) this.emit('changed')
+        return
+      }
       case 'hist-res': {
         // a catch-up batch (after a reconnect, a restart, a suspended phone): stored quietly (no wake-ups, no
         // per-record pushes), then one 'caught-up' so a page holding this room's threads loads them again
+        // Apply fork proofs and revocation pins FIRST so record admission immediately honors them.
+        for (const proof of Array.isArray(content.forks) ? content.forks.slice(0, 100) : []) {
+          this.#handleForkProof(proof, { broadcast: false })
+        }
+        for (const pin of Array.isArray(content.pins) ? content.pins.slice(0, 200) : []) {
+          this.msgChains.addPin(pin, (p) => this.#isAuthorizedPinSigner(p))
+        }
         let added = 0
-        // history: judged by trustedAt(author, ts), so what a key removed since then wrote while it was in stays
+        // history: judged by chain position / pins (and trustedAt for unpinned / legacy records)
         for (const r of content.records ?? []) if (this.#ingest(r, { quiet: true })) added++
         for (const r of Array.isArray(content.activity) ? content.activity : []) if (this.#ingestActivity(r)) added++
         if (added) {
@@ -911,7 +1012,16 @@ export class Room extends EventEmitter {
           const actHave = new Set(Array.isArray(content.actHave) ? content.actHave : [])
           activity = this.store.activity.filter((r) => r.ts > content.actSince && !actHave.has(r.id)).slice(-ACT_BATCH)
         }
-        if (records.length || activity.length) await this.#send('hist-res', { records, ...(activity.length ? { activity } : {}) }, { on })
+        const pins = this.msgChains.allPins()
+        const forks = this.msgChains.allForkProofs()
+        if (records.length || activity.length || pins.length || forks.length) {
+          await this.#send('hist-res', {
+            records,
+            ...(activity.length ? { activity } : {}),
+            ...(pins.length ? { pins } : {}),
+            ...(forks.length ? { forks } : {})
+          }, { on })
+        }
         return
       }
       case 'act': {
@@ -961,9 +1071,56 @@ export class Room extends EventEmitter {
     return !!(rec?.kind === 'activity' && rec.room === this.topic && s?.can(rec.author, SCOPES.chat) && !isDeviceLabel(s.get?.(rec.author)?.label) && verifyRecord(rec) && this.store.addActivity(rec))
   }
 
-  #ingest (rec, { quiet = false, live = false } = {}) {
-    if (this.store.has(rec?.id) || !this.#admits(rec, { live })) return false
-    this.store.add(rec)
+  #ingest (rec, opts = {}) {
+    return this.#ingestWithReason(rec, opts) === 'ok'
+  }
+
+  #ingestWithReason (rec, { quiet = false, live = false, local = false } = {}) {
+    if (!rec || typeof rec !== 'object') return 'bad-sig'
+    // Same id + identical content hash is a plain duplicate; same id with different content must still run fork detection.
+    const existing = rec.id ? this.store.get(rec.id) : null
+    if (existing && recordHash(existing) === recordHash(rec)) return 'dup'
+    if (!this.state) return 'no-chain'
+    if (!verifyRecord(rec)) return 'bad-sig'
+    if (rec.room !== this.topic) return 'wrong-room'
+
+    const chk = this.msgChains.checkRecord(rec, { live, trust: this.trust })
+    if (chk.status === 'dup') return 'dup'
+    if (chk.status === 'fork') {
+      this.#handleForkProof(chk.forkProof, { broadcast: true })
+      return 'fork'
+    }
+    if (chk.status === 'reject' && chk.reason !== 'legacy-after-chain') return chk.reason
+
+    if (!this.#trustedAuthor(rec, live, { pinChecked: chk.pinChecked })) return live ? 'not-active' : 'untrusted-at-ts'
+    if (!this.#admits(rec, { live, pinChecked: chk.pinChecked, skipAnswerTarget: chk.status === 'pending' })) return 'scope'
+    if (chk.status === 'reject') return chk.reason
+
+    if (chk.status === 'pending') {
+      if (this.msgChains.parkPending(rec, { live, quiet })) {
+        this.emit('chain-gap', { author: rec.author, seq: rec.seq, have: this.msgChains.headOf(rec.author)?.seq ?? 0 })
+        this.#requestMissingHistory()
+      }
+      return 'pending'
+    }
+
+    if (!this.store.add(rec)) return 'dup'
+    this.msgChains.indexAdmitted(rec)
+    if (local) this.msgChains.commitLocal(rec)
+    this.#afterAdmit(rec, { quiet })
+
+    // Drain any out-of-order entries for this author that are now contiguous.
+    let next
+    while ((next = this.msgChains.takeReadyPending(rec.author))) {
+      // Re-run full admission (history mode if resolved by a catch-up, or original live flag if active).
+      const drainLive = next.live && !!this.trust?.isActive?.(next.rec.author)
+      const res = this.#ingestWithReason(next.rec, { quiet: quiet || next.quiet, live: drainLive })
+      if (res !== 'ok') break
+    }
+    return 'ok'
+  }
+
+  #afterAdmit (rec, { quiet = false } = {}) {
     if (rec.kind === 'control' && rec.action === 'rename') this.applyRename()
     if (rec.kind === 'control' && rec.action === 'takeover') this.#onTakeover(rec)
     if (rec.kind === 'invite' && rec.to === this.device.ref) this.emit('invite', { card: rec.card, code: rec.code, from: this.cfg.name })
@@ -979,7 +1136,6 @@ export class Room extends EventEmitter {
     if ((rec.kind === 'msg' || isSource(rec)) && rec.att?.some((a) => a.kind === 'file')) this.keepFilesSoon(quiet ? KEEP_SOON : 1500)
     // a file of the sources folder: no message says so, the list of files does
     if (isSource(rec) && !quiet) this.emit('files', { path: rec.att[0].path })
-    return true
   }
 
   // presence rows change when activity starts and when it goes quiet
@@ -1480,8 +1636,20 @@ export class Room extends EventEmitter {
 
   async revoke (ref, reason = 'removed') {
     if (!this.isOwner) throw new Error('only the room owner can revoke others')
-    await this.chain.append(await revoke(this.rootSigner, { root: this.chain.root, key: ref, reason }), this.rootSigner)
+    const activeBefore = new Set(this.members().filter((m) => m.status === 'active').map((m) => m.ref))
+    const op = await revoke(this.rootSigner, { root: this.chain.root, key: ref, reason })
+    await this.chain.append(op, this.rootSigner)
+    // Pin the last trusted chain position (seq + hash) of every key deactivated by this revocation.
+    const newlyOut = [...activeBefore].filter((k) => !this.state.isActive(k))
+    if (!newlyOut.includes(ref)) newlyOut.push(ref)
+    const pins = []
+    for (const k of newlyOut) {
+      const snap = this.msgChains.snapshotForPin(k)
+      const pin = await makeChainPin(this.rootSigner, { room: this.topic, author: k, ...snap, revokeSig: op.sig, ts: op.ts })
+      if (this.msgChains.addPin(pin, (p) => this.#isAuthorizedPinSigner(p))) pins.push(pin)
+    }
     this.#chainChanged()
+    if (pins.length) await this.#send('chain-pin', { pins })
   }
 
   // A device whose every account in this room is gone must go too, or it keeps
@@ -1877,8 +2045,12 @@ export class Room extends EventEmitter {
     const signer = name ? this.local[name]?.signer : this.device
     if (!signer) throw new Error(`no local key for ${name}`)
     const op = await revoke(signer, { root: this.chain.root, key: signer.ref })
+    const snap = this.msgChains.snapshotForPin(signer.ref)
+    const pin = await makeChainPin(signer, { room: this.topic, author: signer.ref, ...snap, revokeSig: op.sig, ts: op.ts })
+    this.msgChains.addPin(pin, (p) => this.#isAuthorizedPinSigner(p))
     this.#onPending([op])
     await this.#send('op', { op })
+    await this.#send('chain-pin', { pins: [pin] })
   }
 
   // ---------- activity (people can watch it; agents never read it) ----------
@@ -1941,6 +2113,36 @@ export class Room extends EventEmitter {
 
   // ---------- posting ----------
 
+  // Serialize per-author local writes so concurrent calls never grab the same seq and self-fork.
+  async #withAuthorLock (ref, fn) {
+    const prev = this._authorLocks.get(ref) ?? Promise.resolve()
+    let release
+    const next = new Promise((resolve) => { release = resolve })
+    const tail = prev.then(() => next)
+    this._authorLocks.set(ref, tail)
+    await prev
+    try { return await fn() } finally {
+      release()
+      if (this._authorLocks.get(ref) === tail) this._authorLocks.delete(ref)
+    }
+  }
+
+  // Sign with next { seq, prev }, admit, durably persist local head BEFORE sending, and broadcast.
+  async #emitRecord (signer, buildFn, rejectMsg) {
+    return this.#withAuthorLock(signer.ref, async () => {
+      const { seq, prev } = this.msgChains.nextFor(signer.ref)
+      const rec = await buildFn({ seq, prev })
+      const why = this.#ingestWithReason(rec, { live: true, local: true })
+      if (why !== 'ok') {
+        if (rejectMsg === null) return null
+        if (why === 'forked') throw new Error('this device key is signed out locally because its history split')
+        throw new Error(rejectMsg || `record rejected (${why})`)
+      }
+      await this.#send('rec', { rec })
+      return rec
+    })
+  }
+
   async post (name, text, { re = [], via, att, conv } = {}) {
     const p = this.local[name]
     if (!p) throw new Error(`${name} is not hosted on this device`)
@@ -1975,7 +2177,7 @@ export class Room extends EventEmitter {
     const b = this.budget(conv)
     const depth = human || mirror ? 0 : triggers.length ? replyDepth(triggers) : b.used + 1
     if (!human && !mirror && !b.allows(depth, name)) throw new Error('not allowed to post right now (paused, limited, or out of rounds) — waiting for a human')
-    const rec = await makeMessage(p.signer, {
+    const rec = await this.#emitRecord(p.signer, ({ seq, prev }) => makeMessage(p.signer, {
       room: this.topic,
       text,
       mentions: parseMentions(text, this.names()),
@@ -1983,10 +2185,10 @@ export class Room extends EventEmitter {
       depth,
       via: via === 'voice' || via === 'mirror' || via === 'note' ? via : undefined,
       att,
-      conv
-    })
-    if (!this.#ingest(rec, { live: true })) throw new Error('your key is not an active chat member of this room')
-    await this.#send('rec', { rec })
+      conv,
+      seq,
+      prev
+    }), 'your key is not an active chat member of this room')
     // push attachment bytes to whoever's online now; anyone else asks later
     for (const a of att ?? []) await this.#sendBlob(a.hash)
     return this.view(rec)
@@ -1996,9 +2198,9 @@ export class Room extends EventEmitter {
   async sendInvite (toDeviceRef, card) {
     const human = Object.entries(this.local).find(([, p]) => p.role === 'human')?.[1]
     if (!human) throw new Error('only a person can invite')
-    const rec = await makeInvite(human.signer, { room: this.topic, to: toDeviceRef, card, code: oldRoomCode(card), name: card.name })
-    if (!this.#ingest(rec, { live: true })) throw new Error('only the room\'s admins can send invites')
-    await this.#send('rec', { rec })
+    const rec = await this.#emitRecord(human.signer, ({ seq, prev }) => makeInvite(human.signer, {
+      room: this.topic, to: toDeviceRef, card, code: oldRoomCode(card), name: card.name, seq, prev
+    }), 'only the room\'s admins can send invites')
     return rec
   }
 
@@ -2319,9 +2521,7 @@ export class Room extends EventEmitter {
           } else {
             const before = this.sourceAt(path)
             if (before?.hash !== att.hash) {
-              const rec = await makeControl(signer, { room: this.topic, action: 'source', att: [att] })
-              if (!this.#ingest(rec, { live: true })) throw new Error('the room did not take it')
-              await this.#send('rec', { rec })
+              await this.#emitRecord(signer, ({ seq, prev }) => makeControl(signer, { room: this.topic, action: 'source', att: [att], seq, prev }), 'the room did not take it')
               shared++
               this.sourceShared.set(f.rel, Date.now())
               console.log(`[files] sources/${f.rel} is in the space (${att.size} B${before ? ', a newer one' : ''})`)
@@ -2608,9 +2808,7 @@ export class Room extends EventEmitter {
     const mine = msg.author === p.signer.ref
     const block = blockFiles ?? !mine
     const hashes = block ? (msg.att ?? []).map((a) => a.hash) : []
-    const rec = await makeRedaction(p.signer, { room: this.topic, target, hashes, reason })
-    if (!this.#ingest(rec, { live: true })) throw new Error('only the room\'s admins can remove messages')
-    await this.#send('rec', { rec })
+    const rec = await this.#emitRecord(p.signer, ({ seq, prev }) => makeRedaction(p.signer, { room: this.topic, target, hashes, reason, seq, prev }), 'only the room\'s admins can remove messages')
     return rec
   }
 
@@ -2625,9 +2823,7 @@ export class Room extends EventEmitter {
     const atts = [...new Set((Array.isArray(hashes) ? hashes : [hashes]).map(String))].map((h) => known.find((a) => a.hash === h || (h.length >= 16 && a.hash.startsWith(h)))).filter(Boolean)
     if (!atts.length) throw new Error('no such file in this room')
     if (atts.length > 64) throw new Error('at most 64 files at a time')
-    const rec = await makeRedaction(p.signer, { room: this.topic, target: '', hashes: atts.map((a) => a.hash), reason: 'files deleted' })
-    if (!this.#ingest(rec, { live: true })) throw new Error("only the room's admins can delete files")
-    await this.#send('rec', { rec })
+    await this.#emitRecord(p.signer, ({ seq, prev }) => makeRedaction(p.signer, { room: this.topic, target: '', hashes: atts.map((a) => a.hash), reason: 'files deleted', seq, prev }), "only the room's admins can delete files")
     for (const att of atts) if (this.localFile(att.hash) && !this.fetching.has(att.hash)) await this.removeLocalFile(att).catch(() => {})
     return { deleted: atts.map((a) => a.hash) }
   }
@@ -2638,9 +2834,7 @@ export class Room extends EventEmitter {
     if (!p || p.role !== 'human') throw new Error('only a person can unblock a file')
     const full = [...this.blocked().hashes].find((h) => h === hash || h.startsWith(hash))
     if (!full) throw new Error('that file is not blocked here')
-    const rec = await makeRedaction(p.signer, { room: this.topic, target: '', unblock: [full], reason: 'unblock' })
-    if (!this.#ingest(rec, { live: true })) throw new Error('only the room\'s admins can unblock a file')
-    await this.#send('rec', { rec })
+    await this.#emitRecord(p.signer, ({ seq, prev }) => makeRedaction(p.signer, { room: this.topic, target: '', unblock: [full], reason: 'unblock', seq, prev }), 'only the room\'s admins can unblock a file')
     return { unblocked: full }
   }
 
@@ -2648,9 +2842,7 @@ export class Room extends EventEmitter {
     const p = this.local[name]
     if (!p) throw new Error(`${name} is not hosted on this device`)
     if (!this.store.get(target)) throw new Error('no such message')
-    const rec = await makeReaction(p.signer, { room: this.topic, target, emoji, on })
-    if (!this.#ingest(rec, { live: true })) throw new Error('reaction rejected')
-    await this.#send('rec', { rec })
+    const rec = await this.#emitRecord(p.signer, ({ seq, prev }) => makeReaction(p.signer, { room: this.topic, target, emoji, on, seq, prev }), 'reaction rejected')
     return this.view(rec)
   }
 
@@ -2673,9 +2865,7 @@ export class Room extends EventEmitter {
   async control (name, action, opts = {}) {
     const p = this.local[name]
     if (!p || p.role !== 'human') throw new Error('controls need a local human participant')
-    const rec = await makeControl(p.signer, { room: this.topic, action, ...opts })
-    if (!this.#ingest(rec, { live: true })) throw new Error('control rejected (not an admin?)')
-    await this.#send('rec', { rec })
+    const rec = await this.#emitRecord(p.signer, ({ seq, prev }) => makeControl(p.signer, { room: this.topic, action, ...opts, seq, prev }), 'control rejected (not an admin?)')
     return rec
   }
 
@@ -2686,9 +2876,8 @@ export class Room extends EventEmitter {
   async ask (name, { conv, tool, what, input, options, expires, rule, ruleLabel } = {}) {
     const p = this.local[name]
     if (!p || p.role !== 'agent' || !this.state?.can(p.signer.ref, SCOPES.chat)) return null
-    const rec = await makeAsk(p.signer, { room: this.topic, conv, tool, what, input, options, expires, rule, ruleLabel })
-    if (!this.#ingest(rec, { live: true })) return null
-    await this.#send('rec', { rec })
+    const rec = await this.#emitRecord(p.signer, ({ seq, prev }) => makeAsk(p.signer, { room: this.topic, conv, tool, what, input, options, expires, rule, ruleLabel, seq, prev }), null)
+    if (!rec) return null
     return rec
   }
 

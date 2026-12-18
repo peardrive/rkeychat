@@ -39,6 +39,33 @@ const convField = (conv) => conv && conv !== MAIN ? String(conv) : undefined
 // message. rKey's canonical() already ignores them, so signatures don't change.
 export const clean = (obj) => JSON.parse(JSON.stringify(obj))
 
+
+const HEX64 = /^[0-9a-f]{64}$/
+const KEY_REF = /^[a-z0-9]+:[0-9a-f]{64}$/
+
+// Canonical content hash of a signed record: used as the `prev` link in per-author per-room chains.
+export const recordHash = (rec) => bytesToHex(digest('rkeychat-rec', rec))
+
+// Validate the chain fields of a record:
+//   - 'legacy': neither seq nor prev is present (pre-chain record)
+//   - 'chained': seq is a positive integer; seq 1 has prev === null, seq > 1 has a 64-hex prev hash
+//   - 'invalid': malformed seq or prev
+export function validateChainFields (rec) {
+  if (!rec || typeof rec !== 'object') return 'invalid'
+  if (rec.seq === undefined && rec.prev === undefined) return 'legacy'
+  if (!Number.isSafeInteger(rec.seq) || rec.seq < 1) return 'invalid'
+  if (rec.seq === 1) return rec.prev === null ? 'chained' : 'invalid'
+  return typeof rec.prev === 'string' && HEX64.test(rec.prev) ? 'chained' : 'invalid'
+}
+
+function chainBody (seq, prev) {
+  if (seq === undefined) return {}
+  if (!Number.isSafeInteger(seq) || seq < 1) throw new Error('seq must be a positive integer')
+  if (seq === 1) return { seq: 1, prev: null }
+  if (typeof prev !== 'string' || !HEX64.test(prev)) throw new Error('prev must be a 64-hex record hash for seq > 1')
+  return { seq, prev }
+}
+
 async function signBody (domain, signer, body) {
   const full = clean({ ...body, author: signer.ref })
   return { ...full, sig: bytesToHex(await signer.sign(digest(domain, full))) }
@@ -54,8 +81,8 @@ function verifyBody (domain, obj) {
 // many agent hops it is from the last human message (humans are always 0).
 // `via: 'voice'` marks a dictated message (signed, so agents can trust the flag).
 // `att` lists attachments by content hash: [{ hash, mime, size, duration, peaks, transcript }].
-export async function makeMessage (signer, { room, text, mentions = [], re = [], depth = 0, via, att, conv, ts = Date.now() }) {
-  return signBody('rkeychat-msg', signer, { kind: 'msg', id: newId(), room, ts, text, mentions, re, depth, via, att, conv: convField(conv) })
+export async function makeMessage (signer, { room, text, mentions = [], re = [], depth = 0, via, att, conv, seq, prev, ts = Date.now() }) {
+  return signBody('rkeychat-msg', signer, { kind: 'msg', id: newId(), room, ts, text, mentions, re, depth, via, att, conv: convField(conv), ...chainBody(seq, prev) })
 }
 
 // A control: budget and pause changes. Only admins' controls count.
@@ -152,9 +179,9 @@ function cleanMove (m) {
   }
 }
 
-export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, move, follow, starts, to, card, device, person, chain, ts = Date.now() }) {
+export async function makeControl (signer, { room, action, att, n, until, agent, style, text, order, agents, name, conv, archived, deleted, runtime, app, role, icon, home, org, request, ask, choice, seat, auto, rule, revoke, what, files, proposal, wake, out, move, follow, starts, to, card, device, person, chain, seq, prev, ts = Date.now() }) {
   return signBody('rkeychat-control', signer, {
-    kind: 'control', id: newId(), room, ts, action, n, until, agent, style,
+    kind: 'control', id: newId(), room, ts, action, n, until, agent, style, ...chainBody(seq, prev),
     // a 'source': the one file a device found in the project's sources folder (its place in the space is its path)
     att: cleanSourceAtt(att),
     text: text === undefined ? undefined : String(text).slice(0, 8000),
@@ -224,9 +251,9 @@ function cleanCard (c) {
 // An agent asks a person for a permission its seat's tool list does not settle (src/acp.js): which tool, what it
 // would do (one line), the input in full (trimmed), the choices the agent offered, and when the question lapses.
 // Signed by the agent; shown in the conversation; answered by an 'answer' control from the owner's keys.
-export async function makeAsk (signer, { room, conv, tool, what, input, options = [], expires, rule, ruleLabel, ts = Date.now() }) {
+export async function makeAsk (signer, { room, conv, tool, what, input, options = [], expires, rule, ruleLabel, seq, prev, ts = Date.now() }) {
   return signBody('rkeychat-ask', signer, {
-    kind: 'ask', id: newId(), room, ts, conv: convField(conv),
+    kind: 'ask', id: newId(), room, ts, conv: convField(conv), ...chainBody(seq, prev),
     tool: String(tool ?? '').slice(0, 40),
     what: String(what ?? '').replace(/\s+/g, ' ').slice(0, 200),
     input: input === undefined ? undefined : String(input).slice(0, 2000),
@@ -257,8 +284,8 @@ export async function makeActivity (signer, { room, text, claim, usage, conv, ts
 }
 
 // A reaction: an emoji on a message, toggled on or off. Never wakes anyone.
-export async function makeReaction (signer, { room, target, emoji, on = true, ts = Date.now() }) {
-  return signBody('rkeychat-react', signer, { kind: 'react', id: newId(), room, ts, target: String(target), emoji: String(emoji).slice(0, 16), on: !!on })
+export async function makeReaction (signer, { room, target, emoji, on = true, seq, prev, ts = Date.now() }) {
+  return signBody('rkeychat-react', signer, { kind: 'react', id: newId(), room, ts, target: String(target), emoji: String(emoji).slice(0, 16), on: !!on, ...chainBody(seq, prev) })
 }
 
 // Moderation: an admin removes a message from the room. Its attachments'
@@ -267,10 +294,11 @@ export async function makeReaction (signer, { room, target, emoji, on = true, ts
 // `hashes` blocks those files in this room. `unblock` lifts a block applied earlier
 // — banning a file by accident has to be recoverable, or it is a footgun. An old
 // peer that doesn't know `unblock` simply keeps the block, which fails closed.
-export async function makeRedaction (signer, { room, target, hashes = [], unblock, reason, ts = Date.now() }) {
+export async function makeRedaction (signer, { room, target, hashes = [], unblock, reason, seq, prev, ts = Date.now() }) {
   return signBody('rkeychat-redact', signer, {
     kind: 'redact', id: newId(), room, ts, target: String(target), hashes, reason,
-    unblock: Array.isArray(unblock) && unblock.length ? unblock.map(String).slice(0, 64) : undefined
+    unblock: Array.isArray(unblock) && unblock.length ? unblock.map(String).slice(0, 64) : undefined,
+    ...chainBody(seq, prev)
   })
 }
 
@@ -278,8 +306,8 @@ export async function makeRedaction (signer, { room, target, hashes = [], unbloc
 // has been signed into room X; here is how to reach it". Admin-only. `card` is that room's
 // card (room-card.js). `code` is the same card packed the old way, for a device on a version
 // that reads nothing else (old-room-code.js); it goes when that file goes.
-export async function makeInvite (signer, { room, to, card, code, name, ts = Date.now() }) {
-  return signBody('rkeychat-invite', signer, { kind: 'invite', id: newId(), room, ts, to, card, code, name })
+export async function makeInvite (signer, { room, to, card, code, name, seq, prev, ts = Date.now() }) {
+  return signBody('rkeychat-invite', signer, { kind: 'invite', id: newId(), room, ts, to, card, code, name, ...chainBody(seq, prev) })
 }
 
 export function verifyRecord (rec) {
@@ -301,4 +329,63 @@ export function parseMentions (text, names) {
     if (n === 'all' || n === 'everyone') names.forEach((x) => found.add(x))
   }
   return [...found]
+}
+
+// A signed chain pin: seals the last trusted position (seq + hash) of an author's message chain in a room,
+// written by the revoker on removal or by a retiring key on leave(). Stored and synced alongside the rKey
+// chain without modifying upstream rKey.
+const PIN_DOMAIN = 'rkeychat-chain-pin'
+
+export async function makeChainPin (signer, { room, author, seq = 0, hash = null, allowLegacy = false, legacyMaxTs, revokeSig, ts = Date.now() }) {
+  if (!Number.isSafeInteger(seq) || seq < 0) throw new Error('pin seq must be a non-negative integer')
+  if (seq === 0 && hash !== null) throw new Error('pin hash must be null when seq is 0')
+  if (seq > 0 && (typeof hash !== 'string' || !HEX64.test(hash))) throw new Error('pin hash must be a 64-hex hash when seq > 0')
+  const body = clean({
+    v: 0,
+    kind: 'chain-pin',
+    room: String(room),
+    author: String(author),
+    by: signer.ref,
+    seq,
+    hash: seq === 0 ? null : hash,
+    allowLegacy: !!allowLegacy,
+    legacyMaxTs: allowLegacy && Number.isSafeInteger(legacyMaxTs) ? legacyMaxTs : undefined,
+    revokeSig: revokeSig ? String(revokeSig).slice(0, 300) : undefined,
+    ts: Math.round(Number(ts)) || Date.now()
+  })
+  return { ...body, sig: bytesToHex(await signer.sign(digest(PIN_DOMAIN, body))) }
+}
+
+export function verifyChainPin (pin, { room } = {}) {
+  if (!pin || typeof pin !== 'object' || pin.v !== 0 || pin.kind !== 'chain-pin') return false
+  if (typeof pin.room !== 'string' || (room && pin.room !== room)) return false
+  if (!KEY_REF.test(String(pin.author ?? '')) || !KEY_REF.test(String(pin.by ?? ''))) return false
+  if (!Number.isSafeInteger(pin.seq) || pin.seq < 0) return false
+  if (pin.seq === 0 ? pin.hash !== null : !(typeof pin.hash === 'string' && HEX64.test(pin.hash))) return false
+  if (typeof pin.allowLegacy !== 'boolean') return false
+  if (pin.legacyMaxTs !== undefined && !Number.isSafeInteger(pin.legacyMaxTs)) return false
+  if (pin.revokeSig !== undefined && (typeof pin.revokeSig !== 'string' || !pin.revokeSig.length)) return false
+  if (!Number.isSafeInteger(pin.ts) || typeof pin.sig !== 'string') return false
+  const { sig, ...body } = pin
+  try { return verifySig(pin.by, sig, digest(PIN_DOMAIN, body)) } catch { return false }
+}
+
+// A minimal fork proof: two different validly signed entries from the same author key at the same seq in the same room.
+export function makeForkProof (a, b) {
+  const ha = recordHash(a)
+  const hb = recordHash(b)
+  const entries = ha <= hb ? [a, b] : [b, a]
+  return { author: a.author, room: a.room, seq: a.seq, entries }
+}
+
+export function verifyForkProof (proof, { room } = {}) {
+  if (!proof || typeof proof !== 'object') return false
+  if (!Array.isArray(proof.entries) || proof.entries.length !== 2) return false
+  const [a, b] = proof.entries
+  if (!verifyRecord(a) || !verifyRecord(b)) return false
+  if (validateChainFields(a) !== 'chained' || validateChainFields(b) !== 'chained') return false
+  if (a.room !== b.room || (room && a.room !== room)) return false
+  if (a.author !== b.author || a.seq !== b.seq) return false
+  if (proof.room !== a.room || proof.author !== a.author || proof.seq !== a.seq) return false
+  return recordHash(a) !== recordHash(b)
 }

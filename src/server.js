@@ -188,6 +188,7 @@ export function serve ({ app }) {
     room.on('agent-error', (e) => push('agent-error', { topic: t, ...e }))
     room.on('activity', (rec) => push('activity', { topic: t, rec }))
     room.on('fork', (f) => push('fork', { topic: t, seq: f.seq }))
+    room.on('msg-fork', (f) => push('msg-fork', { topic: t, author: f.author, name: f.name, seq: f.seq, local: f.local, message: f.message }))
     room.on('file-progress', (p) => push('file-progress', { topic: t, ...p }))
     room.on('file', (f) => push('file-progress', { topic: t, hash: f.hash, percent: 100, done: true }))
     room.on('file-removed', (f) => push('file-removed', { topic: t, hash: f.hash }))
