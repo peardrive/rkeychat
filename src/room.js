@@ -808,19 +808,30 @@ export class Room extends EventEmitter {
   // The round budget: room-wide controls, and the human reset counted inside one conversation when given.
   budget (conv) { return budget(this.log(conv)) }
 
-  #admitReason (rec) {
+  // Is this record's author trusted to have written it? `live`: the record arrives now, as a fresh write (a peer's
+  // 'rec', receive(), or this device's own write). A record's `ts` is written by its sender, and nothing links a
+  // record to the member list it was written under, so a key that was removed can sign a brand-new record stamped
+  // just before its revocation, and trustedAt(author, ts) would take it. A live record is therefore admitted only
+  // if its author is active now, whatever `ts` says. History keeps trustedAt: a catch-up batch (hist-res) brings
+  // records written earlier, and keys removed normally keep their history.
+  #trustedAuthor (rec, live) {
+    return live ? !!this.trust.isActive(rec.author) : this.trust.trustedAt(rec.author, rec.ts)
+  }
+
+  #admitReason (rec, { live = false } = {}) {
     if (!this.state) return 'no-chain'
     if (!verifyRecord(rec)) return 'bad-sig'
     if (rec.room !== this.topic) return 'wrong-room'
-    if (!this.trust.trustedAt(rec.author, rec.ts)) return 'untrusted-at-ts'
-    return this.#admits(rec) ? 'ok' : 'scope'
+    if (!this.#trustedAuthor(rec, live)) return live ? 'not-active' : 'untrusted-at-ts'
+    return this.#admits(rec, { live }) ? 'ok' : 'scope'
   }
 
-  #admits (rec) {
+  #admits (rec, { live = false } = {}) {
     if (!this.state || !verifyRecord(rec) || rec.room !== this.topic) return false
     // in a project that moved, what was signed under the list of before is judged by that list (account-move.js)
     const s = this.trust
-    if (!s.trustedAt(rec.author, rec.ts)) return false
+    // live: the author must be active now (see #trustedAuthor: a backdated `ts` must not let a removed key in)
+    if (!this.#trustedAuthor(rec, live)) return false
     // a computer's key signs agents in; it never writes in a conversation itself
     if (isDeviceLabel(s.get?.(rec.author)?.label)) return false
     // a file of the sources folder is anyone's to add who may write here, like a file in a message (the owner,
@@ -833,7 +844,8 @@ export class Room extends EventEmitter {
     // Account-gated controls (docs/projects-home-and-sync.md §4): making a project on a device, moving its home,
     // starting or configuring a seat, connecting a folder. Only the room owner's own keys may say so: the root,
     // or a key enrolled directly under it (the owner's devices). An admin member is not enough.
-    if (rec.kind === 'control' && ACCOUNT_GATED.includes(rec.action) && !this.isOwnerKey(rec.author, rec.ts)) return false
+    // live: judged by the list of now, not by a list of before that the claimed `ts` could point back to
+    if (rec.kind === 'control' && ACCOUNT_GATED.includes(rec.action) && !this.isOwnerKey(rec.author, live ? null : rec.ts)) return false
     // "the account moved to a new key": the statement is the new key's own, about this project, and about a list
     // this device knows. Being admitted moves nothing: each device asks its person (#onTakeover).
     if (rec.kind === 'control' && rec.action === 'takeover') {
@@ -856,8 +868,8 @@ export class Room extends EventEmitter {
   // A record handed in from outside the space transport (a test, another carrier): taken exactly as a peer's
   // would be. Returns 'ok' or why it was refused.
   receive (rec) {
-    const why = this.#admitReason(rec)
-    if (why === 'ok') this.#ingest(rec)
+    const why = this.#admitReason(rec, { live: true })
+    if (why === 'ok') this.#ingest(rec, { live: true })
     return why
   }
 
@@ -872,14 +884,16 @@ export class Room extends EventEmitter {
     // its member list, which is looked at and never merged past the takeover. Nothing is handed to it, and what
     // it says is not taken in: after the move nobody can tell whether it is the person or whoever found the key.
     if (on !== this.spaceTopic && content.type !== 'chain' && this.trust?.retired(fromDevice)) return this.#oldKeySpoke({ device: fromDevice })
-    if (DEBUG) console.error('[rx]', content.type, 'from', message.publicKey.slice(0, 8), content.rec ? `${content.rec.kind} ${this.#admitReason(content.rec)}` : '')
+    if (DEBUG) console.error('[rx]', content.type, 'from', message.publicKey.slice(0, 8), content.rec ? `${content.rec.kind} ${this.#admitReason(content.rec, { live: content.type === 'rec' })}` : '')
     switch (content.type) {
       case 'rec':
-        return this.#ingest(content.rec)
+        // a fresh write from a peer: its author must be active now
+        return this.#ingest(content.rec, { live: true })
       case 'hist-res': {
         // a catch-up batch (after a reconnect, a restart, a suspended phone): stored quietly (no wake-ups, no
         // per-record pushes), then one 'caught-up' so a page holding this room's threads loads them again
         let added = 0
+        // history: judged by trustedAt(author, ts), so what a key removed since then wrote while it was in stays
         for (const r of content.records ?? []) if (this.#ingest(r, { quiet: true })) added++
         for (const r of Array.isArray(content.activity) ? content.activity : []) if (this.#ingestActivity(r)) added++
         if (added) {
@@ -947,8 +961,8 @@ export class Room extends EventEmitter {
     return !!(rec?.kind === 'activity' && rec.room === this.topic && s?.can(rec.author, SCOPES.chat) && !isDeviceLabel(s.get?.(rec.author)?.label) && verifyRecord(rec) && this.store.addActivity(rec))
   }
 
-  #ingest (rec, { quiet = false } = {}) {
-    if (this.store.has(rec?.id) || !this.#admits(rec)) return false
+  #ingest (rec, { quiet = false, live = false } = {}) {
+    if (this.store.has(rec?.id) || !this.#admits(rec, { live })) return false
     this.store.add(rec)
     if (rec.kind === 'control' && rec.action === 'rename') this.applyRename()
     if (rec.kind === 'control' && rec.action === 'takeover') this.#onTakeover(rec)
@@ -1971,7 +1985,7 @@ export class Room extends EventEmitter {
       att,
       conv
     })
-    if (!this.#ingest(rec)) throw new Error('your key is not an active chat member of this room')
+    if (!this.#ingest(rec, { live: true })) throw new Error('your key is not an active chat member of this room')
     await this.#send('rec', { rec })
     // push attachment bytes to whoever's online now; anyone else asks later
     for (const a of att ?? []) await this.#sendBlob(a.hash)
@@ -1983,7 +1997,7 @@ export class Room extends EventEmitter {
     const human = Object.entries(this.local).find(([, p]) => p.role === 'human')?.[1]
     if (!human) throw new Error('only a person can invite')
     const rec = await makeInvite(human.signer, { room: this.topic, to: toDeviceRef, card, code: oldRoomCode(card), name: card.name })
-    if (!this.#ingest(rec)) throw new Error('only the room\'s admins can send invites')
+    if (!this.#ingest(rec, { live: true })) throw new Error('only the room\'s admins can send invites')
     await this.#send('rec', { rec })
     return rec
   }
@@ -2306,7 +2320,7 @@ export class Room extends EventEmitter {
             const before = this.sourceAt(path)
             if (before?.hash !== att.hash) {
               const rec = await makeControl(signer, { room: this.topic, action: 'source', att: [att] })
-              if (!this.#ingest(rec)) throw new Error('the room did not take it')
+              if (!this.#ingest(rec, { live: true })) throw new Error('the room did not take it')
               await this.#send('rec', { rec })
               shared++
               this.sourceShared.set(f.rel, Date.now())
@@ -2595,7 +2609,7 @@ export class Room extends EventEmitter {
     const block = blockFiles ?? !mine
     const hashes = block ? (msg.att ?? []).map((a) => a.hash) : []
     const rec = await makeRedaction(p.signer, { room: this.topic, target, hashes, reason })
-    if (!this.#ingest(rec)) throw new Error('only the room\'s admins can remove messages')
+    if (!this.#ingest(rec, { live: true })) throw new Error('only the room\'s admins can remove messages')
     await this.#send('rec', { rec })
     return rec
   }
@@ -2612,7 +2626,7 @@ export class Room extends EventEmitter {
     if (!atts.length) throw new Error('no such file in this room')
     if (atts.length > 64) throw new Error('at most 64 files at a time')
     const rec = await makeRedaction(p.signer, { room: this.topic, target: '', hashes: atts.map((a) => a.hash), reason: 'files deleted' })
-    if (!this.#ingest(rec)) throw new Error("only the room's admins can delete files")
+    if (!this.#ingest(rec, { live: true })) throw new Error("only the room's admins can delete files")
     await this.#send('rec', { rec })
     for (const att of atts) if (this.localFile(att.hash) && !this.fetching.has(att.hash)) await this.removeLocalFile(att).catch(() => {})
     return { deleted: atts.map((a) => a.hash) }
@@ -2625,7 +2639,7 @@ export class Room extends EventEmitter {
     const full = [...this.blocked().hashes].find((h) => h === hash || h.startsWith(hash))
     if (!full) throw new Error('that file is not blocked here')
     const rec = await makeRedaction(p.signer, { room: this.topic, target: '', unblock: [full], reason: 'unblock' })
-    if (!this.#ingest(rec)) throw new Error('only the room\'s admins can unblock a file')
+    if (!this.#ingest(rec, { live: true })) throw new Error('only the room\'s admins can unblock a file')
     await this.#send('rec', { rec })
     return { unblocked: full }
   }
@@ -2635,7 +2649,7 @@ export class Room extends EventEmitter {
     if (!p) throw new Error(`${name} is not hosted on this device`)
     if (!this.store.get(target)) throw new Error('no such message')
     const rec = await makeReaction(p.signer, { room: this.topic, target, emoji, on })
-    if (!this.#ingest(rec)) throw new Error('reaction rejected')
+    if (!this.#ingest(rec, { live: true })) throw new Error('reaction rejected')
     await this.#send('rec', { rec })
     return this.view(rec)
   }
@@ -2660,7 +2674,7 @@ export class Room extends EventEmitter {
     const p = this.local[name]
     if (!p || p.role !== 'human') throw new Error('controls need a local human participant')
     const rec = await makeControl(p.signer, { room: this.topic, action, ...opts })
-    if (!this.#ingest(rec)) throw new Error('control rejected (not an admin?)')
+    if (!this.#ingest(rec, { live: true })) throw new Error('control rejected (not an admin?)')
     await this.#send('rec', { rec })
     return rec
   }
@@ -2673,7 +2687,7 @@ export class Room extends EventEmitter {
     const p = this.local[name]
     if (!p || p.role !== 'agent' || !this.state?.can(p.signer.ref, SCOPES.chat)) return null
     const rec = await makeAsk(p.signer, { room: this.topic, conv, tool, what, input, options, expires, rule, ruleLabel })
-    if (!this.#ingest(rec)) return null
+    if (!this.#ingest(rec, { live: true })) return null
     await this.#send('rec', { rec })
     return rec
   }
