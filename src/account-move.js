@@ -127,6 +127,16 @@ export class MovedState {
 
   get (ref) { return this.now?.get(ref) ?? this.#oldOf(ref)?.state.get(ref) }
 
+  ancestors (ref) {
+    if (this.now?.get(ref)) return this.now.ancestors(ref)
+    const o = this.#oldOf(ref)
+    if (!o) return []
+    const ancs = o.state.ancestors(ref)
+    return this.now?.root && !ancs.includes(this.now.root) ? [...ancs, this.now.root] : ancs
+  }
+
+  isAncestor (a, b) { return this.ancestors(b).includes(a) }
+
   /** Is this key one the move left behind on purpose? */
   retired (ref) { return !this.now?.get(ref) && !!this.#oldOf(ref)?.retired.has(ref) }
 

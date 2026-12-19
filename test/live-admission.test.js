@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { Chain, generate, consent, enroll, reinstate, revoke } from 'rkey'
 import { RoomStore } from '../src/store.js'
 import { Room } from '../src/room.js'
-import { SCOPES, envelope, makeMessage, makeReaction, makeRedaction, makeControl } from '../src/proto.js'
+import { SCOPES, envelope, makeMessage, makeReaction, makeRedaction, makeControl, makeChainPin } from '../src/proto.js'
 
 const dirs = []
 process.on('exit', () => { for (const d of dirs) rmSync(d, { recursive: true, force: true }) })
@@ -114,9 +114,11 @@ test("(b) the removed key's genuine earlier records still arrive and stay throug
       assert.equal(room.store.has(kept.id), true, 'stored before the removal: still there after it')
       assert.ok(texts(room).includes('jeff, stored before removal'))
 
-      // the away device catches up from a peer: history, judged by trustedAt
+      // the away device catches up from a peer: without a pin it fails closed; with the revocation pin, genuine history is admitted
       await deliver(core2, device, 'hist-res', { records: [genuine, kept] })
-      assert.equal(away.store.has(genuine.id), true, 'genuine pre-removal record admitted via history')
+      assert.equal(away.store.has(genuine.id), false, 'fails closed until revocation pin arrives')
+      await deliver(core2, device, 'hist-res', { pins: room.msgChains.allPins(), records: [genuine, kept] })
+      assert.equal(away.store.has(genuine.id), true, 'genuine pre-removal record admitted via history once pin arrives')
       assert.equal(away.store.has(kept.id), true)
 
       // a record the removed key stamps after its removal is refused even in history
@@ -151,7 +153,8 @@ test('(d) a compromised key: refused live, and its history from since stays untr
     const since = Date.now()
     await sleep(5)
     const late = await makeMessage(jeff, { room: room.topic, text: 'after the compromise began' })
-    await room.chain.append(await revoke(room.rootSigner, { root: room.chain.root, key: jeff.ref, reason: 'compromised', since }), room.rootSigner)
+    const revOp = await revoke(room.rootSigner, { root: room.chain.root, key: jeff.ref, reason: 'compromised', since })
+    await room.chain.append(revOp, room.rootSigner)
     assert.equal(room.state.status(jeff.ref), 'compromised')
 
     const fresh = await makeMessage(jeff, { room: room.topic, text: 'fresh, stamped early', ts: early.ts })
@@ -159,9 +162,13 @@ test('(d) a compromised key: refused live, and its history from since stays untr
     await deliver(core, device, 'rec', { rec: early })
     assert.equal(room.store.has(early.id), false, 'even a genuine-looking early record is not taken live from a compromised key')
 
-    await deliver(core, device, 'hist-res', { records: [early, late] })
-    assert.equal(room.store.has(early.id), true, 'history before since is kept, as before')
-    assert.equal(room.store.has(late.id), false, 'history from since is not trusted, as before')
+    // Compromise cutoff pin explicitly pins trusted pre-compromise history; late record is rejected.
+    const compPin = await makeChainPin(room.rootSigner, {
+      room: room.topic, author: jeff.ref, seq: 0, hash: null, allowLegacy: true, legacyIds: [early.id], revokeSig: revOp.sig, ts: revOp.ts
+    })
+    await deliver(core, device, 'hist-res', { pins: [compPin], records: [early, late] })
+    assert.equal(room.store.has(early.id), true, 'history explicitly pinned before compromise is kept')
+    assert.equal(room.store.has(late.id), false, 'unpinned history after compromise is refused')
   } finally { done() }
 })
 

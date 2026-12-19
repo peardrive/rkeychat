@@ -827,17 +827,58 @@ export class Room extends EventEmitter {
     if (this.msgChains.isForked(rec.author) && live) return false
     if (live) return !!this.trust.isActive(rec.author)
     if (pinChecked) return !!this.trust.get?.(rec.author)
+    // Fail closed for inactive/revoked keys: never fall back to trustedAt without a verified pin.
+    if (!this.trust.isActive(rec.author)) return false
     return this.trust.trustedAt(rec.author, rec.ts)
   }
 
-  // Who may sign a chain-pin for this room: the current or prior account root, any owner/admin key,
-  // or the author key itself (self-seal on normal leave).
+  // Signing-tree depth of pin.by relative to pin.author:
+  // 0 = current account root (trunk), 1.. = strict ancestor of pin.author, deepest = pin.author itself.
+  // Returns null if pin.by is not authorized (e.g. lateral admin or unrelated branch).
+  #pinSignerDepth (pin) {
+    if (!pin?.by || !pin?.author) return null
+    const trust = this.trust
+    if (!trust?.get?.(pin.author)) return null
+    if (pin.by === this.cfg.root) return 0
+    if (this.state?.get?.(pin.author)) {
+      const ancs = this.state.ancestors(pin.author)
+      if (ancs.includes(pin.by)) return this.state.ancestors(pin.by).length
+      if (pin.by === pin.author) return ancs.length
+      return null
+    }
+    for (let i = this.before.length - 1; i >= 0; i--) {
+      const st = this.before[i].chain?.state
+      if (!st?.get?.(pin.author)) continue
+      if (pin.by === this.before[i].root) return 1
+      const ancs = st.ancestors(pin.author)
+      if (ancs.includes(pin.by)) return 1 + st.ancestors(pin.by).length
+      if (pin.by === pin.author) return 1 + ancs.length
+      return null
+    }
+    return null
+  }
+
+  // True if author was deactivated by a key above it (revoked by another key, orphaned by an ancestor's
+  // revocation, or retired/left-behind in an account move) — as opposed to a normal self-departure.
+  #isRevokedAbove (author) {
+    const trust = this.trust
+    if (!trust?.get?.(author)) return false
+    if (trust.retired?.(author) || trust.left?.has?.(author)) return true
+    const refs = [author, ...(trust.ancestors?.(author) ?? [])]
+    return refs.some((r) => {
+      const n = trust.get?.(r)
+      return !!(n?.revoked && n.revoked.by !== author)
+    })
+  }
+
+  // Who may sign a chain-pin for pin.author: ONLY the account root, a strict ancestor of pin.author
+  // in the signing tree, or pin.author itself (self-seal on normal self-departure, never to override
+  // or satisfy a revocation from above).
   #isAuthorizedPinSigner (pin) {
-    if (!pin?.by) return false
-    if (pin.by === this.cfg.root || this.before.some((b) => b.root === pin.by)) return true
-    if (pin.by === pin.author && this.trust?.get?.(pin.author)) return true
-    if (this.isOwnerKey(pin.by)) return true
-    return !!this.trust?.scopeOf?.(pin.by)?.includes(SCOPES.admin)
+    const depth = this.#pinSignerDepth(pin)
+    if (depth === null) return false
+    if (pin.by === pin.author && this.#isRevokedAbove(pin.author)) return false
+    return true
   }
 
   // Human-readable name for a key ref (for fork alerts).
@@ -897,7 +938,7 @@ export class Room extends EventEmitter {
     if (!this.state) return 'no-chain'
     if (!verifyRecord(rec)) return 'bad-sig'
     if (rec.room !== this.topic) return 'wrong-room'
-    const chk = this.msgChains.checkRecord(rec, { live, trust: this.trust })
+    const chk = this.msgChains.checkRecord(rec, { live, trust: this.trust, signerDepth: (p) => this.#pinSignerDepth(p) })
     if (chk.status === 'fork') return 'fork'
     if (chk.status === 'reject' && chk.reason !== 'legacy-after-chain') return chk.reason
     if (chk.status === 'dup') return 'dup'
@@ -1084,7 +1125,7 @@ export class Room extends EventEmitter {
     if (!verifyRecord(rec)) return 'bad-sig'
     if (rec.room !== this.topic) return 'wrong-room'
 
-    const chk = this.msgChains.checkRecord(rec, { live, trust: this.trust })
+    const chk = this.msgChains.checkRecord(rec, { live, trust: this.trust, signerDepth: (p) => this.#pinSignerDepth(p) })
     if (chk.status === 'dup') return 'dup'
     if (chk.status === 'fork') {
       this.#handleForkProof(chk.forkProof, { broadcast: true })
@@ -1634,17 +1675,21 @@ export class Room extends EventEmitter {
     return out
   }
 
-  async revoke (ref, reason = 'removed') {
+  async revoke (ref, reason = 'removed', { upToSeq } = {}) {
     if (!this.isOwner) throw new Error('only the room owner can revoke others')
     const activeBefore = new Set(this.members().filter((m) => m.status === 'active').map((m) => m.ref))
     const op = await revoke(this.rootSigner, { root: this.chain.root, key: ref, reason })
     await this.chain.append(op, this.rootSigner)
     // Pin the last trusted chain position (seq + hash) of every key deactivated by this revocation.
+    // Compromised revocations default to seq 0 (drop all unstored history) unless an explicit upToSeq is given.
     const newlyOut = [...activeBefore].filter((k) => !this.state.isActive(k))
     if (!newlyOut.includes(ref)) newlyOut.push(ref)
     const pins = []
     for (const k of newlyOut) {
-      const snap = this.msgChains.snapshotForPin(k)
+      const pinOpts = reason === 'compromised'
+        ? { upToSeq: upToSeq !== undefined ? upToSeq : 0 }
+        : (upToSeq !== undefined ? { upToSeq } : {})
+      const snap = this.msgChains.snapshotForPin(k, pinOpts)
       const pin = await makeChainPin(this.rootSigner, { room: this.topic, author: k, ...snap, revokeSig: op.sig, ts: op.ts })
       if (this.msgChains.addPin(pin, (p) => this.#isAuthorizedPinSigner(p))) pins.push(pin)
     }
