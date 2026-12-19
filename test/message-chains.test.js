@@ -15,7 +15,7 @@ import { Room } from '../src/room.js'
 import {
   SCOPES, envelope, recordHash, validateChainFields, verifyRecord,
   makeMessage, makeReaction, makeRedaction, makeControl, makeForkProof, verifyForkProof, verifyChainPin
-} from '../src/proto.js'
+, makeChainPin } from '../src/proto.js'
 
 const dirs = []
 process.on('exit', () => { for (const d of dirs) rmSync(d, { recursive: true, force: true }) })
@@ -376,24 +376,29 @@ test('6. legacy records keep working under cut-over rule; upgraded room preserve
     const c1 = await makeMessage(jeff, { room: room.topic, text: 'chained 1', seq: 1, prev: null, ts: t0 + 5_000 })
     assert.equal(room.receive(c1), 'ok')
 
-    // A legacy record stamped at/after firstChainedTs is refused
+    // Once Jeff has chained records, ANY live legacy record is refused — even if backdated before seq 1!
     const legAfter = await makeMessage(jeff, { room: room.topic, text: 'legacy after cutover', ts: t0 + 6_000 })
     assert.equal(room.receive(legAfter), 'legacy-after-chain')
+    const legBackdated = await makeMessage(jeff, { room: room.topic, text: 'backdated legacy', ts: t0 - 5_000 })
+    assert.equal(room.receive(legBackdated), 'legacy-after-chain')
 
-    // Owner revokes Jeff: pin has allowLegacy: true, legacyMaxTs: t0, seq: 1
+    // Owner revokes Jeff: pin has allowLegacy: true, exact legacyIds: [leg1.id], seq: 1 (no legacyMaxTs)
     await sleep(5)
     await room.revoke(jeff.ref, 'removed')
     const pins = room.msgChains.pinsFor(jeff.ref)
     assert.equal(pins[0].allowLegacy, true)
-    assert.equal(pins[0].legacyMaxTs, t0)
+    assert.deepEqual(pins[0].legacyIds, [leg1.id])
+    assert.equal(pins[0].legacyMaxTs, undefined)
     assert.equal(pins[0].seq, 1)
 
-    // Away peer catches up: genuine legacy + genuine seq 1 are kept; backdated seq 2 is refused!
+    // Away peer catches up: genuine legacy + genuine seq 1 are kept; backdated forged legacy and seq 2 are refused!
+    const forgedLegacy = await makeMessage(jeff, { room: room.topic, text: 'forged legacy', ts: t0 - 10_000 })
     const forgedSeq2 = await makeMessage(jeff, { room: room.topic, text: 'forged 2', seq: 2, prev: recordHash(c1), ts: t0 + 6_000 })
     const away = await peerRoom(room)
     try {
-      await deliver(away.core, device, 'hist-res', { pins, records: [leg1, c1, forgedSeq2] })
+      await deliver(away.core, device, 'hist-res', { pins, records: [leg1, forgedLegacy, c1, forgedSeq2] })
       assert.equal(away.peer.store.has(leg1.id), true, 'genuine pre-chain legacy history preserved')
+      assert.equal(away.peer.store.has(forgedLegacy.id), false, 'unpinned backdated legacy record refused')
       assert.equal(away.peer.store.has(c1.id), true, 'genuine chained seq 1 preserved')
       assert.equal(away.peer.store.has(forgedSeq2.id), false, 'backdated seq 2 past pin refused')
     } finally { away.done() }
@@ -432,33 +437,256 @@ test('7. restart persistence: local seq and head persist durably before sending 
   } finally { done() }
 })
 
-test('8. reinstated key: resumes chaining live; records backdated before earlier revocation stay refused in history', async () => {
-  const { room, core, jeff, device, done } = await ownedRoom()
+test('8. reinstated key: resumes chaining live; historical pin anchors seq/hash without relying on ts', async () => {
+  const { room, jeff, device, done } = await ownedRoom()
   try {
     const j1 = await makeMessage(jeff, { room: room.topic, text: 'before removal', seq: 1, prev: null })
     assert.equal(room.receive(j1), 'ok')
 
     await sleep(5)
     await room.revoke(jeff.ref, 'removed')
-    const removedAt = room.state.get(jeff.ref).revoked.ts
     const revokeSig = room.state.get(jeff.ref).revoked.sig
-
-    // While revoked, Jeff signs a backdated seq 2 claiming ts < removedAt
-    const backdatedDuringOut = await makeMessage(jeff, { room: room.topic, text: 'backdated while out', seq: 2, prev: recordHash(j1), ts: removedAt - 1 })
-    assert.equal(room.receive(backdatedDuringOut), 'not-active')
+    const pins = room.msgChains.pinsFor(jeff.ref)
 
     // Owner reinstates Jeff
     await sleep(5)
     await room.chain.append(await reinstate(room.rootSigner, { root: room.chain.root, key: jeff.ref, after: revokeSig }), room.rootSigner)
     assert.equal(room.state.isActive(jeff.ref), true)
 
-    // Backdated record from before revocation is STILL refused in hist-res because historical pin caps ts <= pin.ts at seq 1!
-    await deliver(core, device, 'hist-res', { records: [backdatedDuringOut] })
-    assert.equal(room.store.has(backdatedDuringOut.id), false, 'historical pin still blocks backdated record after reinstatement')
+    // Away peer has the reinstated chain + historical pin, but has not received j1 yet.
+    // A forged seq 1 with a DIFFERENT hash is refused EVEN WITH a future ts > pin.ts!
+    const forgedJ1 = await makeMessage(jeff, { room: room.topic, text: 'rewritten seq 1', seq: 1, prev: null, ts: Date.now() + 60_000 })
+    const away = await peerRoom(room)
+    try {
+      await deliver(away.core, device, 'hist-res', { pins, records: [forgedJ1] })
+      assert.equal(away.peer.store.has(forgedJ1.id), false, 'historical pin rejects mismatched seq 1 regardless of ts')
 
-    // Genuine new record after reinstatement (ts > pin.ts, seq 2) is admitted live!
-    const j2Back = await makeMessage(jeff, { room: room.topic, text: 'back again', seq: 2, prev: recordHash(j1) })
-    assert.equal(room.receive(j2Back), 'ok')
-    assert.equal(room.store.has(j2Back.id), true)
+      // Genuine j1 (matching pin.hash) and genuine j2Back after reinstatement are admitted
+      const j2Back = await makeMessage(jeff, { room: room.topic, text: 'back again', seq: 2, prev: recordHash(j1) })
+      await deliver(away.core, device, 'hist-res', { pins, records: [j1, j2Back] })
+      assert.equal(away.peer.store.has(j1.id), true)
+      assert.equal(away.peer.store.has(j2Back.id), true)
+    } finally { away.done() }
+
+    // Genuine new record after reinstatement is admitted live on room too
+    const j2Live = await makeMessage(jeff, { room: room.topic, text: 'live after reinstatement', seq: 2, prev: recordHash(j1) })
+    assert.equal(room.receive(j2Live), 'ok')
+    assert.equal(room.store.has(j2Live.id), true)
+  } finally { done() }
+})
+
+test('9. signing-tree hierarchy: self-seal accepted for normal leave(), overridden by ancestor and root pins closer to trunk', async () => {
+  const { room, root, jeff, jeffAccount, device, done } = await ownedRoom()
+  try {
+    const j1 = await makeMessage(jeff, { room: room.topic, text: 'j1', seq: 1, prev: null })
+    const j2 = await makeMessage(jeff, { room: room.topic, text: 'j2', seq: 2, prev: recordHash(j1) })
+    const j3 = await makeMessage(jeff, { room: room.topic, text: 'j3', seq: 3, prev: recordHash(j2) })
+    const j4 = await makeMessage(jeff, { room: room.topic, text: 'j4 after leave', seq: 4, prev: recordHash(j3) })
+
+    // Jeff self-leaves (normal self-departure: revoked.by === jeff.ref) and self-seals at seq 3
+    const leaveOp = await revoke(jeff, { root: room.chain.root, key: jeff.ref })
+    await room.chain.append(leaveOp, root)
+    const selfPin = await makeChainPin(jeff, { room: room.topic, author: jeff.ref, seq: 3, hash: recordHash(j3), allowLegacy: false, revokeSig: leaveOp.sig })
+
+    // Peer 1: accepts Jeff's self-seal for normal departure (j1..j3 admitted, j4 rejected)
+    const p1 = await peerRoom(room)
+    try {
+      await deliver(p1.core, device, 'hist-res', { pins: [selfPin], records: [j1, j2, j3, j4] })
+      assert.equal(p1.peer.store.has(j1.id), true)
+      assert.equal(p1.peer.store.has(j2.id), true)
+      assert.equal(p1.peer.store.has(j3.id), true, 'self-seal accepted for normal leave()')
+      assert.equal(p1.peer.store.has(j4.id), false, 'past self-seal rejected')
+    } finally { p1.done() }
+
+    // Peer 2: parent (jeffAccount, depth 1) signs pin at seq 2 -> overrides Jeff's self-seal (depth 2)
+    const parentPin = await makeChainPin(jeffAccount, { room: room.topic, author: jeff.ref, seq: 2, hash: recordHash(j2), allowLegacy: false, revokeSig: leaveOp.sig })
+    const p2 = await peerRoom(room)
+    try {
+      await deliver(p2.core, device, 'hist-res', { pins: [selfPin, parentPin], records: [j1, j2, j3] })
+      assert.equal(p2.peer.store.has(j1.id), true)
+      assert.equal(p2.peer.store.has(j2.id), true)
+      assert.equal(p2.peer.store.has(j3.id), false, 'parent pin overrides self-seal')
+    } finally { p2.done() }
+
+    // Peer 3: root (depth 0) signs pin at seq 1 -> overrides both parent (depth 1) and self (depth 2)
+    const rootPin = await makeChainPin(root, { room: room.topic, author: jeff.ref, seq: 1, hash: recordHash(j1), allowLegacy: false, revokeSig: leaveOp.sig })
+    const p3 = await peerRoom(room)
+    try {
+      await deliver(p3.core, device, 'hist-res', { pins: [selfPin, parentPin, rootPin], records: [j1, j2, j3] })
+      assert.equal(p3.peer.store.has(j1.id), true)
+      assert.equal(p3.peer.store.has(j2.id), false, 'root pin overrides parent and self-seal')
+      assert.equal(p3.peer.store.has(j3.id), false)
+    } finally { p3.done() }
+  } finally { done() }
+})
+
+test('10. revoked device cannot self-sign a pin to satisfy or override a parent/root revocation', async () => {
+  const { room, root, jeff, device, done } = await ownedRoom()
+  try {
+    const j1 = await makeMessage(jeff, { room: room.topic, text: 'j1', seq: 1, prev: null })
+    const j2 = await makeMessage(jeff, { room: room.topic, text: 'j2', seq: 2, prev: recordHash(j1) })
+
+    // Away peer starts BEFORE revocation, receives a pre-emptive self-pin from Jeff claiming seq 2
+    const away = await peerRoom(room)
+    try {
+      const preemptiveSelfPin = await makeChainPin(jeff, { room: room.topic, author: jeff.ref, seq: 2, hash: recordHash(j2), allowLegacy: false })
+      await deliver(away.core, device, 'chain-pin', { pins: [preemptiveSelfPin] })
+
+      // Now root revokes Jeff (only j1 was admitted on room, so root pins at seq 1)
+      assert.equal(room.receive(j1), 'ok')
+      await room.revoke(jeff.ref, 'removed')
+      const revokeSig = room.state.get(jeff.ref).revoked.sig
+      away.peer.chain = new Chain(room.chain.toJSON())
+
+      // Jeff also tries to sign a self-pin matching revokeSig claiming seq 2
+      const postRevokeSelfPin = await makeChainPin(jeff, { room: room.topic, author: jeff.ref, seq: 2, hash: recordHash(j2), allowLegacy: false, revokeSig })
+      await deliver(away.core, device, 'chain-pin', { pins: [postRevokeSelfPin] })
+      assert.equal(away.peer.msgChains.pinsFor(jeff.ref).some((p) => p.revokeSig === revokeSig), false, 'post-revoke self-pin rejected by #isAuthorizedPinSigner')
+
+      // Without root's pin, away peer MUST fail closed — neither pre-emptive nor post-revoke self-pin may satisfy root's revocation!
+      await deliver(away.core, device, 'hist-res', { records: [j1, j2] })
+      assert.equal(away.peer.store.has(j1.id), false, 'fails closed: self-pin cannot satisfy root revocation')
+      assert.equal(away.peer.store.has(j2.id), false)
+
+      // Once root's pin (seq 1) arrives, j1 is admitted and j2 is rejected
+      await deliver(away.core, device, 'hist-res', { pins: room.msgChains.pinsFor(jeff.ref), records: [j1, j2] })
+      assert.equal(away.peer.store.has(j1.id), true, 'root pin admits j1')
+      assert.equal(away.peer.store.has(j2.id), false, 'root pin rejects j2')
+    } finally { away.done() }
+  } finally { done() }
+})
+
+test('11. lateral admin cannot sign a pin for another branch; trunk precedence beats lower seq from lower ancestor', async () => {
+  const { room, root, guy, jeff, jeffAccount, device, done } = await ownedRoom()
+  try {
+    // Enroll a separate lateral admin branch bobAccount -> bob
+    const bobAccount = generate('bip340')
+    await room.chain.append(
+      await enroll(root, { root: root.ref, key: bobAccount.ref, consent: await consent(bobAccount, root.ref), scope: ['bind', SCOPES.chat, SCOPES.admin, 'delegate'], label: 'bob' }),
+      root
+    )
+
+    const j1 = await makeMessage(jeff, { room: room.topic, text: 'j1', seq: 1, prev: null })
+    const j2 = await makeMessage(jeff, { room: room.topic, text: 'j2', seq: 2, prev: recordHash(j1) })
+    const j3 = await makeMessage(jeff, { room: room.topic, text: 'j3', seq: 3, prev: recordHash(j2) })
+
+    // Revoke Jeff directly via chain op (no root pin yet)
+    const revOp = await revoke(root, { root: root.ref, key: jeff.ref, reason: 'removed' })
+    await room.chain.append(revOp, root)
+
+    // Lateral admins: guy@macbook (owner device with admin scope) and bobAccount (admin branch) try to pin Jeff
+    const guyPin = await makeChainPin(guy, { room: room.topic, author: jeff.ref, seq: 2, hash: recordHash(j2), allowLegacy: false, revokeSig: revOp.sig })
+    const bobPin = await makeChainPin(bobAccount, { room: room.topic, author: jeff.ref, seq: 2, hash: recordHash(j2), allowLegacy: false, revokeSig: revOp.sig })
+    // Child trying to pin parent: jeff tries to pin jeffAccount
+    const childPin = await makeChainPin(jeff, { room: room.topic, author: jeffAccount.ref, seq: 0, hash: null, allowLegacy: false })
+
+    const away = await peerRoom(room)
+    try {
+      await deliver(away.core, device, 'hist-res', { pins: [guyPin, bobPin, childPin], records: [j1, j2] })
+      assert.equal(away.peer.msgChains.allPins().length, 0, 'lateral admin pins and child->parent pins are all rejected')
+      assert.equal(away.peer.store.has(j1.id), false, 'remains fail-closed without an ancestor/root pin')
+
+      // Trunk precedence: parent (jeffAccount, depth 1) pins at seq 1, while root (depth 0) pins at seq 2.
+      // Root is closer to the trunk, so root's pin (seq 2) takes authoritative precedence over parent's pin (seq 1)!
+      const parentPinSeq1 = await makeChainPin(jeffAccount, { room: room.topic, author: jeff.ref, seq: 1, hash: recordHash(j1), allowLegacy: false, revokeSig: revOp.sig })
+      const rootPinSeq2 = await makeChainPin(root, { room: room.topic, author: jeff.ref, seq: 2, hash: recordHash(j2), allowLegacy: false, revokeSig: revOp.sig })
+      await deliver(away.core, device, 'hist-res', { pins: [parentPinSeq1, rootPinSeq2], records: [j1, j2, j3] })
+      assert.equal(away.peer.store.has(j1.id), true)
+      assert.equal(away.peer.store.has(j2.id), true, 'root (depth 0) overrides parent (depth 1) even with higher seq')
+      assert.equal(away.peer.store.has(j3.id), false, 'past root pin rejected')
+
+      // Same depth tie-breaker: a second root pin at seq 1 wins over root pin at seq 2 (lowest seq, fail-closed)
+      const away2 = await peerRoom(room)
+      try {
+        const rootPinSeq1 = await makeChainPin(root, { room: room.topic, author: jeff.ref, seq: 1, hash: recordHash(j1), allowLegacy: false, revokeSig: revOp.sig })
+        await deliver(away2.core, device, 'hist-res', { pins: [rootPinSeq2, rootPinSeq1], records: [j1, j2] })
+        assert.equal(away2.peer.store.has(j1.id), true)
+        assert.equal(away2.peer.store.has(j2.id), false, 'at same depth, lowest seq wins (fail-closed)')
+      } finally { away2.done() }
+    } finally { away.done() }
+  } finally { done() }
+})
+
+test('12. compromise revocation pins seq 0 by default (or explicit upToSeq) without using sender timestamps', async () => {
+  const { room, jeff, device, done } = await ownedRoom()
+  try {
+    const j1 = await makeMessage(jeff, { room: room.topic, text: 'j1', seq: 1, prev: null, ts: 1000 })
+    const j2 = await makeMessage(jeff, { room: room.topic, text: 'j2', seq: 2, prev: recordHash(j1), ts: 1001 })
+    assert.equal(room.receive(j1), 'ok')
+    assert.equal(room.receive(j2), 'ok')
+
+    // Default compromise revocation drops all unstored history (seq 0, hash null, allowLegacy false)
+    await room.revoke(jeff.ref, 'compromised')
+    const compPins = room.msgChains.pinsFor(jeff.ref)
+    assert.equal(compPins[0].seq, 0)
+    assert.equal(compPins[0].hash, null)
+    assert.equal(compPins[0].allowLegacy, false)
+
+    const away = await peerRoom(room)
+    try {
+      await deliver(away.core, device, 'hist-res', { pins: compPins, records: [j1, j2] })
+      assert.equal(away.peer.store.has(j1.id), false, 'compromise pin at seq 0 rejects even ancient-ts records')
+      assert.equal(away.peer.store.has(j2.id), false)
+    } finally { away.done() }
+  } finally { done() }
+
+  // Explicit upToSeq on compromise revocation: trust up to seq 1, reject seq 2 regardless of ts
+  const r2 = await ownedRoom()
+  try {
+    const j1 = await makeMessage(r2.jeff, { room: r2.room.topic, text: 'trusted 1', seq: 1, prev: null, ts: Date.now() + 60_000 })
+    const j2 = await makeMessage(r2.jeff, { room: r2.room.topic, text: 'compromised 2', seq: 2, prev: recordHash(j1), ts: 1 })
+    assert.equal(r2.room.receive(j1), 'ok')
+    assert.equal(r2.room.receive(j2), 'ok')
+    await r2.room.revoke(r2.jeff.ref, 'compromised', { upToSeq: 1 })
+    const pins = r2.room.msgChains.pinsFor(r2.jeff.ref)
+    assert.equal(pins[0].seq, 1)
+    assert.equal(pins[0].hash, recordHash(j1))
+
+    const away = await peerRoom(r2.room)
+    try {
+      await deliver(away.core, r2.device, 'hist-res', { pins, records: [j1, j2] })
+      assert.equal(away.peer.store.has(j1.id), true, 'seq 1 admitted even with future ts')
+      assert.equal(away.peer.store.has(j2.id), false, 'seq 2 rejected even with ts=1')
+    } finally { away.done() }
+  } finally { r2.done() }
+})
+
+test('13. fail closed on missing pin: revoked key catch-up waits for valid pin; already-stored records stay untouched', async () => {
+  const { room, jeff, device, done } = await ownedRoom()
+  try {
+    const j1 = await makeMessage(jeff, { room: room.topic, text: 'j1', seq: 1, prev: null })
+    const j2 = await makeMessage(jeff, { room: room.topic, text: 'j2', seq: 2, prev: recordHash(j1) })
+    assert.equal(room.receive(j1), 'ok')
+    assert.equal(room.receive(j2), 'ok')
+
+    // Away peer already stored j1 BEFORE Jeff was revoked
+    const away = await peerRoom(room)
+    try {
+      assert.equal(away.peer.receive(j1), 'ok')
+      assert.equal(away.peer.store.has(j1.id), true)
+
+      // Owner revokes Jeff (pin at seq 2), Jeff forges backdated j3
+      await sleep(5)
+      await room.revoke(jeff.ref, 'removed')
+      const removedAt = room.state.get(jeff.ref).revoked.ts
+      const j3 = await makeMessage(jeff, { room: room.topic, text: 'forged j3', seq: 3, prev: recordHash(j2), ts: removedAt - 50 })
+
+      // Away peer learns Jeff is revoked, but has NOT received the pin yet
+      away.peer.chain = new Chain(room.chain.toJSON())
+      assert.equal(away.peer.state.isActive(jeff.ref), false)
+
+      // Catch-up without pin: fails closed for new records (j2, j3); already-stored j1 stays untouched!
+      await deliver(away.core, device, 'hist-res', { records: [j1, j2, j3] })
+      assert.equal(away.peer.store.has(j1.id), true, 'already-stored j1 untouched')
+      assert.equal(away.peer.store.has(j2.id), false, 'j2 rejected (missing-pin) until pin arrives')
+      assert.equal(away.peer.store.has(j3.id), false, 'forged j3 rejected (missing-pin)')
+
+      // Now the valid pin arrives, followed by catch-up: j2 is admitted, j3 stays rejected!
+      await deliver(away.core, device, 'chain-pin', { pins: room.msgChains.pinsFor(jeff.ref) })
+      await deliver(away.core, device, 'hist-res', { records: [j1, j2, j3] })
+      assert.equal(away.peer.store.has(j1.id), true)
+      assert.equal(away.peer.store.has(j2.id), true, 'j2 admitted once valid pin arrives')
+      assert.equal(away.peer.store.has(j3.id), false, 'j3 past pin.seq stays rejected')
+    } finally { away.done() }
   } finally { done() }
 })

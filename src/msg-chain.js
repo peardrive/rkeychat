@@ -11,10 +11,14 @@
 //   locally immediately and gossips the minimal proof (the two conflicting entries).
 // - Signed chain pins (msg-pins.json) seal the last trusted (seq, hash) of a removed key so
 //   catch-up history (hist-res) checks chain position instead of self-asserted timestamps.
+//   Pins follow signing-tree hierarchy: only root, an ancestor strictly above the author, or
+//   the author itself (normal self-departure) may sign; anything closer to the trunk wins.
+//   Revoked keys fail closed during catch-up until a valid governing pin arrives.
 // - Out-of-order entries whose prev has not arrived yet wait in an in-memory pending buffer
 //   and drain in order once the gap fills; they are never treated as a fork.
-// - Legacy records (without seq/prev) remain valid under a cut-over rule: once an author
-//   writes a chained record, live legacy records and newer legacy records are refused.
+// - Legacy records (without seq/prev) remain valid only before an author starts chaining;
+//   once chained, live legacy records are refused unconditionally and pins whitelist exact
+//   pre-chain legacy record IDs rather than timestamps.
 
 import { recordHash, validateChainFields, verifyChainPin, makeForkProof, verifyForkProof } from './proto.js'
 
@@ -55,8 +59,7 @@ export class MessageChains {
     // In-memory indexes rebuilt from store.ordered
     this.bySeq = new Map() // author -> Map<seq, { id, hash, rec }>
     this.heads = new Map() // author -> { seq, hash, id } (contiguous verified tip from seq 1)
-    this.firstChainedTs = new Map() // author -> min ts of chained records
-    this.legacyStats = new Map() // author -> { count, maxTs }
+    this.legacyIds = new Map() // author -> Set<string> (admitted legacy record IDs)
     this.pending = new Map() // author -> Map<seq, { rec, live, quiet }>
 
     this.#rebuildFromStore()
@@ -67,17 +70,14 @@ export class MessageChains {
       if (rec.room !== this.room) continue
       const kind = validateChainFields(rec)
       if (kind === 'legacy') {
-        const st = this.legacyStats.get(rec.author) ?? { count: 0, maxTs: -Infinity }
-        st.count++
-        if (rec.ts > st.maxTs) st.maxTs = rec.ts
-        this.legacyStats.set(rec.author, st)
+        let ids = this.legacyIds.get(rec.author)
+        if (!ids) { ids = new Set(); this.legacyIds.set(rec.author, ids) }
+        if (rec.id) ids.add(rec.id)
       } else if (kind === 'chained') {
         let m = this.bySeq.get(rec.author)
         if (!m) { m = new Map(); this.bySeq.set(rec.author, m) }
         const hash = recordHash(rec)
         if (!m.has(rec.seq)) m.set(rec.seq, { id: rec.id, hash, rec })
-        const first = this.firstChainedTs.get(rec.author)
-        if (first === undefined || rec.ts < first) this.firstChainedTs.set(rec.author, rec.ts)
       }
     }
     // Compute contiguous verified head for each author starting from seq 1
@@ -127,15 +127,34 @@ export class MessageChains {
     }
   }
 
-  // Snapshot the author's current verified chain state for signing a revocation pin.
-  snapshotForPin (author) {
+  // Snapshot the author's current verified chain state (or a specific trusted cutoff seq)
+  // for signing a revocation pin. Pass { upToSeq: 0 } to drop all history (e.g. compromise).
+  snapshotForPin (author, { upToSeq } = {}) {
+    if (upToSeq !== undefined) {
+      if (!Number.isSafeInteger(upToSeq) || upToSeq < 0) throw new Error('upToSeq must be a non-negative integer')
+      if (upToSeq === 0) return { seq: 0, hash: null, allowLegacy: false }
+      const head = this.heads.get(author)
+      const entry = this.bySeq.get(author)?.get(upToSeq)
+      if (!head || upToSeq > head.seq || !entry) {
+        throw new Error(`no verified record at seq ${upToSeq} for ${author}`)
+      }
+      const leg = this.legacyIds.get(author)
+      const allowLegacy = (leg?.size ?? 0) > 0
+      return {
+        seq: upToSeq,
+        hash: entry.hash,
+        allowLegacy,
+        legacyIds: allowLegacy ? [...leg].sort() : undefined
+      }
+    }
     const head = this.heads.get(author)
-    const leg = this.legacyStats.get(author)
+    const leg = this.legacyIds.get(author)
+    const allowLegacy = (leg?.size ?? 0) > 0
     return {
       seq: head?.seq ?? 0,
       hash: head?.hash ?? null,
-      allowLegacy: (leg?.count ?? 0) > 0,
-      legacyMaxTs: leg?.count ? leg.maxTs : undefined
+      allowLegacy,
+      legacyIds: allowLegacy ? [...leg].sort() : undefined
     }
   }
 
@@ -165,9 +184,11 @@ export class MessageChains {
   addPin (pin, isAuthorizedSigner) {
     if (!verifyChainPin(pin, { room: this.room })) return false
     if (typeof isAuthorizedSigner === 'function' && !isAuthorizedSigner(pin)) return false
+    const legacyKey = (p) => Array.isArray(p.legacyIds) ? p.legacyIds.join(',') : ''
     const dup = this.pins.some(
       (p) => p.author === pin.author && (p.revokeSig ?? '') === (pin.revokeSig ?? '') &&
-        p.seq === pin.seq && p.hash === pin.hash && p.by === pin.by
+        p.seq === pin.seq && p.hash === pin.hash && p.by === pin.by &&
+        p.allowLegacy === pin.allowLegacy && legacyKey(p) === legacyKey(pin)
     )
     if (dup) return false
     this.pins.push(pin)
@@ -175,22 +196,43 @@ export class MessageChains {
     return true
   }
 
-  // Pick the governing pin for a specific revocation (fail-closed: prefer non-self-seal, then lowest seq).
-  pinForRevoke (author, revokeSig) {
-    const matches = revokeSig
-      ? this.pins.filter((p) => p.author === author && p.revokeSig === revokeSig)
-      : this.pins.filter((p) => p.author === author)
-    if (!matches.length) return null
-    const nonSelf = matches.filter((p) => p.by !== p.author)
-    const pool = nonSelf.length ? nonSelf : matches
-    return pool.reduce((best, p) => (p.seq < best.seq ? p : best), pool[0])
+  // Pick the governing pin for a revocation with trunk-first precedence:
+  // 1. Only authorized signers (signerDepth !== null) are considered.
+  // 2. If allowSelf is false (revoked by a key above author), self-signed pins are excluded.
+  // 3. Anything closer to the root of the signing tree (lower depth) overrides anything below it.
+  // 4. At the same depth, lowest seq wins (fail-closed); ties prefer no legacy / fewer legacyIds.
+  pinForRevoke (author, revokeSigs, { allowSelf = true, signerDepth = null } = {}) {
+    const sigSet = new Set(
+      Array.isArray(revokeSigs) ? revokeSigs.filter(Boolean)
+        : revokeSigs instanceof Set ? [...revokeSigs].filter(Boolean)
+        : revokeSigs ? [revokeSigs] : []
+    )
+    const candidates = []
+    for (const p of this.pins) {
+      if (p.author !== author) continue
+      if (sigSet.size > 0 && p.revokeSig && !sigSet.has(p.revokeSig)) continue
+      if (sigSet.size > 0 && !p.revokeSig && p.by === p.author) continue
+      if (!allowSelf && p.by === p.author) continue
+      const depth = typeof signerDepth === 'function' ? signerDepth(p) : (p.by === p.author ? 1 : 0)
+      if (depth === null || depth === undefined || depth < 0) continue
+      candidates.push({ pin: p, depth })
+    }
+    if (!candidates.length) return null
+    candidates.sort((a, b) => {
+      if (a.depth !== b.depth) return a.depth - b.depth
+      if (a.pin.seq !== b.pin.seq) return a.pin.seq - b.pin.seq
+      const la = a.pin.allowLegacy ? (a.pin.legacyIds?.length ?? 1) : 0
+      const lb = b.pin.allowLegacy ? (b.pin.legacyIds?.length ?? 1) : 0
+      return la - lb
+    })
+    return candidates[0].pin
   }
 
   // ---------- admission & pending ----------
 
   // Pure chain check (no state mutation). Caller handles fork recording, pending parking, and store indexing.
   // Returns { status: 'admit' | 'pending' | 'dup' | 'fork' | 'reject', reason?, forkProof?, pinChecked? }.
-  checkRecord (rec, { live = false, trust = null } = {}) {
+  checkRecord (rec, { live = false, trust = null, signerDepth = null } = {}) {
     const kind = validateChainFields(rec)
     if (kind === 'invalid') return { status: 'reject', reason: 'bad-chain' }
 
@@ -219,50 +261,55 @@ export class MessageChains {
     }
 
     // 3. Pin check (for history / catch-up batches, including post-reinstatement historical pins).
+    //    Strictly chain-based (seq + hash, or exact legacyIds) — never uses sender timestamps.
     let pinChecked = false
     if (!live && trust) {
       const active = !!trust.isActive?.(rec.author)
       const node = trust.get?.(rec.author)
       if (!active) {
-        const revokeSig = node?.revoked?.sig
-        const pin = this.pinForRevoke(rec.author, revokeSig)
-        if (pin) {
-          if (kind === 'legacy') {
-            if (!pin.allowLegacy) return { status: 'reject', reason: 'after-pin' }
-            if (pin.legacyMaxTs !== undefined && rec.ts > pin.legacyMaxTs) return { status: 'reject', reason: 'after-pin' }
-          } else {
-            if (rec.seq > pin.seq) return { status: 'reject', reason: 'after-pin' }
-            if (rec.seq === pin.seq && hash !== pin.hash) return { status: 'reject', reason: 'pin-mismatch' }
+        if (!node) return { status: 'reject', reason: 'unknown-author' }
+        const chainRefs = [rec.author, ...(trust.ancestors?.(rec.author) ?? [])]
+        const chainNodes = chainRefs.map((r) => trust.get?.(r)).filter(Boolean)
+        const revokeSigs = chainNodes.map((n) => n.revoked?.sig).filter(Boolean)
+        const revokedAbove = chainNodes.some((n) => n.revoked && n.revoked.by !== rec.author) ||
+          !!trust.retired?.(rec.author) || !!trust.left?.has?.(rec.author)
+        const pin = this.pinForRevoke(rec.author, revokeSigs, { allowSelf: !revokedAbove, signerDepth })
+        // Fail closed: do not admit new catch-up history for a revoked key until a valid governing pin arrives.
+        if (!pin) return { status: 'reject', reason: 'missing-pin' }
+        if (kind === 'legacy') {
+          if (!pin.allowLegacy || !Array.isArray(pin.legacyIds) || !pin.legacyIds.includes(rec.id)) {
+            return { status: 'reject', reason: 'after-pin' }
           }
-          // If compromised with an explicit since cutoff, still honor since.
-          if (node?.revoked?.reason === 'compromised' && node?.revoked?.since != null && rec.ts >= node.revoked.since) {
-            return { status: 'reject', reason: 'untrusted-at-ts' }
-          }
-          pinChecked = !!node
+        } else {
+          if (rec.seq > pin.seq) return { status: 'reject', reason: 'after-pin' }
+          if (rec.seq === pin.seq && hash !== pin.hash) return { status: 'reject', reason: 'pin-mismatch' }
         }
+        pinChecked = true
       } else {
-        // Reinstated key: historical pins from earlier revocations still bound records claiming ts <= pin.ts.
+        // Reinstated key: historical pins anchor chain positions strictly by seq and hash (no ts check).
         for (const pin of this.pinsFor(rec.author)) {
-          if (rec.ts <= pin.ts) {
-            if (kind === 'legacy') {
-              if (!pin.allowLegacy) return { status: 'reject', reason: 'after-pin' }
-              if (pin.legacyMaxTs !== undefined && rec.ts > pin.legacyMaxTs) return { status: 'reject', reason: 'after-pin' }
-            } else {
-              if (rec.seq > pin.seq) return { status: 'reject', reason: 'after-pin' }
-              if (rec.seq === pin.seq && hash !== pin.hash) return { status: 'reject', reason: 'pin-mismatch' }
+          if (typeof signerDepth === 'function') {
+            const d = signerDepth(pin)
+            if (d === null || d === undefined || d < 0) continue
+          }
+          if (kind === 'legacy') {
+            if (!pin.allowLegacy || !Array.isArray(pin.legacyIds) || !pin.legacyIds.includes(rec.id)) {
+              return { status: 'reject', reason: 'after-pin' }
+            }
+          } else {
+            if (pin.seq > 0 && rec.seq === pin.seq && hash !== pin.hash) {
+              return { status: 'reject', reason: 'pin-mismatch' }
             }
           }
         }
       }
     }
 
-    // 4. Legacy cut-over rule: once an author has chained records, no legacy record at or after their
-    //    first chained record is accepted (live or history). Removed chained keys are further sealed by
-    //    pin.allowLegacy === false so they cannot downgrade to backdated legacy records in history.
+    // 4. Legacy cut-over rule (timestamp-independent): once an author has chained records,
+    //    all live legacy records are rejected, and unpinned history legacy records are rejected.
     if (kind === 'legacy') {
-      if (this.hasChained(rec.author)) {
-        const firstTs = this.firstChainedTs.get(rec.author)
-        if (firstTs !== undefined && rec.ts >= firstTs) return { status: 'reject', reason: 'legacy-after-chain' }
+      if (this.hasChained(rec.author) && (live || !pinChecked)) {
+        return { status: 'reject', reason: 'legacy-after-chain' }
       }
       return { status: 'admit', pinChecked }
     }
@@ -285,10 +332,9 @@ export class MessageChains {
   indexAdmitted (rec) {
     const kind = validateChainFields(rec)
     if (kind === 'legacy') {
-      const st = this.legacyStats.get(rec.author) ?? { count: 0, maxTs: -Infinity }
-      st.count++
-      if (rec.ts > st.maxTs) st.maxTs = rec.ts
-      this.legacyStats.set(rec.author, st)
+      let ids = this.legacyIds.get(rec.author)
+      if (!ids) { ids = new Set(); this.legacyIds.set(rec.author, ids) }
+      if (rec.id) ids.add(rec.id)
       return
     }
     if (kind !== 'chained') return
@@ -296,8 +342,6 @@ export class MessageChains {
     if (!m) { m = new Map(); this.bySeq.set(rec.author, m) }
     const hash = recordHash(rec)
     m.set(rec.seq, { id: rec.id, hash, rec })
-    const first = this.firstChainedTs.get(rec.author)
-    if (first === undefined || rec.ts < first) this.firstChainedTs.set(rec.author, rec.ts)
     const head = this.heads.get(rec.author)
     if (rec.seq === (head?.seq ?? 0) + 1) {
       this.heads.set(rec.author, { seq: rec.seq, hash, id: rec.id })

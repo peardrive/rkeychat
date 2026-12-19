@@ -336,10 +336,13 @@ export function parseMentions (text, names) {
 // chain without modifying upstream rKey.
 const PIN_DOMAIN = 'rkeychat-chain-pin'
 
-export async function makeChainPin (signer, { room, author, seq = 0, hash = null, allowLegacy = false, legacyMaxTs, revokeSig, ts = Date.now() }) {
+export async function makeChainPin (signer, { room, author, seq = 0, hash = null, allowLegacy = false, legacyIds, revokeSig, ts = Date.now() }) {
   if (!Number.isSafeInteger(seq) || seq < 0) throw new Error('pin seq must be a non-negative integer')
   if (seq === 0 && hash !== null) throw new Error('pin hash must be null when seq is 0')
   if (seq > 0 && (typeof hash !== 'string' || !HEX64.test(hash))) throw new Error('pin hash must be a 64-hex hash when seq > 0')
+  const normLegacyIds = allowLegacy && Array.isArray(legacyIds)
+    ? [...new Set(legacyIds.map((x) => String(x)).filter((x) => x.length > 0 && x.length <= 64))].sort()
+    : undefined
   const body = clean({
     v: 0,
     kind: 'chain-pin',
@@ -349,7 +352,7 @@ export async function makeChainPin (signer, { room, author, seq = 0, hash = null
     seq,
     hash: seq === 0 ? null : hash,
     allowLegacy: !!allowLegacy,
-    legacyMaxTs: allowLegacy && Number.isSafeInteger(legacyMaxTs) ? legacyMaxTs : undefined,
+    legacyIds: allowLegacy && normLegacyIds?.length ? normLegacyIds : undefined,
     revokeSig: revokeSig ? String(revokeSig).slice(0, 300) : undefined,
     ts: Math.round(Number(ts)) || Date.now()
   })
@@ -363,7 +366,10 @@ export function verifyChainPin (pin, { room } = {}) {
   if (!Number.isSafeInteger(pin.seq) || pin.seq < 0) return false
   if (pin.seq === 0 ? pin.hash !== null : !(typeof pin.hash === 'string' && HEX64.test(pin.hash))) return false
   if (typeof pin.allowLegacy !== 'boolean') return false
-  if (pin.legacyMaxTs !== undefined && !Number.isSafeInteger(pin.legacyMaxTs)) return false
+  if (pin.legacyIds !== undefined) {
+    if (!Array.isArray(pin.legacyIds) || pin.legacyIds.length > 10000) return false
+    if (!pin.legacyIds.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 64)) return false
+  }
   if (pin.revokeSig !== undefined && (typeof pin.revokeSig !== 'string' || !pin.revokeSig.length)) return false
   if (!Number.isSafeInteger(pin.ts) || typeof pin.sig !== 'string') return false
   const { sig, ...body } = pin
