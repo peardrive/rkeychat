@@ -229,16 +229,21 @@ export const PROPOSALS: Proposal[] = [
     examples: [
       { n: 1, title: 'Question and answer', task: 'Read it. Hold an answer: react, then hold it again and open Details. Then ask something.' },
       { n: 2, title: 'An agent at work', task: 'Watch the line on the field while the agent works, until it answers. Press this example again to replay.' },
-      { n: 3, title: 'A permission waits', task: 'The agent asks before it runs a command. Allow it, or refuse.' },
+      { n: 3, title: 'A permission waits', task: 'The agent asks before it runs a command. Allow it, or refuse. This is where the two options differ.' },
       { n: 4, title: 'A crowd', task: 'Three agents and two people. Hold your own message and delete it; reply to someone else.' },
       { n: 5, title: 'Empty and away', task: 'A new conversation whose agent runs on a computer that is off. Press the line.' },
     ],
+    // Picked 2026-12-20, a mix (the debug note of that day): the look of 4 at rest, the author over a held message as
+    // in the conversation, 3's emoji line as a pill under it, 2's small list under that with the time on its first
+    // line, Details as a page of its own, the reactions given resting on the message's bottom right edge. That mix is
+    // the conversation now (pending-pearkit/calm.ts, CalmRow, CalmHeld, CalmLine), with no proposal open too.
+    // The five that were shown left the code; their name, from and why are in docs/ROADMAP.md: 1 Your words, 2 Grok,
+    // 3 The card, 4 The drawer, 5 In line.
+    // Still open, so the proposal stays for one more round: where a permission waits. He asked to try both
+    // (2026-12-19) and did not open that example in his note. 6 and 7 are the same conversation and differ only there.
     options: [
-      { n: 1, name: 'Your words', kind: 'familiar', from: 'Your description', why: 'Clear glass bubbles. A held message comes to the centre over a blurred page: who and when, the emoji in two rows, a glass list. Details opens over the answer. A permission is a card.', newPiece: 'CalmRow, CalmFocus, CalmLine (to PearKit MessageRow and a held-message piece)' },
-      { n: 2, name: 'Grok', kind: 'analogue', from: 'Grok, iMessage', why: 'Your words a grey pill, the answer bare on the page. A held message stays where it is, a small menu at its side. Details is a sheet. A permission sits on the line: Refuse, Allow.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
-      { n: 3, name: 'The card', kind: 'creative', from: 'A playing card, turned over', why: 'Green-tinted glass. A held message rises as a card with round buttons under it; Details turns the card over to show the work on its back. A small mark for reactions given.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
-      { n: 4, name: 'The drawer', kind: 'creative', from: 'A drawer of tools, Apple Maps', why: 'The brightest glass. A held message is ringed in place and a drawer of four big tiles comes up (from the side on a wide window); Details grows it into a timeline. A permission sits on the line.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
-      { n: 5, name: 'In line', kind: 'creative', from: 'A folded letter, an outline', why: 'No bubbles and no pop-up: a coloured rule beside each message. A held message opens where it is, the rest fades, the words to press under it.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
+      { n: 6, name: 'Your mix', kind: 'familiar', from: 'Your note of 2026-12-20 · picked', why: 'Picked, and the conversation as it is now. A permission that waits is a card in the conversation, with every choice on it; the line on the field says "Waiting for you".', newPiece: 'CalmRow, CalmHeld, CalmLine (to PearKit)' },
+      { n: 7, name: 'The request on the line', kind: 'analogue', from: 'Grok, a notification with its two buttons', why: 'The same conversation. A permission that waits is asked on the line above the field: the question, Refuse, Allow. A press on the question shows the whole request.', newPiece: 'CalmRow, CalmHeld, CalmLine (to PearKit)' },
     ],
   },
 ];

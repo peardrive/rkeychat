@@ -136,3 +136,10 @@ PearKit's guides `Chat/USING.md` and `AddMenu/USING.md` ask these once; the answ
   `develop` 6445f40 the same day: every message is PearKit's own MessageRow (`app/src/components/RoomList.tsx` gives
   it `renderText`, `below` and `foldLines`), and the field is PearKit's `size="lg"`, `fieldClassName`, `sendable`.
   The old row lives on only as the looks of the `messages` proposal (`app/src/proposals/MessageLooksRow.tsx`).
+- **Tools under a message: none at rest** (Guy, 2026-12-19 and his pick of 2026-12-20; Chat/USING.md says the tools
+  are always shown, this is the owner's answer for rKeyChat). A message at rest shows its words and, on its bottom
+  right edge, the reactions it was given. A hold (phone) or a plain click (computer) opens it: the author over it,
+  the emoji pill (seven and the whole list), then the small list: the time, Reply, Copy, Details, Delete. Details is
+  a whole page. Staged in `app/src/pending-pearkit/` (`CalmRow`, `CalmHeld`, `CalmLine`, `calm.ts`, `calmLooks.ts`)
+  until PearKit has the pieces; PearKit's MessageRow and MessageActions are used only under the `messages` and
+  `wide` proposals. The roadmap entry "A calm conversation" has his words and what is still open.

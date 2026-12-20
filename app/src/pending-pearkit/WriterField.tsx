@@ -457,7 +457,7 @@ export function WriterField(p: WriterFieldProps) {
     : look.layout === 3
       ? [<div key="a" style={pop(0)}>{add}</div>, middle, <div key="t" style={pop(1)}>{row([mic, sendBtn])}</div>]
       : tidy
-        ? [<div key="d" style={{ width: 30, display: 'flex', justifyContent: 'center' }}>{down}</div>, middle, <div key="t" style={{ display: 'flex', alignItems: 'center', gap: TIDY_GAP }}>{add}{mic}{sendBtn}</div>]
+        ? [<div key="d" style={{ width: b.box, display: 'flex', justifyContent: 'center' }}>{down}</div>, middle, <div key="t" style={{ display: 'flex', alignItems: 'center', gap: TIDY_GAP }}>{add}{mic}{sendBtn}</div>]
         : [<div key="d" style={pop(0)}>{down}</div>, middle, <div key="t" style={pop(1)}>{tools}</div>];
   const col = !panel
     ? null
@@ -513,7 +513,9 @@ export function WriterField(p: WriterFieldProps) {
             display: 'flex', alignItems: 'center', height: footerH, ...(floating ? { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2 } : {}),
             // over the words: a tap between the buttons reaches the field below (the buttons and the chip take their own)
             ...(floating ? { pointerEvents: 'none' } : {}),
-            ...(tidy ? { padding: '0 8px 4px 4px' } : {}),
+            // the same room at both ends: the keyboard-down button stands as far in from the left edge as Send from the
+            // right (Guy, 2026-12-20: "this down arrow button needs to be set in a little bit closer, like to the inside")
+            ...(tidy ? { padding: '0 8px 4px 8px' } : {}),
           }}
         >
           {foot}

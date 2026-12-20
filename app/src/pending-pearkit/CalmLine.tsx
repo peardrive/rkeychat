@@ -1,23 +1,26 @@
 /**
- * The one line on the writing field of the proposal `calm` (calm.ts). Guy, 2026-12-19: "the single line just for the
+ * The one line on the writing field of the calm conversation (calm.ts). Guy, 2026-12-19: "the single line just for the
  * input text field shows the agent is thinking, attached to the input zone ... just have the icon for the profile
  * picture and then the simplest possible mechanism of explaining what it's doing: browsing the web, Thinking, Working,
  * Running tests ... that text can be a little bit bigger and of course it can breathe in and out".
  *
  * It says one thing at a time, and is not there when there is nothing to say:
  *  - an agent at work: its mark and two words (calm.ts, `phraseOf`), breathing;
- *  - a permission that waits: "Waiting for you" where the request is a card in the conversation (options 1, 3, 5), or
- *    the question itself with Refuse and Allow where the line carries it (options 2, 4; a press on the words shows the
- *    whole request);
+ *  - a permission that waits: "Waiting for you" where the request is a card in the conversation, or (`askOnLine`) the
+ *    question itself with Refuse and Allow, where a press on the words shows the whole request. Guy asked to try both
+ *    (2026-12-19); the proposal `calm` still shows the two side by side until he picks;
  *  - nobody will answer: why, in a few words; a press shows the rest.
+ *
+ * Staged for PearKit, beside CalmRow and CalmHeld.
  */
 import React from 'react';
 import { AgentMark, Icon, type AskChoice } from '../kit';
 import type { Rec } from '../types';
-import { askWords, calmCards, phraseOf } from './calm';
+import { askWords, phraseOf } from './calm';
 
 export interface CalmLineProps {
-  option: number;
+  /** A waiting permission is asked on the line itself, not as a card in the conversation. */
+  askOnLine?: boolean;
   /** The agents at work in this conversation. */
   thinking: string[];
   /** Each one's latest step (calmThread's `live`). */
@@ -36,9 +39,9 @@ export interface CalmLineProps {
   onOpenProfile?: (name: string) => void;
 }
 
-export function CalmLine({ option, thinking, live, open, canAnswer, answering, onAnswer, onOpenAsk, away, onAway, onOpenProfile }: CalmLineProps) {
+export function CalmLine({ askOnLine, thinking, live, open, canAnswer, answering, onAnswer, onOpenAsk, away, onAway, onOpenProfile }: CalmLineProps) {
   const ask = open[0];
-  if (ask && !calmCards(option)) {
+  if (ask && askOnLine) {
     const busy = answering === ask.id;
     return (
       <div className="rkc-calm-line is-wide" data-testid="calm-line" data-state="ask">
@@ -70,11 +73,10 @@ export function CalmLine({ option, thinking, live, open, canAnswer, answering, o
           <AgentMark size={22} accessibilityLabel={`@${who}`} />
         </span>
         <span key={phrase} className="rkc-calm-phrase">
-          <span className={`rkc-calm-t is-line ${option === 2 ? 'rkc-calm-shine' : 'rkc-calm-breathe'}`} style={{ display: 'block' }} data-testid="calm-line-phrase">
+          <span className="rkc-calm-t is-line rkc-calm-breathe" style={{ display: 'block' }} data-testid="calm-line-phrase">
             {phrase}
           </span>
         </span>
-        {option === 5 ? <span className="rkc-calm-caret" /> : null}
       </button>
     );
   }
