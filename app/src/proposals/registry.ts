@@ -221,6 +221,26 @@ export const PROPOSALS: Proposal[] = [
       { n: 5, name: 'Stage', kind: 'creative', from: 'Stage Manager', why: 'The conversation a glass window in the middle; the recent ones as small cards on the left; the dock at the bottom.', newPiece: 'DesktopShell' },
     ],
   },
+  {
+    id: 'calm',
+    title: 'A calm conversation',
+    asked: 'Guy, 2026-12-19: "clean up the chat window ... hide the options ... until you click and hold ... almost nothing, except the question answer will be shown in the normal mode. And yet all the other details and reactions are still just one simple click away ... keep the background black, but the areas where the text is ... it\'s all just black"',
+    where: 'Any conversation (hold a message on the phone, click it on the computer)',
+    examples: [
+      { n: 1, title: 'Question and answer', task: 'Read it. Hold an answer: react, then hold it again and open Details. Then ask something.' },
+      { n: 2, title: 'An agent at work', task: 'Watch the line on the field while the agent works, until it answers. Press this example again to replay.' },
+      { n: 3, title: 'A permission waits', task: 'The agent asks before it runs a command. Allow it, or refuse.' },
+      { n: 4, title: 'A crowd', task: 'Three agents and two people. Hold your own message and delete it; reply to someone else.' },
+      { n: 5, title: 'Empty and away', task: 'A new conversation whose agent runs on a computer that is off. Press the line.' },
+    ],
+    options: [
+      { n: 1, name: 'Your words', kind: 'familiar', from: 'Your description', why: 'Clear glass bubbles. A held message comes to the centre over a blurred page: who and when, the emoji in two rows, a glass list. Details opens over the answer. A permission is a card.', newPiece: 'CalmRow, CalmFocus, CalmLine (to PearKit MessageRow and a held-message piece)' },
+      { n: 2, name: 'Grok', kind: 'analogue', from: 'Grok, iMessage', why: 'Your words a grey pill, the answer bare on the page. A held message stays where it is, a small menu at its side. Details is a sheet. A permission sits on the line: Refuse, Allow.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
+      { n: 3, name: 'The card', kind: 'creative', from: 'A playing card, turned over', why: 'Green-tinted glass. A held message rises as a card with round buttons under it; Details turns the card over to show the work on its back. A small mark for reactions given.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
+      { n: 4, name: 'The drawer', kind: 'creative', from: 'A drawer of tools, Apple Maps', why: 'The brightest glass. A held message is ringed in place and a drawer of four big tiles comes up (from the side on a wide window); Details grows it into a timeline. A permission sits on the line.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
+      { n: 5, name: 'In line', kind: 'creative', from: 'A folded letter, an outline', why: 'No bubbles and no pop-up: a coloured rule beside each message. A held message opens where it is, the rest fades, the words to press under it.', newPiece: 'CalmRow, CalmFocus, CalmLine' },
+    ],
+  },
 ];
 
 /**
