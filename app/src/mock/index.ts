@@ -394,7 +394,147 @@ const messageRooms = MESSAGES_PROPOSAL
       }),
     ]
   : null;
-const rooms = new Map<string, MockRoom>((proposalRooms ?? [...(messageRooms ?? []),peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
+// the calm proposal (registry `calm`; Guy, 2026-12-19): one project per example. The agents' steps, the settled and
+// the waiting permissions and the changes in a project are in the log as a real daemon leaves them, so each option
+// has the same things to hide.
+const CALM_PROPOSAL = openProposal()?.id === 'calm';
+const sec = (m: number, s: number) => min(m) + s * 1000;
+const askRec = (name: string, tool: string, what: string, input: string, ts: number, conv: string, rule?: { rule: string; label: string }): Rec => ({
+  id: id(), kind: 'ask', ts, name, human: false, text: '', conv, tool, what, input,
+  ...(rule ? { rule: rule.rule, ruleLabel: rule.label } : {}),
+  options: [{ id: 'o1', kind: 'allow_once' }, ...(rule ? [{ id: 'o2', kind: 'allow_always' }] : []), { id: 'o3', kind: 'reject_once' }],
+  expires: Date.now() + 10 * 60_000,
+});
+const answerRec = (ask: Rec, choice: string, ts: number): Rec => ({ id: id(), kind: 'control', action: 'answer', ts, name: ME, device: DEVICE, human: true, text: '', conv: ask.conv ?? 'main', ask: ask.id, choice });
+const changeRec = (action: string, by: string, ts: number, agent?: string): Rec => ({ id: id(), kind: 'control', action, ts, name: by, human: true, text: '', conv: 'main', ...(agent ? { agent } : {}) });
+const calmSeat = (name: string, dir: string): Seat => ({ name, bridge: 'claude', via: 'acp', dir });
+const calmRooms = CALM_PROPOSAL
+  ? (() => {
+      const podAsk = askRec('claude', 'Bash', 'pod install', 'cd ios && pod install --repo-update', sec(42, 14), 'main');
+      const qa = room({
+        name: 'Question and answer',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/question-and-answer',
+        seats: [calmSeat('claude', '/Users/guy/rKeyChat/question-and-answer')],
+        charter: 'One agent. Questions and answers.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg(ME, 'Why did the phone build fail last night?', min(42), 'main'),
+          act('claude', 'woken by guy', sec(42, 1), 'main'),
+          act('claude', 'got a turn', sec(42, 1.5), 'main'),
+          act('claude', 'Read: ios/build/last-build.log', sec(42, 3), 'main'),
+          act('claude', 'Grep: "error:" in ios/build', sec(42, 8), 'main'),
+          podAsk,
+          answerRec(podAsk, 'allow_once', sec(42, 21)),
+          act('claude', 'allowed Bash: pod install', sec(42, 22), 'main'),
+          act('claude', 'WebFetch: https://developer.apple.com/documentation/xcode/build-settings-reference', sec(42, 37), 'main'),
+          act('claude', 'answered', sec(42, 48), 'main'),
+          msg('claude', 'The build stopped at the signing step: the speech library was built for iOS 17 and the app now asks for iOS 16.\n\nTwo ways out:\n\n1. Raise the app back to **iOS 17** (one line in the `Podfile`).\n2. Build the speech library again for iOS 16, about twenty minutes.\n\nThe first is safe: nobody in the test group is on iOS 16.', sec(42, 49), 'main'),
+          msg(ME, 'Do the first, then run the tests.', min(30), 'main'),
+          act('claude', 'woken by guy', sec(30, 1), 'main'),
+          act('claude', 'Edit: ios/Podfile', sec(30, 4), 'main'),
+          act('claude', 'Bash: npm test', sec(30, 9), 'main'),
+          act('claude', 'Bash: npm run app:build', sec(30, 58), 'main'),
+          act('claude', 'answered', sec(30, 96), 'main'),
+          msg('claude', 'Done. The `Podfile` asks for iOS 17 again and all 214 tests pass.\n\n```\nplatform :ios, \'17.0\'\n```\n\nThe next phone build will get past signing.', sec(30, 97), 'main'),
+          msg(ME, 'Good. How long does a whole phone build take now?', min(4), 'main'),
+          msg('claude', 'About six and a half minutes on this Mac, most of it the archive step.', sec(4, 6), 'main'),
+        ],
+      });
+      const work = room({
+        name: 'An agent at work',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/an-agent-at-work',
+        seats: [calmSeat('claude', '/Users/guy/rKeyChat/an-agent-at-work')],
+        charter: 'One agent, in the middle of a task.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg(ME, 'What changed in PearKit since the version we use?', min(26), 'main'),
+          act('claude', 'woken by guy', sec(26, 1), 'main'),
+          act('claude', 'Bash: git -C node_modules/pearkit log --oneline -5', sec(26, 3), 'main'),
+          act('claude', 'WebFetch: https://github.com/peardrive/pearkit/compare/6445f40...develop', sec(26, 9), 'main'),
+          act('claude', 'answered', sec(26, 30), 'main'),
+          msg('claude', 'Two things since `6445f40`: the name line over a run of messages is now a look of its own row, and the emoji list learned to search. Nothing we use changed shape.', sec(26, 31), 'main'),
+          msg(ME, 'Write the release notes for 0.3.28 and check that the tests still pass.', sec(0, -8), 'main'),
+          act('claude', 'woken by guy', sec(0, -7), 'main'),
+          act('claude', 'Read: docs/RELEASES.md', sec(0, -5), 'main'),
+        ],
+      });
+      work.convs.get('main')!.busy = ['claude'];
+      const waits = room({
+        name: 'A permission waits',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/a-permission-waits',
+        seats: [calmSeat('claude', '/Users/guy/rKeyChat/a-permission-waits')],
+        charter: 'One agent, waiting for a yes.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg(ME, 'The disk is nearly full. Clear out the old builds.', min(2), 'main'),
+          act('claude', 'woken by guy', sec(2, 1), 'main'),
+          act('claude', 'Read: _publishing/disk.md', sec(2, 3), 'main'),
+          act('claude', 'Bash: du -sh dist/*', sec(2, 7), 'main'),
+          askRec('claude', 'Bash', 'rm -rf dist/mac-arm64-0.3.2*', 'rm -rf dist/mac-arm64-0.3.24 dist/mac-arm64-0.3.25 dist/mac-arm64-0.3.26', sec(2, 12), 'main', { rule: 'Bash(rm:dist/*)', label: 'delete old builds in dist' }),
+        ],
+      });
+      waits.convs.get('main')!.busy = ['claude'];
+      const liked = msg(ME, 'So Zorin needs the new list. Who does it?', min(44), 'main');
+      const offer = msg('claude', 'I can. The list is in `deliveries/CURRENT.json`; I add the Mini there and Zorin reads it at its next check:\n\n```json\n{ "holders": ["macbook-pro-6", "mac-mini"] }\n```', min(43), 'main');
+      const done = msg(
+        'claude',
+        'Done: the Mini is in the list.\n\nWhat I changed, so nobody has to look for it:\n\n- `deliveries/CURRENT.json` names both holders, the MacBook first.\n- The check on every box now tries each holder in turn and waits five seconds between them, instead of giving up after the first.\n- A box that finds no holder at all says so in its log with the names it tried, which is the line that was missing last night.\n\nNothing is released: this only changes where a box looks. The next check on Zorin is at 02:00.',
+        sec(38, 52),
+        'main',
+      );
+      const crowd = room({
+        name: 'A crowd of five',
+        org: 'Anjou',
+        folder: '/Users/guy/rKeyChat/a-crowd-of-five',
+        seats: ['claude', 'hermes', 'rkeychat'].map((n) => calmSeat(n, '/Users/guy/rKeyChat/a-crowd-of-five')),
+        charter: 'Three agents and two people.',
+        convs: [{ conv: 'main', title: 'General', created: min(900) }],
+        log: [
+          msg('jeffrey', 'The Zorin box missed last night\'s update again.', min(50), 'main'),
+          act('hermes', 'woken by jeffrey', sec(50, 1), 'main'),
+          act('hermes', 'Bash: ssh zorin journalctl -u rkeychat --since 02:00', sec(50, 4), 'main'),
+          act('hermes', 'answered', sec(50, 19), 'main'),
+          msg('hermes', 'Its update check ran at 02:00 and found no channel. The channel holder was the MacBook, which was asleep.', sec(50, 20), 'main'),
+          changeRec('admit', ME, min(47), 'rkeychat'),
+          msg('rkeychat', 'The Mac Mini holds the channel too since Tuesday. Zorin only asks the MacBook: its list of holders is from before.', min(46), 'main'),
+          liked,
+          offer,
+          changeRec('pause', 'jeffrey', min(42), 'hermes'),
+          // a seat's settings and a grant: no line in a calm conversation
+          changeRec('grant', ME, min(41)),
+          msg('jeffrey', 'Do it. I\'ll leave the box on tonight.', min(40), 'main', { re: [offer.id] }),
+          act('claude', 'woken by jeffrey', sec(39, 1), 'main'),
+          act('claude', 'Edit: deliveries/CURRENT.json', sec(39, 5), 'main'),
+          act('claude', 'Edit: scripts/check-updates.mjs', sec(39, 21), 'main'),
+          act('claude', 'Bash: node scripts/check-updates.mjs --dry-run', sec(39, 40), 'main'),
+          act('claude', 'answered', sec(38, 51), 'main'),
+          done,
+          changeRec('resume', 'jeffrey', min(36), 'hermes'),
+          msg('hermes', 'I\'ll watch the 02:00 check and post what it finds.', min(35), 'main'),
+          changeRec('dismiss', ME, min(12), 'rkeychat'),
+          msg(ME, 'Good. Tell me in the morning.', min(2), 'main'),
+        ],
+      });
+      crowd.reactions[liked.id] = { '+': ['jeffrey'] };
+      crowd.reactions[done.id] = { '+': [ME, 'jeffrey'], '🎉': ['jeffrey'] }; // emoji-ok: reaction content
+      const empty = room({
+        name: 'Empty and away',
+        org: 'Anjou',
+        folder: null,
+        home: { device: 'rkey:mini', name: 'Mac Mini' },
+        seats: [calmSeat('claude', '/Users/guy/rKeyChat/empty-and-away')],
+        charter: 'A new project whose agent runs on a computer that is off.',
+        convs: [{ conv: 'main', title: 'General', created: min(3) }],
+        log: [],
+      });
+      empty.silence = { why: 'away', agent: 'claude', device: 'Mac Mini', here: false, seen: min(190) };
+      return [qa, work, waits, crowd, empty];
+    })()
+  : null;
+const rooms = new Map<string, MockRoom>((proposalRooms ?? [...(messageRooms ?? []), ...(calmRooms ?? []), peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
 // (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
 const roomsBefore = [...rooms.values()];
 if (currentScene() === 'macbook') rooms.clear();
@@ -551,7 +691,7 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
     autoCap: r.autoCap ?? null,
     budget: r.budget ?? (r.budget = freshBudget()),
     // said only in the agents scenes: a daemon that says nothing of it leaves the page as it was
-    ...(AGENT_SCENE ? { silence: r.silence ?? null } : {}),
+    ...(AGENT_SCENE || CALM_PROPOSAL ? { silence: r.silence ?? null } : {}),
   };
 }
 
@@ -883,10 +1023,101 @@ async function reply(r: MockRoom, conv: string, text: string, who?: string) {
   pushConvs(r);
 }
 
+/* ───────────── the calm proposal: an agent that works in steps ───────────── */
+
+const calmRoom = (name: string) => (calmRooms ?? []).find((r) => r.name === name) ?? null;
+const calmBusy = new Set<string>();
+/** One stretch of work: the steps, each after its wait, then the answer. Nothing starts while one runs in the room. */
+async function calmWork(r: MockRoom, conv: string, steps: [wait: number, text: string][], answer: string | null, who = r.seats[0]?.name) {
+  if (!who || calmBusy.has(r.topic)) return;
+  calmBusy.add(r.topic);
+  emit('agent-state', { topic: r.topic, name: who, conv, state: 'thinking' });
+  r.convs.get(conv)!.busy = [who];
+  pushConvs(r);
+  for (const [wait, text] of steps) {
+    await sleep(wait);
+    const a = act(who, text, Date.now(), conv);
+    r.log.push(a);
+    emit('activity', { topic: r.topic, rec: a });
+  }
+  calmBusy.delete(r.topic);
+  if (answer == null) return; // it stops at a permission: still busy, waiting
+  await sleep(900);
+  const m = msg(who, answer, Date.now(), conv);
+  r.log.push(m);
+  emit('record', { topic: r.topic, rec: m });
+  emit('agent-state', { topic: r.topic, name: who, conv, state: 'idle' });
+  r.convs.get(conv)!.busy = [];
+  pushConvs(r);
+}
+const calmSay = (r: MockRoom, text: string) => {
+  const m = msg(ME, text, Date.now(), 'main');
+  r.log.push(m);
+  emit('record', { topic: r.topic, rec: m });
+  pushConvs(r);
+};
+const RELEASE_STEPS: [number, string][] = [
+  [1600, 'Grep: "0.3.27" in docs'],
+  [1900, 'WebFetch: https://github.com/peardrive/rkeychat/releases/tag/v0.3.27-projects.1'],
+  [2600, 'Edit: docs/RELEASES.md'],
+  [2200, 'Bash: npm test'],
+  [3400, 'Bash: npm run app:build'],
+];
+const RELEASE_ANSWER = 'The notes for **0.3.28** are in `docs/RELEASES.md`: the calm conversation, the bigger words and the line on the field. All 214 tests pass and the shell builds.';
+let calmWorked = false;
+/** Example 2: the agent is in the middle of a task when the conversation opens; pressed again, it is given another. */
+function calmPlayWork() {
+  const r = calmRoom('An agent at work');
+  if (!r || calmBusy.has(r.topic)) return;
+  if (calmWorked) calmSay(r, 'Now the same for the phone app, 0.3.23.');
+  const again = calmWorked;
+  calmWorked = true;
+  void calmWork(r, 'main', again ? [[900, 'woken by guy'], [900, 'Read: docs/RELEASES.md'], ...RELEASE_STEPS] : RELEASE_STEPS, again ? 'Done for the phone too: **0.3.23** has its notes, and its 61 tests pass.' : RELEASE_ANSWER);
+}
+/** Example 3, pressed again once the first request is settled: the agent asks for something else. */
+function calmPlayAsk() {
+  const r = calmRoom('A permission waits');
+  if (!r || calmBusy.has(r.topic)) return;
+  const open = r.log.some((x) => x.kind === 'ask' && !r.log.some((y) => y.kind === 'control' && y.action === 'answer' && y.ask === x.id));
+  if (open) return;
+  calmSay(r, 'And the old simulators?');
+  void calmWork(r, 'main', [[900, 'woken by guy'], [1300, 'Bash: xcrun simctl list devices unavailable']], null).then(() => {
+    const a = askRec('claude', 'Bash', 'xcrun simctl delete unavailable', 'xcrun simctl delete unavailable', Date.now(), 'main');
+    r.log.push(a);
+    emit('record', { topic: r.topic, rec: a });
+  });
+}
+/** After a request is answered in the calm proposal: the agent goes on, or says it will not. */
+function calmAnswered(r: MockRoom, a: Rec, choice: string) {
+  const conv = a.conv ?? 'main';
+  if (choice.startsWith('reject')) return void calmWork(r, conv, [], 'Understood, I will not run it. Nothing was deleted.', a.name);
+  void calmWork(r, conv, [[700, `allowed ${a.tool}: ${a.what}`], [1900, 'Bash: df -h /']], /simctl/.test(a.what ?? '') ? 'The unavailable simulators are gone: 9 GB more.' : 'Done. Three old builds are gone and the disk has **14 GB** free. The newest build and the released one are kept.', a.name);
+}
+if (CALM_PROPOSAL && typeof window !== 'undefined') {
+  window.addEventListener('rkc-proposal-example', (e) => {
+    const d = (e as CustomEvent<{ id: string; n: number }>).detail;
+    if (d?.id !== 'calm') return;
+    if (d.n === 2) setTimeout(calmPlayWork, 1200);
+    if (d.n === 3) setTimeout(calmPlayAsk, 1200);
+  });
+}
+/** A question in a calm project: answered after a few steps, as a real agent answers. */
+function calmReply(r: MockRoom, conv: string, text: string) {
+  const short = text.replace(/\s+/g, ' ').slice(0, 60);
+  void calmWork(
+    r,
+    conv,
+    [[700, `woken by ${ME}`], [1100, 'Read: README.md'], [1500, `Grep: "${short.split(' ').slice(0, 2).join(' ')}"`], [1700, 'WebFetch: https://docs.pears.com/'], [1900, 'Bash: npm test']],
+    `Here is what I found for "${short}".\n\nIt took four steps: hold this answer and open **Details** to see them.`,
+  );
+}
+
 export const mockApi: Api = {
   async state(key, conv) {
     await sleep(LATENCY);
     const r = key ? find(key) : null;
+    // the calm proposal, example 2: the agent goes on working once its conversation is open
+    if (CALM_PROPOSAL && r && r.name === 'An agent at work' && !calmWorked) setTimeout(calmPlayWork, 1500);
     return {
       device: { name: DEVICE, ref: HERE, root: LOST_SCENE ? NEW_KEY : mockAccount.holdsKey ? 'rkey:guy' : null, canHost: DEVICES[0].canHost, participants: [{ name: ME, role: 'human', ref: 'rkey:guy' }, { name: 'rkeychat', role: 'agent', ref: 'rkey:rkeychat', bridge: 'claude' }] },
       rooms: [...rooms.values()].map(summary),
@@ -968,7 +1199,8 @@ export const mockApi: Api = {
       emit('record', { topic: r.topic, rec: m });
       pushConvs(r);
     }, 60);
-    if (!r.silence && (/@\w+/.test(text) || r.seats.length)) void reply(r, conv || 'main', `On it. (mock reply to: "${text.slice(0, 60)}")\n\nThis is **Markdown**: a list,\n\n- one\n- two\n\nand \`code\`.`);
+    if (CALM_PROPOSAL && !r.silence && calmRooms?.includes(r)) calmReply(r, conv || 'main', text);
+    else if (!r.silence && (/@\w+/.test(text) || r.seats.length)) void reply(r, conv || 'main', `On it. (mock reply to: "${text.slice(0, 60)}")\n\nThis is **Markdown**: a list,\n\n- one\n- two\n\nand \`code\`.`);
     return m;
   },
   // the add-files window: a picked file becomes a shared file at once; a picture keeps its look (an object URL)
@@ -1569,6 +1801,7 @@ export const mockApi: Api = {
     const rec: Rec = { id: id(), kind: 'control', action: 'answer', ts: Date.now(), name: ME, device: DEVICE, human: true, text: '', conv: a.conv ?? 'main', ask, choice };
     r.log.push(rec);
     setTimeout(() => emit('record', { topic: r.topic, rec }), 60);
+    if (CALM_PROPOSAL && calmRooms?.includes(r)) setTimeout(() => calmAnswered(r, a, choice), 400);
     return rec;
   },
   async grants(key) {

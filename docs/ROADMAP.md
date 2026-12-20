@@ -7,6 +7,38 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A calm conversation: only the question and the answer, the rest one hold away** (Guy, 2026-12-19, dictated in
+  the room and pasted: "clean up the chat window ... a little more like Grok ... really clean and simple ... Almost
+  nothing, except the question answer will be shown in the normal mode. And yet all the other details and reactions
+  are still just one simple click away"). Today: under every message its time and four buttons (react, reply, copy,
+  delete); the agent's steps folded in the conversation with a drop button, an "All steps" switch, "woken by ...";
+  a status line with the agent's name and its step; dark surfaces on a black page that "just kind of blends into the
+  background". Proposed the same day, **waiting for his pick**: `?proposal=calm` (Account › Proposals, "A calm
+  conversation"; `app/src/proposals/calm.ts`, `CalmRow`, `CalmFocus`, `CalmLine`, `calmLooks.ts`), five options on
+  five example projects (question and answer, an agent at work, a permission waits, a crowd of five, empty and away):
+  1 Your words (the message to the centre, the emoji in two rows, a glass list), 2 Grok (the agent's answer plain on
+  the page, a small menu under the message), 3 The card (round buttons; Details turns the card over), 4 The drawer
+  (the message ringed where it is, a drawer of tiles; from the side on the computer), 5 In line (no pop-up: the menu
+  opens under the message). In all five:
+  1. Nothing under a message at rest: no time, no buttons. A hold (phone) or a plain click (computer: his answer)
+     opens it: who and when ("the first one should be the basic info, including what time it was posted"), the emoji
+     with the whole list one press away, then Reply, Copy, Details, Delete, one word each, bigger.
+  2. The agent's steps are no longer in the conversation, and neither is the fold, "All steps" or "woken by" ("the
+     idea of waking is useless"). Details, on an answer that had steps, shows the whole process set apart from the
+     answer "like a different kind of text, just like how in markdown code is segmented and themed differently".
+  3. One line on the writing field while an agent works: its mark and the fewest words (Thinking, Reading, Browsing
+     the web, Running tests, Building, Writing, Working), a little bigger, breathing.
+  4. A permission that waits, both ways ("Try both"): a card in the conversation (options 1, 3, 5) or the question
+     with Refuse and Allow on the line, the whole request one press away (options 2, 4). Once answered it is a step
+     in Details.
+  5. Setting notes: one small grey centred line, and only for a change in the project itself (an agent paused,
+     resumed, brought in, dismissed; a rename; the account moved). "Generic agent actions don't need a visible
+     record." The daemon writes no record for bringing in or dismissing an agent yet: drawn for the proposal only.
+  6. Lighter surfaces on the black page (glass on the field, the bubbles, the menus), the words a little bigger.
+  Open: his pick; "12 words in the menu items max" was read as one or two words; whether the reactions a message
+  was given show at rest (options 3-5) or only when held (1, 2); whether a new piece goes to PearKit (the held
+  message and its menu, the line on the field) once picked. Not built for real: the dev page and the fake daemon only.
+
 - **More than one account on a device, to walk "start from nothing"** (Guy, 2026-12-17: "My brother was still having a
   lot of trouble with this side of it ... a separate "rKeyChat2" or something that loads from a totally different set
   of keys and spaces ... maybe this is solved just by having multiple accounts ... Then i have something completely

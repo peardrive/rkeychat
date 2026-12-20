@@ -15,6 +15,11 @@ import { loadFixes, realEngine, useSpeak } from '../pending-pearkit/Dictate';
 import { useProposal } from '../proposals/registry';
 import { WIDE_CSS, WideRow } from '../proposals/WideRow';
 import { MessageLooksRow } from '../proposals/MessageLooksRow';
+import { awayWords, calmCards, calmThread } from '../proposals/calm';
+import { useCalm } from '../proposals/calmLooks';
+import { CalmRow } from '../proposals/CalmRow';
+import { CalmFocus, CalmInline, type CalmFocusProps } from '../proposals/CalmFocus';
+import { CalmLine } from '../proposals/CalmLine';
 import { LONG_DRAFT, TYPING_CSS, TypingField, useTyping } from '../proposals/TypingField';
 import { WriterField } from '../pending-pearkit/WriterField';
 import { useFixWord } from '../proposals/FixWord';
@@ -22,7 +27,7 @@ import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
-import { ActivityFold, AddFilesSheet, AddStack, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { ActivityFold, AddFilesSheet, AddStack, AppModal as Modal, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { getApi } from '../api';
 import { failureNote, waitingState } from '../files';
@@ -31,7 +36,7 @@ import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
 import type { Rec } from '../types';
 import { useStore } from '../store/context';
 import { bumpEmoji, readEmojiCounts, saveEmojiCounts, topEmoji } from '../store/emoji';
-import { collapseActivity, inThread, mergeThread, pairAsks, toChatMessage } from '../store/mapping';
+import { collapseActivity, inThread, mergeThread, pairAsks, toChatMessage, type PairedAsk } from '../store/mapping';
 import { convKey } from '../store/reducer';
 import { convTitle, selectedConv, selectedRoom, selectedThread, thinkingIn } from '../store/selectors';
 import { MentionLayer, MentionsProvider } from './Mentions';
@@ -79,6 +84,15 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const key = topic && convId ? convKey(topic, convId) : null;
   const touch = isTouch();
   const keyboard = useKeyboardOpen();
+  const proposal = useProposal();
+  // the proposal `calm` (a conversation of question and answer; Guy, 2026-12-19): each message drawn by CalmRow with
+  // nothing under it, the steps kept behind the answer they led to, one line on the field (proposals/calm.ts)
+  const calm = proposal?.id === 'calm' ? proposal.option : 0;
+  useCalm(calm);
+  // calm: the message that is held (open), and where it is on the screen; the request shown whole; why nobody answers
+  const [held, setHeld] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const [askOpen, setAskOpen] = useState<string | null>(null);
+  const [awayOpen, setAwayOpen] = useState(false);
 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -93,7 +107,11 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     setDraft(key ? drafts.current[key] ?? '' : '');
     setReply(null);
     setRenaming(false);
+    setHeld(null);
+    setAskOpen(null);
+    setAwayOpen(false);
   }, [key]);
+  useEffect(() => setHeld(null), [calm]);
   const changeDraft = (t: string) => {
     setDraft(t);
     if (key) drafts.current[key] = t;
@@ -125,17 +143,22 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   );
   // the agents' asks in this thread, each with its answer when one came (the first admitted 'answer' control)
   const asks = useMemo(() => pairAsks(thread?.items ?? []), [thread]);
-  const { messages, folds } = useMemo(() => {
-    if (!thread || !key) return { messages: [] as ChatMessage[], folds: new Map<string, Rec>() };
+  // calm: a request shown whole from the line closes once it is answered
+  useEffect(() => {
+    if (askOpen && asks.get(askOpen)?.answer) setAskOpen(null);
+  }, [asks, askOpen]);
+  const { messages, folds, calmed } = useMemo(() => {
+    if (!thread || !key) return { messages: [] as ChatMessage[], folds: new Map<string, Rec>(), calmed: null };
     const reactions = topic ? state.details[topic]?.reactions : undefined;
     // a seat's settings and the answers to asks are not lines of their own (the profile and the ask's card carry them)
     // a message deleted for me is not shown here (it stays in the log, and for everyone else)
     const merged = mergeThread(thread.items.filter((r) => inThread(r) && !r.hidden), activity ?? []);
-    const shown = allSteps ? merged : collapseActivity(merged, asks);
+    const calmed = calm ? calmThread(merged, asks, { cards: calmCards(calm), me: state.me?.human ?? null }) : null;
+    const shown = calmed ? calmed.shown : allSteps ? merged : collapseActivity(merged, asks);
     // a file that waits for a touch says so, and stops saying so once it is here
     const fileState = (a: { hash: string; waits?: boolean; kind?: string }) => waitingState(a, { arrived: arrived.has(a.hash), asked: !!asked[a.hash] });
-    return { messages: shown.map((r) => toChatMessage(r, { me: state.me?.human ?? null, reactions, topic, fileState })), folds: new Map(shown.filter((r) => r.kind === 'fold').map((r) => [r.id, r])) };
-  }, [thread, key, topic, activity, state.details, state.me, allSteps, asks, arrived, asked]);
+    return { messages: shown.map((r) => toChatMessage(r, { me: state.me?.human ?? null, reactions, topic, fileState })), folds: new Map(shown.filter((r) => r.kind === 'fold').map((r) => [r.id, r])), calmed };
+  }, [thread, key, topic, activity, state.details, state.me, allSteps, asks, arrived, asked, calm]);
   // every attachment of the thread, for the viewer to page through; the pressed one opens it
   const attachments = useMemo(() => threadAttachments(messages), [messages]);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -337,7 +360,6 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   // Under the composer: the home bar's inset while the keyboard is down; with the keyboard up the inset is covered,
   // so only a hair of space, and the field sits right on the keyboard.
   // the mic of the glass page (proposal `speak`; Live words everywhere else the glass is on)
-  const proposal = useProposal();
   // the proposal `wide` (more words on the screen): every message drawn by WideRow, which needs to know where a run
   // by one author starts and ends
   const wide = proposal?.id === 'wide' ? proposal.option : 0;
@@ -345,11 +367,13 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const looks = proposal?.id === 'messages';
   const runs = useMemo(() => {
     const out = new Map<string, { first: boolean; last: boolean }>();
-    if (!wide) return out;
+    if (!wide && !calm) return out;
     const plain = messages.filter((m) => !folds.has(m.id) && !m.system);
     plain.forEach((m, i) => out.set(m.id, { first: plain[i - 1]?.author.name !== m.author.name, last: plain[i + 1]?.author.name !== m.author.name }));
     return out;
-  }, [wide, messages, folds]);
+  }, [wide, calm, messages, folds]);
+  // calm: more than two people and agents talk here (option 2 names its answers only then)
+  const crowd = useMemo(() => (calm ? new Set(messages.filter((m) => !m.system).map((m) => m.author.name)).size > 2 : false), [calm, messages]);
   useEffect(() => {
     if (!wide || typeof document === 'undefined' || document.getElementById('rkc-wide-css')) return;
     const tag = document.createElement('style');
@@ -543,6 +567,33 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
       />
     </>
   );
+  const askCard = (a: PairedAsk, id: string) => (
+    <AskCard agent={a.rec.name} tool={a.rec.tool ?? ''} what={a.rec.what ?? ''} detail={a.rec.input} ts={a.rec.ts} expires={a.rec.expires ?? 0} always={a.rec.rule ? (a.rec.ruleLabel ?? a.rec.rule) : null} answer={a.answer} canAnswer={canAnswer} lockHint="Only the owner's own devices can answer" busy={answering === id} onAnswer={(c) => void answerAsk(id, c)} className="my-1" />
+  );
+  // calm: what a held message can do (CalmFocus over the page; CalmInline under the message in option 5)
+  const isMine = (m: ChatMessage) => !!state.me?.human && m.author.id === state.me.human;
+  const heldProps = (m: ChatMessage, rect: DOMRect): CalmFocusProps => ({
+    option: calm,
+    m,
+    mine: isMine(m),
+    rect,
+    quoted: quotedMessages(m, byId),
+    steps: calmed?.steps.get(m.id) ?? [],
+    favourites,
+    touch,
+    can: { react: !!state.me?.human && !closed, reply: !!state.me?.human && !closed, forMe: !!state.me?.human, forEveryone: !closed && (isMine(m) || mayDeleteAny) },
+    onClose: () => setHeld(null),
+    onReact: (e) => react(m.id, e),
+    onReply: () => replyTo(m.id),
+    onCopy: () => void copyToClipboard(m.text).then((ok) => copied(m.text, ok)),
+    onDeleteForMe: () => void deleteForMe(m.id),
+    onDeleteForEveryone: () => void deleteForEveryone(m.id),
+    onLinkPress: links.onLinkPress,
+    onOpenAttachment: openAttachment,
+  });
+  const heldMessage = calm && held ? byId.get(held.id) : undefined;
+  const askShown = calm && askOpen ? asks.get(askOpen) : undefined;
+  const away = calm && topic ? awayWords(state.details[topic]?.silence) : null;
   const body = (
     <>
       {/* one pixel in from the page's frame, and clipped to its corners, so what scrolls never covers the lit edge */}
@@ -567,6 +618,40 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             messages={messages}
             currentUserId={state.me?.human ?? undefined}
             renderMessage={(m) => {
+              if (calm) {
+                // a change in the project: one small grey line, where it happened
+                const note = calmed?.notes.get(m.id);
+                if (note) {
+                  return (
+                    <div className="rkc-calm-note" data-testid="calm-note">
+                      <span className="rkc-calm-t is-small is-subtle">{note}</span>
+                    </div>
+                  );
+                }
+                // a permission that waits, in the options that keep it in the conversation
+                const waits = asks.get(m.id);
+                if (waits) return askCard(waits, m.id);
+                if (m.system) return null;
+                const open = held?.id === m.id;
+                return (
+                  <CalmRow
+                    m={m}
+                    mine={isMine(m)}
+                    quoted={quotedMessages(m, byId)}
+                    first={runs.get(m.id)?.first ?? true}
+                    option={calm}
+                    crowd={crowd}
+                    touch={touch}
+                    open={open && calm === 5}
+                    away={open && calm !== 5}
+                    panel={open && calm === 5 ? <CalmInline {...heldProps(m, held.rect)} /> : undefined}
+                    onHold={(rect) => setHeld((h) => (h?.id === m.id ? null : { id: m.id, rect }))}
+                    onReact={(e) => react(m.id, e)}
+                    onLinkPress={links.onLinkPress}
+                    onOpenAttachment={openAttachment}
+                  />
+                );
+              }
               // the permissions of one stretch of work, as one block (collapseActivity)
               const f = folds.get(m.id);
               if (f?.fold) return <ActivityFold agent={f.name} line={f.text ?? ''} items={f.fold.items ?? []} live={f.fold.live ?? null} className="my-0.5" />;
@@ -617,7 +702,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                   />
                 );
               }
-              return <AskCard agent={a.rec.name} tool={a.rec.tool ?? ''} what={a.rec.what ?? ''} detail={a.rec.input} ts={a.rec.ts} expires={a.rec.expires ?? 0} always={a.rec.rule ? (a.rec.ruleLabel ?? a.rec.rule) : null} answer={a.answer} canAnswer={canAnswer} lockHint="Only the owner's own devices can answer" busy={answering === m.id} onAnswer={(c) => void answerAsk(m.id, c)} className="my-1" />;
+              return askCard(a, m.id);
             }}
             onReact={react}
             recentReactions={favourites}
@@ -646,6 +731,18 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           />
           </MessageLinks>
           </MentionsProvider>
+          {/* calm: the held message over the page, and a waiting request shown whole from the line */}
+          {heldMessage && held && calm !== 5 ? <CalmFocus {...heldProps(heldMessage, held.rect)} /> : null}
+          {askShown && askOpen ? (
+            <Modal transparent visible animationType="none" onRequestClose={() => setAskOpen(null)}>
+              <div className="rkc-calm-focus is-blur" data-testid="calm-ask" onClick={(e) => (e.target === e.currentTarget ? setAskOpen(null) : undefined)}>
+                <div className="rkc-calm-col">{askCard(askShown, askOpen)}</div>
+                <button type="button" className="rkc-calm-back" aria-label="Back" data-testid="calm-back" onClick={() => setAskOpen(null)}>
+                  <Icon name="chevron-left" solid size={26} />
+                </button>
+              </div>
+            </Modal>
+          ) : null}
         </View>
       )}
       {tab === 'chat' && closed ? (
@@ -663,7 +760,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           {/* someone knocking at this conversation: let them in here (Invitations.tsx, KnockCard) */}
           <KnocksAt topic={topic} conv={convId ?? 'main'} />
           {/* nobody answers here: why, and the one thing to do about it */}
-          <SilenceStrip topic={topic} onSetup={onSetup} />
+          {!calm || awayOpen ? <SilenceStrip topic={topic} onSetup={onSetup} /> : null}
           {/* a guest the owner has not let use the agents: they talk, the agents wait (room.mayWake) */}
           {state.details[topic ?? '']?.canWake === false ? (
             <Text variant="micro" tone="subtle" className="px-1" testID="guest-no-wake">
@@ -671,7 +768,22 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             </Text>
           ) : null}
           {/* the status line only when there is something to say: otherwise the messages run right down to the field */}
-          {thinking.length || hasSteps ? (
+          {calm ? (
+            // calm: one line, only when there is something to say; no "All steps" anywhere
+            <CalmLine
+              option={calm}
+              thinking={thinking}
+              live={calmed?.live ?? new Map()}
+              open={calmed?.open ?? []}
+              canAnswer={canAnswer}
+              answering={answering}
+              onAnswer={(id, c) => void answerAsk(id, c)}
+              onOpenAsk={setAskOpen}
+              away={away}
+              onAway={() => setAwayOpen((o) => !o)}
+              onOpenProfile={onOpenProfile}
+            />
+          ) : thinking.length || hasSteps ? (
           <View className="h-5 flex-row items-center gap-1.5 px-1">
             {thinking.length ? (
               <>

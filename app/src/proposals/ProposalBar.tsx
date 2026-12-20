@@ -19,9 +19,10 @@ const EXAMPLE_PROJECT: Record<string, Record<number, string>> = {
   agents: { 1: 'Library', 2: 'MovieRoom', 3: 'Library', 4: 'Library', 5: 'Musings', 6: 'House Manager' },
   messages: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
   wide: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
+  calm: { 1: 'Question and answer', 2: 'An agent at work', 3: 'A permission waits', 4: 'A crowd of five', 5: 'Empty and away' },
 };
 /** The examples that happen in the conversation itself, not in its settings: the Chat tab is pressed once it opens. */
-const EXAMPLE_IN_CHAT = new Set(['messages', 'wide']);
+const EXAMPLE_IN_CHAT = new Set(['messages', 'wide', 'calm']);
 
 export function runExample(id: string, n: number) {
   setExample(n);
@@ -32,6 +33,8 @@ export function runExample(id: string, n: number) {
   if (p && EXAMPLE_IN_CHAT.has(id) && typeof document !== 'undefined') {
     setTimeout(() => (document.querySelector('[data-testid="glass-tab-chat"], [role="tab"][aria-label="Chat"]') as HTMLElement | null)?.click(), 400);
   }
+  // an example with a story in it (an agent at work) plays again when it is pressed again: the fake daemon listens
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rkc-proposal-example', { detail: { id, n } }));
 }
 
 export function ProposalBar({ bottom = 16, top }: { bottom?: number; top?: string }) {
