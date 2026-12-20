@@ -13,8 +13,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   are still just one simple click away"). Today: under every message its time and four buttons (react, reply, copy,
   delete); the agent's steps folded in the conversation with a drop button, an "All steps" switch, "woken by ...";
   a status line with the agent's name and its step; dark surfaces on a black page that "just kind of blends into the
-  background". Proposed the same day, **waiting for his pick**: `?proposal=calm` (Account › Proposals, "A calm
-  conversation"; `app/src/proposals/calm.ts`, `CalmRow`, `CalmFocus`, `CalmLine`, `calmLooks.ts`), five options on
+  background". Proposed the same day (commit ed65217), **picked 2026-12-20 as a mix, built on the live dev page**
+  (below, "The pick"): `?proposal=calm` (Account › Proposals, "A calm conversation"), five options on
   five example projects (question and answer, an agent at work, a permission waits, a crowd of five, empty and away):
   1 Your words (the message to the centre, the emoji in two rows, a glass list), 2 Grok (the agent's answer plain on
   the page, a small menu under the message), 3 The card (round buttons; Details turns the card over), 4 The drawer
@@ -35,9 +35,54 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      resumed, brought in, dismissed; a rename; the account moved). "Generic agent actions don't need a visible
      record." The daemon writes no record for bringing in or dismissing an agent yet: drawn for the proposal only.
   6. Lighter surfaces on the black page (glass on the field, the bubbles, the menus), the words a little bigger.
-  Open: his pick; "12 words in the menu items max" was read as one or two words; whether the reactions a message
-  was given show at rest (options 3-5) or only when held (1, 2); whether a new piece goes to PearKit (the held
-  message and its menu, the line on the field) once picked. Not built for real: the dev page and the fake daemon only.
+  Was open at the proposal: "12 words in the menu items max" was read as one or two words; whether the reactions a
+  message was given show at rest (options 3-5) or only when held (1, 2): answered by the pick, they show.
+
+  **The pick** (Guy, 2026-12-20, a debug note of nine minutes on the phone page, `~/.anjou/dev-notes/rkeychat/
+  2026-12-20T15-05-29`: "I did a combination of almost all of them"). Proposed 2026-12-19: 1 Your words (from his
+  description: the message to the centre, the emoji in two rows, a glass list), 2 Grok (Grok, iMessage: the answer
+  bare on the page, a small menu at the message's side), 3 The card (a playing card turned over: round buttons,
+  Details on its back), 4 The drawer (a drawer of tools, Apple Maps: the brightest glass, the message ringed in
+  place, four big tiles), 5 In line (a folded letter: no bubbles, no pop-up). **Picked: 4's look at rest, with 3's
+  emoji bar as a pill, 2's small list and 1's author line; Details as a whole page.** The five options left the code
+  the same day; the conversation is the picked one everywhere now (`app/src/pending-pearkit/`: `calm.ts`,
+  `CalmRow`, `CalmHeld`, `CalmLine`, `calmLooks.ts`, staged for PearKit). In his words:
+  1. At rest, option 4: "the message layout and the color and brightness and everything, I want to be with number
+     four ... a little bit brighter, where the messages rest", and its writing field. The reactions a message was
+     given rest on its bottom right edge: "overlaps just a teeny tiny bit ... so it's just clear that the emoji is a
+     reaction to it" (first said top right, then "No, I kind of like the bottom").
+  2. Held: the author over the message as in the conversation ("it should not say Hermes up there. Hermes should
+     show up above the post"); under the message the emoji on one line in a pill, "in the same style as the back
+     button down here in our dock ... a big wide pill", "it should fit seven, the seven most recent" and the icon
+     for the whole list; under that 2's small list, whose first line is the details ("today, 9:14 a.m., and worked
+     for 16 seconds"), then Reply, Copy, Details, Delete. "All of this should basically be shrunk to fit on the
+     screen." The grab handle is gone ("completely useless").
+  3. The whole emoji list opens in the pill's place, smaller, scrolls under a finger ("this doesn't let me scroll",
+     "weird hitbox"), with "a little search thing at the bottom" that stays above the keyboard.
+  4. Details "should open up a entire page": the work ("thought for 16 seconds, one step") and the whole post "as
+     one thing, almost like a note", words that can be selected and copied, and only Back, which returns to the
+     held message.
+  5. The keyboard-down arrow in the writing field moved in ("the margin isn't right on the left side").
+  Proven on the dev page at the phone's size and on a wide window (dark and light), on the fake daemon. Not said in
+  the note, so kept as they were and **still open**:
+  - A permission that waits, a card or on the line ("Try both"): a second round keeps both to press, option 6
+    "Your mix" (the card) and option 7 "The request on the line"; example 3. The one not picked leaves the code.
+  - "The seven most recent" is drawn as the seven emoji this device uses most (what the app keeps today); the last
+    seven given, in order, would need its own record.
+  - Read, not said: Details is offered on every message (an answer without steps shows its post and its time);
+    the page shows the work first, then the post; the small list steps aside while the whole emoji list is open;
+    a held message of mine says "You"; a post longer than the screen scrolls in its frame when held.
+  - The old conversation (PearKit's row with its tools under every message, the fold, "All steps") is left only
+    under the `messages` and `wide` proposals, which still wait for their own pick.
+  - For PearKit (written here, not sent; PearKit is not edited from this repo): a held-message piece (author line,
+    emoji pill of seven and the whole list with its search, the list with the time line on top, the page of
+    details); `MessageRow` at rest with nothing under it and the reactions on its edge; `EmojiBar` as one glass pill
+    that grows into `EmojiPicker` in place, smaller, search at the bottom. PearKit's `Chat/USING.md` says the tools
+    are always shown under a message: the calm pick is the owner's answer for rKeyChat (AGENTS.md, "PearKit's chat
+    sets").
+  - Not a test build, a ship or a release yet. Only the phone proves: the real keyboard with the emoji search, a
+    finger's scroll in iOS, the hold against iOS's own text menu. The daemon still writes no record for bringing
+    in or dismissing an agent (the grey line for those is on the fake daemon only).
 
 - **More than one account on a device, to walk "start from nothing"** (Guy, 2026-12-17: "My brother was still having a
   lot of trouble with this side of it ... a separate "rKeyChat2" or something that loads from a totally different set

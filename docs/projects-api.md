@@ -131,8 +131,10 @@ Push event `device-code`: the `DeviceCode` without its `code` (the code never le
 another device hosts also has `remote: true` and comes from that host's newest applied `seat` control.
 `GET /api/agents` rows carry the same plus `run` (one line). A `seat` control arriving pushes a fresh `room` snapshot.
 The shell keeps `seat` and `answer` controls out of the conversation (the profile and the ask's card carry them) and
-folds a stretch of steps and settled asks between two messages into one line (`collapseActivity` in
-`app/src/store/mapping.ts`); "All steps" shows everything.
+shows no step in it at all since 2026-12-20 (the calm conversation, `calmThread` in `app/src/pending-pearkit/calm.ts`):
+a message's steps and settled asks are behind its Details, an ask that waits is a card or the line on the field,
+and only a change in the project itself is a grey line. (`collapseActivity` in `app/src/store/mapping.ts` and
+"All steps" are the earlier way, left under the `messages` and `wide` proposals.)
 
 A seat row needs the daemon that made the snapshot to know `seat` controls: the phone runs a copy of `src/`
 (`rkeychat--mobile/src`) that must be the desktop's byte for byte (lessons check `phone-daemon-copy-matches-the-desktop`).

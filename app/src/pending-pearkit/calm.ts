@@ -1,7 +1,8 @@
 /**
- * The proposal `calm` (proposals/registry.ts): a conversation that shows the question and the answer, and nothing
- * else until a message is held (Guy, 2026-12-19: "Almost nothing, except the question answer will be shown in the
- * normal mode. And yet all the other details and reactions are still just one simple click away").
+ * The calm conversation: it shows the question and the answer, and nothing else until a message is held (Guy,
+ * 2026-12-19: "Almost nothing, except the question answer will be shown in the normal mode. And yet all the other
+ * details and reactions are still just one simple click away"). Proposed as `calm` (five options), picked as a mix on
+ * 2026-12-20 (docs/ROADMAP.md); drawn by CalmRow, CalmHeld and CalmLine beside this file.
  *
  * What is here is the part with no drawing in it: which records the conversation shows, which steps go behind which
  * answer, the two words of the line above the field, and the lines for a change in the project.
@@ -133,10 +134,20 @@ export function whenWords(ts: number, now = Date.now()): string {
   return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
 }
 
-/** Which options keep a waiting permission as a card in the conversation; the others put it on the line. */
-export const calmCards = (option: number) => option === 1 || option === 3 || option === 5;
-/** Which options show a small mark of the reactions a message was given; the others keep them for the held message. */
-export const calmShowsReactions = (option: number) => option >= 3;
+/**
+ * The first line of a held message's list (Guy, 2026-12-20: "the top line in the options is the time. And, you know,
+ * whatever extra details are needed"): when it was posted, and for an answer how long its agent worked.
+ */
+export function heldWords(ts: number, steps: CalmStep[], now = Date.now()): string {
+  const took = tookWords(steps, ts);
+  return took ? `${whenWords(ts, now)} · worked ${took}` : whenWords(ts, now);
+}
+
+/** The head of the steps on the Details page: "Thought for 16 s · 1 step". */
+export function workWords(steps: CalmStep[], answered: number): string {
+  const n = steps.length;
+  return n ? `Thought for ${tookWords(steps, answered)} · ${n} ${n === 1 ? 'step' : 'steps'}` : '';
+}
 
 /** A waiting permission, as a question for the line above the field: "Run a command?". */
 export function askWords(tool: string | null | undefined): string {

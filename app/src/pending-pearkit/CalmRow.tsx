@@ -1,16 +1,35 @@
 /**
- * One message of the proposal `calm` (calm.ts): its words, and nothing under them. No icons, no time: a hold on a
- * phone, a plain click on a computer, opens it (CalmFocus.tsx). Drawn through MessageList's `renderMessage`, so the
- * list and its scrolling stay PearKit's.
+ * One message of the calm conversation (calm.ts): its words, and on its bottom right edge the reactions it was given.
+ * Nothing under it, no icons, no time: a hold on a phone, a plain click on a computer, opens it (CalmHeld.tsx). Drawn
+ * through MessageList's `renderMessage`, so the list and its scrolling stay PearKit's.
  *
- * A sketch for the proposal: once one option is picked the look goes to PearKit's MessageRow and this file goes. The
- * block of a space link under a message (RoomList's `below`) is not drawn here.
+ * Staged for PearKit: the look is to become a way of PearKit's MessageRow (a row at rest with nothing under it), and
+ * this file goes then. What PearKit's row gives a message is kept here: the names and links in the words, the block of
+ * a space link under them, a long post folded, a reply to selected words on a computer.
  */
 import React, { useCallback, useContext, useEffect, useRef } from 'react';
-import { AgentMark, Attachments, Avatar, MarkdownText, MentionTextContext, Text, findLinks, showReaction, useTheme, type ChatAttachment, type ChatMessage } from '../kit';
-import { SPACE_LINK_WORDS } from '../pending-pearkit/links';
-import { calmShowsReactions } from './calm';
-import { colorOf } from './WideRow';
+import { useWindowDimensions } from 'react-native';
+import {
+  AgentMark,
+  Attachments,
+  Avatar,
+  LinkBlock,
+  MarkdownText,
+  MentionTextContext,
+  MessageFold,
+  SelectionReply,
+  Text,
+  findLinks,
+  showReaction,
+  spaceLinks,
+  type ChatAttachment,
+  type ChatMessage,
+} from '../kit';
+import { useDescribeLink } from './LinkBlock';
+import { SPACE_LINK_WORDS } from './links';
+
+/** One line of a message's words, as drawn here (PearKit's body text, a tenth larger). */
+const LINE = 23;
 
 /** How long a finger rests on a message before it opens. */
 const HOLD_MS = 350;
@@ -56,14 +75,30 @@ export interface CalmBodyProps {
   quoted: ChatMessage[];
   /** Words that can be selected with the pointer (a computer); on a phone the hold belongs to the message. */
   selectable: boolean;
+  /** A long post shows its first lines and "Show more" (in the conversation; held and on its page it is whole). */
+  fold?: boolean;
   onLinkPress?: (url: string) => void;
   onOpenAttachment?: (a: ChatAttachment) => void;
 }
 
-/** What a message holds: what it answers, its words, its files. The same in the conversation and when held. */
-export function CalmBody({ m, mine, quoted, selectable, onLinkPress, onOpenAttachment }: CalmBodyProps) {
+/** What a message holds: what it answers, its words, its links and files. The same in the conversation and when held. */
+export function CalmBody({ m, mine, quoted, selectable, fold, onLinkPress, onOpenAttachment }: CalmBodyProps) {
   const renderText = useCalmText(mine, onLinkPress);
+  const describe = useDescribeLink();
+  const { height } = useWindowDimensions();
   if (m.redacted) return <span className="rkc-calm-t is-subtle">Message removed</span>;
+  const words = m.text ? (
+    <div className="rkc-calm-words">
+      <MarkdownText text={m.text} onLinkPress={onLinkPress} softBreaks selectable={selectable} renderText={renderText} />
+    </div>
+  ) : null;
+  // the space links of the message, each a block under its words (as RoomList's `below`)
+  const cards =
+    describe && m.text?.includes('://')
+      ? spaceLinks(m.text)
+          .map((href) => ({ href, card: describe(href, m) }))
+          .filter((x) => x.card)
+      : [];
   return (
     <>
       {quoted.map((q) => (
@@ -73,9 +108,18 @@ export function CalmBody({ m, mine, quoted, selectable, onLinkPress, onOpenAttac
           </span>
         </div>
       ))}
-      {m.text ? (
-        <div className="rkc-calm-words">
-          <MarkdownText text={m.text} onLinkPress={onLinkPress} softBreaks selectable={selectable} renderText={renderText} />
+      {words && fold ? (
+        <MessageFold lines={Math.max(8, Math.floor((height * 0.5) / LINE))} lineHeight={LINE}>
+          {words}
+        </MessageFold>
+      ) : (
+        words
+      )}
+      {cards.length ? (
+        <div className="rkc-calm-below" data-calm-skip="">
+          {cards.map(({ href, card }, i) => (
+            <LinkBlock key={href} card={card!} onPress={onLinkPress ? () => onLinkPress(href) : undefined} testID={`link-block-${m.id}-${i}`} />
+          ))}
         </div>
       ) : null}
       {m.attachments?.length ? (
@@ -84,6 +128,23 @@ export function CalmBody({ m, mine, quoted, selectable, onLinkPress, onOpenAttac
         </div>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The reactions a message was given, resting on its bottom right edge: a press gives mine, or takes it back.
+ */
+export function CalmChips({ m, away, onReact }: { m: ChatMessage; away?: boolean; onReact?: (emoji: string) => void }) {
+  if (!m.reactions?.length || m.redacted) return null;
+  return (
+    <div className={`rkc-calm-chips${away ? ' is-away' : ''}`} data-testid={`calm-chips-${m.id}`}>
+      {m.reactions.map((r) => (
+        <button key={r.emoji} type="button" className={`rkc-calm-chip${r.mine ? ' is-mine' : ''}`} aria-label={`${r.count} reacted`} disabled={!onReact} onClick={() => onReact?.(r.emoji)}>
+          <span>{showReaction(r.emoji)}</span>
+          {r.count > 1 ? <span className="rkc-calm-t is-small is-semi">{r.count}</span> : null}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -147,66 +208,48 @@ export function useHold(touch: boolean, onOpen: (rect: DOMRect) => void) {
   };
 }
 
-export interface CalmRowProps extends Omit<CalmBodyProps, 'selectable'> {
+export interface CalmRowProps extends Omit<CalmBodyProps, 'selectable' | 'fold'> {
   /** The first message of a run by one author: where the name goes. */
   first: boolean;
-  option: number;
-  /** More than two people and agents talk here: option 2 names its answers only then. */
-  crowd: boolean;
   touch: boolean;
-  /** Option 5: this message is the open one. */
-  open?: boolean;
-  /** Options 1-4: this message is held, and drawn by the held view for now. */
+  /** This message is held, and drawn by the held view for now. */
   away?: boolean;
-  /** Option 5, open: what stands under the words (CalmInline). */
-  panel?: React.ReactNode;
   onHold: (rect: DOMRect) => void;
+  /** Give or take back a reaction (absent: the reactions only show). */
   onReact?: (emoji: string) => void;
+  onAuthorPress?: (name: string) => void;
+  /** A computer: "Reply to this" over selected words. */
+  onReplyToSelection?: (text: string) => void;
 }
 
-export function CalmRow({ m, mine, quoted, first, option, crowd, touch, open, away, panel, onHold, onReact, onLinkPress, onOpenAttachment }: CalmRowProps) {
-  const primary = useTheme().colors.primary;
+export function CalmRow({ m, mine, quoted, first, touch, away, onHold, onReact, onAuthorPress, onReplyToSelection, onLinkPress, onOpenAttachment }: CalmRowProps) {
   const hold = useHold(touch, onHold);
+  const bubble = useRef<HTMLDivElement>(null);
   const agent = !!m.author.agent;
-  // who it is by: over an answer (option 2: only in a crowd), and over every run where all the messages share one edge
-  const named = first && (option === 5 || (!mine && (option !== 2 || crowd)));
-  const rule = mine ? '#ffffff' : colorOf(m.author.name, agent, primary);
-  const chips = calmShowsReactions(option) && !open ? (m.reactions ?? []) : [];
   return (
-    <div
-      className={`rkc-calm-row ${mine ? 'is-mine' : 'is-theirs'}${first ? ' is-first' : ''}${open ? ' is-open' : ''}`}
-      style={{ opacity: m.pending ? 0.6 : undefined, ['--calm-rule' as never]: rule }}
-      data-testid={`calm-row-${m.id}`}
-    >
-      {named ? (
-        <div className="rkc-calm-who">
+    <div className={`rkc-calm-row ${mine ? 'is-mine' : 'is-theirs'}${first ? ' is-first' : ''}`} style={{ opacity: m.pending ? 0.6 : undefined }} data-testid={`calm-row-${m.id}`}>
+      {/* who it is by, over the first of an answer's messages; my own need no name */}
+      {first && !mine ? (
+        <button type="button" className="rkc-calm-who" aria-label={`@${m.author.name}`} data-testid={`calm-who-${m.id}`} onClick={() => onAuthorPress?.(m.author.name)}>
           <CalmMark name={m.author.name} agent={agent} size={20} />
-          <span className="rkc-calm-t is-name" style={{ color: option === 5 ? rule : undefined }}>
-            {mine ? 'You' : m.author.name}
-          </span>
-        </div>
+          <span className="rkc-calm-t is-name">{m.author.name}</span>
+        </button>
       ) : null}
-      <div
-        className={`rkc-calm-bubble${mine ? ' is-mine' : ''}${away ? ' is-away' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-label={`Message from ${mine ? 'you' : m.author.name}`}
-        data-testid={`calm-message-${m.id}`}
-        {...hold}
-      >
-        <CalmBody m={m} mine={mine} quoted={quoted} selectable={!touch} onLinkPress={onLinkPress} onOpenAttachment={onOpenAttachment} />
+      <div className="rkc-calm-msg">
+        <div
+          ref={bubble}
+          className={`rkc-calm-bubble${mine ? ' is-mine' : ''}${away ? ' is-away' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-label={`Message from ${mine ? 'you' : m.author.name}`}
+          data-testid={`calm-message-${m.id}`}
+          {...hold}
+        >
+          <CalmBody m={m} mine={mine} quoted={quoted} selectable={!touch} fold onLinkPress={onLinkPress} onOpenAttachment={onOpenAttachment} />
+          {!touch && onReplyToSelection && !m.redacted ? <SelectionReply containerRef={bubble as never} onReply={onReplyToSelection} /> : null}
+        </div>
+        <CalmChips m={m} away={away} onReact={onReact} />
       </div>
-      {chips.length ? (
-        <div className="rkc-calm-chips">
-          {chips.map((r) => (
-            <button key={r.emoji} type="button" className={`rkc-calm-chip${r.mine ? ' is-mine' : ''}`} aria-label={`${r.count} reacted`} onClick={() => onReact?.(r.emoji)}>
-              <span>{showReaction(r.emoji)}</span>
-              {r.count > 1 ? <span className="rkc-calm-t is-small is-semi">{r.count}</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {panel}
     </div>
   );
 }

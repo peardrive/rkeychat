@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PairedAsk } from '../store/mapping';
 import type { Rec } from '../types';
-import { askWords, awayWords, calmCards, calmShowsReactions, calmThread, phraseOf, roomChange, stepParts, tookWords, whenWords } from './calm';
+import { askWords, awayWords, calmThread, heldWords, phraseOf, roomChange, stepParts, tookWords, whenWords, workWords } from './calm';
 
 const T = 1_800_000_000_000;
 const rec = (over: Partial<Rec>): Rec => ({ id: Math.random().toString(36).slice(2), kind: 'msg', ts: T, name: 'guy', human: true, text: '', conv: 'main', ...over }) as Rec;
@@ -126,6 +126,17 @@ describe('the words of the held message', () => {
     expect(whenWords(noon - 86_400_000, noon)).toMatch(/^Yesterday /);
     expect(whenWords(noon - 30 * 86_400_000, noon)).toMatch(/, /);
   });
+  it('the first line of the list: when, and how long the agent worked', () => {
+    const noon = new Date(2026, 11, 20, 12, 0).getTime();
+    expect(heldWords(noon - 3_600_000, [], noon)).toMatch(/^Today [^·]+$/);
+    const work = [{ id: '1', ts: noon - 3_616_000, kind: 'step' as const, text: 'Read: a.log' }];
+    expect(heldWords(noon - 3_600_000, work, noon)).toMatch(/^Today .+ · worked 16 s$/);
+  });
+  it('the head of the steps on the Details page', () => {
+    expect(workWords([], T)).toBe('');
+    expect(workWords([steps[0]!], T + 16_000)).toBe('Thought for 16 s · 1 step');
+    expect(workWords(steps, T + 200_000)).toBe('Thought for 3 min · 3 steps');
+  });
 });
 
 describe('the line on the field', () => {
@@ -144,9 +155,5 @@ describe('the line on the field', () => {
     expect(awayWords({ why: 'none' })).toBe('No agent here');
     expect(awayWords({ why: 'signed-out', device: 'studio', here: true })).toBe('Signed out');
     expect(awayWords({ why: 'out' })).toBe('Not answering');
-  });
-  it('which options draw the permission as a card and which show reactions at rest', () => {
-    expect([1, 2, 3, 4, 5].filter(calmCards)).toEqual([1, 3, 5]);
-    expect([1, 2, 3, 4, 5].filter(calmShowsReactions)).toEqual([3, 4, 5]);
   });
 });

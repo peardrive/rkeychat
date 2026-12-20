@@ -32,6 +32,7 @@ import { SAFE_TOP, rkc, useKeyboardOpen, useShortcuts, useViewport, type TextInp
 import { GlassDock, glassDockBottom } from './pending-pearkit/GlassDock';
 import { useGlassPress } from './pending-pearkit/GlassPress';
 import { useGlassPage } from './pending-pearkit/glass';
+import { useCalmLooks } from './pending-pearkit/calmLooks';
 import { useGlassOn, useProposalOption } from './proposals/registry';
 import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, IconLook, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
@@ -96,6 +97,8 @@ function Shell() {
   const desktopOption = phone ? 0 : desktopPick ?? 0;
   useGlassPage(glass, glass ? (skin ?? 1) : null);
   useGlassPress(glass);
+  // the looks of the calm conversation, and the brighter field and dock they give every page (calmLooks.ts)
+  useCalmLooks();
   const keyboard = useKeyboardOpen();
   const typingNow = useTyping();
   const composerRef = useRef<TextInputRef>(null);
