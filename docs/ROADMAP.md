@@ -74,12 +74,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     a held message of mine says "You"; a post longer than the screen scrolls in its frame when held.
   - The old conversation (PearKit's row with its tools under every message, the fold, "All steps") is left only
     under the `messages` and `wide` proposals, which still wait for their own pick.
-  - For PearKit (written here, not sent; PearKit is not edited from this repo): a held-message piece (author line,
-    emoji pill of seven and the whole list with its search, the list with the time line on top, the page of
-    details); `MessageRow` at rest with nothing under it and the reactions on its edge; `EmojiBar` as one glass pill
-    that grows into `EmojiPicker` in place, smaller, search at the bottom. PearKit's `Chat/USING.md` says the tools
-    are always shown under a message: the calm pick is the owner's answer for rKeyChat (AGENTS.md, "PearKit's chat
-    sets").
+  - **Into PearKit** (Guy, 2026-12-20: "Push the change to the chat window and system into pearkit. Update the old
+    one."): done the same day as PearKit issue #66 and pull request #67 into `develop` (branch `feat/66-calm-chat`,
+    not merged yet). PearKit's own chat set was updated, not a second set added: `MessageRow` / `MessageList`
+    `actions="hold"`, `HeldMessage`, `MessageDetails`, `WorkLine`, `ChatMessage.steps`, and `Chat/USING.md`
+    rewritten. Read from "Update the old one": calm is the default of PearKit's `Chat` for every app, the row of
+    tools under a message one switch away (`tools: 'under'`); for Guy to confirm. In PearKit a reaction of mine is
+    gold (rKeyChat's staged chip lit it in the primary). Still to do here once #67 is merged: move the `pearkit`
+    dependency (root and `app/`) to that `develop` commit, use PearKit's pieces through `app/src/kit.ts`, delete the
+    staged `CalmRow`, `CalmHeld`, `CalmLine`, `calmLooks.ts` and what of `calm.ts` PearKit covers, walk the dev page
+    again. Not in the PearKit change: the writing field's own look and the grey line for a change in the room.
   - Not a test build, a ship or a release yet. Only the phone proves: the real keyboard with the emoji search, a
     finger's scroll in iOS, the hold against iOS's own text menu. The daemon still writes no record for bringing
     in or dismissing an agent (the grey line for those is on the fake daemon only).
