@@ -11,7 +11,7 @@
  *  - A change in the project (an agent paused, resumed, brought in, dismissed; the project renamed; the account moved):
  *    one small grey line, where it happened. The budget and the settings of a seat: no line ("Generic agent actions
  *    don't need a visible record").
- *  - A permission that still waits: a card in the conversation (`cards`), or kept for the line above the field.
+ *  - A permission that still waits: a card in the conversation (Guy, 2026-12-21: "Permission request as a card").
  */
 import { askStatus } from 'pearkit';
 import type { PairedAsk } from '../store/mapping';
@@ -20,7 +20,7 @@ import type { Rec } from '../types';
 export type CalmStep = { id: string; ts: number; kind: 'step' | 'ask'; text: string; status?: 'open' | 'allowed' | 'refused' | 'lapsed'; by?: string | null };
 
 export interface CalmThread {
-  /** The records the conversation draws: messages, the changes that matter, and (with `cards`) the permissions that wait. */
+  /** The records the conversation draws: messages, the changes that matter, and the permissions that wait. */
   shown: Rec[];
   /** An answer's id, and what its agent did to get there. */
   steps: Map<string, CalmStep[]>;
@@ -53,7 +53,7 @@ export function roomChange(rec: Rec, me?: string | null): string | null {
   }
 }
 
-export function calmThread(items: Rec[], asks: Map<string, PairedAsk> = new Map(), opts: { cards?: boolean; me?: string | null; now?: number } = {}): CalmThread {
+export function calmThread(items: Rec[], asks: Map<string, PairedAsk> = new Map(), opts: { me?: string | null; now?: number } = {}): CalmThread {
   const now = opts.now ?? Date.now();
   const out: CalmThread = { shown: [], steps: new Map(), notes: new Map(), live: new Map(), open: [] };
   // what each agent has done since its last answer
@@ -71,7 +71,7 @@ export function calmThread(items: Rec[], asks: Map<string, PairedAsk> = new Map(
       const status = askStatus({ expires: r.expires ?? 0 }, asks.get(r.id)?.answer ?? null, now);
       if (status === 'open') {
         out.open.push(r);
-        if (opts.cards) out.shown.push(r);
+        out.shown.push(r);
       } else {
         add(r.name, { id: r.id, ts: r.ts, kind: 'ask', text: `${r.tool ?? 'a tool'}: ${r.what ?? ''}`, status, by: asks.get(r.id)?.answer?.by ?? null });
       }
@@ -149,16 +149,6 @@ export function workWords(steps: CalmStep[], answered: number): string {
   return n ? `Thought for ${tookWords(steps, answered)} · ${n} ${n === 1 ? 'step' : 'steps'}` : '';
 }
 
-/** A waiting permission, as a question for the line above the field: "Run a command?". */
-export function askWords(tool: string | null | undefined): string {
-  const k = (tool ?? '').toLowerCase();
-  if (/^(bash|shell|terminal|execute|run)$/.test(k)) return 'Run a command?';
-  if (/^(edit|write|multiedit|notebookedit)$/.test(k)) return 'Change a file?';
-  if (/^(webfetch|websearch|fetch|browser|web)/.test(k)) return 'Open a web page?';
-  if (/^(read|grep|glob|ls|search|find)$/.test(k)) return 'Read a file?';
-  return tool ? `Use ${tool}?` : 'Go ahead?';
-}
-
 /** One step, split for its line in Details: the tool, what it did, and how long after the first step. */
 export function stepParts(step: CalmStep, first: number): { at: string; tool: string; what: string } {
   const s = Math.max(0, Math.round((step.ts - first) / 1000));
@@ -172,11 +162,12 @@ export function stepParts(step: CalmStep, first: number): { at: string; tool: st
 }
 
 /** Why nobody answers here, in the fewest words, for the line above the field (the whole of it: store/silence.ts). */
-export function awayWords(s: { why: string; device?: string | null; here?: boolean | null } | null | undefined): string | null {
+export function awayWords(s: { why: string; device?: string | null; here?: boolean | null; on?: boolean | null; error?: string | null } | null | undefined): string | null {
   if (!s) return null;
   const where = s.here ? 'this computer' : (s.device ?? null);
   switch (s.why) {
     case 'none': return 'No agent here';
+    case 'starting': return s.error ? 'The agent did not start' : s.on === false ? (where ? `Starts when ${where} is on` : 'Starts when its computer is on') : where ? `Starting on ${where}` : 'Starting';
     case 'away': return where ? `Away · ${where} is off` : 'Away';
     case 'forgotten': return 'Not running';
     case 'waiting': return 'Coming back';

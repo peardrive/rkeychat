@@ -229,7 +229,7 @@ export const PROPOSALS: Proposal[] = [
     examples: [
       { n: 1, title: 'Question and answer', task: 'Read it. Hold an answer: react, then hold it again and open Details. Then ask something.' },
       { n: 2, title: 'An agent at work', task: 'Watch the line on the field while the agent works, until it answers. Press this example again to replay.' },
-      { n: 3, title: 'A permission waits', task: 'The agent asks before it runs a command. Allow it, or refuse. This is where the two options differ.' },
+      { n: 3, title: 'A permission waits', task: 'The agent asks before it runs a command. Allow it, or refuse. The request is a card in the conversation; the line on the field says "Waiting for you".' },
       { n: 4, title: 'A crowd', task: 'Three agents and two people. Hold your own message and delete it; reply to someone else.' },
       { n: 5, title: 'Empty and away', task: 'A new conversation whose agent runs on a computer that is off. Press the line.' },
     ],
@@ -239,11 +239,11 @@ export const PROPOSALS: Proposal[] = [
     // the conversation now (pending-pearkit/calm.ts, CalmRow, CalmHeld, CalmLine), with no proposal open too.
     // The five that were shown left the code; their name, from and why are in docs/ROADMAP.md: 1 Your words, 2 Grok,
     // 3 The card, 4 The drawer, 5 In line.
-    // Still open, so the proposal stays for one more round: where a permission waits. He asked to try both
-    // (2026-12-19) and did not open that example in his note. 6 and 7 are the same conversation and differ only there.
+    // Where a permission waits (he asked to try both, 2026-12-19): a card in the conversation. Guy, 2026-12-21:
+    // "Permission request as a card". The other one tried, 7 "The request on the line" (the question, Refuse and Allow
+    // on the line above the field), left the code that day.
     options: [
       { n: 6, name: 'Your mix', kind: 'familiar', from: 'Your note of 2026-12-20 · picked', why: 'Picked, and the conversation as it is now. A permission that waits is a card in the conversation, with every choice on it; the line on the field says "Waiting for you".', newPiece: 'CalmRow, CalmHeld, CalmLine (to PearKit)' },
-      { n: 7, name: 'The request on the line', kind: 'analogue', from: 'Grok, a notification with its two buttons', why: 'The same conversation. A permission that waits is asked on the line above the field: the question, Refuse, Allow. A press on the question shows the whole request.', newPiece: 'CalmRow, CalmHeld, CalmLine (to PearKit)' },
     ],
   },
 ];

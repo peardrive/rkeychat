@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PERMISSION_MODES, autoLeft, autoWords, isCustomModel, modelName, permissionModeHint, providerOptions, runLine } from './seatSettings';
+import { PERMISSION_MODES, autoLeft, autoWords, isCustomModel, modeNote, modelName, permissionModeHint, permissionModeOf, providerOptions, runLine } from './seatSettings';
 
 describe('the bot\'s settings as the profile reads them', () => {
   it('offers the four modes and never bypass; the default mode is Edits', () => {
@@ -54,5 +54,44 @@ describe('Auto with a grant', () => {
     expect(autoLeft(grant, null, now + 25 * 60_000)).toBe('over');
     expect(autoLeft({ since: now, minutes: null, turns: null }, null, now)).toBe('no limit');
     expect(autoLeft(null, { minutes: 10, turns: null }, now)).toBe('10 min left');
+  });
+});
+
+describe('the mode pill on the agent\'s profile (Guy, 2026-12-21)', () => {
+  it('every mode has a name, a few words and a solid icon', () => {
+    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask', 'Edits', 'Plan', 'Auto']);
+    for (const m of PERMISSION_MODES) {
+      expect(m.short.length).toBeGreaterThan(0);
+      expect(m.short.length).toBeLessThanOrEqual(40);
+      expect(m.icon).toMatch(/-solid$/);
+    }
+  });
+
+  it('a seat that never said its mode is in Edits', () => {
+    expect(permissionModeOf(undefined).label).toBe('Edits');
+    expect(permissionModeOf(null).label).toBe('Edits');
+    expect(permissionModeOf('auto').label).toBe('Auto');
+  });
+
+  it('the line under the pill says what the mode means', () => {
+    expect(modeNote({ mode: 'default' })).toBe('Asks before every change');
+    expect(modeNote({ mode: 'auto', left: 'no limit' })).toBe('Works without asking');
+    expect(modeNote({ mode: 'auto', left: '23 min left · 3 turns left' })).toBe('Works without asking: 23 min left · 3 turns left');
+    expect(modeNote({ mode: 'auto', left: 'over' })).toBe('Its time in Auto is over');
+  });
+
+  it('a pick is said at once, and where it waits when another device runs the agent', () => {
+    expect(modeNote({ mode: 'default', asked: 'auto' })).toBe('Works without asking');
+    expect(modeNote({ mode: 'default', asked: 'auto', remote: true, online: true, device: 'Mac Mini' })).toBe('Sent to Mac Mini');
+    expect(modeNote({ mode: 'default', asked: 'auto', remote: true, online: false, device: 'Mac Mini' })).toBe('Changes when Mac Mini is on');
+    expect(modeNote({ mode: 'auto', asked: 'auto', remote: true, online: false, device: 'Mac Mini' })).toBe('Works without asking');
+  });
+
+  it('someone who may not change it is told so', () => {
+    expect(modeNote({ mode: 'plan', mayChange: false })).toBe('Only reads and plans. Only the owner changes it.');
+  });
+
+  it('the line under the name leaves the mode to the pill', () => {
+    expect(runLine({ permissionMode: 'auto', model: 'claude-opus-5-5', provider: null }, { mode: false })).toBe('Opus 5.5 · Claude login');
   });
 });

@@ -142,13 +142,8 @@ html.rkc-calm-touch .rkc-calm-bubble:not(.is-clone){-webkit-touch-callout:none;-
 .rkc-calm-line{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:32px;max-width:100%;align-self:flex-start;cursor:pointer;border:0;text-align:left;-webkit-tap-highlight-color:transparent;
   margin:0 0 -4px 24px;padding:5px 14px 5px 7px;border-radius:10px 16px 0 0;background:var(--calm-field);box-shadow:inset 0 0 0 1px var(--calm-field-line),inset 0 1px 0 rgb(var(--calm-ink)/.18);
   -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);clip-path:inset(-20px -20px 1px -20px);animation:rkc-calm-up .3s var(--calm-ease) both}
-.rkc-calm-line.is-wide{align-self:stretch;margin:0 10px -4px}
 .rkc-calm-breathe{animation:rkc-calm-breathe 2.8s ease-in-out infinite}
 .rkc-calm-phrase{display:inline-block;animation:rkc-calm-word .34s var(--calm-ease) both}
-.rkc-calm-say{flex:none;height:30px;padding:0 13px;border-radius:15px;border:1px solid rgb(var(--calm-ink)/.24);background:rgb(var(--calm-ink)/.1);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.rkc-calm-say.is-yes{background:rgb(var(--pk-primary));border-color:rgb(var(--pk-primary))}
-.rkc-calm-say:active{transform:scale(.94)}
-.rkc-calm-say:disabled{opacity:.5}
 
 @keyframes rkc-calm-fade{from{opacity:0}}
 @keyframes rkc-calm-pop{from{opacity:0;transform:scale(.92) translateY(-6px)}}

@@ -6,21 +6,18 @@
  *
  * It says one thing at a time, and is not there when there is nothing to say:
  *  - an agent at work: its mark and two words (calm.ts, `phraseOf`), breathing;
- *  - a permission that waits: "Waiting for you" where the request is a card in the conversation, or (`askOnLine`) the
- *    question itself with Refuse and Allow, where a press on the words shows the whole request. Guy asked to try both
- *    (2026-12-19); the proposal `calm` still shows the two side by side until he picks;
+ *  - a permission that waits: "Waiting for you". The request itself is a card in the conversation (Guy, 2026-12-21:
+ *    "Permission request as a card"; the other one tried, the question on this line with Refuse and Allow, left);
  *  - nobody will answer: why, in a few words; a press shows the rest.
  *
  * Staged for PearKit, beside CalmRow and CalmHeld.
  */
 import React from 'react';
-import { AgentMark, Icon, type AskChoice } from '../kit';
+import { AgentMark, Icon } from '../kit';
 import type { Rec } from '../types';
-import { askWords, phraseOf } from './calm';
+import { phraseOf } from './calm';
 
 export interface CalmLineProps {
-  /** A waiting permission is asked on the line itself, not as a card in the conversation. */
-  askOnLine?: boolean;
   /** The agents at work in this conversation. */
   thinking: string[];
   /** Each one's latest step (calmThread's `live`). */
@@ -28,42 +25,16 @@ export interface CalmLineProps {
   /** The permissions that wait for an answer, oldest first. */
   open: Rec[];
   canAnswer: boolean;
-  /** The request being answered right now. */
-  answering: string | null;
-  onAnswer: (id: string, choice: AskChoice) => void;
-  /** Show the whole request. */
-  onOpenAsk: (id: string) => void;
   /** Nobody will answer here: the few words for it. */
   away?: string | null;
+  /** The agent is on its way (a new project, Add agent a moment ago): the line breathes, as when one works. */
+  coming?: boolean;
   onAway?: () => void;
   onOpenProfile?: (name: string) => void;
 }
 
-export function CalmLine({ askOnLine, thinking, live, open, canAnswer, answering, onAnswer, onOpenAsk, away, onAway, onOpenProfile }: CalmLineProps) {
+export function CalmLine({ thinking, live, open, canAnswer, away, coming, onAway, onOpenProfile }: CalmLineProps) {
   const ask = open[0];
-  if (ask && askOnLine) {
-    const busy = answering === ask.id;
-    return (
-      <div className="rkc-calm-line is-wide" data-testid="calm-line" data-state="ask">
-        <AgentMark size={22} accessibilityLabel={`@${ask.name}`} />
-        <button type="button" onClick={() => onOpenAsk(ask.id)} data-testid="calm-line-ask" style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
-          <span className={`rkc-calm-t is-line${canAnswer ? '' : ' rkc-calm-breathe'}`} style={{ display: 'block' }}>
-            {canAnswer ? askWords(ask.tool) : 'Waiting for the owner'}
-          </span>
-        </button>
-        {canAnswer ? (
-          <>
-            <button type="button" className="rkc-calm-say" disabled={busy} data-testid="calm-line-refuse" onClick={() => onAnswer(ask.id, 'reject_once')}>
-              <span className="rkc-calm-t is-semi">Refuse</span>
-            </button>
-            <button type="button" className="rkc-calm-say is-yes" disabled={busy} data-testid="calm-line-allow" onClick={() => onAnswer(ask.id, 'allow_once')}>
-              <span className="rkc-calm-t is-bold is-dark">Allow</span>
-            </button>
-          </>
-        ) : null}
-      </div>
-    );
-  }
   const who = ask?.name ?? thinking[0];
   if (who) {
     const phrase = ask ? (canAnswer ? 'Waiting for you' : 'Waiting for the owner') : thinking.length > 1 ? `${thinking.length} agents working` : phraseOf(live.get(who));
@@ -76,6 +47,18 @@ export function CalmLine({ askOnLine, thinking, live, open, canAnswer, answering
           <span className="rkc-calm-t is-line rkc-calm-breathe" style={{ display: 'block' }} data-testid="calm-line-phrase">
             {phrase}
           </span>
+        </span>
+      </button>
+    );
+  }
+  if (away && coming) {
+    return (
+      <button type="button" className="rkc-calm-line" data-testid="calm-line" data-state="starting" aria-live="polite" onClick={onAway}>
+        <span className="rkc-calm-breathe" style={{ display: 'flex' }}>
+          <AgentMark size={22} accessibilityLabel="The agent" />
+        </span>
+        <span className="rkc-calm-t is-line rkc-calm-breathe" data-testid="calm-line-phrase">
+          {away}
         </span>
       </button>
     );

@@ -690,8 +690,8 @@ function snapshot(r: MockRoom, conv = 'main'): RoomSnapshot {
     seats: r.seats,
     autoCap: r.autoCap ?? null,
     budget: r.budget ?? (r.budget = freshBudget()),
-    // said only in the agents scenes: a daemon that says nothing of it leaves the page as it was
-    ...(AGENT_SCENE || CALM_PROPOSAL ? { silence: r.silence ?? null } : {}),
+    // why nobody answers here, when the fake daemon has a reason (the agents scenes, an agent on its way)
+    silence: r.silence ?? null,
   };
 }
 
@@ -1254,12 +1254,18 @@ export const mockApi: Api = {
       // is online (3 s here; an offline one never, here)
       const r = make(dev, null);
       r.seats = [];
+      // on its way, said as that (2026-12-21); a device that is off starts it when it is on
+      r.silence = { why: 'starting', here: false, device: dev.name, on: dev.online !== false, seen: dev.online ? null : Date.now() - 190 * 60_000 };
       rooms.set(r.topic, r);
       setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
       if (dev.online) {
         setTimeout(() => {
-          r.seats = [{ name: slug(name || base), bridge: 'claude', via: 'acp', dir: null }];
+          const seat = slug(name || base).slice(0, 32).replace(/-+$/, '') || 'agent';
+          r.seats = [{ name: seat, bridge: 'claude', via: 'acp', dir: null }];
+          r.participants = [...r.participants.filter((x) => x.name !== seat), { name: seat, role: 'agent', online: true, local: false }];
+          r.silence = null;
           emit('rooms', [...rooms.values()].map(summary));
+          emit('room', snapshot(r));
         }, 3000);
       }
       return { room: summary(r), seat: null, starts: { name: dev.name, online: dev.online } };
@@ -1580,7 +1586,14 @@ export const mockApi: Api = {
     // another computer: asked, and its agent comes a moment later (the daemon's 'agent-ask')
     const dev = home && home !== 'here' ? DEVICES.find((d) => (d.ref === home || d.name === home) && !d.here) : null;
     if (dev) {
-      setTimeout(() => void this.addAgent({ name, projects, home: 'here', agent: 'claude' }), 3000);
+      // asked: said at once as on its way (or as waiting for a computer that is off), never as "no agent"
+      for (const topic of projects) {
+        const r = rooms.get(topic);
+        if (!r || r.seats.length) continue;
+        r.silence = { why: 'starting', here: false, device: dev.name, on: dev.online !== false, seen: dev.online ? null : Date.now() - 190 * 60_000 };
+        setTimeout(() => emit('room', snapshot(r)), 40);
+      }
+      if (dev.online !== false) setTimeout(() => void this.addAgent({ name, projects, home: 'here', agent: 'claude' }), 3000);
       return { name, asked: dev.name, online: dev.online !== false };
     }
     AGENT_NAMES.add(name);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions, agentNameFor, deviceAgentName } from './newProject';
+import { agentOptions, defaultAgent, defaultHome, deviceChoices, nameTaken, orgProjects, peopleOptions, agentNameFor, deviceAgentName, seatName } from './newProject';
 import type { Device, Provider, RoomSummary } from '../types';
 
 const room = (name: string, org: string | null, home: { device: string; name: string } | null, extra: Partial<RoomSummary> = {}): RoomSummary =>
@@ -68,6 +68,21 @@ describe('an agent added to one project is named after it', () => {
     expect(agentNameFor('PearDrive', ['guy', 'peardrive'])).toBe('peardrive-2');
     expect(agentNameFor('PearDrive', ['peardrive', 'peardrive-2'])).toBe('peardrive-3');
     expect(agentNameFor('…', [])).toBe('agent');
+  });
+
+  it('never longer than a name may be (2026-12-21: the long name the computer refused)', () => {
+    const long = 'GT - “Most Crypto Tokens Were Noise and Speculation”';
+    const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+    const one = agentNameFor(long, []);
+    expect(one).toBe('gt-most-crypto-tokens-were-noise');
+    expect(one).toMatch(NAME);
+    const two = agentNameFor(long, [one]);
+    expect(two).toBe('gt-most-crypto-tokens-were-noi-2');
+    expect(two).toMatch(NAME);
+    expect(deviceAgentName('MacBook Pro 6', long, [])).toMatch(NAME);
+    expect(deviceAgentName('MacBook Pro 6', long, [deviceAgentName('MacBook Pro 6', long, [])])).toMatch(/-2$/);
+    expect(seatName('House Manager')).toBe('house-manager');
+    expect(seatName('日本語')).toBe('');
   });
 });
 

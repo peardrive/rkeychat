@@ -13,6 +13,7 @@ import { attachLive } from './live.js'
 import { isRemote, authorized, newPairToken, redeem, sessions, revokeSession, tailscaleInfo, enableServe, remoteURL } from './remote.js'
 import QRCode from 'qrcode'
 import { saveConfig } from './config.js'
+import { seatName } from './project-requests.js'
 import { dataDir } from './config.js'
 import { describeProviders, checkPermissionMode, checkAutoLimit, checkProviderName, PROVIDER_PRESETS } from './seat-settings.js'
 import { ClaudeLogin } from './claude-login.js'
@@ -586,7 +587,7 @@ export function serve ({ app }) {
         for (const topic of topics) out = await app.askAgent({ topic, device: home, name, engine, bring: !!bring })
         return { name: out.name, asked: out.device, online: out.online }
       }
-      const clean = String(name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+      const clean = seatName(name) || 'agent' // a name that can be a name (32 at most)
       const dir = join(app.placeFor({}), 'agents', clean) // the workspace rules (src/places.js), as projects
       mkdirSync(dir, { recursive: true })
       const rooms = (Array.isArray(projects) ? projects : []).map((k) => app.find(k)?.room?.topic).filter(Boolean)

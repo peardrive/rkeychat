@@ -79,13 +79,26 @@ export function peopleOptions(known: Person[]): Person[] {
   return known.filter((p) => p.role === 'human').sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The most letters a name may have (the daemon: src/project-requests.js SEAT_MAX, src/config.js addParticipant). */
+export const SEAT_MAX = 32;
+
+/**
+ * Letters that can be a name, 32 at most with `tail` kept whole (2026-12-21: a project with a long name made an agent
+ * name the computer refused, and the project stayed without its agent). The daemon's `seatName`, in the same words.
+ */
+export function seatName(s: string | null | undefined, tail = ''): string {
+  const stem = String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, SEAT_MAX - tail.length).replace(/[-_]+$/, '');
+  return stem ? stem + tail : '';
+}
+
 /** A project's agent is named after its project ("House Manager" → house-manager), with a number when that name is taken there. */
 export function agentNameFor(projectName: string, taken: string[]): string {
-  const base = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+  const stem = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+  const base = seatName(stem);
   if (!taken.includes(base)) return base;
   let n = 2;
-  while (taken.includes(`${base}-${n}`)) n++;
-  return `${base}-${n}`;
+  while (taken.includes(seatName(stem, `-${n}`))) n++;
+  return seatName(stem, `-${n}`);
 }
 
 /**
