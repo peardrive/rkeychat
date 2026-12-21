@@ -1801,6 +1801,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **0.3.28: the calm conversation on every device** (Guy, 2026-12-21: "Can we update the app on desktop and my
+  mobile to a full release of the new chat interface? I am already impatient with the old one"). Shipped and released
+  2026-12-21, commit 10ab3a0 (build 2026-12-21.1): the calm conversation as the conversation, a new project's agent
+  starting by itself, the small "Starting on" line, the mode pill, a waiting permission as a card. Mac: shipped,
+  installed, signed and notarized (seven checks on the installed copy), on the update channel. On Guy's Mac the two
+  projects left without an agent got theirs when 0.3.28 first started (the repair, not a hand). Linux: tag
+  `v0.3.28-projects.1`, the .deb and the AppImage on the channel. Phone 0.3.23 (build 20), `rkeychat--mobile`
+  4adf4a0: the Android APK is in the deliveries folder (debug-signed, as before: no keystore yet); the iPhone app is
+  built, and its install waits for the phone to be reachable from the Mac (2026-12-21, 13:10: paired, no connection).
 - **A new project's agent starts by itself, at once** (Guy, 2026-12-21: "when I create a project it isn't
   automatically creating an agent, and that should be default. Also I made a project and the agent didn't seem to
   show up. It should be instant. That's the core purpose of this"). The cause: an agent was named after its project,
