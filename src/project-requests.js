@@ -4,6 +4,18 @@
 // a folder name from a project name: lower case, letters digits - _ only
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'project'
 
+// An agent's name from its project's name, or from the name asked for: what a participant's name may be
+// (config.js addParticipant: lower case, letters digits - _, a letter or a digit first, 32 at most). `tail` ("-bot",
+// "2", "-2") is kept whole and the name is cut to leave room for it. '' when nothing of the name is left.
+// 2026-12-21: "GT - “Most Crypto Tokens Were Noise and Speculation”" made a name of 50 characters, the start was
+// refused, and the project stayed without its agent on every device.
+export const SEAT_MAX = 32
+export const seatName = (s, tail = '') => {
+  const t = String(tail)
+  const stem = String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, SEAT_MAX - t.length).replace(/[-_]+$/, '')
+  return stem ? stem + t : ''
+}
+
 const DAY = 86_400_000
 // a request nobody answered in a month is stale: the device it named is gone, or the project was made by hand
 export const REQUEST_TTL = 30 * DAY
