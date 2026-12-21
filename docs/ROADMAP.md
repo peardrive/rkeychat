@@ -7,6 +7,20 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The agent's mode: what is still to answer** (Guy, 2026-12-21: "whether or not it is in ask mode or mention only
+  or auto or whatever the various modes are, because this thing's still just constantly asking me. And I'll be
+  perfectly honest, I don't even know in my own app where I need to go to change that setting"). The pill under the
+  agent's name is built (Done, 4ce0a14) and holds the four modes of asking: Ask, Edits, Plan, Auto. Open:
+  1. "Mention only" is another setting today: when the agent wakes (In turn, On mention, Backup). It is per agent
+     too (the project's rule for that agent, the owner's to change), and sits on the same page in the folded
+     "Settings in <project>" › Rules › Wakes, saved with a button. In the same pill, a second pill beside it, or
+     left where it is?
+  2. A new agent starts in "Edits" (changes files in its folder, asks before every command), which is why it "is
+     constantly asking". Should a new agent start in Auto, on the owner's own computers at least?
+  3. Only an agent that runs on Claude has modes today. An agent on another AI (Kimi, a local model) shows no pill.
+  4. The light look of the pill and the pill of an agent on another device ("Sent to <device>") were tested by
+     their rules only, not looked at.
+
 - **A calm conversation: only the question and the answer, the rest one hold away** (Guy, 2026-12-19, dictated in
   the room and pasted: "clean up the chat window ... a little more like Grok ... really clean and simple ... Almost
   nothing, except the question answer will be shown in the normal mode. And yet all the other details and reactions
@@ -65,10 +79,11 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   5. The keyboard-down arrow in the writing field moved in ("the margin isn't right on the left side").
   Proven on the dev page at the phone's size and on a wide window (dark and light), on the fake daemon. Not said in
   the note, so kept as they were and **still open**:
-  - A permission that waits, a card or on the line ("Try both"): a second round keeps both to press, option 6
-    "Your mix" (the card) and option 7 "The request on the line"; example 3. The one not picked leaves the code.
-  - "The seven most recent" is drawn as the seven emoji this device uses most (what the app keeps today); the last
-    seven given, in order, would need its own record.
+  - Answered 2026-12-21, Guy: **"Permission request as a card"**. A permission that waits is a card in the
+    conversation, the line on the field says "Waiting for you". Option 7 "The request on the line" left the code
+    the same day (4ce0a14); the proposal keeps option 6 and its five examples.
+  - Answered 2026-12-21, Guy: **"Seven most used"**. The pill of a held message shows the seven emoji this device
+    uses most, which is what was drawn; no record of "the last seven given" is needed.
   - Read, not said: Details is offered on every message (an answer without steps shows its post and its time);
     the page shows the work first, then the post; the small list steps aside while the whole emoji list is open;
     a held message of mine says "You"; a post longer than the screen scrolls in its frame when held.
@@ -1785,6 +1800,34 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **TASKS.md** per project folder, written by the agent, read by the room.
 
 ## Done
+
+- **A new project's agent starts by itself, at once** (Guy, 2026-12-21: "when I create a project it isn't
+  automatically creating an agent, and that should be default. Also I made a project and the agent didn't seem to
+  show up. It should be instant. That's the core purpose of this"). The cause: an agent was named after its project,
+  cut at 40 letters, and a name may be 32 at most, so a project with a long name was refused its agent; the project
+  was marked as started before the start, so nothing tried again; Add agent failed on the same name with its request
+  already spent; nothing said why. Now every agent's name is cut to what a name may be (`seatName`), a project is
+  marked only once its agent is made, a project of this device left without one gets it at the next start (an agent
+  taken out stays out), and a failed start is kept and told. Proof on two practice devices:
+  `scripts/proof-project-agent.mjs`. On Guy's Mac two projects wait for that repair (both "GT - ..." with long
+  names); they get their agent the first time the next version starts. Branch `projects`, 4ce0a14.
+- **"No agent in this project" no longer shouts** (Guy, 2026-12-21: "a big notification of 'no agent in this
+  project' and I don't like how it looks. It's big, permanent even after I try to start one, and it makes the UX
+  feel like things are broken"). While an agent is on its way (a new project, Add agent) the conversation says
+  "Starting on <device>" on the small breathing line over the field and the toast says "Project ready. The agent on
+  <device> joins in a moment."; the line goes when the agent is there, and says why if the start failed. In the calm
+  conversation every reason nobody answers is that one small line; the big strip is left only under the `messages`
+  and `wide` proposals. 4ce0a14.
+- **The agent's mode, one glass pill under its name** (Guy, 2026-12-21: "one simple little like clean glassy pill
+  that expands down into a small drop down, and it's just like literally right underneath the name of the agent ...
+  I want to remove this setting from everywhere else and make it so that it's a per agent setting ... first clean,
+  embossed, glassy button is a tap, and then smooth animates to a drop down of the same style ... you select the
+  different mode and it collapses back down, and then that agent stays permanently in that mode until it's changed
+  again"; then, of the first one drawn: "just a little too big ... knock it down like 20%"). On the agent's page:
+  its mark, its name, the pill (150 by 38; open 254 wide), one line saying what the mode means. Ask, Edits, Plan,
+  Auto, each with a bold icon and a few words; the mode is kept per agent by the device it runs on, across restarts;
+  Auto picked there has no end. The "Mode" row left the folded settings; it is nowhere else. Staged for PearKit:
+  `ModePill`, `AgentHead` (`app/src/pending-pearkit/`). What is still to answer is in Next. 4ce0a14.
 
 - **The app on PearKit v0.4.0, its copies gone** (2026-12-16; PearKit's guides, "Ways it has been got wrong" 4). The
   root and `app/` depend on `github:peardrive/pearkit#semver:^0.4.0`; the checkout beside the repo, the vite
