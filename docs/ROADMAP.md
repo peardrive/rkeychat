@@ -17,7 +17,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      left where it is?
   2. A new agent starts in "Edits" (changes files in its folder, asks before every command), which is why it "is
      constantly asking". Should a new agent start in Auto, on the owner's own computers at least?
-  3. Only an agent that runs on Claude has modes today. An agent on another AI (Kimi, a local model) shows no pill.
+  3. Which agents have the pill. Corrected 2026-12-21 after Guy asked ("the auto/edit/etc settings have been
+     universal across Hermes and PPQ and everything else. Any particular reason why you are saying it only works for
+     Claude?"): he is right. Every agent rKeyChat runs itself in a folder has the mode and the pill, whatever engine
+     (Claude Code, Hermes) and whatever provider (the Claude login, PPQ, OpenRouter, a local model); the code calls
+     that whole kind "claude", which is where the wrong sentence came from. No pill only for an agent rKeyChat does
+     not run: one attached from outside (a session listening with `rkeychat wait`), and a Hermes reached by address
+     and key (the older way). Not checked: that Hermes itself obeys Ask, Edits and Plan when the mode is sent to its
+     session (`session/set_mode`; Hermes is not on the MacBook); Auto is answered by rKeyChat itself, so it holds
+     for any engine. To look at on the device that runs Hermes: the agent's first step says the mode, or "could not
+     set mode".
   4. The light look of the pill and the pill of an agent on another device ("Sent to <device>") were tested by
      their rules only, not looked at.
 
