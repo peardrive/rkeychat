@@ -102,3 +102,25 @@ test('close: only the owner\'s keys end a room; every holder hears it', async ()
     try { const rec = await other.close('guy'); assert.equal(rec.action, 'close'); assert.equal(other.closed(), true) } finally { done2() }
   } finally { done() }
 })
+
+// 2026-12-21: "GT - “Most Crypto Tokens Were Noise and Speculation”" made an agent name of 50 characters; a name may
+// have 32 (config.js addParticipant); the start was refused and the project stayed without its agent.
+test('an agent\'s name made from any project name is one a participant may have', async () => {
+  const { seatName, SEAT_MAX } = await import('../src/project-requests.js')
+  const { addParticipant } = await import('../src/config.js')
+  const names = ['GT - “Most Crypto Tokens Were Noise and Speculation”', 'GT - What Does this all Mean? (New signature scheme)', 'House Manager', '_notes_', '  --Ünïcödé only: 日本語 project--  ', 'a'.repeat(31) + ' b', 'x'.repeat(80)]
+  for (const n of names) {
+    for (const tail of ['', '-bot', 2, '-12']) {
+      const seat = seatName(n, tail)
+      assert.ok(seat.length <= SEAT_MAX, `${seat} is ${seat.length} long`)
+      const cfg = { participants: {} }
+      assert.doesNotThrow(() => addParticipant(cfg, seat), `"${n}" + "${tail}" made "${seat}"`)
+      if (tail) assert.ok(seat.endsWith(String(tail)), `${seat} keeps its tail ${tail}`)
+    }
+  }
+  assert.equal(seatName('GT - “Most Crypto Tokens Were Noise and Speculation”'), 'gt---most-crypto-tokens-were-noi')
+  assert.equal(seatName('House Manager'), 'house-manager') // a name that fitted is the name it always was
+  assert.equal(seatName('GT - Fiat Science'), 'gt---fiat-science')
+  assert.equal(seatName('日本語'), '') // nothing left: the caller falls back ("agent")
+  assert.equal(seatName(null), '')
+})

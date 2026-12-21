@@ -5,12 +5,32 @@
  */
 import type { AutoGrant, AutoLimit, PermissionMode, Provider, Seat } from '../types';
 
-export const PERMISSION_MODES: { value: PermissionMode; label: string; hint: string }[] = [
-  { value: 'default', label: 'Ask', hint: 'Asks before every change. The tool list still answers what it covers.' },
-  { value: 'acceptEdits', label: 'Edits', hint: 'Edits inside its folder without asking; everything else asks.' },
-  { value: 'plan', label: 'Plan', hint: 'Reads and plans only; no change until the mode is switched.' },
-  { value: 'auto', label: 'Auto', hint: 'Runs without asking you: every call is allowed except what its deny rules refuse. Give it minutes or turns below, or let it run until you switch it back.' },
+/**
+ * `label` and `short` are what the mode pill on the agent's profile says (Guy, 2026-12-21: "one simple little clean
+ * glassy pill ... it shows what the current mode is, and a simple embossed clean icon"); `icon` is PearKit's solid
+ * drawing; `hint` is the longer sentence.
+ */
+export const PERMISSION_MODES: { value: PermissionMode; label: string; short: string; icon: string; hint: string }[] = [
+  { value: 'default', label: 'Ask', short: 'Asks before every change', icon: 'bell-solid', hint: 'Asks before every change. The tool list still answers what it covers.' },
+  { value: 'acceptEdits', label: 'Edits', short: 'Edits its folder, asks for the rest', icon: 'pencil-solid', hint: 'Edits inside its folder without asking; everything else asks.' },
+  { value: 'plan', label: 'Plan', short: 'Only reads and plans', icon: 'list-solid', hint: 'Reads and plans only; no change until the mode is switched.' },
+  { value: 'auto', label: 'Auto', short: 'Works without asking', icon: 'lightning-solid', hint: 'Runs without asking you: every call is allowed except what its deny rules refuse. Give it minutes or turns below, or let it run until you switch it back.' },
 ];
+
+/** The mode a seat runs in, as the pill reads it; a seat that never said is in Edits. */
+export const permissionModeOf = (mode: PermissionMode | null | undefined) => PERMISSION_MODES.find((m) => m.value === (mode ?? 'acceptEdits')) ?? PERMISSION_MODES[1]!;
+
+/**
+ * The one line under the mode pill. Waiting for the device that runs the agent comes first, then what is left of an
+ * Auto that was given minutes or turns, then what the mode means.
+ */
+export function modeNote(p: { mode: PermissionMode; asked?: PermissionMode | null; remote?: boolean; online?: boolean; device?: string | null; left?: string; mayChange?: boolean }): string {
+  if (p.asked && p.asked !== p.mode && p.remote) return p.online === false ? `Changes when ${p.device ?? 'its device'} is on` : `Sent to ${p.device ?? 'its device'}`;
+  const shown = permissionModeOf(p.asked ?? p.mode);
+  if (p.mayChange === false) return `${shown.short}. Only the owner changes it.`;
+  if (shown.value === 'auto' && p.left && p.left !== 'no limit') return p.left === 'over' ? 'Its time in Auto is over' : `Works without asking: ${p.left}`;
+  return shown.short;
+}
 
 /** "30 min, 5 turns" from a grant or a cap; '' when neither is set. */
 export function autoWords(limit: Pick<AutoLimit, 'minutes' | 'turns'> | null | undefined): string {
@@ -64,8 +84,9 @@ export function providerOptions(providers: Pick<Provider, 'name' | 'hasToken'>[]
 }
 
 /** One line under the bot's name: how it runs. */
-export function runLine(seat: Pick<Seat, 'permissionMode' | 'model' | 'provider' | 'auto'> | null | undefined): string {
+export function runLine(seat: Pick<Seat, 'permissionMode' | 'model' | 'provider' | 'auto'> | null | undefined, o: { mode?: boolean } = {}): string {
   if (!seat) return '';
+  if (o.mode === false) return `${modelName(seat.model)} · ${seat.provider ? `via ${seat.provider}` : 'Claude login'}`;
   const mode = PERMISSION_MODES.find((m) => m.value === (seat.permissionMode ?? 'acceptEdits'))?.label ?? seat.permissionMode;
   const grant = seat.permissionMode === 'auto' ? autoWords(seat.auto) : '';
   return `${mode}${grant ? ` (${grant})` : ''} · ${modelName(seat.model)} · ${seat.provider ? `via ${seat.provider}` : 'Claude login'}`;

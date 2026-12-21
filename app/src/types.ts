@@ -244,10 +244,12 @@ export type AgentSigner = { device: string; may: boolean; agents: number };
  * `here`: `device` is this one, so the fix is one press away.
  */
 export type Silence = {
-  why: 'none' | 'forgotten' | 'away' | 'waiting' | 'signed-out' | 'stopped' | 'out';
+  why: 'none' | 'starting' | 'forgotten' | 'away' | 'waiting' | 'signed-out' | 'stopped' | 'out';
   agent?: string;
-  device?: string;
+  device?: string | null;
   here?: boolean;
+  /** `starting`: the computer that starts the agent is on (false: it starts when that computer is on again). */
+  on?: boolean;
   seen?: number | null;
   holder?: string;
   service?: string;

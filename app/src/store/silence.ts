@@ -38,6 +38,16 @@ export function silenceWords(s: Silence | null | undefined, now = Date.now()): S
   switch (s.why) {
     case 'none':
       return { title: 'No agent in this project', detail: 'People here can read and answer you. Nothing else will.', fix: { label: 'Add agent', act: 'add' }, tone: 'neutral' };
+    case 'starting': {
+      // a new project, or Add agent a moment ago: the agent is on its way (Guy, 2026-12-21: "It should be instant")
+      const on = s.here ? 'this computer' : (s.device ?? 'its computer');
+      if (s.error) return { title: `The agent did not start on ${on}`, detail: `It said: ${s.error.trim().replace(/\.$/, '')}. Add one again, here or on another computer.`, fix: { label: 'Add agent', act: 'add' }, tone: 'danger' };
+      if (s.on === false) {
+        const seen = agoWords(s.seen, now);
+        return { title: `The agent starts when ${on} is on`, detail: `${seen ? `Last seen ${seen}. ` : ''}It was asked and starts by itself. Or add one on a computer that is on.`, fix: { label: 'Add agent', act: 'add' }, tone: 'neutral' };
+      }
+      return { title: `The agent is starting on ${on}`, detail: 'It is here in a moment. Nothing to do.', fix: null, tone: 'neutral' };
+    }
     case 'forgotten':
       return {
         title: `${a} is not running`,

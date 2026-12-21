@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PairedAsk } from '../store/mapping';
 import type { Rec } from '../types';
-import { askWords, awayWords, calmThread, heldWords, phraseOf, roomChange, stepParts, tookWords, whenWords, workWords } from './calm';
+import { awayWords, calmThread, heldWords, phraseOf, roomChange, stepParts, tookWords, whenWords, workWords } from './calm';
 
 const T = 1_800_000_000_000;
 const rec = (over: Partial<Rec>): Rec => ({ id: Math.random().toString(36).slice(2), kind: 'msg', ts: T, name: 'guy', human: true, text: '', conv: 'main', ...over }) as Rec;
@@ -33,13 +33,11 @@ describe('calmThread', () => {
     expect(t.shown).toHaveLength(1);
   });
 
-  it('keeps a waiting permission for the line, or shows it as a card', () => {
+  it('shows a waiting permission as a card in the conversation, and keeps it for the line ("Waiting for you")', () => {
     const a = ask('k1');
-    const onLine = calmThread([a], new Map(), { now: T });
-    expect(onLine.open.map((r) => r.id)).toEqual(['k1']);
-    expect(onLine.shown).toEqual([]);
-    const asCard = calmThread([a], new Map(), { now: T, cards: true });
-    expect(asCard.shown.map((r) => r.id)).toEqual(['k1']);
+    const t = calmThread([a], new Map(), { now: T });
+    expect(t.open.map((r) => r.id)).toEqual(['k1']);
+    expect(t.shown.map((r) => r.id)).toEqual(['k1']);
   });
 
   it('puts a settled or lapsed permission among the steps of the answer', () => {
@@ -47,7 +45,7 @@ describe('calmThread', () => {
     const late = ask('k2', { ts: T + 2000, expires: T - 1 });
     const asks = new Map<string, PairedAsk>([['k1', { rec: a, answer: { choice: 'allow_once', by: 'guy', ts: T + 3000 } }]]);
     const answer = rec({ id: 'a1', name: 'claude', human: false, text: 'Done.' });
-    const t = calmThread([a, late, answer], asks, { now: T, cards: true });
+    const t = calmThread([a, late, answer], asks, { now: T });
     expect(t.open).toEqual([]);
     expect(t.shown.map((r) => r.id)).toEqual(['a1']);
     expect(t.steps.get('a1')!.map((s) => [s.kind, s.status, s.by])).toEqual([
@@ -140,19 +138,15 @@ describe('the words of the held message', () => {
 });
 
 describe('the line on the field', () => {
-  it('a waiting permission as a short question', () => {
-    expect(askWords('Bash')).toBe('Run a command?');
-    expect(askWords('Edit')).toBe('Change a file?');
-    expect(askWords('WebFetch')).toBe('Open a web page?');
-    expect(askWords('Read')).toBe('Read a file?');
-    expect(askWords('Task')).toBe('Use Task?');
-    expect(askWords(null)).toBe('Go ahead?');
-  });
   it('why nobody answers, in a few words', () => {
     expect(awayWords(null)).toBeNull();
     expect(awayWords({ why: 'away', device: 'Mac Mini', here: false })).toBe('Away · Mac Mini is off');
     expect(awayWords({ why: 'away' })).toBe('Away');
     expect(awayWords({ why: 'none' })).toBe('No agent here');
+    expect(awayWords({ why: 'starting', device: 'MacBook Pro 6', here: false, on: true })).toBe('Starting on MacBook Pro 6');
+    expect(awayWords({ why: 'starting', here: true, on: true })).toBe('Starting on this computer');
+    expect(awayWords({ why: 'starting', device: 'Mac Mini', here: false, on: false })).toBe('Starts when Mac Mini is on');
+    expect(awayWords({ why: 'starting', here: true, on: true, error: 'names are lowercase letters' })).toBe('The agent did not start');
     expect(awayWords({ why: 'signed-out', device: 'studio', here: true })).toBe('Signed out');
     expect(awayWords({ why: 'out' })).toBe('Not answering');
   });

@@ -97,6 +97,30 @@ describe('the agents found on a computer', () => {
   });
 });
 
+describe('an agent on its way (2026-12-21: "It should be instant")', () => {
+  it('starting is said as starting, with nothing to press', () => {
+    const w = silenceWords({ why: 'starting', device: 'MacBook Pro 6', here: false, on: true }, NOW)!;
+    expect(w.title).toBe('The agent is starting on MacBook Pro 6');
+    expect(w.fix).toBeNull();
+    expect(silenceWords({ why: 'starting', here: true, on: true }, NOW)!.title).toBe('The agent is starting on this computer');
+  });
+
+  it('a computer that is off: it starts when it is on, and another can be added now', () => {
+    const w = silenceWords({ why: 'starting', device: 'Mac Mini', here: false, on: false, seen: NOW - 190 * MIN }, NOW)!;
+    expect(w.title).toBe('The agent starts when Mac Mini is on');
+    expect(w.detail).toMatch(/^Last seen 3 hours ago\. /);
+    expect(w.fix).toEqual({ label: 'Add agent', act: 'add' });
+  });
+
+  it('a start that failed says why, and offers to add one', () => {
+    const w = silenceWords({ why: 'starting', here: true, on: true, error: 'names are lowercase letters, digits, - and _' }, NOW)!;
+    expect(w.title).toBe('The agent did not start on this computer');
+    expect(w.detail).toBe('It said: names are lowercase letters, digits, - and _. Add one again, here or on another computer.');
+    expect(w.tone).toBe('danger');
+    expect(w.fix?.act).toBe('add');
+  });
+});
+
 describe('what the account key is told', () => {
   const n = (agent: string, over: Partial<AgentNotice> = {}): AgentNotice => ({ id: agent, agent, project: agent, by: 'MacBook Pro 6', at: NOW - 2 * MIN, state: 'in', ...over });
 

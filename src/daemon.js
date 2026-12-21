@@ -9,11 +9,14 @@ import { trashFolder, trashRefusal } from './trash.js'
 const SIGN_IN_GRACE = Number(process.env.RKEYCHAT_SIGN_IN_GRACE_MS) || 5 * 60_000
 // practice proofs only (scripts/proof-drafts.mjs): the adoption as it was before 2026-12-13's fix, to show the clean-up
 const OLD_ADOPT = !!process.env.RKEYCHAT_PRACTICE_OLD_ADOPT && process.env.RKEYCHAT_BOOTSTRAP?.startsWith('127.0.0.1')
+// practice proofs only (scripts/proof-project-agent.mjs): a project's agent started as it was until 2026-12-21 (the
+// mark before the agent, its name uncut), to show that the project it left without an agent gets one
+const OLD_START = !!process.env.RKEYCHAT_PRACTICE_OLD_START && process.env.RKEYCHAT_BOOTSTRAP?.startsWith('127.0.0.1')
 
 // can this device hold project folders and run seats? (the phone runs on Bare: no)
 const canHost = () => typeof Bare === 'undefined'
 
-import { slug, requestsFor, requestOf, pendingProjectsOf } from './project-requests.js'
+import { slug, seatName, requestsFor, requestOf, pendingProjectsOf } from './project-requests.js'
 import { existsSync, readFileSync, readdirSync, appendFileSync, mkdirSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -75,6 +78,8 @@ const holderOf = (chain) => { const op = chain?.entries.map((e) => e.op).find((o
 const signerOf = (k) => signerFromSecret('bip340', k.secretKey)
 // how lately a device must have been heard to count as here
 const HEARD = 5 * 60_000
+// how long a new project says "the agent is starting" before it says there is none
+const STARTING = 3 * 60_000
 
 // The agents running in one room, one runner each: a runner put in place of another stops the one it replaces (else
 // both answer every message, 2026-12-13).
@@ -100,6 +105,8 @@ export class App extends EventEmitter {
     providerSettings.providers = this.cfg.providers ??= {} // where a seat's model is bought from (seat-settings.js)
     this.closing = new Set() // rooms this device is closing itself (their own 'close' must not re-enter removeRoom)
     this.agentErrors = new Map() // `${topic}/${name}` -> { error, at }: an agent that stopped, and why
+    this.startErrors = new Map() // topic -> { error, at }: a project's agent that could not be started here, and why
+    this.asksFailed = new Set() // requests for an agent that failed in this run: read again at the next start
     this.foundAgents = [] // the agents found in their folders, and where each stands (agentsComeBack)
   }
 
@@ -639,12 +646,11 @@ export class App extends EventEmitter {
   // after their project); null when that cannot be told.
   agentWhere (name) {
     name = String(name ?? '')
-    const slug = (s) => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
     const rooms = [...this.rooms.values()].map(({ room }) => room)
     const dir = this.cfg.participants[name]?.role === 'agent' ? (this.cfg.participants[name].bridge?.dir ?? null) : null
     let home = null
     if (dir) home = isAgentHome(dir, name) ? 'none' : (rooms.find((r) => r.cfg.folder === dir)?.topic ?? null)
-    if (!home) home = rooms.find((r) => slug(r.cfg.name) === name)?.topic ?? null
+    if (!home) home = rooms.find((r) => seatName(r.cfg.name) === name)?.topic ?? null
     const device = this.cfg.participants[name] ? this.cfg.deviceName : (this.devices().find((d) => d.agents?.includes(name))?.name ?? null)
     const inRooms = rooms.filter((r) => r.participantsList().some((p) => p.name === name && p.role === 'agent' && p.status === 'active'))
     return { name, home, device, local: !!dir, rooms: inRooms.map((r) => ({ name: r.cfg.name, topic: r.topic })) }
@@ -702,12 +708,12 @@ export class App extends EventEmitter {
     // `request`: the 'project' control this answers, so the device that asked matches the room by id, not by name
     if (human) await room.setApp(human, { role: 'project', title: name, home: { device: this.device.ref, name: this.cfg.deviceName }, org: org ?? undefined, request: request ?? undefined, follow: true, starts: { device: this.device.ref, name: this.cfg.deviceName } }).catch((err) => console.error(`[${name}] app note:`, err.message))
     // the seat: named after the folder unless taken, in the folder, in this room only
-    let seat = lives?.name || String(agent ?? '').trim() || slug(name)
+    let seat = lives?.name || seatName(agent) || seatName(name) || 'agent'
     const isPerson = (n) => this.cfg.participants[n]?.role === 'human'
-    if (!lives?.name && isPerson(seat)) seat = `${seat}-bot`
+    if (!lives?.name && isPerson(seat)) seat = seatName(seat, '-bot')
     if (!lives?.name && this.cfg.participants[seat] && this.cfg.participants[seat].bridge?.dir !== folder) {
-      let i = 2; while (this.cfg.participants[`${seat}${i}`] || isPerson(`${seat}${i}`)) i++
-      seat = `${seat}${i}`
+      const stem = seat; let i = 2; while (this.cfg.participants[seatName(stem, i)] || isPerson(seatName(stem, i))) i++
+      seat = seatName(stem, i)
     }
     let seatInfo = null
     if (this.cfg.participants[seat]) {
@@ -775,17 +781,23 @@ export class App extends EventEmitter {
   async #followNow (room, rcfg, info) {
     try {
       this.#projectFolder(room, rcfg, info)
+      if (info.starts?.device !== this.device.ref) return
       const made = this.cfg.agentsStarted ??= []
-      if (info.starts?.device !== this.device.ref || made.includes(room.topic)) return
-      made.push(room.topic); saveConfig(this.cfg)
       const lives = agentLivingIn(this.cfg, rcfg.folder)
-      let seat = lives?.name || slug(rcfg.name)
+      // Once per project: an agent taken out of its project is not started again by itself. "Started" means an agent
+      // was made: its key is in the folder, or a seat of this device works there. A start that failed left the mark
+      // without the agent (2026-12-21: a name too long was refused, and nothing ever tried again); that one starts now.
+      const seated = Object.values(this.cfg.participants).some((p) => p.role === 'agent' && p.bridge?.dir === rcfg.folder)
+      if (made.includes(room.topic) && (lives || seated)) return
+      let seat = lives?.name || seatName(rcfg.name) || 'agent'
+      if (OLD_START) { made.push(room.topic); saveConfig(this.cfg); seat = slug(rcfg.name) }
       if (!lives?.name) {
         const taken = (n) => !!this.cfg.participants[n]
-        if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
-        let i = 2; const stem = seat; while (taken(seat)) seat = `${stem}${i++}`
+        if (this.cfg.participants[seat]?.role === 'human') seat = seatName(seat, '-bot')
+        let i = 2; const stem = seat; while (taken(seat)) seat = seatName(stem, i++)
         await this.addAgent({ name: seat, dir: rcfg.folder, via: 'acp', engine: info.starts.engine ?? 'claude', rooms: [room.topic] })
       } else if (this.rooms.get(room.topic)?.runners.has(seat) && room.state?.isActive(this.participants[seat]?.signer.ref)) {
+        if (!made.includes(room.topic)) { made.push(room.topic); saveConfig(this.cfg) }
         console.log(`[project] "${rcfg.name}": @${seat} is here already, as asked`)
         return
       } else {
@@ -793,9 +805,23 @@ export class App extends EventEmitter {
         room.local[seat] = p
         this.rooms.get(room.topic)?.runners.set(seat, new AgentRunner(room, seat, p.bridge))
       }
+      // the mark once the agent is made, never before: a start that fails is tried again the next time the project
+      // is read (at the next start of the app at the latest)
+      if (!made.includes(room.topic)) { made.push(room.topic); saveConfig(this.cfg) }
       const st = room.isOwner ? 'back' : await room.signAgentIn(seat)
+      this.#startFailed(room, null)
       console.log(`[project] "${rcfg.name}": @${seat} started here (${st})`)
+    } catch (err) {
+      this.#startFailed(room, err)
+      throw new Error(`the project's agent could not start: ${err.message}`)
     } finally { this.following.delete(room.topic) }
+  }
+
+  // A start that failed on this computer is said in the project (silenceOf), not only in the log; null: it worked.
+  #startFailed (room, err) {
+    if (err) this.startErrors.set(room.topic, { error: err.message, at: Date.now() })
+    else if (!this.startErrors.delete(room.topic)) return
+    room.emit('changed'); this.emit('rooms-changed')
   }
 
   // The project's folder on this computer, made under its organization's place the first time it is needed.
@@ -821,7 +847,8 @@ export class App extends EventEmitter {
     const dev = this.devices().find((d) => d.ref === device || d.name === device)
     if (!dev) throw new Error(`no device of yours called ${device}`)
     const human = this.human; if (!human) throw new Error('no person on this device to ask')
-    const seat = slug(String(name ?? '').trim()) || slug(r.room.cfg.name)
+    // an agent that exists is asked for by its own name, as it is; a new one gets a name that can be a name
+    const seat = (bring && String(name ?? '').trim()) || seatName(name) || seatName(r.room.cfg.name) || 'agent'
     await r.room.control(human, 'agent-ask', { to: dev.ref, name: seat, starts: { device: dev.ref, name: dev.name, engine }, ...(bring ? { agent: seat } : {}) })
     return { name: seat, device: dev.name, online: !!dev.online || !!dev.here }
   }
@@ -833,7 +860,7 @@ export class App extends EventEmitter {
     const rec = via.store.get(id)
     if (!rec || rec.kind !== 'control' || rec.action !== 'agent-ask' || rec.to !== this.device.ref) return
     const done = this.cfg.agentAsks ??= []
-    if (done.includes(id) || this.inflight.has(id)) return
+    if (done.includes(id) || this.inflight.has(id) || this.asksFailed.has(id)) return
     this.inflight.add(id)
     const go = async () => {
       const rcfg = this.cfg.rooms.find((x) => x.topic === via.topic)
@@ -841,7 +868,7 @@ export class App extends EventEmitter {
       done.push(id); saveConfig(this.cfg)
       const folder = this.#projectFolder(via, rcfg)
       const lives = agentLivingIn(this.cfg, folder)
-      let seat = slug(rec.name || rcfg.name) || 'agent'
+      let seat = (rec.agent && this.cfg.participants[rec.agent] ? rec.agent : null) || seatName(rec.name) || seatName(rcfg.name) || 'agent'
       // the very agent asked for is here already (the project's own, started a moment before): that is the one
       if (this.cfg.participants[seat]?.role === 'agent' && via.state?.isActive(this.participants[seat]?.signer.ref)) {
         console.log(`[project] "${rcfg.name}": @${seat} is here already, as asked`)
@@ -859,16 +886,24 @@ export class App extends EventEmitter {
         console.log(`[project] "${rcfg.name}": @${seat} brought here, as asked (${st})`)
         return
       }
-      if (this.cfg.participants[seat]?.role === 'human') seat = `${seat}-bot`
-      const stem = seat; let i = 2; while (this.cfg.participants[seat]) seat = `${stem}-${i++}`
+      if (this.cfg.participants[seat]?.role === 'human') seat = seatName(seat, '-bot')
+      const stem = seat; let i = 2; while (this.cfg.participants[seat]) seat = seatName(stem, `-${i++}`)
       const dir = lives ? join(this.placeFor({}), 'agents', seat) : folder
       mkdirSync(dir, { recursive: true })
       const engine = ENGINES.includes(rec.starts?.engine) ? rec.starts.engine : 'claude'
       await this.addAgent({ name: seat, dir, via: 'acp', engine, rooms: [via.topic] })
       const st = via.isOwner ? 'back' : await via.signAgentIn(seat)
+      this.#startFailed(via, null)
       console.log(`[project] "${rcfg.name}": @${seat} started here, as asked (${st})`)
     }
-    this.#oneAtATime(via.topic, go).catch((err) => console.error(`[${via.cfg.name}] the agent asked for could not start: ${err.message}`)).finally(() => this.inflight.delete(id))
+    // a request that failed is not spent: it is read again at the next start, and said in the project meanwhile
+    const failed = (err) => {
+      this.asksFailed.add(id)
+      const at = done.indexOf(id); if (at >= 0) { done.splice(at, 1); try { saveConfig(this.cfg) } catch {} }
+      this.#startFailed(via, err)
+      console.error(`[${via.cfg.name}] the agent asked for could not start: ${err.message}`)
+    }
+    this.#oneAtATime(via.topic, go).catch(failed).finally(() => this.inflight.delete(id))
   }
 
   // The space's manifest (.pearmeta/app.json + the icon): what this room is to rKeyChat, for PearDrive's "My Apps".
@@ -1438,6 +1473,27 @@ export class App extends EventEmitter {
     if (room.isOwner) {
       const n = room.agentNotices().find((x) => x.state === 'out')
       if (n) return { why: 'out', agent: n.agent, here: true }
+    }
+    // a start that failed on this computer: said, with why
+    const failed = this.startErrors.get(topic)
+    if (failed) return { why: 'starting', here: true, device: this.cfg.deviceName, on: true, error: failed.error }
+    // an agent is on its way: the project names the computer its agent starts on and none has been in it yet, or a
+    // computer was asked for one (Add agent) that is not in yet. Said for the first minutes; after that, when that
+    // computer is off ("starts when it is on"); else there is none.
+    const agents = room.participantsList().filter((x) => x.role === 'agent')
+    const info = room.appInfo()
+    let want = null
+    for (const x of room.store.ordered) {
+      if (x.kind !== 'control') continue
+      if (x.action === 'app' && x.starts?.device && info?.role === 'project' && !agents.length) want = { device: x.starts.device, name: x.starts.name ?? null, ts: x.ts ?? 0 }
+      else if (x.action === 'agent-ask' && x.to && !agents.some((y) => y.name === x.name)) want = { device: x.to, name: x.starts?.name ?? null, ts: x.ts ?? 0 }
+    }
+    if (want) {
+      const here = want.device === this.device.ref
+      const on = here || now - (room.presence.get(want.device)?.ts ?? 0) < HEARD
+      const name = here ? this.cfg.deviceName : want.name ?? this.devices().find((d) => d.ref === want.device)?.name ?? null
+      if (!on) return { why: 'starting', here: false, device: name, on: false, seen: room.presence.get(want.device)?.ts ?? null }
+      if (now - want.ts < STARTING) return { why: 'starting', here, device: name, on: true }
     }
     return { why: 'none' }
   }

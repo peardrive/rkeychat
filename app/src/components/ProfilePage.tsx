@@ -2,7 +2,10 @@
  * A profile: a bot (seat) in a project, or a person. The owner edits the bot's role, rules and runtime; from any of
  * the owner's devices (the phone too) the bot's settings — permission mode, model and provider, how long an ask
  * waits — go to the device that hosts the seat as a signed `seat` control, and come back as how it now runs.
- * Built on PearKit's ProfileCard (sections of settings rows).
+ * A person is PearKit's ProfileCard (sections of settings rows). An agent has its own head (AgentHead): its name in
+ * the middle and, right under it, its mode as one glass pill (ModePill), the only place the mode is set (Guy,
+ * 2026-12-21: "it literally just needs to be on the agent itself ... that agent stays permanently in that mode until
+ * it's changed again").
  */
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -11,10 +14,12 @@ import { getApi } from '../api';
 import { allRooms, isContactRoom, orderedRooms, orgNames } from '../store/selectors';
 import { Button, Chip, EmptyState, Icon, IconButton, Pane, PaneBody, PaneHeader, ProfileCard, SegmentedControl, SettingsBlock, SettingsRow, StatusDot, Text, TextField, useToast, type ProfileSection } from '../kit';
 import { AgentProjects } from './AgentBits';
+import { AgentHead } from '../pending-pearkit/AgentHead';
+import { ModePill } from '../pending-pearkit/ModePill';
 import { SettingLine } from './SettingLines';
 import { useStore } from '../store/context';
 import { homeOf, thinkingIn } from '../store/selectors';
-import { MODELS, PERMISSION_MODES, autoLeft, autoWords, isCustomModel, permissionModeHint, providerOptions, runLine } from '../store/seatSettings';
+import { MODELS, PERMISSION_MODES, autoLeft, autoWords, isCustomModel, modeNote, providerOptions, runLine } from '../store/seatSettings';
 import { agentPostLimit } from '../store/budget';
 import type { PermissionMode, SeatChange } from '../types';
 
@@ -72,6 +77,16 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
   const [sending, setSending] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // the mode the pill was just given: shown at once, until the device that runs the agent says it runs so
+  const modeNow: PermissionMode = seat?.permissionMode ?? 'acceptEdits';
+  const [asked, setAsked] = useState<PermissionMode | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    if (asked === modeNow) return setAsked(null);
+    const t = setTimeout(() => setAsked(null), 15_000);
+    return () => clearTimeout(t);
+  }, [asked, modeNow]);
+  useEffect(() => setAsked(null), [topic, name]);
 
   useEffect(() => {
     setRole(rule.role ?? '');
@@ -128,6 +143,17 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
     }
   };
 
+  // the pill: one pick, no question; the agent keeps it until the pill is pressed again
+  const pickMode = async (m: PermissionMode) => {
+    setAsked(m);
+    try {
+      await actions.setSeat(topic, name, { permissionMode: m });
+    } catch (e) {
+      setAsked(null);
+      toast({ title: 'Could not change the mode', description: (e as Error).message, tone: 'danger' });
+    }
+  };
+
   const header = <PaneHeader title={isAgent ? 'Bot' : 'Person'} subtitle={room?.name} size={phone ? 'display' : 'title'} style={phone ? ({ paddingTop: `calc(16px + ${SAFE_TOP})` } as never) : undefined} leading={<IconButton icon="chevron-left" size="sm" hitSlop={10} accessibilityLabel="Back" onPress={onBack} className="-ml-1 mr-1" />} />;
 
   if (!room) {
@@ -143,7 +169,7 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
   const homeDevice = state.devices.find((d) => d.name === home.name);
   const runsOn = home.name ?? state.me?.device ?? 'this device';
   const claude = seat?.bridge === 'claude';
-  const mode: PermissionMode = seat?.permissionMode ?? 'acceptEdits';
+  const mode = modeNow;
   const providers = providerOptions(seat?.providers ?? []);
   const canRun = ownerDevice && claude;
   const roomCap = detail?.autoCap ?? null;
@@ -207,24 +233,11 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
         ...(claude
           ? [
               {
-                title: 'Permissions',
+                // the mode itself is the pill under the name; here only how long Auto lasts and how long a question waits
+                title: 'Asking',
                 icon: 'bolt' as const,
-                description: 'what it may do without asking you',
+                description: mode === 'auto' ? 'how long Auto lasts, how long a question waits' : 'how long a question waits',
                 rows: [
-                  {
-                    label: 'Mode',
-                    hint: mode === 'auto' ? `${permissionModeHint(mode)} Now: ${autoNow}.` : permissionModeHint(mode),
-                    control: (
-                      <SegmentedControl
-                        size="sm"
-                        options={PERMISSION_MODES.map((m) => ({ value: m.value, label: m.label }))}
-                        value={mode}
-                        onChange={(m) => void change('mode', { permissionMode: m as PermissionMode })}
-                        disabled={!canRun || sending === 'mode'}
-                        accessibilityLabel="Permission mode"
-                      />
-                    ),
-                  },
                   ...(mode === 'auto'
                     ? [
                         {
@@ -343,23 +356,27 @@ export function ProfilePage({ topic, name, phone, onBack, onMessage }: ProfilePa
         { title: 'Role', icon: 'setting-2-bold', rows: [{ label: participant?.role === 'human' ? 'Member' : 'Agent', hint: participant?.role === 'human' ? 'Admin: steers budget, pause, prompts.' : undefined }] },
       ];
 
-  const subtitle = isAgent ? `Bot in ${room.name} · runs on ${runsOn}${claude ? ` · ${runLine(seat)}` : ''}${!ownerDevice ? ' · read only' : ''}` : `In ${room.name}.`;
+  // the mode is said by the pill, so the line under it says only where the agent is and what answers
+  const subtitle = isAgent ? `Agent in ${room.name} · runs on ${runsOn}${claude ? ` · ${runLine(seat, { mode: false })}` : ''}${!ownerDevice ? ' · read only' : ''}` : `In ${room.name}.`;
+  const note = modeNote({ mode, asked, remote: !!seat?.remote, online: home.here || !!homeDevice?.online, device: home.name, left: autoNow, mayChange: canRun });
 
   return (
     <Pane glow>
       {header}
       <PaneBody contentClassName="px-4 pb-8 pt-1">
         <View className="w-full max-w-[720px] self-center">
-          <ProfileCard
-            name={isAgent ? `@${name}` : name}
-            avatar={{ seed: name }}
-            agent={isAgent}
-            subtitle={subtitle}
-            badges={badges}
-            sections={isAgent ? [] : sections}
-            editable={owner && isAgent}
-            onEditName={() => toast({ title: 'A seat is named after its project', description: 'Renaming a bot comes with the next daemon round.' })}
-          />
+          {isAgent ? (
+            <AgentHead
+              name={`@${name}`}
+              under={claude ? <ModePill options={PERMISSION_MODES} value={asked ?? mode} onChange={(m) => void pickMode(m)} label={`Mode of @${name}`} locked={!canRun} waiting={!!asked && asked !== mode} testID="agent-mode" /> : undefined}
+              note={claude ? note : undefined}
+              subtitle={subtitle}
+              badges={badges}
+              onEditName={owner ? () => toast({ title: 'A seat is named after its project', description: 'Renaming a bot comes with the next daemon round.' }) : undefined}
+            />
+          ) : (
+            <ProfileCard name={name} avatar={{ seed: name }} subtitle={subtitle} badges={badges} sections={sections} />
+          )}
           {/* An agent's page, for now: its projects (Guy, 2026-12-15). How it answers, its rules and its place in a
               conversation get their own proposal; until then they wait folded under Settings, nothing lost. */}
           {isAgent ? (
