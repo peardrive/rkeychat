@@ -143,3 +143,10 @@ PearKit's guides `Chat/USING.md` and `AddMenu/USING.md` ask these once; the answ
   a whole page. Staged in `app/src/pending-pearkit/` (`CalmRow`, `CalmHeld`, `CalmLine`, `calm.ts`, `calmLooks.ts`)
   until PearKit has the pieces; PearKit's MessageRow and MessageActions are used only under the `messages` and
   `wide` proposals. The roadmap entry "A calm conversation" has his words and what is still open.
+- **A permission that waits: a card in the conversation** (Guy, 2026-12-21: "Permission request as a card"), the
+  line on the field says "Waiting for you". **The emoji on a held message: the seven most used** (the same day).
+- **The agent's mode is on the agent, nowhere else** (Guy, 2026-12-21). On an agent's page, right under its name:
+  one glass pill (`ModePill` in `AgentHead`, staged in `app/src/pending-pearkit/`) that grows down into Ask, Edits,
+  Plan, Auto and shrinks back on a pick. Kept per agent by the device it runs on. Never add the mode as a row, a
+  menu entry or a setting anywhere else; a new per-agent setting of that weight is asked first (roadmap, "The agent's
+  mode: what is still to answer").
