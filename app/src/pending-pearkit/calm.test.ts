@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PairedAsk } from '../store/mapping';
 import type { Rec } from '../types';
-import { awayWords, calmThread, heldWords, phraseOf, roomChange, stepParts, tookWords, whenWords, workWords } from './calm';
+import { awayWords, calmThread, doingWords, heldWords, phraseOf, roomChange, stepParts, tookWords, whenWords, workWords } from './calm';
 
 const T = 1_800_000_000_000;
 const rec = (over: Partial<Rec>): Rec => ({ id: Math.random().toString(36).slice(2), kind: 'msg', ts: T, name: 'guy', human: true, text: '', conv: 'main', ...over }) as Rec;
@@ -96,6 +96,13 @@ describe('phraseOf', () => {
     expect(phraseOf('TodoWrite: 3 items')).toBe('Planning');
     expect(phraseOf('Task: look around')).toBe('Working');
     expect(phraseOf('asks for Bash')).toBe('Waiting for you');
+  });
+  it('names the agent and what it does, for the last line of the conversation', () => {
+    expect(doingWords('claude', undefined)).toBe('@claude is thinking');
+    expect(doingWords('claude', 'WebSearch: pears')).toBe('@claude is searching');
+    expect(doingWords('claude', 'Edit: a.ts')).toBe('@claude is programming');
+    expect(doingWords('claude', 'Bash: npm run app:build')).toBe('@claude is building');
+    expect(doingWords('claude', 'Task: look')).toBe('@claude is working');
   });
   it('never more than three words', () => {
     for (const s of ['', 'Bash: npm test', 'WebSearch: pears', 'Edit: a', 'x', 'Glob: **/*.ts']) expect(phraseOf(s).split(' ').length).toBeLessThanOrEqual(3);

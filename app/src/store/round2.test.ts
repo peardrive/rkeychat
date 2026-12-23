@@ -3,7 +3,7 @@ import type { Rec, RoomSummary } from '../types';
 import { bumpEmoji, topEmoji } from './emoji';
 import { feedUnread, mentions, pushFeed, type FeedItem } from './feed';
 import { initialState, reducer, type State } from './reducer';
-import { groupByOrg, orgNames } from './selectors';
+import { byActivity, groupByOrg, lastActivity, orgNames } from './selectors';
 
 const room = (r: Partial<RoomSummary> & { topic: string }): RoomSummary => ({ name: r.topic, owner: true, admitted: true, folder: null, app: null, convs: [], ...r });
 const withOrg = (topic: string, org: string | null) => room({ topic, name: topic, app: { app: 'rkeychat', role: 'project', name: topic, org } });
@@ -14,6 +14,19 @@ describe('organizations', () => {
     expect(ungrouped.map((r) => r.topic)).toEqual(['b', 'd']);
     expect(orgs.map((o) => [o.name, o.rooms.map((r) => r.topic)])).toEqual([['Anjou', ['c']], ['Bitcoin Audible', ['a', 'e']]]);
     expect(orgNames([withOrg('a', 'Zed'), withOrg('b', 'Anjou'), withOrg('c', 'Zed')])).toEqual(['Anjou', 'Zed']);
+  });
+});
+
+describe('projects by activity', () => {
+  it('puts the project with the newest message first in its organization, the silent ones after, as they came', () => {
+    const conv = (ts: number | null, archived = false) => ({ conv: 'c' + ts, title: '', created: 0, archived, runtime: null, count: 0, busy: [], last: ts ? ({ ts } as never) : null });
+    const convs = { a: [conv(10)], b: [conv(null)], c: [conv(5), conv(30)], d: [conv(99, true), conv(20)], e: [] };
+    const at = (t: string) => lastActivity({ convs }, t);
+    expect([at('a'), at('b'), at('c'), at('d'), at('e'), at('nope')]).toEqual([10, 0, 30, 20, 0, 0]);
+    const sorted = byActivity([withOrg('b', 'Anjou'), withOrg('a', 'Anjou'), withOrg('e', null), withOrg('d', 'Anjou'), withOrg('c', null)], at);
+    const { ungrouped, orgs } = groupByOrg(sorted);
+    expect(ungrouped.map((r) => r.topic)).toEqual(['c', 'e']);
+    expect(orgs[0].rooms.map((r) => r.topic)).toEqual(['d', 'a', 'b']);
   });
 });
 
