@@ -9,7 +9,7 @@ import { View } from 'react-native';
 import { isTouch } from '../hooks';
 import { Button, CountBadge, Dialog, IconButton, Menu, OptionsPad, SidebarGroupRow, SidebarSection, SidebarThreadItem, SwipeRow, Text, TextField, useToast, type MenuItem, type SwipeAction, previewWords } from '../kit';
 import { useStore } from '../store/context';
-import { convTitle, folderName, groupByOrg, homeOf, removalRole, roomIsThinking, thinkingIn, unreadIn, unreadInRoom, visibleConvs } from '../store/selectors';
+import { byActivity, convTitle, folderName, groupByOrg, lastActivity, homeOf, removalRole, roomIsThinking, thinkingIn, unreadIn, unreadInRoom, visibleConvs } from '../store/selectors';
 import { shortTime } from '../time';
 import type { Conversation, RoomSummary } from '../types';
 
@@ -242,7 +242,8 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
     );
   };
 
-  const shown = rooms.filter(matches);
+  // the most recently active first, inside each organization (groupByOrg keeps the order it is given)
+  const shown = byActivity(rooms.filter(matches), (t) => lastActivity(state, t));
   const { ungrouped, orgs } = useMemo(() => groupByOrg(shown), [shown]);
   // projects asked of another device that have not arrived: a row each, until the room answers or you stop waiting
   const waiting = state.pendingProjects.filter((p) => !p.topic && (!q || p.name.toLowerCase().includes(q)));

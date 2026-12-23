@@ -1,11 +1,11 @@
 /**
- * The one line on the writing field of the calm conversation (calm.ts). Guy, 2026-12-19: "the single line just for the
- * input text field shows the agent is thinking, attached to the input zone ... just have the icon for the profile
- * picture and then the simplest possible mechanism of explaining what it's doing: browsing the web, Thinking, Working,
- * Running tests ... that text can be a little bit bigger and of course it can breathe in and out".
+ * The one line at the end of the calm conversation (calm.ts): the last line of the chat, no background, in the style
+ * of the small grey lines between messages. Guy, 2026-12-23: "virtually identical to how it looks in grokbot ... just
+ * the last line in the chat, with no background ... breathing bright and dark as it waves down the length of the text
+ * as the agent is doing things" (before, 2026-12-19: a line on the writing field with the agent's mark).
  *
  * It says one thing at a time, and is not there when there is nothing to say:
- *  - an agent at work: its mark and two words (calm.ts, `phraseOf`), breathing;
+ *  - an agent at work: "@claude is searching" (calm.ts, `doingWords`), a light running along the words;
  *  - a permission that waits: "Waiting for you". The request itself is a card in the conversation (Guy, 2026-12-21:
  *    "Permission request as a card"; the other one tried, the question on this line with Refuse and Allow, left);
  *  - nobody will answer: why, in a few words; a press shows the rest.
@@ -13,9 +13,8 @@
  * Staged for PearKit, beside CalmRow and CalmHeld.
  */
 import React from 'react';
-import { AgentMark, Icon } from '../kit';
 import type { Rec } from '../types';
-import { phraseOf } from './calm';
+import { doingWords } from './calm';
 
 export interface CalmLineProps {
   /** The agents at work in this conversation. */
@@ -27,7 +26,7 @@ export interface CalmLineProps {
   canAnswer: boolean;
   /** Nobody will answer here: the few words for it. */
   away?: string | null;
-  /** The agent is on its way (a new project, Add agent a moment ago): the line breathes, as when one works. */
+  /** The agent is on its way (a new project, Add agent a moment ago): the light runs along the line, as when one works. */
   coming?: boolean;
   onAway?: () => void;
   onOpenProfile?: (name: string) => void;
@@ -36,44 +35,17 @@ export interface CalmLineProps {
 export function CalmLine({ thinking, live, open, canAnswer, away, coming, onAway, onOpenProfile }: CalmLineProps) {
   const ask = open[0];
   const who = ask?.name ?? thinking[0];
+  const line = (state: string, words: string, wave: boolean, onClick?: () => void) => (
+    <button type="button" className="rkc-calm-line" data-testid="calm-line" data-state={state} aria-live="polite" onClick={onClick}>
+      <span key={words} className={wave ? 'rkc-calm-t is-small rkc-calm-wave' : 'rkc-calm-t is-small is-subtle'} data-testid="calm-line-phrase">
+        {words}
+      </span>
+    </button>
+  );
   if (who) {
-    const phrase = ask ? (canAnswer ? 'Waiting for you' : 'Waiting for the owner') : thinking.length > 1 ? `${thinking.length} agents working` : phraseOf(live.get(who));
-    return (
-      <button type="button" className="rkc-calm-line" data-testid="calm-line" data-state={ask ? 'waiting' : 'working'} aria-live="polite" onClick={() => onOpenProfile?.(who)}>
-        <span className="rkc-calm-breathe" style={{ display: 'flex' }}>
-          <AgentMark size={22} accessibilityLabel={`@${who}`} />
-        </span>
-        <span key={phrase} className="rkc-calm-phrase">
-          <span className="rkc-calm-t is-line rkc-calm-breathe" style={{ display: 'block' }} data-testid="calm-line-phrase">
-            {phrase}
-          </span>
-        </span>
-      </button>
-    );
+    const words = ask ? (canAnswer ? 'Waiting for you' : 'Waiting for the owner') : thinking.length > 1 ? `${thinking.length} agents are working` : doingWords(who, live.get(who));
+    return line(ask ? 'waiting' : 'working', words, !ask, () => onOpenProfile?.(who));
   }
-  if (away && coming) {
-    return (
-      <button type="button" className="rkc-calm-line" data-testid="calm-line" data-state="starting" aria-live="polite" onClick={onAway}>
-        <span className="rkc-calm-breathe" style={{ display: 'flex' }}>
-          <AgentMark size={22} accessibilityLabel="The agent" />
-        </span>
-        <span className="rkc-calm-t is-line rkc-calm-breathe" data-testid="calm-line-phrase">
-          {away}
-        </span>
-      </button>
-    );
-  }
-  if (away) {
-    return (
-      <button type="button" className="rkc-calm-line is-still" data-testid="calm-line" data-state="away" onClick={onAway}>
-        <span style={{ display: 'flex', width: 22, justifyContent: 'center' }}>
-          <Icon name="moon" solid size={18} tone="muted" />
-        </span>
-        <span className="rkc-calm-t is-line is-muted" data-testid="calm-line-phrase">
-          {away}
-        </span>
-      </button>
-    );
-  }
+  if (away) return line(coming ? 'starting' : 'away', away, !!coming, onAway);
   return null;
 }

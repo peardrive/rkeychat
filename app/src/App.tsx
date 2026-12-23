@@ -43,7 +43,7 @@ import { needsAgent, needsSetup } from './store/setup';
 
 
 /** What sits on top of the dock pages. */
-type Overlay = { kind: 'none' } | { kind: 'conversation' } | { kind: 'profile'; topic: string; name: string };
+type Overlay = { kind: 'none' } | { kind: 'conversation' } | { kind: 'profile'; topic: string; name: string; /** opened from a conversation: Back returns to it, as it was */ under?: boolean };
 
 /**
  * rKeyChat's theme on top of PearKit's (Guy, 2026-12-08, a dev-page note: the online dot "is not the right color
@@ -247,7 +247,9 @@ function Shell() {
     (name: string) => {
       const topic = state.selected.topic ?? state.roomOrder.find((t) => (state.details[t]?.participants ?? []).some((p) => p.name === name)) ?? state.roomOrder[0];
       if (!topic) return;
-      setOverlay({ kind: 'profile', topic, name });
+      // from a conversation: it stays where it is under the profile, and Back returns to it (Guy, 2026-12-23: "hit back
+      // it should return to the same chat I was in at the same place")
+      setOverlay((o) => ({ kind: 'profile', topic, name, under: o.kind === 'conversation' || (o.kind === 'profile' && o.under) }));
     },
     [state.selected.topic, state.roomOrder, state.details],
   );
@@ -329,12 +331,22 @@ function Shell() {
 
   const projectSettings = <ProjectPane phone={phone} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} onSetup={openSetup} />;
 
+  const profileBack = () => setOverlay(overlay.kind === 'profile' && overlay.under && state.selected.topic && state.selected.conv ? { kind: 'conversation' } : { kind: 'none' });
+  const conversationNode = <ConversationPane phone={phone} glass={glass} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />;
+  const profileNode = overlay.kind === 'profile' ? <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onMessage={messageIn} onBack={state.selected.topic && state.selected.conv && !phone ? () => setOverlay({ kind: 'conversation' }) : profileBack} /> : null;
+  // On the phone a profile opened from a conversation lies over it: the conversation stays on the page, unseen, so
+  // its tab and its place in the messages are the same after Back.
   const overlayNode =
-    overlay.kind === 'conversation' ? (
-      <ConversationPane phone={phone} glass={glass} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />
-    ) : overlay.kind === 'profile' ? (
-      <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onMessage={messageIn} onBack={() => setOverlay(state.selected.topic && state.selected.conv && !phone ? { kind: 'conversation' } : { kind: 'none' })} />
-    ) : null;
+    overlay.kind === 'conversation' || (phone && overlay.kind === 'profile' && overlay.under) ? (
+      <View key="conversation" className="relative min-h-0 flex-1">
+        <View className="min-h-0 flex-1" style={profileNode ? ({ visibility: 'hidden', pointerEvents: 'none' } as never) : undefined} aria-hidden={!!profileNode}>
+          {conversationNode}
+        </View>
+        {profileNode ? <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>{profileNode}</View> : null}
+      </View>
+    ) : (
+      profileNode
+    );
 
   // a fresh install: nothing is shown until the daemon has said whether the first-run steps are done, so the shell
   // does not flash for the seconds the Claude CLI takes to answer the first time
@@ -359,7 +371,6 @@ function Shell() {
       { key: 'account', label: 'Account', icon: <Avatar seed={state.me?.human ?? 'me'} size={34} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} /> },
     ];
     const glassTabs = CONVERSATION_TABS.map((t) => ({ key: t.key, label: t.label, icon: <Icon name={t.icon as never} size={28} tone={tab === t.key ? 'primary' : 'icon-strong'} emboss /> }));
-    const profileBack = () => setOverlay({ kind: 'none' });
     return (
       <AppWindow>
         <View className="relative min-h-0 flex-1">

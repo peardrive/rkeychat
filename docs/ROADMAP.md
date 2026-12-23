@@ -30,6 +30,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     Tue 15:39-15:41 and 16:03-16:07, Wed 07:26-07:30 and 07:39-07:41). His complaint was sent at 07:29, inside one of
     them. When the phone arrived at 07:39:14 the Mac counted nine connections made in fourteen seconds before one
     held. From the Mac alone a silence cannot be told apart: the app closed, or the link down.
+  - **Seen live, 2026-12-23 15:32 (Guy: "It says the MacBook is offline. Did you restart it or something?"): the
+    link is made and thrown away, over and over.** Nothing was restarted: the daemon is the process started Monday
+    at 12:59:57. Watched once a second for 100 seconds while his phone said "offline": 23 connections with the phone
+    made, every one lost within about a second, each ending with an error (two "Disconnect" for every "Connection":
+    the error and the close), every one after a finished handshake, none refused. They came in the retry rhythm
+    (many in the first seconds, then 5, 15, 50 seconds apart). So the two find each other; what fails is keeping
+    the connection, and no presence gets through, hence "offline". First suspect, not proven: both devices call
+    each other at the same moment and each throws the other's connection away as the duplicate (hyperswarm,
+    `_handleServerConnection`: "pick the new one if the existing stream is already established"), then both try
+    again on the same clock. The daemon does not write why a connection ended, so piece 6 below comes first.
   - **Measured: the two cannot connect through this home's public address.** The MacBook sits behind three routers,
     one inside the other (192.168.0.1, then 192.168.8.1, then 192.168.1.1); the iPhone was seen on the outermost
     (192.168.1.x). Two throwaway nodes on the MacBook: with the library's same-network shortcut (each tells the
@@ -1857,6 +1867,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Later
 
+- **Agent ghosts instead of the robot face** (Guy, 2026-12-23, the Pearkit & Design Standards room: "create really
+  clean, minimal and fun little ghosts as the avatars for the agents ... I want it to feel like the user has little
+  work buddies"). Today every agent is the same robot mark (`CalmMark` draws `AgentMark`). Wanted: each agent its own
+  ghost (a shape per letter of the alphabet plus plain shapes, a colour), always doing an act that shows its status
+  (asleep, waiting, thinking, typing, working, reading, searching, away), with real character art and animation,
+  cheap to show. The plan, the tool (Rive) and five rough sketches: `~/Anjou/pearkit-design-standards/ghosts/`
+  (`plan.md`, `concepts.html`). Nothing is built. Pieces: 1 the look settled; 2 one ghost rigged with 4 acts and
+  measured; 3 `GhostAvatar` in PearKit, shown here in place of the robot; 4 the bodies; 5 the act library; 6 the
+  runner passes searching, reading and away to the avatar. Open: who draws them (Guy's decision).
 - **Feed kinds** beyond chat (wiki and media spaces as rooms of a kind).
 - **An MCP server for seats**, so an agent can read the room, its files and the other seats as tools.
 - **Network / peers block** on Home: who is connected, which device hosts which seat.

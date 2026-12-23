@@ -138,10 +138,10 @@ html.rkc-calm-touch .rkc-calm-bubble:not(.is-clone){-webkit-touch-callout:none;-
 .rkc-calm-step>.w{min-width:0;overflow-wrap:anywhere;color:rgb(var(--calm-ink)/.8)}
 .rkc-calm-step.is-ask>.k{color:rgb(var(--pk-warning,242 201 107))}
 
-/* the one line on the field: who is at work, and on what */
-.rkc-calm-line{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:32px;max-width:100%;align-self:flex-start;cursor:pointer;border:0;text-align:left;-webkit-tap-highlight-color:transparent;
-  margin:0 0 -4px 24px;padding:5px 14px 5px 7px;border-radius:10px 16px 0 0;background:var(--calm-field);box-shadow:inset 0 0 0 1px var(--calm-field-line),inset 0 1px 0 rgb(var(--calm-ink)/.18);
-  -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);clip-path:inset(-20px -20px 1px -20px);animation:rkc-calm-up .3s var(--calm-ease) both}
+/* the last line of the conversation: who is at work, and on what; a light runs along its words */
+.rkc-calm-line{box-sizing:border-box;display:flex;justify-content:center;width:100%;padding:10px 24px;margin:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:rkc-calm-fade .3s ease both}
+.rkc-calm-wave{font-weight:600;color:transparent;-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat;background-color:rgb(var(--pk-subtle));
+  background-image:linear-gradient(90deg,rgb(var(--pk-foreground)/0) 0%,rgb(var(--pk-foreground)) 50%,rgb(var(--pk-foreground)/0) 100%);background-size:45% 100%;animation:rkc-calm-wave 1.9s linear infinite}
 .rkc-calm-breathe{animation:rkc-calm-breathe 2.8s ease-in-out infinite}
 .rkc-calm-phrase{display:inline-block;animation:rkc-calm-word .34s var(--calm-ease) both}
 
@@ -149,9 +149,11 @@ html.rkc-calm-touch .rkc-calm-bubble:not(.is-clone){-webkit-touch-callout:none;-
 @keyframes rkc-calm-pop{from{opacity:0;transform:scale(.92) translateY(-6px)}}
 @keyframes rkc-calm-up{from{opacity:0;transform:translateY(8px)}}
 @keyframes rkc-calm-word{from{opacity:0;transform:translateY(5px)}}
+@keyframes rkc-calm-wave{from{background-position:-90% 0}to{background-position:190% 0}}
 @keyframes rkc-calm-breathe{0%,100%{opacity:.5}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   .rkc-calm-breathe{animation:none!important}
+  .rkc-calm-wave{animation:none!important;background-image:none}
   .rkc-calm-focus,.rkc-calm-pop,.rkc-calm-pill,.rkc-calm-panel,.rkc-calm-page,.rkc-calm-line,.rkc-calm-phrase{animation:none!important}
 }
 `;

@@ -720,7 +720,26 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                 </View>
               ) : undefined
             }
-            footer={writerOption ? <View style={{ height: composerH }} /> : undefined}
+            // calm: the last line of the conversation says who is at work and on what, only when there is something to say
+            footer={
+              calm || writerOption ? (
+                <>
+                  {calm ? (
+                    <CalmLine
+              thinking={thinking}
+              live={calmed?.live ?? new Map()}
+              open={calmed?.open ?? []}
+              canAnswer={canAnswer}
+              away={away}
+              coming={coming}
+              onAway={() => setAwayOpen((o) => !o)}
+              onOpenProfile={onOpenProfile}
+            />
+                  ) : null}
+                  {writerOption ? <View style={{ height: composerH }} /> : null}
+                </>
+              ) : undefined
+            }
             onReachTop={thread.hasOlder ? loadOlder : undefined}
             loadingOlder={thread.loadingOlder}
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
@@ -754,19 +773,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
             </Text>
           ) : null}
           {/* the status line only when there is something to say: otherwise the messages run right down to the field */}
-          {calm ? (
-            // calm: one line, only when there is something to say; no "All steps" anywhere
-            <CalmLine
-              thinking={thinking}
-              live={calmed?.live ?? new Map()}
-              open={calmed?.open ?? []}
-              canAnswer={canAnswer}
-              away={away}
-              coming={coming}
-              onAway={() => setAwayOpen((o) => !o)}
-              onOpenProfile={onOpenProfile}
-            />
-          ) : thinking.length || hasSteps ? (
+          {calm ? null : thinking.length || hasSteps ? (
           <View className="h-5 flex-row items-center gap-1.5 px-1">
             {thinking.length ? (
               <>

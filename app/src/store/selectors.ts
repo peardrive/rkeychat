@@ -30,6 +30,17 @@ export function groupByOrg(rooms: RoomSummary[]): { ungrouped: RoomSummary[]; or
   return { ungrouped, orgs };
 }
 
+/** When a project last had a message (a person's or an agent's), in any conversation not archived; 0 if never. */
+export const lastActivity = (s: Pick<State, 'convs'>, topic: string) => Math.max(0, ...(s.convs[topic] ?? []).filter((c) => !c.archived).map((c) => c.last?.ts ?? 0));
+
+/**
+ * The most recently active first (Guy, 2026-12-23: "the last one I or an agent sent a message in would be at the top
+ * of its group"). Projects that never had a message keep the order they came in, after the others.
+ */
+export function byActivity(rooms: RoomSummary[], at: (topic: string) => number): RoomSummary[] {
+  return rooms.map((r, i) => ({ r, i, t: at(r.topic) })).sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.r);
+}
+
 /** Every organization name in use, alphabetical. */
 export const orgNames = (rooms: RoomSummary[]) => [...new Set(rooms.map(orgOf).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 

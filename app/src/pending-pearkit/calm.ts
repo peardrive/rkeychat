@@ -115,6 +115,16 @@ export function phraseOf(step: string | null | undefined): string {
   return 'Working';
 }
 
+/**
+ * The line at the end of the conversation while an agent works: "@claude is searching" (Guy, 2026-12-23: "when it's
+ * looking stuff up online it says 'bot is searching', or when it's writing code it says 'bot is programming' or
+ * 'building'").
+ */
+const DOING: Record<string, string> = { Thinking: 'thinking', 'Browsing the web': 'searching', 'Running tests': 'running tests', Building: 'building', 'Running a command': 'running a command', Reading: 'reading', Writing: 'programming', Planning: 'planning', Working: 'working', 'Waiting for you': 'waiting for you' };
+export function doingWords(who: string, step: string | null | undefined): string {
+  return `@${who} is ${DOING[phraseOf(step)] ?? 'working'}`;
+}
+
 /** How long the work took, from the first step to the answer: "48 s", "3 min". */
 export function tookWords(steps: CalmStep[], answered: number): string {
   if (!steps.length) return '';
