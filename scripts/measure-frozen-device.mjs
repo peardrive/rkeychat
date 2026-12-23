@@ -2,7 +2,7 @@
 // How long until it and the computer hear each other again? Practice devices and a network of their own only.
 //   node scripts/measure-frozen-device.mjs <seconds frozen> [<seconds frozen> ...]      (ROOMS=8 by default)
 // Measured 2026-12-23 (docs/ROADMAP.md, "The MacBook shown as offline"): 20 s frozen, back at once; 90 s, 53 s;
-// 300 s, 4 s. A network of its own has no routers in the way: it measures the app and the library, not a home.
+// 300 s, 4 s; 700 s, under a second. A network of its own has no routers in the way: it measures the app and the library, not a home.
 import { spawn, execFile } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, openSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

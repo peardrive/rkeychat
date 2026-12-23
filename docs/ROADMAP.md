@@ -42,8 +42,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   - **Shown in the code, measured on a flat network only:** the phone's backend does nothing when iOS freezes the
     app and thaws it (the app tells it, `Worklet.update(state)`; nothing listens), and neither side suspends or
     resumes the network. Two practice devices on a network of their own, one frozen as iOS freezes: 20 seconds
-    frozen, back at once; 90 seconds, 53 seconds until both hold a connection; 300 seconds, 4 seconds
-    (`node scripts/measure-frozen-device.mjs 20 90 300`). So on a plain network the cost is under a minute; the
+    frozen, back at once; 90 seconds, 53 seconds until both hold a connection; 300 seconds, 4 seconds; 700
+    seconds, under a second (`node scripts/measure-frozen-device.mjs 20 90 300 700`). So on a plain network the cost is under a minute; the
     long silences need the home's network, or the app closed.
   - **"Offline" is a guess that reads as a fact.** A device is online when its presence was heard in the last five
     minutes, one presence every 20 seconds per project. The list is read again when somebody comes or goes and when
