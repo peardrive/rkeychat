@@ -7,6 +7,65 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The MacBook shown as offline, and agents that seem not to start** (Guy, 2026-12-23: "Rkeychat is saying my
+  MacBook is offline which it clearly isn't (your session is on the same machine), and it's been completely
+  unreliable in booting and running agents for me. Please investigate why starting a project continues to be
+  horribly unreliable"). Looked into the same day on his MacBook, reading only (the daemon's log, its history, its
+  list of connections once a second for nine minutes; practice devices; throwaway nodes for the home network).
+  Nothing was changed on his devices and nothing is built. What was found:
+  - **Proven on the Mac: the agents start, and then stop on a permission that nobody sees.** A new agent starts in
+    "Edits" (`addAgent`'s default, `acceptEdits`): 22 of the 24 agents on the MacBook are in it, 2 in Auto. In Edits
+    the first web page, search or command is asked, and an ask waits a day (`askSettings`, 24 h). Since 0.3.28
+    started (Monday 2026-12-21, 13:00): "GT - What Does this all Mean?" asked for a web page 12 seconds after its
+    agent started, waited 24 hours, asked twice more, and went on only when Guy allowed it from the phone on Tuesday
+    at 16:03, 27 hours later (its answer came 48 seconds after that). "GT - Fiat Science" asked to run a command on
+    Monday at 15:28:04, 14 seconds after his message; the phone was last heard 43 seconds later; the agent's answer
+    came on Tuesday at 15:28:23, when the ask ran out. Where nothing was asked the answers took 5 to 20 seconds
+    (MovieRoom, in Auto: 17 s; the Lab: 5 s, 18 s). No start failed and no error is in the log. A waiting ask is a
+    card in its conversation and a count on Home, both only in an open, connected app: nothing tells a person
+    outside the app, on the phone or on the Mac (the Mac app sends no notification at all).
+  - **Proven on the Mac: the Mac hears the phone rarely, briefly, and the link flaps.** The daemon is up since
+    Monday and holds the Mac Mini the whole time. In a project only the phone shares, it heard the phone in eight
+    windows in four days, each 2 to 17 minutes (Sat 21:26-21:43, Sun 15:09-15:11, Mon 12:07-12:11 and 15:26-15:28,
+    Tue 15:39-15:41 and 16:03-16:07, Wed 07:26-07:30 and 07:39-07:41). His complaint was sent at 07:29, inside one of
+    them. When the phone arrived at 07:39:14 the Mac counted nine connections made in fourteen seconds before one
+    held. From the Mac alone a silence cannot be told apart: the app closed, or the link down.
+  - **Measured: the two cannot connect through this home's public address.** The MacBook sits behind three routers,
+    one inside the other (192.168.0.1, then 192.168.8.1, then 192.168.1.1); the iPhone was seen on the outermost
+    (192.168.1.x). Two throwaway nodes on the MacBook: with the library's same-network shortcut (each tells the
+    other its local address) they connect in about a second; through the public address alone they fail after 11
+    seconds, four times out of four (`node scripts/measure-same-home.mjs`). Likely, not proven: the phone, on the
+    outer network, cannot call the Mac's inner address and cannot come through the public one, so only the Mac can
+    call the phone; the Mac calls when it finds the phone again, which a silent project asks for at most every two
+    minutes. Today's connection came 44 seconds after such a search. That would be the "offline": the phone opens,
+    hears nothing from the Mac until the Mac happens to call, and says so.
+  - **Shown in the code, measured on a flat network only:** the phone's backend does nothing when iOS freezes the
+    app and thaws it (the app tells it, `Worklet.update(state)`; nothing listens), and neither side suspends or
+    resumes the network. Two practice devices on a network of their own, one frozen as iOS freezes: 20 seconds
+    frozen, back at once; 90 seconds, 53 seconds until both hold a connection; 300 seconds, 4 seconds
+    (`node scripts/measure-frozen-device.mjs 20 90 300`). So on a plain network the cost is under a minute; the
+    long silences need the home's network, or the app closed.
+  - **"Offline" is a guess that reads as a fact.** A device is online when its presence was heard in the last five
+    minutes, one presence every 20 seconds per project. The list is read again when somebody comes or goes and when
+    the new-project screen opens; the first seconds after the app returns say "offline" where "connecting" is true.
+  - **Not known:** what the phone itself tries and what fails, how long from opening the app to a connection, why
+    the link flaps on arrival. The phone's own log answers that; the iPhone was not reachable from the Mac (it has
+    to be on the cable once).
+  What is wanted, in pieces that could ship one at a time (none started; each waits for Guy):
+  1. A new agent does not stop on its first step. His to answer, asked on 2026-12-21 and now shown to matter (the
+     entry below, question 2): a new agent starts in Auto, on his own computers at least, or stays in Edits.
+  2. A waiting ask is told: a mark on the project in the list, a notification on the Mac and on the phone, and how
+     long it has waited. His to answer: how loud.
+  3. The Mac keeps the account's own devices as peers it calls again by itself, quickly, instead of waiting to find
+     them; both sides try every address the other has (by the library's rule only the closest-looking one is tried,
+     here the 192.168 one the phone cannot reach, never the Tailscale one both have).
+  4. The phone's backend acts on background and return: lets the network go, takes it up again, announces itself and
+     calls the account's computers at once.
+  5. The first moments after a return say "Connecting", and "offline" only after a real try has failed.
+  6. The daemon writes a line when a device connects or goes, without the debug switch, so the next report can be
+     answered from the log.
+  7. The two measuring scripts become proofs once there is a fix to prove.
+  Reaching his devices takes a new version on the Mac and a new phone build, each on his word.
 - **The agent's mode: what is still to answer** (Guy, 2026-12-21: "whether or not it is in ask mode or mention only
   or auto or whatever the various modes are, because this thing's still just constantly asking me. And I'll be
   perfectly honest, I don't even know in my own app where I need to go to change that setting"). The pill under the
@@ -1817,8 +1876,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   installed, signed and notarized (seven checks on the installed copy), on the update channel. On Guy's Mac the two
   projects left without an agent got theirs when 0.3.28 first started (the repair, not a hand). Linux: tag
   `v0.3.28-projects.1`, the .deb and the AppImage on the channel. Phone 0.3.23 (build 20), `rkeychat--mobile`
-  4adf4a0: the Android APK is in the deliveries folder (debug-signed, as before: no keystore yet); the iPhone app is
-  built, and its install waits for the phone to be reachable from the Mac (2026-12-21, 13:10: paired, no connection).
+  4adf4a0: the Android APK is in the deliveries folder (debug-signed, as before: no keystore yet); the iPhone got
+  it by cable the same day, once the phone was plugged in (over Wi-Fi the Mac never reached it: paired, no
+  connection), and Guy confirmed it on 2026-12-23: "Calm is on the phone btw".
 - **A new project's agent starts by itself, at once** (Guy, 2026-12-21: "when I create a project it isn't
   automatically creating an agent, and that should be default. Also I made a project and the agent didn't seem to
   show up. It should be instant. That's the core purpose of this"). The cause: an agent was named after its project,
