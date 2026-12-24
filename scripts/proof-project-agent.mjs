@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { personEnv } from '../src/agent-env.js' // a device here is a person's, even when an agent runs this
 const run = promisify(execFile)
 const tree = new URL('..', import.meta.url).pathname
 const HERE = mkdtempSync(join(tmpdir(), 'rkc-project-agent-proof-'))
@@ -41,10 +42,12 @@ async function device (name, human) {
   const dir = mkdtempSync(join(HERE, `dev-${name}-`))
   mkdirSync(join(dir, 'projects'))
   const port = await freePort()
-  const env = { ...process.env, RKEYCHAT_DATA: join(dir, 'data'), RKEYCHAT_BOOTSTRAP: `127.0.0.1:${netPort}`, RKEYCHAT_SIGN_IN_GRACE_MS: '20000' }
+  const env = { ...personEnv(process.env), RKEYCHAT_DATA: join(dir, 'data'), RKEYCHAT_BOOTSTRAP: `127.0.0.1:${netPort}`, RKEYCHAT_SIGN_IN_GRACE_MS: '20000' }
   mkdirSync(env.RKEYCHAT_DATA)
   const bin = join(tree, 'bin/rkeychat.js')
   const cli = async (...args) => { try { const r = await run(process.execPath, [bin, ...args], { env, cwd: tree, timeout: 120000 }); return r.stdout } catch (e) { return `ERR ${String(e.stderr || e.message)}` } }
+  // the same command in another shell: an agent's own (its room and seat in the environment), or some other agent's
+  const cliIn = async (extra, ...args) => { try { const r = await run(process.execPath, [bin, ...args], { env: { ...env, ...extra }, cwd: tree, timeout: 120000 }); return r.stdout } catch (e) { return `ERR ${String(e.stderr || e.message)}` } }
   await cli('init', '--name', name, '--human', human, '--port', String(port))
   writeFileSync(join(env.RKEYCHAT_DATA, 'settings.json'), JSON.stringify({ workspace: join(dir, 'projects'), workspaceChosen: true }))
   const logFile = join(dir, 'daemon.log')
@@ -65,7 +68,7 @@ async function device (name, human) {
   const start = (...args) => { const p = spawn(process.execPath, [bin, ...args], { env, cwd: tree, stdio: ['ignore', 'pipe', 'pipe'] }); kids.push(p); p.done = new Promise((r) => p.on('exit', (code) => r({ code }))); return p }
   const lines = (re) => readFileSync(logFile, 'utf8').split('\n').filter((l) => re.test(l))
   const rooms = async () => (await http('GET', '/api/rooms')).map((r) => r.name).sort()
-  return { dir, data: env.RKEYCHAT_DATA, cli, http, name, up, down, start, lines, rooms }
+  return { dir, data: env.RKEYCHAT_DATA, cli, cliIn, http, name, up, down, start, lines, rooms }
 }
 const until = async (fn, ms = 45000) => { const end = Date.now() + ms; for (;;) { try { const v = await fn(); if (v) return v } catch {} if (Date.now() > end) return null; await sleep(400) } }
 const q = (room) => `?room=${encodeURIComponent(room)}`
@@ -145,6 +148,41 @@ try {
   const names = Object.entries(cfgOf(mac).participants).filter(([, p]) => p.role === 'agent').map(([n]) => n)
   check(names.length === 3, `the mac has its three agents, once each: ${names.map((n) => '@' + n).join(', ')}`)
   check(mac.lines(/started here/).length === 3, 'each started once')
+
+  console.log('\n— 6. a new agent starts in Auto and says so once (Guy, 2026-12-24); read after two starts of each device')
+  const records = async (dev, room) => (await dev.http('GET', `/api/log${q(room)}&limit=500`)).log ?? []
+  const arrivals = async (dev, room, who) => (await records(dev, room)).filter((r) => r.kind === 'control' && r.action === 'seat' && r.agent === who && r.seat?.arrived)
+  for (const [room, who] of [[LONG, first], [LONG, asked.name], [LEFT, back?.[0]]]) {
+    const onMac = await arrivals(mac, room, who)
+    check(onMac.length === 1, `@${who} arrived once in its project, on the mac (${onMac.length})`)
+    check(onMac[0]?.seat?.permissionMode === 'auto', `and the line says Auto (${onMac[0]?.seat?.permissionMode})`)
+    const onPhone = await until(async () => { const a = await arrivals(phone, room, who); return a.length ? a : null })
+    check(onPhone?.length === 1, `the phone holds that one line too (${onPhone?.length ?? 0})`)
+  }
+  for (const who of [asked.name, back?.[0]]) check(cfgOf(mac).participants[who]?.bridge?.permissionMode === 'auto', `@${who} runs in Auto on the mac`)
+  check((await arrivals(mac, 'lab', undefined)).length === 0 && (await records(mac, 'lab')).every((r) => !r.seat?.arrived), 'no such line in a room that got no agent')
+  await mac.down(); await mac.up()
+  await sleep(8000)
+  for (const [room, who] of [[LONG, asked.name], [LEFT, back?.[0]]]) check((await arrivals(mac, room, who)).length === 1, `after one more start of the mac, @${who} still has its one line`)
+
+  console.log('\n— 7. an agent that names no room speaks in its own, under its own name; never in the first one (2026-12-23)')
+  const firstRoom = (await mac.http('GET', '/api/rooms'))[0].name
+  const [own, me] = firstRoom === LEFT ? [LONG, asked.name] : [LEFT, back?.[0]]
+  const topic = cfgOf(mac).rooms.find((r) => r.name === own)?.topic
+  const by = async (dev, room, text) => (await records(dev, room)).filter((r) => r.kind === 'msg' && r.text === text).map((r) => r.name)
+  note(`the first room on the mac is "${firstRoom}"; the agent @${me} is in another`)
+  await mac.cliIn({ RKEYCHAT_ROOM: topic, RKEYCHAT_AS: me }, 'send', 'said in my own shell')
+  check((await by(mac, own, 'said in my own shell')).join() === me, 'in its own shell, with no --room and no --as: in its own project, under its own name')
+  check((await by(mac, firstRoom, 'said in my own shell')).length === 0, 'and not in the first room')
+  await mac.cli('send', '--as', me, 'said with my name only')
+  check((await by(mac, own, 'said with my name only')).join() === me, 'with --as alone: the daemon finds its one project')
+  check((await by(mac, firstRoom, 'said with my name only')).length === 0, 'and not the first room')
+  const refused = await mac.cliIn({ CLAUDECODE: '1' }, 'send', 'said by some agent')
+  check(/^ERR[\s\S]*run by an agent, name your room and your seat/.test(refused), 'in another agent\'s shell, with neither: refused, and told what to add')
+  const half = await mac.cliIn({ CLAUDECODE: '1' }, 'send', '--room', own, 'said by some agent')
+  check(/^ERR[\s\S]*run by an agent/.test(half), 'with the room and no --as: refused too (it would be under the person\'s name)')
+  await sleep(1500)
+  check((await by(mac, firstRoom, 'said by some agent')).length === 0 && (await by(mac, own, 'said by some agent')).length === 0, 'and nothing was posted anywhere')
   said(mac, /\[project\]|could not/)
 } catch (err) {
   failed++; console.log(stamp() + 'STOPPED  ' + mask(err?.stack ?? err))

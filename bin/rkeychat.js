@@ -4,6 +4,7 @@ import { spawn, execFile } from 'node:child_process'
 import { openSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { seatOptions, seatRefusal } from '../src/agent-env.js'
 import { loadConfig, saveConfig, newConfig, addParticipant, migrate, dataDir, newIdentity, accountSigner, unusableConfig, startAsNewDevice } from '../src/config.js'
 
 // A CLI whose reader walked away (`| head`, bin/wait-once.sh) should stop
@@ -65,7 +66,9 @@ leave an account                       (from either side; the way back is always
   rkeychat device agents NAME keep     the agents of a device that left are back in their projects, at once
   rkeychat device agents NAME lock     ...and locked out again. Neither waits, neither is final
 
-talk                                   (--room R picks the room; default: the first)
+talk                                   (--room R picks the room; default: the first. An agent this device started
+                                       speaks in its own room under its own name; any other agent names both:
+                                       --room R --as NAME, or the command refuses)
   rkeychat send [--as NAME] TEXT...    post (agents: answers the turn they were given)
   rkeychat send --as NAME --pass       stay silent on the current turn
   rkeychat send --voice TEXT...        mark as dictated (applies the glossary fixes)
@@ -172,6 +175,12 @@ const { values: opt, positionals: pos } = parseArgs({
 
 const cmd = pos.shift()
 const die = (msg) => { console.error(msg); process.exit(1) }
+// In the shell of an agent this device started, a command is that agent's: its own room and seat stand in for the
+// flags left out. In any other agent's shell the commands that speak refuse until both are named (src/agent-env.js).
+// Only the commands that talk: the ones that manage a device (room remove, logout, ...) take nothing from it.
+const seat = seatOptions(opt, process.env)
+if (['send', 'react', 'files', 'get', 'activity'].includes(cmd)) { opt.room = seat.room; opt.as = seat.as }
+const ownSeat = (how) => { const no = seatRefusal(cmd, seat, how); if (no) die(no) }
 // a key as a person reads it: its first six and its last six
 const short = (ref) => { const k = String(ref ?? '').split(':').pop(); return k.length > 14 ? `${k.slice(0, 6)}…${k.slice(-6)}` : k }
 // the one way into a room, said the same everywhere (docs/links.md)
@@ -650,9 +659,10 @@ switch (cmd) {
     die(`rkeychat ${cmd} is gone: nothing is pasted back and forth any more. ${NEW_INVITATION}. The owner then approves: rkeychat invitations`)
     break
   case 'send': {
+    ownSeat()
     // --file PATH shares a file from this device by hash (no copy; the original is the source)
     const att = opt.file ? [await api('POST', '/api/share', { room: opt.room, as: opt.as, path: resolve(opt.file) })] : undefined
-    const out = await api('POST', '/api/send', { room: opt.room, as: opt.as, text: pos.join(' '), pass: !!opt.pass, via: opt.voice ? 'voice' : undefined, att, conv: opt.conv })
+    const out = await api('POST', '/api/send', { room: opt.room, as: opt.as, text: pos.join(' '), pass: !!opt.pass, via: opt.voice ? 'voice' : undefined, att, conv: seat.conv })
     console.log(out.passed ? `passed (${out.room})` : fmt(out))
     if (out.fixes?.length) console.log(`  fixed: ${out.fixes.map(([a, b]) => `${a} → ${b}`).join(', ')}`)
     break
@@ -744,6 +754,7 @@ switch (cmd) {
     break
   }
   case 'files': {
+    ownSeat({ seat: false })
     const list = await api('GET', '/api/files' + q({ room: opt.room, as: opt.as }))
     if (!list.length) { console.log('no files shared here yet'); break }
     for (const f of list) console.log(`${f.hash.slice(0, 12)}  ${String(f.size).padStart(11)}  ${f.local ? 'here   ' : `${f.providers} online`}  ${f.name}  (${f.by})`)
@@ -752,6 +763,7 @@ switch (cmd) {
   case 'get': {
     // fetch a shared file by (a prefix of) its root; prints the local path
     const root = pos[0] ?? die('usage: rkeychat get --room ROOM ROOT')
+    ownSeat({ seat: false })
     const out = await api('POST', '/api/fetch', { room: opt.room, as: opt.as, root })
     console.log(out.path)
     break
@@ -823,6 +835,7 @@ switch (cmd) {
     break
   }
   case 'react': {
+    ownSeat()
     const [a, b] = pos
     const [target, emoji] = b ? [a, b] : ['last', a]
     const r = await api('POST', '/api/react', { room: opt.room, as: opt.as, target, emoji, on: !opt.off })
