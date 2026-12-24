@@ -37,7 +37,7 @@ import { useGlassOn, useProposalOption } from './proposals/registry';
 import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, IconLook, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { needsYou } from './store/home';
-import { CONVERSATION_TABS, conversationPageName, quietSelect, readDock, readOrgFilter, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter } from './store/nav';
+import { CONVERSATION_TABS, TAB_TRAIL_START, conversationPageName, quietSelect, readDock, readOrgFilter, tabShown, tabTrailBack, tabTrailTo, toggleSettingsTab, writeDock, type ConversationTab, type DockPage, type OrgFilter, type TabTrail } from './store/nav';
 import { convTitle, orgNames, orderedRooms, selectedConv, selectedRoom } from './store/selectors';
 import { needsAgent, needsSetup } from './store/setup';
 
@@ -81,7 +81,10 @@ function Shell() {
   const [orgFilter, setOrgFilter] = useState<OrgFilter>(readOrgFilter);
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
   // which of a conversation's three tabs is open (chat · files · the project's settings); a new conversation opens on its chat
-  const [tab, setTab] = useState<ConversationTab>('chat');
+  // the way through the conversation's tabs: the tab shown is its last, and Back goes to the one before (store/nav.ts)
+  const [trail, setTrail] = useState<TabTrail>(TAB_TRAIL_START);
+  const tab = tabShown(trail);
+  const setTab = useCallback((to: ConversationTab | ((was: ConversationTab) => ConversationTab)) => setTrail((was) => tabTrailTo(was, typeof to === 'function' ? to(tabShown(was)) : to)), []);
   const [dialog, setDialog] = useState<{ mode: 'create' | 'rebind'; prefill?: { name?: string; folder?: string; org?: string } } | null>(null);
   const [orgDialog, setOrgDialog] = useState(false);
   // first run: the flow stands in for the whole shell until finished or skipped; later, Home's notice reopens it
@@ -152,6 +155,15 @@ function Shell() {
     [actions],
   );
   const closeOverlay = useCallback(() => setOverlay({ kind: 'none' }), []);
+  // Back in a conversation, the one function behind every back button there: to the tab before, and from the messages
+  // out to the list
+  const trailRef = useRef(trail);
+  trailRef.current = trail;
+  const conversationBack = useCallback(() => {
+    const before = tabTrailBack(trailRef.current);
+    if (before) setTrail(before);
+    else setOverlay({ kind: 'none' });
+  }, []);
 
   // the proposal bar's examples open the project where each happens, on its settings tab (docs/PROPOSALS.md)
   const roomsRef = useRef(state.rooms);
@@ -332,7 +344,7 @@ function Shell() {
   const projectSettings = <ProjectPane phone={phone} onChangeFolder={changeFolder} onProjectAction={onProjectAction} onOpenProfile={openProfile} onSetup={openSetup} />;
 
   const profileBack = () => setOverlay(overlay.kind === 'profile' && overlay.under && state.selected.topic && state.selected.conv ? { kind: 'conversation' } : { kind: 'none' });
-  const conversationNode = <ConversationPane phone={phone} glass={glass} tab={tab} onTab={setTab} onBack={phone ? closeOverlay : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />;
+  const conversationNode = <ConversationPane phone={phone} glass={glass} tab={tab} onTab={setTab} onBack={phone ? conversationBack : undefined} onOpenProfile={openProfile} composerRef={composerRef} settings={projectSettings} onSetup={openSetup} />;
   const profileNode = overlay.kind === 'profile' ? <ProfilePage topic={overlay.topic} name={overlay.name} phone={phone} onMessage={messageIn} onBack={state.selected.topic && state.selected.conv && !phone ? () => setOverlay({ kind: 'conversation' }) : profileBack} /> : null;
   // On the phone a profile opened from a conversation lies over it: the conversation stays on the page, unseen, so
   // its tab and its place in the messages are the same after Back.
@@ -388,7 +400,7 @@ function Shell() {
             tabs={glassTabs}
             tab={tab}
             onTab={(k) => setTab(k as ConversationTab)}
-            onBack={overlay.kind === 'profile' ? profileBack : closeOverlay}
+            onBack={overlay.kind === 'profile' ? profileBack : conversationBack}
             backIcon={<Icon name="chevron-left" size={30} tone="icon-strong" emboss />}
             // it stays while the keyboard is up, just over it (Guy, 2026-12-16: "the dock needs to be there")
             bottom={glassDockBottom(keyboard)}
