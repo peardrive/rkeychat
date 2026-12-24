@@ -178,7 +178,10 @@ export default function App () {
             ref={web}
             source={{ uri: url }}
             style={styles.root}
-            originWhitelist={['http://127.0.0.1*']}
+            // 'about:srcdoc' is the address of a frame the page fills itself (a shared web page, shut in its frame).
+            // The web view asks this list about every frame before it asks onShouldStartLoadWithRequest below;
+            // without the entry the frame is refused and stays blank white (2026-12-24).
+            originWhitelist={['http://127.0.0.1*', 'about:srcdoc']}
             contentInsetAdjustmentBehavior='never'
             automaticallyAdjustContentInsets={false}
             hideKeyboardAccessoryView
