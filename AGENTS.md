@@ -106,8 +106,8 @@ cross-repo; the local one is fine for questions that stay inside this repo.
 - Work is on the branch `projects` (Guy, 2026-11-18); `master` is not touched.
 - The projects shell is `app/` (React, PearKit). It imports PearKit from one place, `app/src/kit.ts`; a piece PearKit
   does not have yet is staged in `app/src/pending-pearkit/`, never drawn a second time in the app. PearKit is the
-  package from GitHub (root and `app/`): since 2026-12-16 the `develop` commit `github:peardrive/pearkit#6445f40`
-  (PRs #62 and #63; PearKit's guides allow a `develop` commit), to become `#semver:^0.5.0` once v0.5.0 is released;
+  package from GitHub (root and `app/`): since 2026-12-24 the `develop` commit `github:peardrive/pearkit#b071c8a`
+  (through PR #68, the viewer's zoom; PearKit's guides allow a `develop` commit), to become `#semver:^0.5.0` once v0.5.0 is released;
   imported by name
   from `'pearkit'` (update names from `'pearkit/updates'`), never by a path into it; no checkout beside the repo.
   Every pop-up goes through PearKit's `AppModal` (`import { AppModal as Modal } from 'pearkit'`).
