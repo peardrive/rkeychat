@@ -7,6 +7,48 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The conversation keeps its place** (Guy, 2026-12-24: "the chat shoots way up the message history when I go in and
+  out of the text field for some reason. It's not super predictable but it is happening, we need one universal
+  function for going back and forth and the position of the message feed in relation to the text field should be
+  perfectly consistent if you go in and out of the text input field, or to the files list and back, or the settings
+  and back"). Measured on the dev page first (phone size, a keyboard of 336 px): at the end, out of the field left
+  the list 336 px up the history, a keyboard's height, and it stayed there; 300 px up became 336; Files or Settings
+  and back lost the place. The cause: PearKit's list kept four numbers and heard of each late, so a list the browser
+  had already moved was moved a second time; and the messages were taken off the page for the other tabs. Built the
+  same day, 6e0b8ca: the place is one number (how far the bottom edge is from the end), one rule says what it is
+  after any change of size (`pending-pearkit/feedPlace.ts`), and one function in the list moves it
+  (`pending-pearkit/FeedList.tsx`, PearKit's MessageList with that rule and an `inset` for the writing field); the
+  messages stay on the page under Files and Settings. Proven on the dev page: the same place after every time into
+  and out of the field, in every frame drawn on the way, after each tab and back, with the field growing, with my
+  own message, with older messages put in front, and at the computer's width. Not proven: the iPhone's own keyboard
+  and web view. In no build yet. Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
+  goes.
+- **Back in a conversation goes to where one was** (Guy, 2026-12-24: "going to those tabs and then hitting back
+  should go back to the previous tab first before going back to the main chat list. Right now if I hit back when
+  going to settings in a chat I'm pretty sure it returns to the main chat window, even though I naturally hit back
+  trying to return to where I was in the messages"). Built the same day, bf4fe75: the tabs of a conversation are a
+  trail that starts at the messages (`tabTrailTo`, `tabTrailBack` in `store/nav.ts`); Back shows the tab before,
+  and from the messages leaves the conversation. Walked on the dev page: Settings, Back: the messages, where they
+  were; Files, Settings, Back: Files; Back: the messages; Back: the list. In no build yet. Not built: the phone's
+  own back gesture (the app has none anywhere yet).
+- **Files that would not come down** (Guy, 2026-12-24: "files and media I dropped FROM MY PHONE into the chat feed,
+  aren't available when I come back to them. They are even trying to redownload the screenshot and video recording I
+  did in the pearkit and design standards chat. As if it's not on this phone when it obviously is ... it should also
+  be automatically downloading to my Mac"; and: "My bot added some small files to the chat space and my phone can't
+  seem to download them"). Found on his devices (read only) and made again on two practice devices, 125b5ac:
+  1. An iPhone gives the app's folder a new path at every install; the list of the room's files kept whole paths, so
+     after an install every file the phone held read "Not downloaded". Now found again under the folder as it is.
+  2. The Mac had fetched both of his files (they are in the project's `sources/`), but a device that downloaded a
+     file could not hand it on (pearcore kept no tree for it: "tree is required", 231 times in the Mac's log). Fixed
+     in the vendored pearcore.
+  3. A fetched file was offered under the wrong path. Fixed.
+  4. The bot's files: a picture made again and shared under the same name sat at the same path as the first; the
+     phone got the first one's bytes or nobody to ask. Now a request names its version, each file of a message has a
+     path of its own, and a device holding two versions at one old path offers each apart.
+  Proven: `RKC_BEFORE=<a checkout of 118472a> node scripts/proof-files.mjs`, each fault shown before and gone after.
+  The phone's copy: `rkeychat--mobile` 382af2c (the daemon loads under Bare). In no build yet: the files already
+  caught on his phone come right only once both the Mac and the phone run it. Still to do: the pearcore faults
+  written up for pearcore itself.
 - **The line being written stays in sight** (Guy, 2026-12-24: "while I'm typing in the text box, it doesn't keep the
   active text above the face zone or even in the proper visual space. While I type it slowly goes off screen until I
   can't see it and it's behind the bottom bar of the text field options. What I want is for the input text to shift
