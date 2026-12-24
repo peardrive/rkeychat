@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
-import { queryFileRegistryRecords } from 'pearcore/src/utils/files.utils.js'
+import { getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
@@ -74,6 +74,9 @@ const SIGN_ASK_EVERY = 30_000 // a computer asks for the right to sign its agent
 const SIGN_OFFER_LIFE = 60_000 // the account's half of that, kept for so long and never sent
 const SIGN_NO_LASTS = 5 * 60_000 // a no from the account stands for so long before the computer asks again
 
+// Where a file shared at chat/<name> is offered a second time, by a device that holds another version at that
+// path too (Room.untangleFiles): a path made of the file's own hash, so it can hold nothing else.
+const ownPathOf = (att) => { const m = /^\/chat\/([^/]+)$/.exec(att?.path ?? ''); return m && att.hash ? `/chat/~${String(att.hash).slice(0, 8)}/${m[1]}` : null }
 export class Room extends EventEmitter {
   constructor ({ core, store, room, device, root = null, participants = {}, downloads = null, signers = null }) {
     super()
@@ -2072,10 +2075,14 @@ export class Room extends EventEmitter {
     const st = statSync(localPath)
     if (!st.isFile()) throw new Error('not a file')
     name = String(name ?? basename(localPath)).replace(/[\/\\]/g, '_').trim() || 'file'
-    const inSpace = at ? String(at).replace(/^\/+/, '') : `chat/${name}`
-    const path = `/${inSpace}`
     // what is shared is the file as it is now: the room keeps its own copy, so the original may go on changing
     const source = await this.#ownCopy(localPath, name, st)
+    // A file of a message has a path of its own, chat/<tag>/<name>. Until 2026-12-24 it was chat/<name>, and a path
+    // of a space holds one version for each device: a picture an agent made again under the same name was listed
+    // in the first one's place, and a device that asked for either was sent the bytes of the first (Guy: "My bot
+    // added some small files to the chat space and my phone can't seem to download them").
+    const inSpace = at ? String(at).replace(/^\/+/, '') : `chat/${this.store.fileTag(source, st)}/${name}`
+    const path = `/${inSpace}`
     const browser = await this.#browser()
     let root
     try {
@@ -2368,9 +2375,19 @@ export class Room extends EventEmitter {
   // Everyone the space knows has this file right now.
   providersOf (att) {
     try {
-      const recs = this.core.managers?.spaceFileList?.get(this.spaceTopic)?.[att.path]?.[att.hash]?.peers ?? {}
-      return Object.keys(recs)
+      const list = this.core.managers?.spaceFileList?.get(this.spaceTopic) ?? {}
+      const own = ownPathOf(att)
+      return [...new Set([...Object.keys(list[att.path]?.[att.hash]?.peers ?? {}), ...Object.keys((own && list[own]?.[att.hash]?.peers) ?? {})])]
     } catch { return [] }
+  }
+
+  // The path to ask for a file at: its own one when a device offers it there (untangleFiles), else the message's.
+  #askAt (att) {
+    try {
+      const own = ownPathOf(att)
+      if (own && Object.keys(this.core.managers?.spaceFileList?.get(this.spaceTopic)?.[own]?.[att.hash]?.peers ?? {}).length) return own
+    } catch {}
+    return att.path
   }
 
   // Fetch a shared file from the space. Resolves to the local path.
@@ -2387,11 +2404,11 @@ export class Room extends EventEmitter {
       const browser = await this.#browser()
       // the listing can lag the message by a few seconds on a device that just connected (the phone, 2026-11-25:
       // its first request for a picture came before the entry and the page gave up): wait a little for it
-      let entry = await browser.getFile(att.path)
+      let entry = await browser.getFile(this.#askAt(att))
       const until = Date.now() + FILE_LIST_WAIT
       while (!(entry && entry.exists) && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 1000))
-        entry = await browser.getFile(att.path)
+        entry = await browser.getFile(this.#askAt(att))
       }
       if (!entry || !entry.exists) throw new Error(`nobody online has this file right now (${this.connections()} peer(s) connected)`)
       const dir = this.store.filePath(att.hash)
@@ -2427,8 +2444,8 @@ export class Room extends EventEmitter {
       } finally { task.offProgress?.(onProgress) }
       console.log(`[files] fetched ${att.name} in ${Math.round((Date.now() - started) / 1000)}s`)
       this.store.rememberFile(att.hash, dest)
-      // become a provider too (fire and forget)
-      browser.addFile(att.name, dest).catch(() => {})
+      // this device holds it now and says so (fire and forget)
+      this.#offerFetched(att, dest)
       this.placeInFolder(att)
       this.emit('file', { hash: att.hash, path: dest })
       return dest
@@ -2470,6 +2487,110 @@ export class Room extends EventEmitter {
       }
     } catch (err) { if (DEBUG) console.error('[files] place:', err.message) }
     return n
+  }
+
+  // Tell the space that this device holds a file pearcore has a record of (`row`), at the record's own path. Pearcore
+  // says so by itself for a file added here, and at its start for every record whose file is on disk; not for a file
+  // that just came down, and not for one whose record was pointed at a new place. Answers false when it was said
+  // already.
+  async #offer (reg, row) {
+    const me = this.device.ref.slice(8)
+    const path = `${row.spacePath === '/' ? '' : row.spacePath}/${row.spaceFilename}`
+    if (this.core.managers.spaceFileList.get(this.spaceTopic)?.[path]?.[row.rootHash]?.peers?.[me]) return false
+    const { publicKey, secretKey } = reg.sessionManager.getCredentials()
+    const event = { topic: this.spaceTopic, path, publicKey, secretKey, timestamp: Date.now(), rootHash: row.rootHash }
+    const signed = await (reg.signedAdd ? reg.signedAdd(event) : reg.createSignedEvent(event))
+    // the record as it is told to others: never the key it was signed with
+    const record = { topic: signed.topic, path: signed.path, publicKey: signed.publicKey, timestamp: signed.timestamp, rootHash: signed.rootHash, signature: signed.signature }
+    reg.spaceFileListManager.add(record)
+    reg.fileEventBroadcaster.add('add', record)
+    return true
+  }
+
+  // A file that just came down is held here: say so, where everyone looks for it (the file's own path in the space).
+  // Until 2026-12-24 the copy was added a second time under its bare name, a path nobody asks at, so a device that
+  // had fetched a file was not known to hold it until its next start. Never throws.
+  async #offerFetched (att, dest) {
+    try {
+      const reg = this.core.managers?.spaceFiles?.localFileRegistry
+      const space = await this.space()
+      if (!reg?.db || !space) return
+      for (const row of await queryFileRegistryRecords(reg.db, { spaceId: space.id, rootHash: att.hash })) {
+        if (row.fileSourcePath === dest) await this.#offer(reg, row)
+      }
+    } catch (err) { console.error(`[files] ${att.name}: here, but not offered to others until the next start (${err.message})`) }
+    await this.untangleFiles()
+  }
+
+  // Files shared before 2026-12-24 sit at chat/<name>, so two with one name and other bytes share a path, and a
+  // path holds one version for each device: only the one said last is listed, the other can be had from nobody.
+  // A device that holds two such versions offers each of them a second time at a path made of its own hash
+  // (chat/~<hash>/<name>), where the others look first (#askAt). After the start and after every file that comes
+  // down, one pass at a time; never throws. Answers how many were offered that way.
+  untangleFiles () {
+    const pass = (this.untangling ?? Promise.resolve()).then(() => this.#untangle()).catch((err) => { console.error('[files] two versions at one path:', err.message); return 0 })
+    this.untangling = pass
+    return pass
+  }
+
+  async #untangle () {
+    if (this.stopped) return 0
+    const reg = this.core.managers?.spaceFiles?.localFileRegistry
+    const space = await this.space()
+    if (!reg?.db || !space) return 0
+    const rows = await queryFileRegistryRecords(reg.db, { spaceId: space.id })
+    const at = new Set(rows.map((r) => `${r.spacePath}/${r.spaceFilename}`))
+    const byName = new Map()
+    for (const r of rows) if (r.spacePath === '/chat') byName.set(r.spaceFilename, [...(byName.get(r.spaceFilename) ?? []), r])
+    let n = 0
+    let browser = null
+    for (const [name, group] of byName) {
+      if (new Set(group.map((r) => r.rootHash)).size < 2) continue
+      for (const row of group) {
+        if (this.stopped) return n
+        const own = `chat/~${row.rootHash.slice(0, 8)}/${name}`
+        if (at.has(`/${own}`) || !fsSync.existsSync(row.fileSourcePath)) continue
+        if (await getDownloadRecord(reg.db, row.id)) continue // still coming down
+        try {
+          browser ??= await this.#browser()
+          const entry = await browser.addFile(own, row.fileSourcePath)
+          const root = await new Promise((resolve, reject) => { entry.onError(reject); entry.onComplete(() => resolve(entry.rootHash)) })
+          at.add(`/${own}`)
+          if (root === row.rootHash) n++
+          else console.error(`[files] ${name}: the copy on this device is not the version that was shared`)
+        } catch (err) { console.error(`[files] ${name}: not offered at a path of its own (${err.message})`) }
+      }
+    }
+    if (n) { console.log(`[files] ${this.cfg.name}: ${n} file(s) that shared a path with another version offered at a path of their own`); this.emit('files', {}) }
+    return n
+  }
+
+  // The data folder moved (an iPhone after an install: its folder has a new path every time). The room's own index
+  // finds its files again by itself (store.fileIndex); pearcore's record of each file this device offers still names
+  // the old path, so pearcore answers "not accessible" for a file that is here, and at its start offered nothing
+  // from that path. Each such record is pointed at where the file is now, and the file is offered again. Once per
+  // start; never throws. Answers how many records were moved.
+  async rehomeFiles () {
+    if (this.stopped || this.rehomed != null) return 0
+    this.rehomed = 0
+    try {
+      const reg = this.core.managers?.spaceFiles?.localFileRegistry
+      const space = await this.space()
+      if (!reg?.db || !space) { this.rehomed = null; return 0 } // not ready yet: the next look tries again
+      const idx = this.store.fileIndex()
+      for (const row of await queryFileRegistryRecords(reg.db, { spaceId: space.id })) {
+        const here = idx[row.rootHash]
+        if (!here || row.fileSourcePath === here || fsSync.existsSync(row.fileSourcePath) || !fsSync.existsSync(here)) continue
+        await updateFileRegistryRecord(reg.db, row.id, { ...row, fileSourcePath: here })
+        this.rehomed++
+        try { await this.#offer(reg, row) } catch (err) { console.error(`[files] ${row.spaceFilename}: found again on this device, not offered until the next start (${err.message})`) }
+      }
+      if (this.rehomed) {
+        console.log(`[files] ${this.cfg.name}: ${this.rehomed} file(s) found again where the data folder is now`)
+        this.emit('files', {})
+      }
+    } catch (err) { console.error('[files] finding the files after the data folder moved:', err.message) }
+    return this.rehomed ?? 0
   }
 
   // Look soon at what is missing: after a new file, when a device connects or says what it holds, at the start.
@@ -2528,6 +2649,7 @@ export class Room extends EventEmitter {
   // Bring down what is not here, a few at a time (file-keep.js says which). Never throws.
   keepFiles () {
     if (this.stopped) return []
+    this.rehomeFiles().then(() => { if (this.rehomed != null && !this.untangled) { this.untangled = true; this.untangleFiles() } })
     this.placeShared()
     this.scanSourcesSoon()
     let wanted = []

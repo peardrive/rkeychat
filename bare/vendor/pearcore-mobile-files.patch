@@ -1,0 +1,263 @@
+diff -ruN a/src/managers/files/components/download.js b/src/managers/files/components/download.js
+--- a/src/managers/files/components/download.js	2026-12-24 15:16:42
++++ b/src/managers/files/components/download.js	2026-12-24 15:53:00
+@@ -5,6 +5,7 @@
+ import {
+     getFileRegistryRecord,
+     getFileTreeRecord,
++    ensureFileTreeRecord,
+     getTemporarySourcePathForSpaceFile,
+     createDownloadRecord,
+     setDownloadAsComplete,
+@@ -116,6 +117,7 @@
+             providerList: this.providerList,
+             topic: this.topic,
+             spaceFilePath: this.spaceFilePath,
++            rootHash: this.rootHash,
+             downloadKey: this.key,
+             overrides: this.overrides || null // set on the task before its tree arrives (PearDrive)
+         });
+@@ -394,7 +396,7 @@
+ 
+         }
+ 
+-        const fileHandler = await openFile(this.tempFilePath);
++        const fileHandler = this.writer?.fileHandler ?? await openFile(this.tempFilePath);
+         if (!this.writer) {
+             this.writer = new SequentialWriter({
+                 db: this.db,
+@@ -418,6 +420,15 @@
+         this.downloadComplete = true;
+ 
+         await setDownloadAsComplete(this.db, this.registryId);
++
++        // this device holds the file now and is listed as holding it: keep the tree, so it can hand the file on
++        try {
++            const registry = await getFileRegistryRecord(this.db, this.registryId);
++            if (registry) await ensureFileTreeRecord(this.db, registry, this.tree);
++        } catch (error) {
++            logger.warn('keeping the tree of a downloaded file failed', { registryId: this.registryId, error });
++        }
++
+         await this.stop();
+ 
+         try {
+diff -ruN a/src/managers/files/components/scheduler.js b/src/managers/files/components/scheduler.js
+--- a/src/managers/files/components/scheduler.js	2026-12-24 15:16:42
++++ b/src/managers/files/components/scheduler.js	2026-12-24 15:48:05
+@@ -16,6 +16,7 @@
+         providerList,
+         topic,
+         spaceFilePath,
++        rootHash,
+         downloadKey,
+         overrides = null,
+     }) {
+@@ -27,6 +28,7 @@
+         this.providerList = providerList;
+         this.topic = topic;
+         this.spaceFilePath = spaceFilePath;
++        this.rootHash = rootHash;
+         this.downloadKey = downloadKey;
+ 
+         /**
+@@ -155,6 +157,7 @@
+         const message = await createSpaceFileContentRequestMessage({
+             topic: this.topic,
+             spaceFilePath: this.spaceFilePath,
++            rootHash: this.rootHash,
+             leafStart: start,
+             leafStop: end,
+             downloadKey: this.downloadKey,
+diff -ruN a/src/protocols/files.protocol.js b/src/protocols/files.protocol.js
+--- a/src/protocols/files.protocol.js	2026-12-24 15:16:42
++++ b/src/protocols/files.protocol.js	2026-12-24 15:48:05
+@@ -4,7 +4,26 @@
+ import { BaseProtocolHandler } from "./base.js";
+ import { parseFilePath } from '../utils/parsers.utils.js';
+ import { publicKeyIsAllowedToBroadcast, publicKeyIsAllowedToRead } from '../utils/policy.utils.js';
+-import { getDownloadRecord, getFileChunk, getFileTreeRecord, openFileFromRegistry, queryFileRegistryRecords } from '../utils/files.utils.js';
++import { ensureFileTreeRecord, getDownloadRecord, getFileChunk, getFileTreeRecord, openFileFromRegistry, queryFileRegistryRecords } from '../utils/files.utils.js';
++import { createChild } from '../logger.js';
++
++const logger = createChild("FilesProtocol");
++
++/**
++ * Which version of a path each asker asked the tree of last. A path can hold several versions (a file shared again
++ * under the same name with other bytes); a content request from an asker that names no version is answered with
++ * this one. Until this was kept, the first version registered was sent whatever was asked: bytes that never fit the
++ * asker's tree, so its download stood still.
++ */
++const versionAsked = new Map();
++const VERSIONS_KEPT = 4096;
++const askerKey = (publicKey, spaceId, spaceFilePath) => `${publicKey}\n${spaceId}\n${spaceFilePath}`;
++function rememberVersion(publicKey, spaceId, spaceFilePath, rootHash) {
++    const key = askerKey(publicKey, spaceId, spaceFilePath);
++    versionAsked.delete(key);
++    versionAsked.set(key, rootHash);
++    if (versionAsked.size > VERSIONS_KEPT) versionAsked.delete(versionAsked.keys().next().value);
++}
+ import { verifyMerkleTree } from '../utils/merkleTree.utils.js';
+ import { getSpace, getSpaceToTopicMap, getTopicToSpaceMap } from '../utils/space.utils.js';
+ import { DEFAULT_CHUNK_SIZE } from '../constants/global.constants.js';
+@@ -211,6 +230,7 @@
+         }
+ 
+         const registry = registryQuery[0];
++        rememberVersion(message.publicKey, spaceId, spaceFilePath, rootHash);
+ 
+         // a registry row survives a source that is offline (unmounted volume, network share);
+         // say so here rather than after the requester has asked for content
+@@ -219,12 +239,24 @@
+             return;
+         }
+ 
+-        const tree = await getFileTreeRecord(this.db, registry.id);
++        let tree = await getFileTreeRecord(this.db, registry.id);
+ 
+         let lastRequestableLeaf = 0;
+ 
+         const downloadRecord = await getDownloadRecord(this.db, registry.id);
+ 
++        // a whole file with no tree kept (downloaded before trees were kept): make it from the file, once.
++        // Never an exception here: that reached the asker as "internal error" and it asked again forever.
++        if (!tree && !downloadRecord) {
++            try { tree = await ensureFileTreeRecord(this.db, registry); }
++            catch (error) { logger.warn('making the tree of a held file failed', { registryId: registry.id, error }); }
++        }
++
++        if (!tree) {
++            await this.messageManager.reject(socket, message, MESSAGES.FILE_NOT_ACCESSIBLE_MESSAGE);
++            return;
++        }
++
+         if (downloadRecord) {
+             lastRequestableLeaf = downloadRecord.lastPushedLeaf + 1; // index + 1 
+         }
+@@ -314,7 +346,7 @@
+             return;
+         }
+ 
+-        const { spaceFilePath, slice, key } = message.payload;
++        const { spaceFilePath, slice, key, rootHash: named } = message.payload;
+ 
+         const parsed = parseFilePath(spaceFilePath);
+         const spacePath = parsed.dir;
+@@ -331,7 +363,15 @@
+             return;
+         }
+ 
+-        const registry = registryRecords[0];
++        // the version asked for: the one the request names, else the one this asker asked the tree of
++        const wanted = named || versionAsked.get(askerKey(message.publicKey, spaceId, spaceFilePath));
++        const registry = wanted ? registryRecords.find((r) => r.rootHash === wanted) : registryRecords[0];
++
++        if (!registry) {
++            await this.messageManager.reject(socket, message, MESSAGES.SPACE_FILE_NOT_FOUND);
++            return;
++        }
++
+         const downloadRecord = await getDownloadRecord(this.db, registry.id);
+         const maxAvailableLeafs = downloadRecord ? downloadRecord.lastPushedLeaf : registry.leafCount - 1;
+ 
+diff -ruN a/src/utils/files.utils.js b/src/utils/files.utils.js
+--- a/src/utils/files.utils.js	2026-12-24 15:16:42
++++ b/src/utils/files.utils.js	2026-12-24 15:17:10
+@@ -754,6 +754,56 @@
+     };
+ }
+ 
++/** One making of a tree per registry at a time: two would write its rows twice. */
++const treesBeingKept = new Map();
++
++/**
++ * The saved tree of a registry record, made and kept if it is missing.
++ *
++ * A file this device downloaded had no tree kept: the download held it in memory, the registry row was written
++ * without one, and the device was listed as holding the file all the same. The first device that asked it for the
++ * file was refused ("tree is required", sent as "internal error"), every time. So a finished download keeps the
++ * tree it verified its chunks against (`known`), and a row found without one gets it from the file itself.
++ * @param {Object} db - Drizzle database instance.
++ * @param {Object} registry - The file registry record (id, fileSourcePath, rootHash).
++ * @param {Object} [known] - A tree already in hand for this file (the one a download was given).
++ * @returns {Promise<Object|null>} The tree, or null when the file on disk is not the file the record names.
++ */
++export async function ensureFileTreeRecord(db, registry, known = null) {
++    const saved = await getFileTreeRecord(db, registry.id);
++    if (saved) return saved;
++
++    const busy = treesBeingKept.get(registry.id);
++    if (busy) return busy;
++
++    const work = (async () => {
++        let tree = known && known.rootHash === registry.rootHash && Array.isArray(known.levels) ? known : null;
++
++        if (!tree) {
++            let stream;
++            try {
++                const size = await getFileSize(registry.fileSourcePath);
++                stream = createFileStream(registry.fileSourcePath);
++                tree = await generateMerkleTree({ stream, size, chunkSize: DEFAULT_CHUNK_SIZE });
++            } finally {
++                if (stream && !stream.destroyed) await stream.destroy();
++            }
++        }
++
++        // the bytes on disk are not the file that was shared: nothing true can be said about it
++        if (!tree || tree.rootHash !== registry.rootHash) return null;
++
++        const again = await getFileTreeRecord(db, registry.id);
++        if (again) return again;
++
++        await createFileIndexRecord(db, registry.id, tree);
++        return await getFileTreeRecord(db, registry.id);
++    })().finally(() => treesBeingKept.delete(registry.id));
++
++    treesBeingKept.set(registry.id, work);
++    return work;
++}
++
+ /**
+  * Creates a partial download record in database.
+  * @param {Object} db - Drizzle database instance.
+diff -ruN a/src/utils/protocol.utils.js b/src/utils/protocol.utils.js
+--- a/src/utils/protocol.utils.js	2026-12-24 15:16:42
++++ b/src/utils/protocol.utils.js	2026-12-24 15:48:05
+@@ -846,6 +846,7 @@
+  * @param {number} params.leafStart - First leaf of the Merkle tree in the sequence.
+  * @param {number} params.leafStop - Last leaf of the Merkle tree in the sequence.
+  * @param {string} params.downloadKey - Request download key for stream routing.
++ * @param {string} [params.rootHash] - Root hash of the version wanted: a path can hold several.
+  * @param {Uint8Array} params.secretKey - Sender's Ed25519 secret key
+  * @param {Uint8Array} params.publicKey - Sender's Ed25519 public key
+  * @param {string} params.nonce - Optional pre-generated nonce (hex)
+@@ -855,6 +856,7 @@
+ export async function createSpaceFileContentRequestMessage({
+     topic,
+     spaceFilePath,
++    rootHash,
+     leafStart,
+     leafStop,
+     downloadKey,
+@@ -872,6 +874,8 @@
+     if (!publicKey) throw new Error('publicKey is required');
+ 
+     const payload = { spaceFilePath, slice: [leafStart, leafStop], key: downloadKey };
++    // which version of the path: a provider that holds two answers with the one named (older ones ignore it)
++    if (rootHash) payload.rootHash = rootHash;
+ 
+     return await createBaseMessage({
+         type: EVENTS.SpaceFileContentRequest,
+@@ -890,10 +894,11 @@
+  * @returns {{ isValid: Boolean, reason: string }}
+  */
+ export function validateSpaceFileContentRequestPayload(message) {
+-    const { spaceFilePath, slice, key } = message.payload;
++    const { spaceFilePath, slice, key, rootHash } = message.payload;
+ 
+     const rules = [
+         ['spaceFilePath should be a string', () => isString(spaceFilePath)],
++        ['rootHash should be a string', () => rootHash === undefined || isString(rootHash)],
+         ['slice should be an array', () => Array.isArray(slice)],
+         ['start should be an integer', () => Number.isInteger(slice[0])],
+         ['stop should be an integer', () => Number.isInteger(slice[1])],
