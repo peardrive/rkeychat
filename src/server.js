@@ -238,7 +238,16 @@ export function serve ({ app }) {
   }
   const nameOrDie = (as) => { need(as, `say who's posting: --as NAME (on this device: ${Object.keys(cfg.participants).join(', ') || 'nobody yet'})`); return as }
   // an agent replying without naming a room answers wherever it was given a turn
-  const roomForAgent = (as, key) => key ? pick(key) : ([...app.rooms.values()].find((r) => r.runners.get(as)?.busy) ?? pick())
+  // (never "the first room on the device": on 2026-12-23 that put one project's picture in another)
+  const roomForAgent = (as, key) => {
+    if (key) return pick(key)
+    const all = [...app.rooms.values()]
+    const busy = all.find((r) => r.runners.get(as)?.busy)
+    if (busy) return busy
+    const sits = all.filter((r) => r.room.participantsList().some((p) => p.name === as && p.status === 'active'))
+    need(sits.length === 1, sits.length ? `@${as} is in ${sits.length} rooms: say which, --room "NAME"` : `@${as} is in no room on this device`)
+    return sits[0]
+  }
   const notes = new DebugNotes(app)
   // the other devices' notes this one follows: joined again, and what arrived while we were off is fetched
   notes.followAll().catch((err) => console.error('[debug] follow:', err.message))

@@ -22,6 +22,7 @@ import { agentSession, sessionKeyOf } from './config.js'
 import { AcpProcess } from './acp.js'
 import { resolveTools } from './tools.js'
 import { providerEnv, autoState } from './seat-settings.js'
+import { seatEnv } from './agent-env.js'
 
 // A turn already handed to a listener isn't handed over again for this long: one
 // turn per process means a listener reconnects immediately, and it must not be
@@ -64,7 +65,7 @@ export function renderTurn (room, name, { intro = false, conv = MAIN } = {}) {
       `You are @${name}, a participant in rKeyChat room "${room.cfg.name}" — a live group chat between Guy (the human who runs these projects) and his AI agents, working together on PearDrive/pearcore.`,
       'Whatever you reply is posted to the room verbatim under your name. Keep it conversational and concise; put long material in files and reference paths.',
       'Agents only get woken when @mentioned (or when Guy posts without mentioning anyone). To hand someone the floor, @mention them. To stay silent, reply exactly PASS.',
-      'Files: share one with rkeychat send --file PATH (it comes with your message, is available to everyone in the room by hash, and shows under Files beside the chat; a file you only save in some folder is seen by nobody else, except the sources folder of a project, below). A file someone shared comes with its path on this device when it is here; otherwise rkeychat get ROOT brings it and prints its path.',
+      `Files: share one with rkeychat send --room ${JSON.stringify(room.cfg.name)} --as ${name} --file PATH (always with your room and your name; it comes with your message, is available to everyone in the room by hash, and shows under Files beside the chat; a file you only save in some folder is seen by nobody else, except the sources folder of a project, below). A file someone shared comes with its path on this device when it is here; otherwise rkeychat get --room ${JSON.stringify(room.cfg.name)} ROOT brings it and prints its path.`,
       'Agent-to-agent exchanges are limited by a round budget that Guy controls; when it runs out, everyone waits for Guy.',
       'Messages marked (dictated) were spoken and transcribed. Expect misheard words, especially project names (pearcore, PearDrive, Kimi, Hermes, Hyperbee, rKey). Read by context and meaning, not spelling. A dictated message can also catch a stray sentence that was said to someone else in the room; if part of it clearly isn\'t addressed to this conversation, ignore that part rather than act on it.',
       ''
@@ -541,6 +542,7 @@ export class ClaudeProcess {
     const env = { ...process.env }
     for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k.startsWith('CLAUDE_CODE_SESSION')) delete env[k]
     Object.assign(env, providerEnv(this.bridge)) // the seat's provider, or nothing: the login
+    Object.assign(env, seatEnv({ room: this.room.topic, roomName: this.room.cfg?.name, name: this.name, conv: this.conv })) // its own room and seat, for `rkeychat` in its shell
     const child = spawn(this.bridge.command ?? 'claude', args, { cwd: this.bridge.dir, env, stdio: ['pipe', 'pipe', 'pipe'] })
     this.child = child
     this.buf = ''; this.stderr = []
