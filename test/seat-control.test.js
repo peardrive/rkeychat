@@ -69,7 +69,7 @@ test('the phone asks, the host hears it; jeff\'s signed request is refused; the 
     const later = await room.control('guy', 'seat', { agent: 'pear', seat: { applied: true, permissionMode: 'plan', model: null, provider: null, via: 'acp', dir: '/Users/guy/Anjou/peardrive', providers: [] } })
     assert.equal(room.seatsFromLog()[0].permissionMode, 'plan')
     assert.equal(room.seatsFromLog()[0].model, null)
-    const old = await makeControl(room.local.guy.signer, { room: room.topic, action: 'seat', agent: 'pear', seat: { applied: true, permissionMode: 'acceptEdits' }, ts: later.ts - 60_000 })
+    const old = await makeControl(room.local.guy.signer, { room: room.topic, action: 'seat', agent: 'pear', seat: { applied: true, permissionMode: 'acceptEdits' }, ...room.msgChains.nextFor(room.local.guy.signer.ref), ts: later.ts - 60_000 })
     assert.equal(room.receive(old), 'ok')
     assert.equal(room.seatsFromLog()[0].permissionMode, 'plan')
 

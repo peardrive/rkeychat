@@ -2272,6 +2272,7 @@ es.addEventListener('login-progress', (e) => { const p = JSON.parse(e.data); if 
 // this device just let another one in
 es.addEventListener('login', (e) => { const p = JSON.parse(e.data); toast(`${p.device || 'A new device'} logged in to ${p.rooms} room${p.rooms === 1 ? '' : 's'}`); if (page === 'profile') renderPanel() })
 es.addEventListener('fork', () => toast('The key chain forked: a writer key signed two different histories. Check your keys.', 'bad'))
+es.addEventListener('msg-fork', (e) => { const f = JSON.parse(e.data); toast(f.message || 'A device history split and that key was signed out locally.', 'bad') })
 // a file arriving (ours or another window's request): fill the ring, then offer Open
 es.addEventListener('file-progress', (e) => { const { topic, hash, percent, done } = JSON.parse(e.data); if (topic !== cur()?.topic) return; if (done) { haveFile.add(hash); fileProgress.delete(hash) } else if (fileProgress.has(hash) || !haveFile.has(hash)) fileProgress.set(hash, percent); paintRing(hash) })
 es.onerror = () => setConn('tone-bad', 'daemon unreachable, retrying')
@@ -2558,7 +2559,8 @@ function quoteHTML (r, prev) {
   const id = (r.re ?? [])[0]
   if (!id || prev?.id === id) return '' // answering the message right above needs no quote
   // the quoted message may be outside the window: the daemon sends its preview along with the reply (r.q)
-  const q = summary(id) ?? (r.q?.id === id ? r.q : null); if (!q) return ''
+  const q = summary(id) ?? (r.q?.id === id ? r.q : null)
+  if (!q || q.unavailable) return '<span class="quote is-unavailable"><span>unavailable</span></span>'
   return `<a class="quote" data-jump="${esc(q.id)}" title="Go to that message"><b>${esc(q.name)}</b><span>${esc(q.text)}</span></a>`
 }
 function setReplyTo (id) {
