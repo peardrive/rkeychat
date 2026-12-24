@@ -31,6 +31,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AddFanIcon, AddStack, Icon, ResizeHandle, type standardAddItems } from '../kit';
 import { GLASS_EASE, GLASS_GEL } from './glass';
 import { setTyping } from '../proposals/TypingField';
+import { caretShift } from './writerCaret';
 
 type AddItem = ReturnType<typeof standardAddItems>[number];
 
@@ -247,6 +248,24 @@ export function WriterField(p: WriterFieldProps) {
     readEdge();
   });
 
+  // The line being written stays in sight: wholly over the buttons and the fade, the words moving up a line as one is
+  // added or wraps (Guy, 2026-12-24). A browser brings the cursor only to the edge of the box, which is behind the
+  // buttons. Never from a scroll: what the person scrolls away stays where they put it, until they write again.
+  const keepCaret = () => {
+    const el = ta.current;
+    if (!el || listening || document.activeElement !== el || el.selectionStart !== el.selectionEnd) return;
+    const by = caretShift({ y: spot(el, el.selectionEnd).y, line: LINE, height: el.clientHeight, top: padTop, bottom: padBottom });
+    if (by) el.scrollTop += by;
+  };
+  const keepCaretRef = useRef(keepCaret);
+  keepCaretRef.current = keepCaret;
+  useLayoutEffect(() => {
+    keepCaret();
+    // some browsers bring the cursor to the edge after this, or a frame later
+    const f = requestAnimationFrame(() => keepCaretRef.current());
+    return () => cancelAnimationFrame(f);
+  }, [text, h, padBottom]);
+
   // A drag that starts on the field moves the words, never the page behind (Guy: "if I'm scrolling or moving in this
   // text field, it should just be moving the text, whether the cursor's active or whatever"). Where the words cannot go
   // any further, the drag is stopped instead of handed on to the page.
@@ -387,6 +406,10 @@ export function WriterField(p: WriterFieldProps) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onScroll={readEdge}
+          onSelect={keepCaret}
+          onTransitionEnd={(e) => {
+            if (e.propertyName === 'height') keepCaret();
+          }}
           placeholder={listening ? '' : placeholder}
           aria-label={placeholder}
           disabled={disabled}
