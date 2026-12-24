@@ -7,6 +7,36 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The line being written stays in sight** (Guy, 2026-12-24: "while I'm typing in the text box, it doesn't keep the
+  active text above the face zone or even in the proper visual space. While I type it slowly goes off screen until I
+  can't see it and it's behind the bottom bar of the text field options. What I want is for the input text to shift
+  up when i add or wrap around to a new line so that the line in actively typing on is always sitting at the bottom
+  of the text box area completely visible. Only when I explicitly scroll should it go behind the bottom bar and the
+  fade transition area"). Built the same day on the dev page, c2d5d62: after every letter, new line, wrap and move of
+  the caret the field brings the caret's line over the fade and the buttons (`caretShift` in
+  `pending-pearkit/writerCaret.ts`, called from `WriterField`); a scroll by hand is never answered, the next letter
+  brings the line back. Proven at phone size in Chromium: no moment with the line under the bar in thirty lines and
+  in a long wrapped paragraph, against 177 such moments (up to 82 px under) before. Not proven: the iPhone's own web
+  view, and the computer's width. In no build yet.
+- **A new agent starts in Auto and says so once** (Guy, 2026-12-24: "Starts in Auto mode. With one little indicator
+  (please no verbosity here, simple and short is best) when the agent spawns with its announcement and mode
+  (auto/edit/etc)"). Built the same day, 9ec8dfb: an agent the device starts for a project, or adds when asked, is
+  in Auto; its device writes one line in the conversation, small and grey: "@name joined · Auto" (the mode's name on
+  the pill: Ask, Edits, Plan, Auto). Once per agent per project: none at a restart, none for an agent that comes
+  back. Proven on practice devices (`node scripts/proof-project-agent.mjs`, part 6: one line each on the computer
+  and on the phone, still one after two more starts, none in a project that got no agent). The agents that exist keep
+  their mode (on the MacBook 22 are in Edits): the pill under each name changes it. In no build yet.
+- **An agent's `rkeychat` speaks in its own room, under its own name, or refuses** (reported by the agent of
+  "Pearkit & Design Standards", pasted by Guy 2026-12-24: on 2026-12-23 at 15:43 its `rkeychat send --file PATH TEXT`,
+  typed as its instructions said, went to the first room on the device, rKeyChat Lab, under Guy's name, and woke the
+  agent there. "Wanted: run by an agent, the command goes to that agent's room and seat, or refuses"). Built
+  2026-12-24, a27a880: the device starts an agent with its room, name and conversation in its environment and
+  `send`, `react`, `files`, `get` take them when nothing is typed; in any other agent's shell they refuse until
+  the room and the seat are typed; the daemon no longer picks the first room for an agent that names none; the
+  agent's instructions name both (`docs/project-agents.md`, "Its own rkeychat"). A person at a terminal is asked
+  nothing more. Proven by `test/agent-env.test.js` and on practice devices (the same proof, part 7). Not checked:
+  that Hermes hands the environment on to its shell (the instructions and the daemon's rule hold then). Reaches the
+  agents on his Mac with the next ship; an agent already running keeps its old instructions until it starts again.
 - **The viewer: zoom, turning, the full player, and web pages** (Guy, in the Lab, 2026-12-23: "the file and picture
   viewer in rKeyChat is rough. I can't pinch to zoom or change orientation or anything. I want the full player for
   video and stuff that we have in PearKit with the new fresh settings buttons ... full controls for image viewing and
@@ -26,6 +56,19 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   3. PearKit moved to `develop` (the newer options box; with #67 the staged calm pieces can go).
   4. Turning: the viewer given `settings`, kept per device; the phone app's window allowed to turn while a film or
      picture is open. Only a phone build proves it.
+  2026-12-24 (Guy, on phone 0.3.24: "the HTML file doesn't load anything but a blank white page. And I still can't
+  make images full screen or zoom in on them either"):
+  - The blank page: the phone app's web view asks its list of allowed addresses before it lets any frame load, and
+    the list held only the daemon's address; the page is drawn in a frame whose address is `about:srcdoc`, so it was
+    stopped and stayed white. Fixed in the phone's source the same day (`rkeychat--mobile` 35acef6: the list also
+    holds `about:srcdoc`), with a lesson and its check (`a-shared-web-page-was-blank-white-in-the-phone-app`). Not
+    seen on a phone: it needs a phone build, on his word.
+  - Zoom is piece 2 and is not in rKeyChat yet: it is PearKit's pull request 68 (pinch, double tap, drag, the wheel,
+    a row with minus, Fit, plus and a quarter turn; it also takes the `DocumentViewer`), open, its checks green,
+    never tried on a real phone. PearKit 67 (the calm conversation) was merged on 2026-12-21. The way to his phone:
+    his word to merge 68, rKeyChat moved to that `develop` commit (piece 3), then a ship and a phone build. What he
+    means by "full screen" beyond the viewer that opens today is his to say (the picture edge to edge with the
+    buttons gone, or the screen turned: piece 4).
 - **The line of an agent at work, as the last line of the conversation** (Guy, 2026-12-23: "virtually identical to
   how it looks in grokbot ... just the last line in the chat, with no background ... breathing bright and dark as it
   waves down the length of the text ... 'bot is searching' ... 'bot is programming' or 'building'"). Built the same
@@ -101,9 +144,22 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     error, no failed handler, in 103,000 lines), and it has no line at all for a connection made or lost.
     **Not known:** what ends the backend: the iPhone taking the memory of an app that is not on screen, or the app
     swiped away by hand. The iPhone's own reports for the app (memory, crash) would say; not read yet.
-  What is wanted, in pieces that could ship one at a time (none started; each waits for Guy):
+  - **2026-12-24: three items written on the Mac at 22:53 that he saw at 06:33** (the agent of "Pearkit & Design
+    Standards": a picture, a web page and its answer of 2026-12-23 22:53-22:54 were in the Mac's log, and Guy wrote
+    at 06:34 "I never got a message about the new design"; Guy: "the messages did actually come in finally, but I'm
+    not sure why or when because I was definitely interacting and doing things for a while before anything
+    registered"). Read in the Mac's log, nothing changed: in that project the Mac held no connection with anyone from
+    22:53:38 until about 06:32, 7 h 38 min, searching again about every two minutes the whole night and finding
+    nobody. The link came at about 06:32-06:33, the minute of his first message there. So the three items waited on
+    the Mac for the phone. It fits what is above (only the Mac can call the phone, a silent project is searched at
+    most every two minutes, the phone's backend starts from nothing): the phone, opened, shows what it holds and
+    cannot fetch until the Mac finds it. **Not known:** the second at which the phone took the three, how long he was
+    in the app before it (the phone's own log would say; not read), and why his first message of 06:33 is in the
+    Mac's log twice. Pieces 3 and 4 below are the fix; neither is started.
+  What is wanted, in pieces that could ship one at a time (none started but piece 1; each waits for Guy):
   1. A new agent does not stop on its first step. His to answer, asked on 2026-12-21 and now shown to matter (the
      entry below, question 2): a new agent starts in Auto, on his own computers at least, or stays in Edits.
+     Answered and built 2026-12-24 ("Starts in Auto mode", 9ec8dfb; the entry at the top of Next). In no build yet.
   2. A waiting ask is told: a mark on the project in the list, a notification on the Mac and on the phone, and how
      long it has waited. His to answer: how loud.
   3. The Mac keeps the account's own devices as peers it calls again by itself, quickly, instead of waiting to find
@@ -128,7 +184,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      "Settings in <project>" › Rules › Wakes, saved with a button. In the same pill, a second pill beside it, or
      left where it is?
   2. A new agent starts in "Edits" (changes files in its folder, asks before every command), which is why it "is
-     constantly asking". Should a new agent start in Auto, on the owner's own computers at least?
+     constantly asking". Should a new agent start in Auto, on the owner's own computers at least? Answered
+     2026-12-24: "Starts in Auto mode", with one short line when it arrives (built, 9ec8dfb).
   3. Which agents have the pill. Corrected 2026-12-21 after Guy asked ("the auto/edit/etc settings have been
      universal across Hermes and PPQ and everything else. Any particular reason why you are saying it only works for
      Claude?"): he is right. Every agent rKeyChat runs itself in a folder has the mode and the pill, whatever engine
