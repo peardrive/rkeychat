@@ -11,6 +11,9 @@
  *  - A change in the project (an agent paused, resumed, brought in, dismissed; the project renamed; the account moved):
  *    one small grey line, where it happened. The budget and the settings of a seat: no line ("Generic agent actions
  *    don't need a visible record").
+ *  - An agent that arrives: the same small line, its name and its mode, "@claude joined · Auto" (Guy, 2026-12-24:
+ *    "one little indicator (please no verbosity here, simple and short is best) when the agent spawns with its
+ *    announcement and mode"). Its host writes it once (`seat.arrived`).
  *  - A permission that still waits: a card in the conversation (Guy, 2026-12-21: "Permission request as a card").
  */
 import { askStatus } from 'pearkit';
@@ -37,8 +40,18 @@ const NOISE = /^(woken by |got a turn\b|answered$|interrupted$)/i;
 /** The changes in a project that get a line. `admit` and `dismiss` are drawn for the proposal; the daemon writes none yet. */
 const ROOM_CHANGES = new Set(['pause', 'resume', 'rename', 'charter', 'takeover', 'admit', 'dismiss']);
 
+/** The modes by the names on the agent's pill. */
+const MODE_WORDS: Record<string, string> = { default: 'Ask', acceptEdits: 'Edits', plan: 'Plan', auto: 'Auto' };
+
+/** An agent's arrival in the project: the one seat record that is drawn. */
+export const isArrival = (rec: Rec): boolean => rec.kind === 'control' && rec.action === 'seat' && !!rec.seat?.arrived && !!rec.agent;
+
 /** The line for a change in the project, or null for a record that gets none. */
 export function roomChange(rec: Rec, me?: string | null): string | null {
+  if (isArrival(rec)) {
+    const mode = MODE_WORDS[rec.seat?.permissionMode ?? ''];
+    return mode ? `@${rec.agent} joined · ${mode}` : `@${rec.agent} joined`;
+  }
   if (rec.kind !== 'control' || !ROOM_CHANGES.has(rec.action ?? '')) return null;
   const who = me && rec.name === me ? 'You' : rec.name;
   const agent = rec.agent ? `@${rec.agent}` : 'the agents';

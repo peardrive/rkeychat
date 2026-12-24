@@ -281,7 +281,7 @@ switch (cmd) {
     // conversation per room, owned and resumed by the daemon.
     const sub = pos[0] ?? 'list'
     if (sub === 'init' || sub === 'add') {
-      const name = pos[1] ?? die('usage: rkeychat agent init NAME [--dir DIR] [--acp] [--engine claude|hermes] [--profile P] [--permission acceptEdits|plan|default] [--tools Read,Edit,Bash] [--model M]')
+      const name = pos[1] ?? die('usage: rkeychat agent init NAME [--dir DIR] [--acp] [--engine claude|hermes] [--profile P] [--permission auto|acceptEdits|plan|default] [--tools Read,Edit,Bash] [--model M]   (a new agent starts in auto)')
       const dir = resolve(opt.dir ?? process.cwd())
       if (!(await running())) die('the daemon isn\'t running. Start it: rkeychat start --background')
       const r = await api('POST', '/api/agents', { name, dir, permissionMode: opt.permission, tools: opt.tools, model: opt.model, via: opt.acp ? 'acp' : undefined, engine: opt.engine, profile: opt.profile })

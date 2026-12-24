@@ -129,3 +129,25 @@ test('a run of seat settings does not hide the messages behind it: a history pag
     done()
   }
 })
+
+// Guy, 2026-12-24: "one little indicator ... when the agent spawns with its announcement and mode". The host's first
+// word on a seat in a room carries `arrived`; that one is a line of the conversation, and it still describes the seat.
+test('an agent\'s arrival is the one seat record a page shows, and the seat is read from it', async () => {
+  const { room, phone, done } = await ownedRoom()
+  try {
+    const t0 = Date.now() - 100_000
+    assert.equal(room.receive(await makeMessage(phone, { room: room.topic, text: 'the history', ts: t0 })), 'ok')
+    const came = await room.control('guy', 'seat', { agent: 'pear', seat: { applied: true, arrived: true, permissionMode: 'auto', auto: { since: 1000, minutes: null, turns: null, used: 0, back: 'acceptEdits' }, via: 'acp', dir: '/x', providers: [], stray: 'x' } })
+    assert.equal(came.seat.arrived, true)
+    assert.equal(came.seat.stray, undefined, 'only the known fields travel')
+    // a settings echo after it: no line, and no `arrived` unless it was said
+    const echo = await room.control('guy', 'seat', { agent: 'pear', seat: { applied: true, arrived: false, permissionMode: 'plan', via: 'acp', dir: '/x', providers: [] } })
+    assert.equal(echo.seat.arrived, undefined)
+    const page = room.page({ limit: 50 })
+    assert.deepEqual(page.log.map((r) => r.id), [page.log[0].id, came.id], 'the message and the arrival, nothing else')
+    assert.equal(page.log[0].text, 'the history')
+    assert.deepEqual([page.log[1].agent, page.log[1].seat.permissionMode, page.log[1].seat.arrived], ['pear', 'auto', true])
+    assert.equal(room.seatsFromLog()[0].permissionMode, 'plan', 'the newest word still describes the seat')
+  } finally { done() }
+})
+

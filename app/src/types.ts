@@ -384,7 +384,7 @@ export type Seat = {
 };
 
 /** A `seat` control's payload: what one of the owner's devices asks for, or (`applied`) how the host says it runs. */
-export type SeatChange = Partial<Pick<Seat, 'permissionMode' | 'auto' | 'model' | 'provider' | 'askMinutes' | 'via' | 'dir' | 'providers'>> & { applied?: boolean };
+export type SeatChange = Partial<Pick<Seat, 'permissionMode' | 'auto' | 'model' | 'provider' | 'askMinutes' | 'via' | 'dir' | 'providers'>> & { applied?: boolean; /** The host's first word on an agent in this project: the conversation's one small line, "@name joined · Auto". */ arrived?: boolean };
 
 /** `GET /api/providers`: where a seat's model is bought when not from the login. The token is never sent. */
 export type Provider = { name: string; baseUrl: string | null; hasToken: boolean; /** The preset it matches (ppq, openrouter, llamacpp) or null for one of the person's own. */ preset?: string | null; label?: string; /** A seat can run on it now: a key is held, or the preset needs none. */ ready?: boolean };

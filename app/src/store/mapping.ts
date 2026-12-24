@@ -4,7 +4,7 @@
 import type { AskAnswer, AskChoice, ChatMessage } from '../kit';
 import { askStatus, type FoldedAsk } from 'pearkit';
 import type { Attachment, Reactions, Rec } from '../types';
-import { autoWords, runLine } from './seatSettings';
+import { autoWords, permissionModeOf, runLine } from './seatSettings';
 
 /** Where the daemon serves an attachment: a shared file by its hash (fetched from the room on demand), a voice memo as a blob. */
 export function attachmentUrl(a: Attachment, topic: string | null | undefined): string {
@@ -55,6 +55,7 @@ export function controlLine(rec: Rec): string {
   // the account moved to a new key (docs/moving-the-account-key.md): the line everyone in the project reads
   if (rec.action === 'takeover') return `The account of ${rec.name} moved to a new key`;
   // a seat's settings: the request from one of the owner's devices, then the host's word on how the bot now runs
+  if (rec.action === 'seat' && rec.seat?.arrived) return `@${rec.agent} joined · ${permissionModeOf(rec.seat.permissionMode).label}`;
   if (rec.action === 'seat') return rec.seat?.applied ? `@${rec.agent} now runs: ${runLine(rec.seat)}` : `${rec.name} changed @${rec.agent}'s settings`;
   // the room's cap on Auto
   if (rec.action === 'auto') { const w = autoWords(rec.auto); return w ? `${rec.name} capped Auto in this project at ${w}` : `${rec.name} lifted the Auto cap`; }
@@ -106,6 +107,8 @@ export function mergeThread(messages: Rec[], activity: Rec[]): Rec[] {
  * (the ask's card says who answered and how). Both still arrive and are kept; `pairAsks` reads the answers.
  */
 export function inThread(rec: Rec): boolean {
+  // the one seat record that is a line: an agent's arrival, with its mode (calm.ts, roomChange)
+  if (rec.kind === 'control' && rec.action === 'seat' && rec.seat?.arrived) return true;
   return rec.kind !== 'control' || (rec.action !== 'seat' && rec.action !== 'answer');
 }
 

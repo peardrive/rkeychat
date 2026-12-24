@@ -109,6 +109,8 @@ function cleanSeat (seat) {
   for (const k of SEAT_STR) if (seat[k] !== undefined) out[k] = seat[k] === null ? null : String(seat[k]).slice(0, 200)
   if (seat.askMinutes !== undefined) out.askMinutes = seat.askMinutes === null ? null : Number(seat.askMinutes)
   if (seat.applied) out.applied = true
+  // the host's first word on a seat in this room: the conversation draws it as "@name joined · Auto"
+  if (seat.arrived) out.arrived = true
   if (Array.isArray(seat.providers)) out.providers = seat.providers.slice(0, 16).map((p) => ({ name: String(p?.name ?? '').slice(0, 24), hasToken: !!p?.hasToken }))
   if (seat.auto !== undefined) out.auto = seat.auto === null ? null : cleanAuto(seat.auto, { grant: true })
   return out

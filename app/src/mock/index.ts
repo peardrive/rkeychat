@@ -173,6 +173,8 @@ const peardrive = room({
   ],
   log: [
     msg(ME, 'Project is up. @rkeychat you are on PearDrive now.', min(4990), 'main'),
+    // its agent arriving, as the one small line: "@rkeychat joined · Edits"
+    { id: 'arrived000000000001', kind: 'control', action: 'seat', ts: min(4989), name: ME, device: DEVICE, human: true, text: '', conv: 'main', agent: 'rkeychat', seat: { applied: true, arrived: true, permissionMode: 'acceptEdits', via: 'acp', dir: '/Users/guy/Anjou/peardrive' } },
     msg('rkeychat', 'Reading the folder. 212 files, the shell is in `src/renderer`, tests under `test/`. Ready.', min(4988), 'main'),
     // the seat asking for a permission its tool list does not settle: open, nine minutes left
     { id: 'ask0000000000000001', kind: 'ask', ts: min(1), name: 'rkeychat', human: false, text: '', conv: 'main', tool: 'Bash', what: 'npm run release -- --tag 0.4.0', input: 'npm run release -- --tag 0.4.0 && git push origin v0.4.0', rule: 'Bash(npm:*)', ruleLabel: 'run npm commands', options: [{ id: 'o1', kind: 'allow_once' }, { id: 'o2', kind: 'allow_always' }, { id: 'o3', kind: 'reject_once' }], expires: Date.now() + 9 * 60_000 },
@@ -408,6 +410,18 @@ const askRec = (name: string, tool: string, what: string, input: string, ts: num
 const answerRec = (ask: Rec, choice: string, ts: number): Rec => ({ id: id(), kind: 'control', action: 'answer', ts, name: ME, device: DEVICE, human: true, text: '', conv: ask.conv ?? 'main', ask: ask.id, choice });
 const changeRec = (action: string, by: string, ts: number, agent?: string): Rec => ({ id: id(), kind: 'control', action, ts, name: by, human: true, text: '', conv: 'main', ...(agent ? { agent } : {}) });
 const calmSeat = (name: string, dir: string): Seat => ({ name, bridge: 'claude', via: 'acp', dir });
+/**
+ * An agent arrives (Guy, 2026-12-24: "Starts in Auto mode. With one little indicator ... when the agent spawns with
+ * its announcement and mode"): a new one starts in Auto, and its host says once how it runs, the `seat` control with
+ * `arrived` that the conversation draws as "@name joined · Auto" (src/daemon.js, #arrives).
+ */
+const newSeat = (name: string, dir: string | null, via: Seat['via'] = 'acp'): Seat => ({ name, bridge: 'claude', via, dir, permissionMode: 'auto', auto: { since: Date.now(), minutes: null, turns: null, used: 0, back: 'acceptEdits' } });
+const arrivedRec = (seat: Seat, ts: number): Rec => ({ id: id(), kind: 'control', action: 'seat', ts, name: ME, device: DEVICE, human: true, text: '', conv: 'main', agent: seat.name, seat: { applied: true, arrived: true, permissionMode: seat.permissionMode ?? 'acceptEdits', auto: seat.auto ?? null, via: seat.via, dir: seat.dir } });
+function arrive(r: MockRoom, seat: Seat) {
+  const rec = arrivedRec(seat, Date.now());
+  r.log.push(rec);
+  setTimeout(() => emit('record', { topic: r.topic, rec }), 60);
+}
 const calmRooms = CALM_PROPOSAL
   ? (() => {
       const podAsk = askRec('claude', 'Bash', 'pod install', 'cd ios && pod install --repo-update', sec(42, 14), 'main');
@@ -1247,7 +1261,7 @@ export const mockApi: Api = {
         folder: dir,
         org: org ?? null,
         home: { device: where.ref, name: where.name },
-        seats: [{ name: 'rkeychat', bridge: 'claude', via: via ?? 'acp', dir }],
+        seats: [newSeat('rkeychat', dir, via ?? 'acp')],
         charter: prompt ?? '',
         convs: [{ conv: 'main', title: 'General', created: Date.now() }],
         log: [],
@@ -1264,9 +1278,10 @@ export const mockApi: Api = {
       if (dev.online) {
         setTimeout(() => {
           const seat = slug(name || base).slice(0, 32).replace(/-+$/, '') || 'agent';
-          r.seats = [{ name: seat, bridge: 'claude', via: 'acp', dir: null }];
+          r.seats = [newSeat(seat, null)];
           r.participants = [...r.participants.filter((x) => x.name !== seat), { name: seat, role: 'agent', online: true, local: false }];
           r.silence = null;
+          arrive(r, r.seats[0]!);
           emit('rooms', [...rooms.values()].map(summary));
           emit('room', snapshot(r));
         }, 3000);
@@ -1281,6 +1296,7 @@ export const mockApi: Api = {
     const dir = folder ? (into ? `${folder.replace(/\/+$/, '')}/${slug(name ?? '')}` : folder) : `${baseDir}/${slug(name || base)}`;
     if ([...rooms.values()].some((x) => x.folder === dir)) throw Object.assign(new Error(`${dir} is already a project`), { status: 400 });
     const r = make(dev, dir);
+    r.log.push(arrivedRec(r.seats[0]!, Date.now()));
     rooms.set(r.topic, r);
     setTimeout(() => emit('rooms', [...rooms.values()].map(summary)), 50);
     return { room: summary(r), seat: 'rkeychat' };
@@ -1604,7 +1620,9 @@ export const mockApi: Api = {
     for (const topic of projects) {
       const r = rooms.get(topic);
       if (!r || r.seats.some((x) => x.name === name)) continue;
-      r.seats = [...r.seats, { name, bridge: 'claude', via: 'acp', dir: r.folder }];
+      const seat = newSeat(name, r.folder);
+      r.seats = [...r.seats, seat];
+      arrive(r, seat);
       r.participants = [...r.participants.filter((x) => x.name !== name), { name, role: 'agent', online: true, local: true }];
       r.charter = { ...r.charter, order: [...r.charter.order.filter((n) => n !== name), name], agents: { ...r.charter.agents, [name]: { wake: 'order' } } };
       r.silence = null;

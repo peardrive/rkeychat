@@ -22,9 +22,12 @@ daemon restart. For rooms owned by another device: the owner makes an invitation
 (`rkeychat invite --room ROOM`), this device uses it (`rkeychat room join LINK`), and the owner approves, like any
 new key.
 
-Options: `--permission acceptEdits|plan|default` (default `acceptEdits`: it may edit inside its folder,
-anything else asks, and headless "asks" means no; never bypass), `--tools lab|none|RULE,RULE…` (below),
-`--model M`.
+Options: `--permission auto|acceptEdits|plan|default` (a new agent starts in `auto`, Guy, 2026-12-24: it works
+without asking, its deny rules still refuse, a project's cap on Auto still holds; `acceptEdits`: it may edit inside
+its folder, anything else asks; never bypass), `--tools lab|none|RULE,RULE…` (below), `--model M`.
+
+Where an agent arrives, its host says so once: a `seat` control with `arrived: true`, which the conversation draws
+as one small line, "@name joined · Auto" (the mode by the name on its pill). No other word on a seat is a line.
 
 ### What it may do without asking
 
@@ -194,7 +197,7 @@ the project's seat list, and from the "is thinking" line.
 
 | Setting | Values | Where it bites |
 | --- | --- | --- |
-| permission mode | `default` (Ask), `acceptEdits` (Edits, the default), `plan`, `auto` — never `bypassPermissions`, refused by name and alias | ACP: `session/set_mode` on the open session, at once; cli: the process is retired and the next turn starts with `--permission-mode` (the cli calls Ask `manual`) |
+| permission mode | `default` (Ask), `acceptEdits` (Edits; what an agent with no mode kept runs in), `plan`, `auto` (what a new agent starts in) — never `bypassPermissions`, refused by name and alias | ACP: `session/set_mode` on the open session, at once; cli: the process is retired and the next turn starts with `--permission-mode` (the cli calls Ask `manual`) |
 | Auto's grant | `{ minutes, turns }`, each 1 up or empty for no limit; the room may cap both | counted by the host per turn and checked at every ask; when it runs out the seat goes back to the mode it had, and the room is told |
 | model | `null` (the login's own) or an id; the profile offers Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5 and takes any id | ACP: `session/set_config_option` "model" at once, and `ANTHROPIC_MODEL` for the next process; cli: `--model` |
 | provider | `null` (this computer's Claude login) or a provider on the host | the process environment: `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`; a change retires the process |

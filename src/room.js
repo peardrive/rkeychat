@@ -628,8 +628,9 @@ export class Room extends EventEmitter {
   page ({ before, after, around, limit, conv } = {}, skip = FEED_SKIP) {
     const all = conv ? this.store.inConv(conv) : this.store.ordered
     // a seat's settings are never a line of the conversation (the shell's inThread) and a host writes them into every
-    // room: left in, a run of them filled whole pages and the history behind them looked empty (2026-12-15)
-    const list = all.filter((r) => !skip.includes(r.kind) && !(r.kind === 'control' && (r.action === 'conv' || r.action === 'app' || r.action === 'source' || r.action === 'seat')))
+    // room: left in, a run of them filled whole pages and the history behind them looked empty (2026-12-15). The one
+    // that is a line: an agent's arrival (`seat.arrived`, written once: "@name joined · Auto")
+    const list = all.filter((r) => !skip.includes(r.kind) && !(r.kind === 'control' && (r.action === 'conv' || r.action === 'app' || r.action === 'source' || (r.action === 'seat' && !r.seat?.arrived))))
     const w = windowOf(list, { before, after, around, limit })
     if (!w) return null
     const { ids } = this.blocked()
