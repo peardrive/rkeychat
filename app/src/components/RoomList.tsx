@@ -1,5 +1,6 @@
 /**
- * A conversation's messages: PearKit's MessageList, every message drawn by PearKit's own MessageRow with
+ * A conversation's messages: PearKit's list (the staged FeedList: PearKit's MessageList with one rule for where the
+ * conversation stands, ../pending-pearkit/feedPlace.ts), every message drawn by PearKit's own MessageRow with
  * `actions="under"` (Chat/USING.md), given what rKeyChat's rows carry through the row's slots (PearKit develop 6445f40):
  *  - `renderText`: names in the words as names (MentionTextContext, Mentions.tsx; gold for you), and bare addresses
  *    as links (a space link reads "pearcore link"; ../pending-pearkit/links.ts);
@@ -9,11 +10,11 @@
  */
 import React, { useCallback, useContext, useMemo } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { LinkBlock, MentionTextContext, MessageList, Text, findLinks, spaceLinks, type ChatMessage } from '../kit';
+import { FeedList, LinkBlock, MentionTextContext, Text, findLinks, spaceLinks, type ChatMessage } from '../kit';
 import { useDescribeLink } from '../pending-pearkit/LinkBlock';
 import { SPACE_LINK_WORDS } from '../pending-pearkit/links';
 
-type ListProps = React.ComponentProps<typeof MessageList>;
+type ListProps = React.ComponentProps<typeof FeedList>;
 
 /** The words' line height in a row (MessageRow's, not compact). */
 const LINE = 21;
@@ -79,5 +80,5 @@ export function RoomList(props: ListProps) {
     [describe, onLinkPress],
   );
 
-  return <MessageList actions="under" renderText={renderText} below={below} foldLines={foldLines} {...props} />;
+  return <FeedList actions="under" renderText={renderText} below={below} foldLines={foldLines} {...props} />;
 }

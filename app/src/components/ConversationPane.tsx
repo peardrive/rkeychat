@@ -72,6 +72,9 @@ const BAR = 56;
 
 type Reply = { id: string; name: string; text: string; quote?: string };
 
+/** The messages while Files or Settings shows: on the page, the same size, unseen and untouched. */
+const MESSAGES_UNSEEN = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, visibility: 'hidden', pointerEvents: 'none' } as never;
+
 export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfile, composerRef, settings, onSetup }: ConversationPaneProps) {
   const { state, actions, dispatch } = useStore();
   const { toast } = useToast();
@@ -606,8 +609,17 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator />
         </View>
-      ) : (
-        <View className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}>
+      ) : null}
+      {/* The messages stay on the page under Files and Settings, unseen, so they are where they were on the way back
+          (Guy, 2026-12-24: "perfectly consistent if you go ... to the files list and back, or the settings and back").
+          One list per conversation: another conversation opens at its own end. */}
+      {thread?.loaded ? (
+        <View
+          key={`${topic}:${convId}`}
+          className={closed ? 'min-h-0 flex-1 opacity-60' : 'min-h-0 flex-1'}
+          style={tab === 'chat' ? undefined : MESSAGES_UNSEEN}
+          {...({ dataSet: { messages: tab === 'chat' ? 'seen' : 'unseen' } } as object)}
+        >
           {/* names in the messages are buttons (Mentions.tsx) */}
           <MentionsProvider topic={topic} onOpenProfile={onOpenProfile}>
           <MessageLinks describe={links.describe}>
@@ -736,10 +748,11 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
               onOpenProfile={onOpenProfile}
             />
                   ) : null}
-                  {writerOption ? <View style={{ height: composerH }} /> : null}
                 </>
               ) : undefined
             }
+            // the writing field lies over the end of the list: the list leaves it room and moves with it (FeedList)
+            inset={writerOption ? composerH : 0}
             onReachTop={thread.hasOlder ? loadOlder : undefined}
             loadingOlder={thread.loadingOlder}
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
@@ -747,9 +760,9 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           </MessageLinks>
           </MentionsProvider>
           {/* calm: the held message over the page */}
-          {heldMessage && held ? <CalmHeld {...heldProps(heldMessage, held.rect)} /> : null}
+          {heldMessage && held && tab === 'chat' ? <CalmHeld {...heldProps(heldMessage, held.rect)} /> : null}
         </View>
-      )}
+      ) : null}
       {tab === 'chat' && closed ? (
         <View className="px-3" style={composerStyle} {...({ dataSet: { closed: '' } } as object)}>
           <NoticeStrip icon="alert-circle" title={closedNotice(closed, state.me?.human)} />
