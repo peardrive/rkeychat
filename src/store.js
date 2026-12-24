@@ -2,7 +2,7 @@
 // append-only log of signed records (messages + controls).
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { MAIN } from './proto.js'
 
@@ -116,25 +116,60 @@ export class RoomStore {
   filePath (root) { return join(this.dir, 'files', String(root).replace(/[^0-9a-f]/g, '')) }
   // where the room keeps its own copy of a file shared from elsewhere on this device: one folder per state of the
   // original (its path, its size, when it last changed), so the same file shared again unchanged is the same copy
+  // A few letters that stand for one file as it is now (where it is, its size, when it was written): the folder of
+  // its path in the space (room.shareFile).
+  fileTag (localPath, st) {
+    return createHash('sha256').update(`${localPath}\n${st.size}\n${Math.round(st.mtimeMs)}`).digest('hex').slice(0, 8)
+  }
   sharedDir (localPath, st) {
     return join(this.dir, 'files', 'shared', createHash('sha256').update(`${localPath}\n${st.size}\n${Math.round(st.mtimeMs)}`).digest('hex').slice(0, 24))
   }
-  // root -> local path, for files we shared from elsewhere on disk or fetched
+  // root -> local path, for files we shared from elsewhere on disk or fetched (files/index.json).
+  //
+  // The paths are whole ones, and the room's folder moves: on an iPhone the app's data folder has a new path after
+  // every install (2026-12-24: the phone said two files it had shared itself were "Not downloaded" and asked the
+  // network for them, while their bytes sat in the room's folder; the index still named the folder of the install
+  // before). So a path that leads nowhere is looked for under the room's folder as it is now, and the index is
+  // written again with what was found. `rehomed` lists those, for the room to tell pearcore (room.rehomeFiles).
+  // The file keeps whole paths, so a version of the app from before this reads it as it always did.
   fileIndex () {
-    if (!this._files) { try { this._files = JSON.parse(readFileSync(join(this.dir, 'files', 'index.json'), 'utf8')) } catch { this._files = {} } }
+    if (!this._files) {
+      let raw = {}
+      try { raw = JSON.parse(readFileSync(join(this.dir, 'files', 'index.json'), 'utf8')) } catch {}
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = {}
+      this._files = {}; this.rehomed = []
+      for (const [root, p] of Object.entries(raw)) {
+        if (typeof p !== 'string' || !p) continue
+        const here = existsSync(p) ? null : this.#moved(p)
+        if (here) this.rehomed.push({ root, from: p, to: here })
+        this._files[root] = here ?? p
+      }
+      if (this.rehomed.length) { try { this.#saveFileIndex() } catch {} }
+    }
     return this._files
   }
-  rememberFile (root, path) {
-    const idx = this.fileIndex(); idx[root] = path
+  // a whole path into the room's folder as it was named before the data folder moved: the same file, here
+  #moved (p) {
+    const mark = `${sep}${basename(this.dir)}${sep}`
+    const at = p.lastIndexOf(mark)
+    if (at < 0) return null
+    const here = join(this.dir, p.slice(at + mark.length))
+    return here !== p && existsSync(here) ? here : null
+  }
+  #saveFileIndex () {
     mkdirSync(join(this.dir, 'files'), { recursive: true })
-    writeFileSync(join(this.dir, 'files', 'index.json'), JSON.stringify(idx, null, 2))
+    this.writeJSON(join('files', 'index.json'), this._files)
+  }
+  rememberFile (root, path) {
+    this.fileIndex()[root] = path
+    this.#saveFileIndex()
   }
   // the index no longer knows the file; answers where it was
   forgetFile (root) {
     const idx = this.fileIndex(); const had = idx[root] ?? null
     if (had == null) return null
     delete idx[root]
-    writeFileSync(join(this.dir, 'files', 'index.json'), JSON.stringify(idx, null, 2))
+    this.#saveFileIndex()
     return had
   }
   // root -> where the file is inside the project's folder (files/placed.json): the copy a seat and the person work
