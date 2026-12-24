@@ -75,7 +75,7 @@ rkeychat start --background
 ## 5b. When this machine runs a git checkout instead of the kit (the Zorin box, since 2026-12)
 
 One folder, `~/Anjou/rKeyChat` (`github.com/peardrive/rkeychat`), on the branch `projects`. PearKit is a released
-version that `npm ci` installs by itself (`github:peardrive/pearkit#6445f40` on `develop` since 2026-12-16, `#semver:^0.5.0` once released); the old
+version that `npm ci` installs by itself (`github:peardrive/pearkit#b071c8a` on `develop` since 2026-12-24, `#semver:^0.5.0` once released); the old
 `~/Anjou/pearkit--projects-shell` checkout is no longer read and can be removed.
 
 To update, in this order (the same steps the Linux build on GitHub runs, `.github/workflows/linux.yml`):

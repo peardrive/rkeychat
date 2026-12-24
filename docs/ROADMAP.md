@@ -17,7 +17,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   `pending-pearkit/writerCaret.ts`, called from `WriterField`); a scroll by hand is never answered, the next letter
   brings the line back. Proven at phone size in Chromium: no moment with the line under the bar in thirty lines and
   in a long wrapped paragraph, against 177 such moments (up to 82 px under) before. Not proven: the iPhone's own web
-  view, and the computer's width. In no build yet.
+  view, and the computer's width. In the Mac's 0.3.29 (shipped 2026-12-24, not released) and the phone's 0.3.25; see Done.
 - **A new agent starts in Auto and says so once** (Guy, 2026-12-24: "Starts in Auto mode. With one little indicator
   (please no verbosity here, simple and short is best) when the agent spawns with its announcement and mode
   (auto/edit/etc)"). Built the same day, 9ec8dfb: an agent the device starts for a project, or adds when asked, is
@@ -25,7 +25,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the pill: Ask, Edits, Plan, Auto). Once per agent per project: none at a restart, none for an agent that comes
   back. Proven on practice devices (`node scripts/proof-project-agent.mjs`, part 6: one line each on the computer
   and on the phone, still one after two more starts, none in a project that got no agent). The agents that exist keep
-  their mode (on the MacBook 22 are in Edits): the pill under each name changes it. In no build yet.
+  their mode (on the MacBook 22 are in Edits): the pill under each name changes it. In the Mac's 0.3.29 (shipped 2026-12-24, not released) and the phone's 0.3.25; see Done.
 - **An agent's `rkeychat` speaks in its own room, under its own name, or refuses** (reported by the agent of
   "Pearkit & Design Standards", pasted by Guy 2026-12-24: on 2026-12-23 at 15:43 its `rkeychat send --file PATH TEXT`,
   typed as its instructions said, went to the first room on the device, rKeyChat Lab, under Guy's name, and woke the
@@ -35,8 +35,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the room and the seat are typed; the daemon no longer picks the first room for an agent that names none; the
   agent's instructions name both (`docs/project-agents.md`, "Its own rkeychat"). A person at a terminal is asked
   nothing more. Proven by `test/agent-env.test.js` and on practice devices (the same proof, part 7). Not checked:
-  that Hermes hands the environment on to its shell (the instructions and the daemon's rule hold then). Reaches the
-  agents on his Mac with the next ship; an agent already running keeps its old instructions until it starts again.
+  that Hermes hands the environment on to its shell (the instructions and the daemon's rule hold then). On his Mac
+  since the ship of 0.3.29 (2026-12-24), which started every agent again.
 - **The viewer: zoom, turning, the full player, and web pages** (Guy, in the Lab, 2026-12-23: "the file and picture
   viewer in rKeyChat is rough. I can't pinch to zoom or change orientation or anything. I want the full player for
   video and stuff that we have in PearKit with the new fresh settings buttons ... full controls for image viewing and
@@ -53,7 +53,10 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      for Guy: a page that loads things from the internet shows without them; opening the network waits for an origin
      check on the daemon, which has none today.
   2. Zoom for pictures (pinch, double tap, drag, the wheel on a computer): a change in PearKit's `MediaViewer`.
-  3. PearKit moved to `develop` (the newer options box; with #67 the staged calm pieces can go).
+     Done 2026-12-24: PearKit #68, in rKeyChat with piece 3.
+  3. PearKit moved to `develop` (the newer options box; with #67 the staged calm pieces can go). Done 2026-12-24,
+     7d57ffb: `develop` b071c8a. The staged calm pieces and the staged `DocumentViewer` are still the ones drawn;
+     dropping them for PearKit's is its own piece (PearKit's calm copy has no arrival line yet).
   4. Turning: the viewer given `settings`, kept per device; the phone app's window allowed to turn while a film or
      picture is open. Only a phone build proves it.
   2026-12-24 (Guy, on phone 0.3.24: "the HTML file doesn't load anything but a blank white page. And I still can't
@@ -69,6 +72,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     his word to merge 68, rKeyChat moved to that `develop` commit (piece 3), then a ship and a phone build. What he
     means by "full screen" beyond the viewer that opens today is his to say (the picture edge to edge with the
     buttons gone, or the screen turned: piece 4).
+  - The same day (Guy: "Merge and then ship so I can start using it on my phone"): 68 was already merged; both
+    fixes are in the Mac's 0.3.29 and the phone's 0.3.25 (Done). On the dev page a picture goes to 225% with two
+    presses of plus. Not seen yet by anyone on the phone itself: the page in the app's web view, and a pinch.
 - **The line of an agent at work, as the last line of the conversation** (Guy, 2026-12-23: "virtually identical to
   how it looks in grokbot ... just the last line in the chat, with no background ... breathing bright and dark as it
   waves down the length of the text ... 'bot is searching' ... 'bot is programming' or 'building'"). Built the same
@@ -1988,6 +1994,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **0.3.29 on the Mac and phone 0.3.25 (build 22): zoom, the page that was blank, the typed line, Auto** (Guy,
+  2026-12-24: "Merge and then ship so I can start using it on my phone"). PearKit 68 was already merged; rKeyChat
+  moved to PearKit `develop` b071c8a (7d57ffb). The Mac: shipped, 989a17c (build 2026-12-24.1), signed and
+  notarized, installed and running, its agents back; not released, so no other device takes it and Linux stays on
+  0.3.28. The iPhone: `rkeychat--mobile` phone 0.3.25 (build 22), the daemon source of 7d57ffb, by cable; no APK. In
+  both: a picture zooms (pinch, double tap, drag, the row with minus, Fit, plus and the turn), the line being
+  written stays over the buttons, a new agent starts in Auto with its one arrival line, an agent's `rkeychat` goes
+  to its own room or refuses; on the phone also the shared web page that stayed white (35acef6). Proven: the ship's
+  checks, the install, a clean start in the phone's own log (14:53:17 local, the shell written, ready, nothing
+  uncaught). Not proven on the phone: each of these by Guy's hand (open a shared .html, pinch a picture, type many
+  lines). Still open: what "full screen" means beyond this viewer, and turning (the viewer entry's piece 4).
 - **Phone 0.3.24 (build 21): what was on the dev page is in the app on the iPhone** (Guy, 2026-12-23 evening: "we
   have a number of useful changes in the GUI ... the mock version on my phone. And I want them in the official app on
   my phone. Can we push them"). A phone build only, installed on his iPhone by cable the same evening
