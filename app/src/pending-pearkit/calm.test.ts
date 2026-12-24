@@ -79,6 +79,19 @@ describe('roomChange', () => {
     expect(roomChange(c('rounds'))).toBeNull();
     expect(roomChange(rec({ text: 'pause' }))).toBeNull();
   });
+
+  it('an agent that arrives: its name and its mode, and no line for any other word on a seat', () => {
+    const seat = (s: Rec['seat']) => rec({ kind: 'control', action: 'seat', name: 'guy', agent: 'claude', seat: s });
+    expect(roomChange(seat({ applied: true, arrived: true, permissionMode: 'auto' }), 'guy')).toBe('@claude joined · Auto');
+    expect(roomChange(seat({ applied: true, arrived: true, permissionMode: 'acceptEdits' }))).toBe('@claude joined · Edits');
+    expect(roomChange(seat({ applied: true, arrived: true, permissionMode: 'default' }))).toBe('@claude joined · Ask');
+    expect(roomChange(seat({ applied: true, arrived: true }))).toBe('@claude joined');
+    expect(roomChange(seat({ applied: true, permissionMode: 'auto' }))).toBeNull();
+    expect(roomChange(seat({ permissionMode: 'plan' }))).toBeNull();
+    const t = calmThread([seat({ applied: true, permissionMode: 'auto' }), { ...seat({ applied: true, arrived: true, permissionMode: 'auto' }), id: 'a' }], new Map(), { me: 'guy' });
+    expect(t.shown.map((r) => r.id)).toEqual(['a']);
+    expect(t.notes.get('a')).toBe('@claude joined · Auto');
+  });
 });
 
 describe('phraseOf', () => {

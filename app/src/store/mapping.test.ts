@@ -81,6 +81,9 @@ describe('the quiet thread (2026-11-23 memo)', () => {
     const { inThread } = await import('./mapping');
     expect(inThread(seat('s1', 1, false))).toBe(false);
     expect(inThread(seat('s2', 2, true))).toBe(false);
+    // but its arrival is: the one small line "@rkeychat joined · Auto"
+    const came = seat('s3', 2, true);
+    expect(inThread({ ...came, seat: { ...came.seat, arrived: true } })).toBe(true);
     expect(inThread(ans('n1', 'q1', 3))).toBe(false);
     expect(inThread(ask('q1', 4))).toBe(true);
     expect(inThread(m('x', 5))).toBe(true);

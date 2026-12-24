@@ -338,9 +338,12 @@ export class App extends EventEmitter {
   // in `dir/.rkeychat/agent.json`. Added live — no daemon restart — and signed into
   // every room this device owns right away; rooms owned elsewhere need an invitation
   // from their owner (rkeychat room join LINK) and the owner's yes, like any new key on this device.
-  async addAgent ({ name, dir, permissionMode = 'acceptEdits', tools, model = null, via = 'cli', engine = 'claude', profile = null, rooms = null }) {
+  // A new agent starts in Auto (Guy, 2026-12-24: "Starts in Auto mode"): in Edits it stopped at its first web page,
+  // search or command on a permission that waited a day unseen. Auto with no limit; a project's cap on Auto still
+  // holds, and when it runs out the agent is in Edits. Its mode is said once where it arrives (#arrives).
+  async addAgent ({ name, dir, permissionMode = 'auto', tools, model = null, via = 'cli', engine = 'claude', profile = null, rooms = null }) {
     name = String(name ?? '').trim().toLowerCase()
-    permissionMode = checkPermissionMode(permissionMode ?? 'acceptEdits')
+    permissionMode = checkPermissionMode(permissionMode ?? 'auto')
     model = checkModel(model)
     engine = checkEngine(engine)
     const cleanProfile = typeof profile === 'string' && profile.trim() ? profile.trim() : null
@@ -356,7 +359,7 @@ export class App extends EventEmitter {
     // `via` is how the daemon drives the agent: `cli` (claude -p, stream-json) or `acp`
     // (the Agent Client Protocol adapter, src/acp.js). Hermes engine always uses ACP.
     via = engine === 'hermes' ? 'acp' : checkVia(via)
-    const bridge = { kind: 'claude', dir, permissionMode, ...(via === 'acp' ? { via } : {}), ...(engine !== 'claude' ? { engine } : {}), ...(cleanProfile ? { profile: cleanProfile } : {}), ...(tools !== undefined ? { tools } : {}), ...(model ? { model } : {}) }
+    const bridge = { kind: 'claude', dir, permissionMode, ...(permissionMode === 'auto' ? { auto: { since: Date.now(), ...checkAutoLimit(), used: 0, back: 'acceptEdits' } } : {}), ...(via === 'acp' ? { via } : {}), ...(engine !== 'claude' ? { engine } : {}), ...(cleanProfile ? { profile: cleanProfile } : {}), ...(tools !== undefined ? { tools } : {}), ...(model ? { model } : {}) }
     // the device's choice from setup (settings.agent): a provider's name puts every new seat on it; 'claude' or
     // nothing leaves the seat on this computer's login
     const chosen = loadSettings().agent
@@ -385,6 +388,7 @@ export class App extends EventEmitter {
         } catch (err) { console.error(`[${room.cfg.name}] could not enroll ${name}:`, err.message) }
       }
     }
+    for (const { room } of this.rooms.values()) if (room.local[name] === p) this.#arrives(room, name)
     this.emit('agents-changed')
     return { name, dir, keyFile, ref: p.signer.ref, account: p.account?.ref ?? null, enrolled, kept, tools: describeTools(tools), via, engine, ...(cleanProfile ? { profile: cleanProfile } : {}) }
   }
@@ -464,6 +468,22 @@ export class App extends EventEmitter {
     if (!this.#hosts(name)) return
     const seat = { ...this.seatState(name), applied: true }
     for (const { room } of this.rooms.values()) this.#announceSeatIn(room, name, seat)
+  }
+
+  // An agent arrives in a project: how it runs, written once with `arrived`, which the conversation draws as its one
+  // small line ("@name joined · Auto"; Guy, 2026-12-24: "one little indicator ... when the agent spawns with its
+  // announcement and mode"). Where the owner has yet to let it in, it is said when that happens. Never from a start
+  // or a settings change: those write the plain description, which draws nothing.
+  #arrives (room, name) {
+    const say = () => {
+      if (!this.rooms.has(room.topic) || !room.local[name] || !this.#hosts(name)) return true // gone: nothing to say
+      if (!room.state || !seatActiveIn(room, name)) return false
+      this.#announceSeatIn(room, name, { ...this.seatState(name), applied: true, arrived: true })
+      return true
+    }
+    if (say()) return
+    const again = () => { if (say()) room.off('chain', again) }
+    room.on('chain', again)
   }
 
   #announceSeatIn (room, name, seat = { ...this.seatState(name), applied: true }) {
@@ -722,6 +742,7 @@ export class App extends EventEmitter {
       room.local[seat] = p
       this.rooms.get(room.topic).runners.set(seat, new AgentRunner(room, seat, p.bridge))
       await room.approve({ participants: [{ ref: p.signer.ref, name: seat, role: 'agent', consent: await consent(p.signer, room.cfg.root) }] }, { addBack: true })
+      this.#arrives(room, seat)
       seatInfo = { name: seat, dir: folder, existing: true }
     } else {
       seatInfo = await this.addAgent({ name: seat, dir: folder, via, engine, profile, rooms: [room.topic] })
