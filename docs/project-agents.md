@@ -253,6 +253,24 @@ is heard and jeff's refused; the host's echo is what the room reads; a newer ech
 the owner's alone), the shell's `seatSettings.test.ts` and the seat lines in `asks.test.ts`, and the GUI test "the
 bot's profile opens from its picture in the chat" (Ask, Opus, ppq, Auto, a five-turn grant).
 
+### Its own `rkeychat`: its room and its seat (2026-12-24)
+
+On 2026-12-23 a project's agent ran `rkeychat send --file PATH TEXT` as its instructions said, with no `--room` and
+no `--as`: the picture went to the first room on the device, under the person's name, and woke the agent there.
+Three things now stand in the way (`src/agent-env.js`, `test/agent-env.test.js`):
+
+- The device starts an agent with its room, its name and its conversation in its environment (`RKEYCHAT_ROOM`, the
+  topic; `RKEYCHAT_ROOM_NAME`; `RKEYCHAT_AS`; `RKEYCHAT_CONV`). The commands that talk (`send`, `react`, `files`,
+  `get`, `activity`) take from it what was not typed. The commands that manage a device take nothing from it.
+- In any other agent's shell (a session that listens with `rkeychat wait`; told by `CLAUDECODE` or `AI_AGENT`),
+  `send` and `react` refuse until `--room` and `--as` are both typed, `files` and `get` until `--room` is. A person
+  at a terminal is asked nothing more than before.
+- The daemon no longer falls back to the first room for an agent that names none: where it has a turn, else the one
+  room it is in, else it is asked which.
+
+The agent's instructions name both (`rkeychat send --room "<its room>" --as <its name> --file PATH`), for an engine
+whose shell does not carry the environment. Not checked: that Hermes passes the environment on to its shell.
+
 ## What it does not do yet
 
 - Interrupt a turn in flight when a person posts something new (Buzz's "steer"). Done on the ACP path; the

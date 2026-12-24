@@ -35,6 +35,7 @@ import { grantFor, holdsForbidden, isForbidden, lex, readOnlyCommand } from './g
 import { agentSession, sessionKeyOf } from './config.js'
 import { MAIN } from './proto.js'
 import { autoState } from './seat-settings.js'
+import { seatEnv } from './agent-env.js'
 
 // Keep ACP project agents warm across conversations (docs/agent-always-ready.md: park only after 14 days idle).
 const IDLE_MS = Number(process.env.RKEYCHAT_ACP_IDLE_MS) || 14 * 24 * 60 * 60_000
@@ -118,6 +119,8 @@ export class AcpProcess {
     // the seat's provider (or nothing: the login), and its model as the session's default; the model is also set
     // on the session once open, so a change takes effect without a restart
     Object.assign(env, this.env())
+    // its own room and seat, for the `rkeychat` it runs in its shell (src/agent-env.js)
+    Object.assign(env, seatEnv({ room: this.room.topic, roomName: this.room.cfg?.name, name: this.name, conv: this.conv }))
     const isHermes = this.#isHermes()
     if (!isHermes) {
       if (this.bridge.model) env.ANTHROPIC_MODEL = this.bridge.model; else delete env.ANTHROPIC_MODEL

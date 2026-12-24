@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { personEnv } from '../src/agent-env.js' // a device here is a person's, even when an agent runs this
 const run = promisify(execFile)
 const tree = new URL('..', import.meta.url).pathname
 const HERE = mkdtempSync(join(tmpdir(), 'rkc-agents-proof-'))
@@ -41,7 +42,7 @@ async function device (name, human) {
   const dir = mkdtempSync(join(HERE, `dev-${name}-`))
   mkdirSync(join(dir, 'projects'))
   const port = await freePort()
-  const env = { ...process.env, RKEYCHAT_DATA: join(dir, 'data'), RKEYCHAT_BOOTSTRAP: `127.0.0.1:${netPort}`, RKEYCHAT_SIGN_IN_GRACE_MS: '20000' }
+  const env = { ...personEnv(process.env), RKEYCHAT_DATA: join(dir, 'data'), RKEYCHAT_BOOTSTRAP: `127.0.0.1:${netPort}`, RKEYCHAT_SIGN_IN_GRACE_MS: '20000' }
   mkdirSync(env.RKEYCHAT_DATA)
   const bin = join(tree, 'bin/rkeychat.js')
   const cli = async (...args) => { try { const r = await run(process.execPath, [bin, ...args], { env, cwd: tree, timeout: 120000 }); return r.stdout } catch (e) { return `ERR ${String(e.stderr || e.message)}` } }
