@@ -7,6 +7,37 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The viewer: zoom, turning, the full player, and web pages** (Guy, in the Lab, 2026-12-23: "the file and picture
+  viewer in rKeyChat is rough. I can't pinch to zoom or change orientation or anything. I want the full player for
+  video and stuff that we have in PearKit with the new fresh settings buttons ... full controls for image viewing and
+  zooming ... plus the HTML viewer on top"; before, the same day: "open an HTML as its actual page, rather than as a
+  block of code. An option to see the code would be great"). What exists: pictures, film and sound open in PearKit's
+  `MediaViewer`, which already draws them with PearKit's `MediaPlayer`, at the pinned commit 6445f40; words open in
+  the staged `DocumentViewer`. What was found: PearKit's viewer shows a picture fitted and has no zoom at all;
+  PearKit leaves turning the screen to the app (`screenRotationFor`, `windowOrientationsFor`) and rKeyChat never
+  gave the viewer its `settings`, so Orientation does nothing and the phone app stays upright; the player's newer
+  options box is PearKit `develop` fe73cbc (#65), three commits past the pin. The pieces:
+  1. A shared web page opens as the page it is, with "Code" one press away. Built 2026-12-23 in source, on the dev
+     page, not committed: kind `page` in `pending-pearkit/document.ts`, drawn in a shut frame (its own inline scripts
+     and styles only, nothing from the network, no reach into the app or the daemon; `PAGE_POLICY`). Open question
+     for Guy: a page that loads things from the internet shows without them; opening the network waits for an origin
+     check on the daemon, which has none today.
+  2. Zoom for pictures (pinch, double tap, drag, the wheel on a computer): a change in PearKit's `MediaViewer`.
+  3. PearKit moved to `develop` (the newer options box; with #67 the staged calm pieces can go).
+  4. Turning: the viewer given `settings`, kept per device; the phone app's window allowed to turn while a film or
+     picture is open. Only a phone build proves it.
+- **The line of an agent at work, as the last line of the conversation** (Guy, 2026-12-23: "virtually identical to
+  how it looks in grokbot ... just the last line in the chat, with no background ... breathing bright and dark as it
+  waves down the length of the text ... 'bot is searching' ... 'bot is programming' or 'building'"). Built the same
+  day in source, on the dev page, committed in 26f5201 (swept into another session's roadmap commit): `CalmLine` in the list's footer, `doingWords`, `.rkc-calm-wave`.
+  It replaces the line on the writing field with the agent's mark (2026-12-19).
+- **Projects in order of activity** (Guy, 2026-12-23: "the active ones at the top of each organization. So the last
+  one I or an agent sent a message in would be at the top of its group"). Built the same day in source, not
+  committed: `byActivity`, `lastActivity` (`app/src/store/selectors.ts`). Organizations stay alphabetical.
+- **Back from a profile returns to the conversation, as it was** (Guy, 2026-12-23: "when I go to an agent profile to
+  change the settings and hit back it should return to the same chat I was in at the same place. It instead jumps
+  all the way back to the project list"). Built the same day in source for the phone, committed in 26f5201 (the same sweep): the
+  conversation stays on the page under the profile (`App.tsx`, `under`). Not yet: the same on a computer.
 - **The MacBook shown as offline, and agents that seem not to start** (Guy, 2026-12-23: "Rkeychat is saying my
   MacBook is offline which it clearly isn't (your session is on the same machine), and it's been completely
   unreliable in booting and running agents for me. Please investigate why starting a project continues to be

@@ -599,10 +599,13 @@ await drive.addFile('chat/plan.md', '/Users/guy/Anjou/plan.md')
 See [the roadmap](https://example.com/roadmap) for what is next.
 `;
 const TRACE_LOG = Array.from({ length: 60 }, (_, i) => `2026-11-30T09:${String(10 + (i % 50)).padStart(2, '0')}:${String((i * 7) % 60).padStart(2, '0')}Z [sync] peer zorin ${i % 9 === 4 ? 'slow: 41 kB/s, retry in 5 s' : `chunk ${i * 16}..${i * 16 + 15} ok (${(1.2 + (i % 5) / 10).toFixed(1)} MB/s)`}`).join('\n');
+// a shared web page: it opens as the page it is, and its button works (DocumentViewer, kind `page`)
+const COUNTER_HTML = `<!doctype html><html><head><style>body{font:18px system-ui;margin:0;padding:32px;background:#f6f3ea;color:#222}button{font:inherit;padding:14px 22px;border-radius:14px;border:0;background:#2f6f3e;color:#fff}#n{font-size:64px;font-weight:700;margin:24px 0}</style></head><body><h1>Sync speeds</h1><p>A page shared in the conversation. Press the button.</p><div id="n">0</div><button id="b">Add one</button><script>let n=0;document.getElementById('b').onclick=()=>{document.getElementById('n').textContent=String(++n)}</script></body></html>`;
 const SPEEDS_CSV = 'device,direction,mbps\nmacbook,up,38.2\nmacbook,down,41.0\nzorin,up,4.1\nzorin,down,6.3\nmini,up,35.9\nmini,down,40.2\n';
 peardrive.files = [
   { hash: '9f8e7d6c5b4a39281706f5e4d3c2b1a0', kind: 'file', name: 'app-spaces-standard.md', mime: 'text/markdown', size: STANDARD_MD.length, by: 'guy', ts: min(30), local: true, providers: 3, url: WORDS('text/markdown', STANDARD_MD) },
   { hash: 'a1f9c2d4e5b6a7c8d9e0f1a2b3c4d5e6', kind: 'file', name: 'share-row.png', mime: 'image/png', size: 184320, by: 'rkeychat', ts: min(294), local: true, providers: 2, w: 1280, h: 800, url: PIC(90, 1280, 800) },
+  { hash: '7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d', kind: 'file', name: 'sync-speeds.html', mime: 'text/html', size: COUNTER_HTML.length, by: 'rkeychat', ts: min(20), local: true, providers: 2, url: WORDS('text/html', COUNTER_HTML) },
   { hash: 'b2e8d3c5f6a7b8c9d0e1f2a3b4c5d6e7', kind: 'file', name: 'sync-trace.log', mime: 'text/plain', size: TRACE_LOG.length, by: 'jeffrey', ts: min(138), local: true, providers: 2, url: WORDS('text/plain', TRACE_LOG) },
   // the gallery's pictures and its pdf, here; a recording on its way (the page shows its bar); a zip nobody online
   // has; a video and a sheet still on the other devices

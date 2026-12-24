@@ -4,12 +4,17 @@
  * when it cannot be.
  */
 
-/** How a file opens as a document: rendered Markdown, plain text in a fixed-width face, or not at all. */
-export type DocumentKind = 'markdown' | 'text';
+/**
+ * How a file opens as a document: rendered Markdown, a web page shown as the page it is (its code one press away;
+ * Guy, 2026-12-23: "open an HTML as its actual page, rather than as a block of code"), plain text in a fixed-width
+ * face, or not at all.
+ */
+export type DocumentKind = 'markdown' | 'page' | 'text';
 
 const MARKDOWN = new Set(['md', 'markdown', 'mdown', 'mdx']);
+const PAGE = new Set(['html', 'htm']);
 const TEXT = new Set([
-  'txt', 'text', 'log', 'csv', 'tsv', 'json', 'jsonl', 'ndjson', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'xml', 'html', 'htm', 'css', 'scss',
+  'txt', 'text', 'log', 'csv', 'tsv', 'json', 'jsonl', 'ndjson', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'xml', 'css', 'scss',
   'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'rb', 'go', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp', 'java', 'kt', 'swift', 'sh', 'bash', 'zsh', 'sql',
   'diff', 'patch', 'srt', 'vtt', 'tex', 'plist', 'gradle', 'lua', 'php', 'pl', 'r', 'dart', 'vue', 'svelte',
 ]);
@@ -22,16 +27,34 @@ export function documentKindOf({ name, mime }: { name?: string | null; mime?: st
   const dot = base.lastIndexOf('.');
   const ext = dot > 0 ? base.slice(dot + 1) : '';
   if (MARKDOWN.has(ext)) return 'markdown';
+  if (PAGE.has(ext)) return 'page';
   if (TEXT.has(ext)) return 'text';
   if (!ext && TEXT_NAMES.has(base)) return 'text';
   const type = String(mime ?? '').toLowerCase().split(';')[0]!.trim();
   if (type === 'text/markdown' || type === 'text/x-markdown') return 'markdown';
+  if (type === 'text/html') return 'page';
   if (type.startsWith('text/') || TEXT_TYPES.has(type)) return 'text';
   return null;
 }
 
 /** The most of a document that is fetched and drawn: a longer one shows its start, and says so. */
 export const DOCUMENT_MAX_BYTES = 400_000;
+
+/** A page is drawn only whole (half a page is a broken page): up to this much; a longer one opens as its code. */
+export const PAGE_MAX_BYTES = 5_000_000;
+
+/**
+ * What a shared page may do. It is someone else's code, so it runs shut in: its own scripts and styles and what is
+ * written into it (data: and blob:), and nothing from the network, so it cannot call this device's daemon, load a
+ * tracker or send what it shows anywhere. The frame that holds it adds: no access to the app's page, no forms, no
+ * pop-ups, no way out of its frame (DocumentViewer, `sandbox`).
+ */
+export const PAGE_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";
+
+/** The page as it is handed to its frame: its own words, under PAGE_POLICY (first in the document, so it binds all of it). */
+export function pageSource(html: string): string {
+  return `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><meta name="viewport" content="width=device-width, initial-scale=1">${html}`;
+}
 
 export type DocumentText = {
   text: string;

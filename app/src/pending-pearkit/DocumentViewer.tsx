@@ -1,6 +1,7 @@
 /**
  * A shared file opened to be read, over the whole window: Markdown drawn as Markdown (PearKit's `MarkdownText`),
- * text, code and logs in a fixed-width face, and a plain page for a kind that has no reader. The companion of
+ * a web page as the page it is, to look at and to press (shut in its frame, `document.ts` PAGE_POLICY; "Code" shows
+ * what it is written in), text, code and logs in a fixed-width face, and a plain page for a kind that has no reader. The companion of
  * PearKit's `MediaViewer` (pictures, film, sound) for everything that is words. A candidate for PearKit; written
  * with PearKit primitives only. Its rules (which files, how much of one, what a failure says) are in `document.ts`.
  *
@@ -12,7 +13,7 @@ import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { vars } from 'nativewind';
 // through PearKit's one queue of pop-ups (AppModal), like every pop-up in the app
 import { AppModal as Modal, Button, Icon, IconButton, MarkdownText, Text, formatBytes, themeToCssVariables, useTheme } from 'pearkit';
-import { DOCUMENT_MAX_BYTES, NotTextError, documentKindOf, readDocument, type DocumentKind, type DocumentText } from './document';
+import { DOCUMENT_MAX_BYTES, NotTextError, PAGE_MAX_BYTES, documentKindOf, pageSource, readDocument, type DocumentKind, type DocumentText } from './document';
 
 export interface DocumentViewerItem {
   name: string;
@@ -42,7 +43,7 @@ export interface DocumentViewerProps {
 }
 
 const MONO = Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', ios: 'Menlo', default: 'monospace' });
-const KIND_WORD: Record<DocumentKind, string> = { markdown: 'Markdown', text: 'Text' };
+const KIND_WORD: Record<DocumentKind, string> = { markdown: 'Markdown', page: 'Page', text: 'Text' };
 
 type Loaded = { for: string; doc?: DocumentText; error?: string; notText?: boolean };
 
@@ -53,13 +54,16 @@ export function DocumentViewer({ open, item, onClose, onSave, saveLabel = 'Save 
   const key = open && item ? `${item.url ?? ''}|${item.name}` : '';
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // a page opens as the page; its code is one press away, and back
+  const [asCode, setAsCode] = useState(false);
+  useEffect(() => setAsCode(false), [key]);
 
   useEffect(() => {
     if (!key || !item || !kind) return;
     if (!item.url && !read) return void setLoaded({ for: key, error: 'It is not on this device.' });
     const stop = new AbortController();
     setLoaded(null);
-    (read ? read(item, stop.signal) : readDocument(item.url!, { size: item.size, signal: stop.signal })).then(
+    (read ? read(item, stop.signal) : readDocument(item.url!, { size: item.size, maxBytes: kind === 'page' ? PAGE_MAX_BYTES : DOCUMENT_MAX_BYTES, signal: stop.signal })).then(
       (doc) => { if (!stop.signal.aborted) setLoaded({ for: key, doc }); },
       (e: Error) => { if (!stop.signal.aborted) setLoaded({ for: key, error: e.message, notText: e instanceof NotTextError }); },
     );
@@ -82,6 +86,8 @@ export function DocumentViewer({ open, item, onClose, onSave, saveLabel = 'Save 
   const link = onLinkPress ?? ((url: string) => { if (Platform.OS === 'web') window.open(url, '_blank'); });
   const side = { paddingLeft: (insets?.left ?? 0) + 16, paddingRight: (insets?.right ?? 0) + 16 };
 
+  // a page too long to be fetched whole is not drawn (half a page is a broken page): its code is
+  const page = kind === 'page' && Platform.OS === 'web' && !!now?.doc && !now.doc.cut && now.doc.text.trim() !== '';
   let body: React.ReactNode;
   if (!readable) {
     body = (
@@ -101,6 +107,12 @@ export function DocumentViewer({ open, item, onClose, onSave, saveLabel = 'Save 
         <Button size="sm" variant="secondary" icon="refresh" label="Try again" onPress={() => setAttempt((n) => n + 1)} />
       </Notice>
     );
+  } else if (page && !asCode) {
+    body = (
+      <View className="flex-1 bg-white" style={{ paddingBottom: insets?.bottom ?? 0 }} {...({ dataSet: { document: 'page' } } as object)}>
+        {React.createElement('iframe', { title: item.name, srcDoc: pageSource(now.doc!.text), sandbox: 'allow-scripts', referrerPolicy: 'no-referrer', 'data-testid': 'document-page', style: { flex: 1, width: '100%', height: '100%', border: 0, background: '#fff' } })}
+      </View>
+    );
   } else {
     const doc = now.doc!;
     body = (
@@ -117,7 +129,7 @@ export function DocumentViewer({ open, item, onClose, onSave, saveLabel = 'Save 
           )}
           {doc.cut ? (
             <Text variant="caption" tone="muted" className="pt-4">
-              {`This is the first ${formatBytes(DOCUMENT_MAX_BYTES)}${item.size != null ? ` of ${formatBytes(item.size)}` : ''}.${onSave ? ` ${saveLabel} to read the rest.` : ''}`}
+              {`This is the first ${formatBytes(kind === 'page' ? PAGE_MAX_BYTES : DOCUMENT_MAX_BYTES)}${item.size != null ? ` of ${formatBytes(item.size)}` : ''}.${onSave ? ` ${saveLabel} to read the rest.` : ''}`}
             </Text>
           ) : null}
         </View>
@@ -139,6 +151,7 @@ export function DocumentViewer({ open, item, onClose, onSave, saveLabel = 'Save 
               </Text>
             ) : null}
           </View>
+          {page ? <Button size="sm" variant="secondary" label={asCode ? 'Page' : 'Code'} testID="document-page-switch" onPress={() => setAsCode((c) => !c)} /> : null}
           {onSave && readable ? <IconButton icon="download-solid" size="md" tooltip={saveLabel} accessibilityLabel={saveLabel} onPress={() => onSave(item)} /> : null}
           <IconButton icon="close" size="md" hitSlop={8} accessibilityLabel="Close" onPress={onClose} />
         </View>
