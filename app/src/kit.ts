@@ -241,4 +241,8 @@ export { findLinks, isSpaceLink, isWebLink, linkify, previewWords, spaceLinks } 
 export { WebQRCamera, hasWebCamera, useWebQRCamera } from './pending-pearkit/WebQRCamera';
 // 2026-12-15: names in a message: the row asks MentionTextContext for its words drawn with their names
 export { MentionPill, MentionTextContext } from './pending-pearkit/MentionText';
+// the message list with one rule for where the conversation stands (Guy, 2026-12-24); PearKit's MessageList otherwise
+export { FeedList } from './pending-pearkit/FeedList';
+export type { FeedListProps } from './pending-pearkit/FeedList';
+export { feedAtEnd, feedFromEnd, feedTop, settleFeed } from './pending-pearkit/feedPlace';
 export type { MentionLook, MentionPillProps, MentionRender } from './pending-pearkit/MentionText';
