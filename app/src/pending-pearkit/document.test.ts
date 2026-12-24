@@ -1,11 +1,27 @@
 /** The document viewer's rules: which files are read as words, how much of one, and what is said when it fails. */
 import { describe, expect, it } from 'vitest';
-import { DOCUMENT_MAX_BYTES, NotTextError, documentFailure, documentKindOf, readDocument } from './document';
+import { DOCUMENT_MAX_BYTES, NotTextError, PAGE_POLICY, documentFailure, documentKindOf, pageSource, readDocument } from './document';
 
 const answer = (body: string | Uint8Array, status = 200) => {
   const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
   return { ok: status >= 200 && status < 300, status, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, text: async () => new TextDecoder().decode(bytes) };
 };
+
+describe('a shared web page', () => {
+  it('opens as a page, by its name or its type', () => {
+    for (const name of ['proposals.html', 'INDEX.HTM']) expect(documentKindOf({ name })).toBe('page');
+    expect(documentKindOf({ name: 'x', mime: 'text/html; charset=utf-8' })).toBe('page');
+    expect(documentKindOf({ name: 'page.html.txt' })).toBe('text');
+  });
+  it('is shut in: its policy comes first and lets nothing in from the network', () => {
+    const src = pageSource('<script src="https://evil.example/x.js"></script><p>hi</p>');
+    expect(src.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
+    expect(src.endsWith('<p>hi</p>')).toBe(true);
+    expect(PAGE_POLICY).toContain("default-src 'none'");
+    expect(PAGE_POLICY).toContain("form-action 'none'");
+    expect(PAGE_POLICY).not.toMatch(/https?:|\*|connect-src/);
+  });
+});
 
 describe('which files open as a document', () => {
   it('Markdown by its name, whatever type it was given', () => {
