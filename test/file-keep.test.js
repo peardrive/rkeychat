@@ -482,7 +482,8 @@ test('a file of a conversation that the app put in the sources folder is not sha
     // edited in the folder: that is a new file of the project, at that path
     save(join(sources, 'chart.png'), 'the picture, drawn over')
     assert.equal((await room.scanSources()).shared, 1)
-    assert.deepEqual(room.files().map((f) => f.path).sort(), ['/chat/chart.png', '/sources/chart.png'])
+    // the file of the message has a path of its own (chat/<tag>/<name>, since 2026-12-24)
+    assert.deepEqual(room.files().map((f) => f.path.replace(/^\/chat\/[0-9a-f]{8}\//, '/chat/<tag>/')).sort(), ['/chat/<tag>/chart.png', '/sources/chart.png'])
   } finally { done() }
 })
 

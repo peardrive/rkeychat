@@ -64,7 +64,7 @@ those seconds is possible, and not proven.
 
 The phone's pearcore and PearDrive's already carried the correction (a second that starts again with the first
 message after it, per device). The desktop's vendored copy now has it too
-(`vendor/pearcore-156a268-resume-rate.tgz`), and a drop writes one line, `Message dropped: sender is throttled`, on
+(`vendor/pearcore-156a268-resume-rate-files.tgz`), and a drop writes one line, `Message dropped: sender is throttled`, on
 the first and on every hundredth, so the next time can be read from the log.
 
 ## The ask-again (src/space-ask.js)

@@ -49,5 +49,5 @@ test('a dropped message is counted, and pearcore says so in the log: no drop is 
 
 test('package.json names the copy that carries the fix', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.match(pkg.dependencies.pearcore, /^file:vendor\/pearcore-156a268-resume-rate\.tgz$/)
+  assert.match(pkg.dependencies.pearcore, /^file:vendor\/pearcore-156a268-resume-rate-files\.tgz$/)
 })
