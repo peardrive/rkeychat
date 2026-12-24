@@ -48,6 +48,25 @@ export const CONVERSATION_TABS = [
 /** ⌘I, and the phone's way in: the settings when they are not shown, back to the chat when they are. */
 export const toggleSettingsTab = (tab: ConversationTab): ConversationTab => (tab === 'settings' ? 'chat' : 'settings');
 
+/**
+ * The way a person came through a conversation's tabs, the messages first and the tab shown last, and so where Back
+ * goes (Guy, 2026-12-24: "going to those tabs and then hitting back should go back to the previous tab first before
+ * going back to the main chat list ... I naturally hit back trying to return to where I was in the messages").
+ * A tab is in the trail once: going to one already passed cuts the trail back to it, and the messages are always
+ * its start, so Back never takes more than two presses to reach them.
+ */
+export type TabTrail = readonly ConversationTab[];
+export const TAB_TRAIL_START: TabTrail = ['chat'];
+export const tabShown = (trail: TabTrail): ConversationTab => trail[trail.length - 1] ?? 'chat';
+export function tabTrailTo(trail: TabTrail, to: ConversationTab): TabTrail {
+  if (to === 'chat') return TAB_TRAIL_START;
+  const at = trail.indexOf(to);
+  if (at === trail.length - 1 && at >= 0) return trail;
+  return at >= 0 ? trail.slice(0, at + 1) : [...(trail.length ? trail : TAB_TRAIL_START), to];
+}
+/** Back inside a conversation: the trail without its last tab, or null on the messages: leave the conversation. */
+export const tabTrailBack = (trail: TabTrail): TabTrail | null => (trail.length > 1 ? trail.slice(0, -1) : null);
+
 /** What a debug note calls the page a conversation's tab shows. */
 export const conversationPageName = (tab: ConversationTab): 'conversation' | 'files' | 'project' => (tab === 'files' ? 'files' : tab === 'settings' ? 'project' : 'conversation');
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomSummary } from '../types';
 import { needsYou, onlineNow, orgSummaries, recentConversations } from './home';
-import { filterByOrg, neighbourTab, orgTabs, readDock, readOrgFilter, writeDock, writeOrgFilter } from './nav';
+import { TAB_TRAIL_START, filterByOrg, neighbourTab, orgTabs, readDock, readOrgFilter, tabShown, tabTrailBack, tabTrailTo, writeDock, writeOrgFilter, type TabTrail } from './nav';
 import { initialState, reducer } from './reducer';
 
 const mem = () => {
@@ -76,5 +76,39 @@ describe('home blocks', () => {
     s = reducer(s, { type: 'room', snapshot: { name: 't', topic: 't', owner: true, admitted: true, participants: [{ name: 'rkeychat', role: 'agent', online: true }, { name: 'guy', role: 'human', local: true }, { name: 'jeffrey', role: 'human', online: false }], members: [], reactions: {}, charter: { text: '', order: [], agents: {} }, log: [], hasOlder: false, convs: [], folder: null, app: null, seats: [] } });
     const out = onlineNow(s, { local: [{ name: 'claude', role: 'agent', local: true }], known: [{ name: 'amir', role: 'human', from: 'x' }] });
     expect(out.map((p) => [p.name, p.online, !!p.agent])).toEqual([['guy', true, false], ['claude', true, true], ['rkeychat', true, true], ['amir', false, false], ['jeffrey', false, false]]);
+  });
+});
+
+describe('Back inside a conversation', () => {
+  const go = (...tabs: Parameters<typeof tabTrailTo>[1][]) => tabs.reduce<TabTrail>((t, to) => tabTrailTo(t, to), TAB_TRAIL_START);
+  it('opens on the messages, and Back there leaves the conversation', () => {
+    expect(tabShown(TAB_TRAIL_START)).toBe('chat');
+    expect(tabTrailBack(TAB_TRAIL_START)).toBeNull();
+  });
+  it('goes from the settings or the files back to the messages first', () => {
+    for (const tab of ['settings', 'files'] as const) {
+      const there = go(tab);
+      expect(tabShown(there)).toBe(tab);
+      const back = tabTrailBack(there)!;
+      expect(tabShown(back)).toBe('chat');
+      expect(tabTrailBack(back)).toBeNull();
+    }
+  });
+  it('goes back to the tab before, one at a time', () => {
+    const there = go('files', 'settings');
+    const once = tabTrailBack(there)!;
+    expect(tabShown(once)).toBe('files');
+    const twice = tabTrailBack(once)!;
+    expect(tabShown(twice)).toBe('chat');
+    expect(tabTrailBack(twice)).toBeNull();
+  });
+  it('keeps a tab in the trail once, so Back never goes round in circles', () => {
+    expect(go('files', 'settings', 'files')).toEqual(['chat', 'files']);
+    expect(go('files', 'files')).toEqual(['chat', 'files']);
+    expect(go('settings', 'files', 'settings', 'files', 'settings')).toEqual(['chat', 'settings']);
+  });
+  it('starts again at the messages when they are picked', () => {
+    expect(go('files', 'settings', 'chat')).toEqual(['chat']);
+    expect(tabTrailTo([], 'files')).toEqual(['chat', 'files']);
   });
 });
