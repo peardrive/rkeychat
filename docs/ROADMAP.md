@@ -92,6 +92,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   - **Not known:** what the phone itself tries and what fails, how long from opening the app to a connection, why
     the link flaps on arrival. The phone's own log answers that; the iPhone was not reachable from the Mac (it has
     to be on the cable once).
+  - **The phone's own log, read 2026-12-23 22:42 (it came over while phone 0.3.24 was installed): the phone's
+    backend starts from nothing again and again.** 37 starts between 2026-12-19 and now, 17 of them on 2026-12-23.
+    Every start is the whole thing: the config, the daemon, all 58 projects joined and found anew. The silence before
+    a start is often only minutes (79, 99, 132, 230, 503, 577 seconds): the app left for a few minutes does not wake
+    as it was, it begins again. Six starts came under 30 seconds after the last line of the run before, two of them
+    (15:32:02 and 15:33:18) inside the 100 seconds watched from the Mac above. No crash is written in it (no uncaught
+    error, no failed handler, in 103,000 lines), and it has no line at all for a connection made or lost.
+    **Not known:** what ends the backend: the iPhone taking the memory of an app that is not on screen, or the app
+    swiped away by hand. The iPhone's own reports for the app (memory, crash) would say; not read yet.
   What is wanted, in pieces that could ship one at a time (none started; each waits for Guy):
   1. A new agent does not stop on its first step. His to answer, asked on 2026-12-21 and now shown to matter (the
      entry below, question 2): a new agent starts in Auto, on his own computers at least, or stays in Edits.
@@ -106,6 +115,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   6. The daemon writes a line when a device connects or goes, without the debug switch, so the next report can be
      answered from the log.
   7. The two measuring scripts become proofs once there is a fix to prove.
+  8. The phone's backend is still there after a few minutes away, or the app says why it is not: read the iPhone's
+     reports for the app, measure what the backend holds with 58 projects open, and write a line in its log for every
+     connection made and lost (piece 6, on the phone).
   Reaching his devices takes a new version on the Mac and a new phone build, each on his word.
 - **The agent's mode: what is still to answer** (Guy, 2026-12-21: "whether or not it is in ask mode or mention only
   or auto or whatever the various modes are, because this thing's still just constantly asking me. And I'll be
@@ -1919,6 +1931,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Phone 0.3.24 (build 21): what was on the dev page is in the app on the iPhone** (Guy, 2026-12-23 evening: "we
+  have a number of useful changes in the GUI ... the mock version on my phone. And I want them in the official app on
+  my phone. Can we push them"). A phone build only, installed on his iPhone by cable the same evening
+  (`rkeychat--mobile` 1aa6af0, the shell of `projects` 9b81c64, the daemon unchanged since 0.3.28); the Mac and Linux
+  stay on 0.3.28 (no ship, no release), no APK made. In it: the line of an agent at work as the last line of the
+  conversation, projects in order of activity, back from a profile to the conversation as it was, a shared web page
+  opened as the page with Code one press away (the four entries at the top of Next keep what is still open in each).
+  Proven: the build, the install, a clean start in the phone's own log (22:41:36), the Mac holding a connection with
+  the phone at 22:42:08. Not proven on the phone: a shared web page inside the app's own web view (tried only on the
+  dev page), and each of the four by Guy's hand.
 - **0.3.28: the calm conversation on every device** (Guy, 2026-12-21: "Can we update the app on desktop and my
   mobile to a full release of the new chat interface? I am already impatient with the old one"). Shipped and released
   2026-12-21, commit 10ab3a0 (build 2026-12-21.1): the calm conversation as the conversation, a new project's agent
