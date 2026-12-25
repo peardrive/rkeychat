@@ -7,6 +7,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The iPhone's folder moves at every install: keep no whole path** (Guy, 2026-12-24: "How do we fundamentally solve
+  the new folder on iPhone problem? This makes no sense to me that we have a problem staying connected to local
+  files"). Today (125b5ac) is a repair at each start: a path that leads nowhere is found again under the folder as
+  it is now. Wanted, explained to Guy and waiting for his say: 1. rKeyChat's records hold only the part of a path
+  below the data folder; 2. pearcore the same, the app naming its folder at start (our copy, and reported to
+  pearcore); 3. a test that moves the whole data folder between two starts and finds the old path nowhere in what
+  is kept. A change to what is kept on disk: the practice profile first.
+- **The released 0.3.28 installers were gone from this Mac** (found 2026-12-24 before the ship of 0.3.30): the four
+  installers of the released version left `_deliveries/rkeychat-desktop` about 16:42 that day; what removed them was
+  not found (no agent session, not the tidy, nothing in PearDrive's log). Their signed records are kept in
+  `~/Anjou/_archive/2026-12-24_rkeychat-0.3.28-release-records/`. A copy older than 0.3.28 that asks this Mac for
+  the update gets nobody. The cure is a release of the newest version, on Guy's word.
 - **The conversation keeps its place** (Guy, 2026-12-24: "the chat shoots way up the message history when I go in and
   out of the text field for some reason. It's not super predictable but it is happening, we need one universal
   function for going back and forth and the position of the message feed in relation to the text field should be
@@ -21,7 +33,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   messages stay on the page under Files and Settings. Proven on the dev page: the same place after every time into
   and out of the field, in every frame drawn on the way, after each tab and back, with the field growing, with my
   own message, with older messages put in front, and at the computer's width. Not proven: the iPhone's own keyboard
-  and web view. In no build yet. Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
+  and web view. Shipped on the Mac as 0.3.30 (b2d1003, not released) and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
   goes.
 - **Back in a conversation goes to where one was** (Guy, 2026-12-24: "going to those tabs and then hitting back
   should go back to the previous tab first before going back to the main chat list. Right now if I hit back when
@@ -29,7 +41,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   trying to return to where I was in the messages"). Built the same day, bf4fe75: the tabs of a conversation are a
   trail that starts at the messages (`tabTrailTo`, `tabTrailBack` in `store/nav.ts`); Back shows the tab before,
   and from the messages leaves the conversation. Walked on the dev page: Settings, Back: the messages, where they
-  were; Files, Settings, Back: Files; Back: the messages; Back: the list. In no build yet. Not built: the phone's
+  were; Files, Settings, Back: Files; Back: the messages; Back: the list. Shipped on the Mac as 0.3.30 (b2d1003, not released) and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Not built: the phone's
   own back gesture (the app has none anywhere yet).
 - **Files that would not come down** (Guy, 2026-12-24: "files and media I dropped FROM MY PHONE into the chat feed,
   aren't available when I come back to them. They are even trying to redownload the screenshot and video recording I
@@ -46,8 +58,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      phone got the first one's bytes or nobody to ask. Now a request names its version, each file of a message has a
      path of its own, and a device holding two versions at one old path offers each apart.
   Proven: `RKC_BEFORE=<a checkout of 118472a> node scripts/proof-files.mjs`, each fault shown before and gone after.
-  The phone's copy: `rkeychat--mobile` 382af2c (the daemon loads under Bare). In no build yet: the files already
-  caught on his phone come right only once both the Mac and the phone run it. Still to do: the pearcore faults
+  The phone's copy: `rkeychat--mobile` 382af2c (the daemon loads under Bare). Shipped on the Mac as 0.3.30 (b2d1003, not released) and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). The Mac, at its first start on
+  0.3.30, offered the four doubled files of the design standards project at paths of their own, and "tree is
+  required" has not been logged since; the phone's side is to be seen once it has been opened. Still to do: the pearcore faults
   written up for pearcore itself.
 - **The line being written stays in sight** (Guy, 2026-12-24: "while I'm typing in the text box, it doesn't keep the
   active text above the face zone or even in the proper visual space. While I type it slowly goes off screen until I
