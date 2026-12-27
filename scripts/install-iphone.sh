@@ -17,8 +17,10 @@ npm --prefix "$HERE/../rKeyChat/app" run build 2>&1 | tail -1
 cd "$HERE/mobile"
 npm run bundle 2>&1 | tail -1
 cd ios
+# built for "any iPhone", not for the one on the cable: a build aimed at a locked phone stops before it starts
+# ("The developer disk image could not be mounted", 2026-11-11 and again 2026-12-27). Only the install needs the phone.
 env -u CLAUDECODE -u ELECTRON_RUN_AS_NODE xcodebuild -workspace rKeyChat.xcworkspace -scheme rKeyChat -configuration Release \
-  -destination "id=$IPHONE" -derivedDataPath "$OUT" -allowProvisioningUpdates build 2>&1 | tee "$OUT.log" | grep -E "error:|\*\* BUILD" || true
+  -destination "generic/platform=iOS" -derivedDataPath "$OUT" -allowProvisioningUpdates build 2>&1 | tee "$OUT.log" | grep -E "error:|\*\* BUILD" || true
 grep -q "\*\* BUILD SUCCEEDED" "$OUT.log" || { echo "✗ the iPhone build failed; see $OUT.log" >&2; exit 1; }
 APP="$OUT/Build/Products/Release-iphoneos/rKeyChat.app"
 # an install that fails (the phone locked or dropped off mid-copy) must say so and keep the built app for a retry:
