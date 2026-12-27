@@ -5,12 +5,16 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, ren
 import { join, sep, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { MAIN } from './proto.js'
+import { keepPath, findPath, isKeptPath } from 'pearcore/src/utils/keptPath.utils.js'
 
 const ACTIVITY_KEEP = 2000
 
 export class RoomStore {
-  constructor (dir) {
+  // `roots`: the folders the app names, as they are in this run ({ data: <the data folder> }, kept-path.js). With
+  // them, a path this store writes down is kept by the folder's name; without, it is written whole, as before.
+  constructor (dir, { roots = null } = {}) {
     this.dir = dir
+    this.roots = roots
     mkdirSync(dir, { recursive: true })
     this.logPath = join(dir, 'log.jsonl')
     this.records = new Map()
@@ -126,25 +130,37 @@ export class RoomStore {
   }
   // root -> local path, for files we shared from elsewhere on disk or fetched (files/index.json).
   //
-  // The paths are whole ones, and the room's folder moves: on an iPhone the app's data folder has a new path after
-  // every install (2026-12-24: the phone said two files it had shared itself were "Not downloaded" and asked the
-  // network for them, while their bytes sat in the room's folder; the index still named the folder of the install
-  // before). So a path that leads nowhere is looked for under the room's folder as it is now, and the index is
-  // written again with what was found. `rehomed` lists those, for the room to tell pearcore (room.rehomeFiles).
-  // The file keeps whole paths, so a version of the app from before this reads it as it always did.
+  // What is written down is never a whole path into the data folder: that folder moves (on an iPhone it has a new
+  // path after every install; 2026-12-24: the phone said two files it had shared itself were "Not downloaded" and
+  // asked the network for them, while their bytes sat in the room's folder). The file holds `@data/rooms/<room>/
+  // files/...` (kept-path.js), read back against the data folder as it is in this run; in memory the paths are whole,
+  // so nothing else in the app changes. A file outside the data folder (a project's own folder) keeps its whole path.
+  //
+  // An index written before that rule holds whole paths: one that leads nowhere is looked for under the room's
+  // folder as it is now (`rehomed` lists those, for the room to tell pearcore: room.rehomeFiles), and the index is
+  // written again in the kept form the first time it is read. A version of the app from before the rule reads a kept
+  // entry as a path that leads nowhere and finds the file the same way, by the room's folder.
   fileIndex () {
     if (!this._files) {
       let raw = {}
       try { raw = JSON.parse(readFileSync(join(this.dir, 'files', 'index.json'), 'utf8')) } catch {}
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = {}
       this._files = {}; this.rehomed = []
+      let rewrite = false
       for (const [root, p] of Object.entries(raw)) {
         if (typeof p !== 'string' || !p) continue
+        if (isKeptPath(p)) {
+          // a folder nobody named in this run (a script, a tool): the file is looked for under the room's folder;
+          // failing that the entry stays as it is written, and the file counts as not here
+          this._files[root] = findPath(p, this.roots) ?? this.#moved(p) ?? p
+          continue
+        }
         const here = existsSync(p) ? null : this.#moved(p)
         if (here) this.rehomed.push({ root, from: p, to: here })
         this._files[root] = here ?? p
+        if (here || keepPath(here ?? p, this.roots) !== p) rewrite = true
       }
-      if (this.rehomed.length) { try { this.#saveFileIndex() } catch {} }
+      if (rewrite) { try { this.#saveFileIndex() } catch {} }
     }
     return this._files
   }
@@ -158,7 +174,9 @@ export class RoomStore {
   }
   #saveFileIndex () {
     mkdirSync(join(this.dir, 'files'), { recursive: true })
-    this.writeJSON(join('files', 'index.json'), this._files)
+    const kept = {}
+    for (const [root, p] of Object.entries(this._files)) kept[root] = keepPath(p, this.roots)
+    this.writeJSON(join('files', 'index.json'), kept)
   }
   rememberFile (root, path) {
     this.fileIndex()[root] = path
