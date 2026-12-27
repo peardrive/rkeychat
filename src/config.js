@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, statSync, renameSync, readdirSync, rmSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join, dirname } from 'node:path'
+import { keepPath } from 'pearcore/src/utils/keptPath.utils.js'
 import { randomBytes } from 'node:crypto'
 import { generate, signerFromSecret } from 'rkey'
 
@@ -128,7 +129,8 @@ export function startAsNewDevice ({ name, port } = {}) {
     renameSync(join(dir, 'pearcore'), aside)
   }
   const cfg = newConfig({ name, port })
-  cfg.before = { at, records, aside }
+  // kept by the data folder's name, not by where that folder is today (kept-path.js)
+  cfg.before = { at, records, aside: aside && keepPath(aside, { data: dir }) }
   try { saveConfig(cfg) } catch (err) {
     if (aside) { try { renameSync(aside, join(dir, 'pearcore')) } catch {} } // put back: this start did not happen
     throw err

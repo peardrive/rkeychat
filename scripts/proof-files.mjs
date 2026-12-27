@@ -11,16 +11,23 @@
 //   - the room's index of its files, and pearcore's records, name whole paths, and an iPhone's data folder has a new
 //     path after every install: the phone no longer found the files it had shared itself.
 //
+// 0.3.30 repaired those records after each move. Since 2026-12-27 nothing kept names a whole path into the data
+// folder (src/kept-path.js; Guy: "fix the iPhones moving folder ... I want to feel like this side of things has a
+// nice box wrapped up on it finally"), so a move leaves nothing to repair: step 4 looks for the folder's place in
+// every byte the phone keeps, before the move, and step 9 takes a phone from 0.3.30 to this version by an install.
+//
 // Two practice devices and a network of their own on this computer, never the real one (RKEYCHAT_DATA in a temporary
 // folder each, scripts/practice-network.mjs). No agent is given a turn: no token is spent.
 //
 //   node scripts/proof-files.mjs       about a minute (before the fix: four, it waits out the refusals)
 //   KEEP=1 …                           keep the devices' folders afterwards
+//   RKC_0330=<folder> …                step 9: a checkout of 0.3.30 (git archive b2d1003) with its node_modules,
+//                                      the pearcore it names unpacked in it
 //
 //   phone   the account is made here; the files are dropped in here; its data folder moves (an install)
 //   mac     signs in; brings the files down by itself
-import { spawn, execFile } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, openSync, readFileSync, renameSync, rmSync, existsSync } from 'node:fs'
+import { spawn, execFile, execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync, openSync, readFileSync, readdirSync, copyFileSync, renameSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -100,6 +107,24 @@ async function signIn (host, box) {
   return end?.code === 0
 }
 
+// What a device keeps, read from its disk.
+const walk = (dir, out = []) => { for (const n of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, n.name); if (n.isDirectory()) walk(p, out); else if (n.isFile()) out.push(p) } return out }
+/** The files under a device's data folder whose bytes hold `needle`. */
+const holding = (data, needle) => walk(data).filter((p) => readFileSync(p).includes(needle)).map((p) => p.slice(data.length + 1))
+/** Every place the rooms' indexes of their files name. */
+const indexed = (data) => walk(join(data, 'rooms')).filter((p) => p.endsWith(join('files', 'index.json'))).flatMap((p) => Object.values(JSON.parse(readFileSync(p, 'utf8'))))
+/** Every place pearcore's records name: the files, and where the ones still coming down will go. Read from a copy
+ *  of the database (with what it has not folded in yet), so a device that runs is never disturbed. */
+const recorded = (data) => walk(join(data, 'pearcore')).filter((p) => p.endsWith('.sqlite')).flatMap((db) => {
+  const at = mkdtempSync(join(HERE, 'read-'))
+  for (const end of ['', '-wal']) { try { copyFileSync(db + end, join(at, 'db.sqlite' + end)) } catch {} }
+  const out = ['select file_path from file_registry', 'select final_destination from partial_download_record']
+    .flatMap((q) => execFileSync('/usr/bin/sqlite3', [join(at, 'db.sqlite'), q], { encoding: 'utf8' }).split('\n').filter(Boolean))
+  rmSync(at, { recursive: true, force: true })
+  return out
+})
+const short = (list) => list.slice(0, 4).join(', ') + (list.length > 4 ? ` and ${list.length - 4} more` : '')
+
 const fileOf = async (dev, name) => (await dev.http('GET', `/api/files${q('lab')}`)).find((f) => f.name === name)
 const here = (dev, name, ms) => until(async () => (await fileOf(dev, name))?.local, ms)
 /** Dropped into the conversation, as the app does it: the bytes go up, then the message that carries the file. */
@@ -145,15 +170,20 @@ try {
   const asked = phone.lines(/\[files\] fetching /).length
   await phone.down()
   const was = phone.data
+  // before the move: what the phone keeps does not say where its data folder is
+  const names = holding(was, was + '/')
+  check(names.length === 0, names.length ? `no file the phone keeps names the place of its data folder (these do: ${short(names)})` : `no file the phone keeps names the place of its data folder (${walk(was).length} files read, every byte)`)
+  const idx = indexed(was); const rec = recorded(was)
+  check(idx.length >= 2 && idx.every((p) => p.startsWith('@data/')), `the room's index names the folder: ${idx.length} entries, all "@data/…"`)
+  check(rec.length >= 2 && rec.every((p) => p.startsWith('@data/')), `and so do pearcore's records: ${rec.length}, all "@data/…"`)
   const now = phone.move('data-after-the-install')
   check(!existsSync(was) && existsSync(now), 'the folder moved')
   await phone.up()
   check((await fileOf(phone, 'ScreenRecording.mp4'))?.local === true, 'the recording the phone shared is still on the phone')
   check((await fileOf(phone, 'IMG_7903.png'))?.local === true, 'and so is the picture it had fetched back')
-  check(!!await until(() => phone.lines(/found again where the data folder is now/).length > 0, 20000), 'it says it found its files where the folder is now')
   await sleep(6000) // the look at what is missing runs a few seconds after the start
-  check(phone.lines(/\[files\] fetching /).length === asked, 'and asked the network for neither')
-  said(phone, /found again/, 2)
+  check(phone.lines(/found again|now kept without a whole path/).length === 0, 'nothing had to be found again or rewritten: no record was touched')
+  check(phone.lines(/\[files\] fetching /).length === asked, 'and it asked the network for neither')
 
   console.log('\n— 5. and the phone can still hand its file on: the mac takes the recording off and asks for it')
   await mac.http('POST', '/api/files/remove', { room: 'lab', hash: recording.hash })
@@ -215,6 +245,49 @@ try {
     check(!!await hereBy(phone, sent.hash, 120000), 'a file the mac shares comes down on the phone')
     const up = await drop(phone, 'IMG_8001.png', randomBytes(180_000))
     check(!!await hereBy(mac, up.hash, 120000), 'and a file dropped in on the phone comes down on the mac')
+  }
+  // What Guy's devices go through: they hold what 0.3.30 wrote (whole paths), and the version with the rule reaches
+  // the iPhone by an install, so the new code and the new folder arrive in the same start.
+  const v0330 = process.env.RKC_0330
+  if (!v0330) note('9. from 0.3.30 to this version by an install: left out (RKC_0330 names no checkout of it)')
+  else {
+    console.log('\n— 9. a step back to 0.3.30; then this version arrives on the phone by an install')
+    await phone.down(); await mac.down()
+    phone.use(v0330); mac.use(v0330)
+    check(await mac.up() && await phone.up(), 'both devices run 0.3.30, on what this version kept')
+    check((await fileOf(phone, 'ScreenRecording.mp4'))?.local === true, '0.3.30 still finds the recording on the phone (a step back loses nothing)')
+    // 0.3.30 reads "@data/…" as a path that leads nowhere and finds the file by the room's folder, its own repair
+    await mac.http('POST', '/api/files/remove', { room: 'lab', hash: recording.hash })
+    const back = await until(() => mac.http('POST', '/api/fetch', { room: 'lab', hash: recording.hash }).then(() => true, () => false), 120000)
+    check(back === true, 'and under 0.3.30 the phone hands it to the mac: its records were found again by the version before')
+    said(phone, /found again/, 1)
+    const old = await drop(phone, 'IMG_7967.jpeg', randomBytes(412_000))
+    check(!!await hereBy(mac, old.hash, 120000), 'a picture dropped in on the phone under 0.3.30 comes down on the mac')
+    await phone.down(); await mac.down()
+    const whole = [...indexed(phone.data), ...recorded(phone.data)].filter((p) => p.startsWith(phone.data + '/')).length
+    check(whole > 0, `0.3.30 wrote whole paths again: ${whole} of them name the data folder's place`)
+    const was9 = phone.data
+    const asked9 = phone.lines(/\[files\] fetching /).length
+    phone.move('data-after-the-update')
+    phone.use(tree); mac.use(tree)
+    check(await mac.up() && await phone.up(), 'this version on both; on the phone its folder moved in the same start')
+    check((await fileOf(phone, 'IMG_7967.jpeg'))?.local === true && (await fileOf(phone, 'ScreenRecording.mp4'))?.local === true, 'the picture and the recording are on the phone')
+    check(phone.lines(/now kept without a whole path, \d+ of them found again/).length > 0, 'pearcore says it found its records\' files where the folder is now')
+    check(mac.lines(/now kept without a whole path/).length > 0, 'the mac, which did not move, put its records in the kept form')
+    said(phone, /now kept without a whole path/, 1); said(mac, /now kept without a whole path/, 1)
+    await sleep(6000)
+    check(phone.lines(/\[files\] fetching /).length === asked9, 'the phone asked the network for nothing')
+    for (const [dev, at] of [[phone, was9], [mac, mac.data]]) {
+      const whole = (p) => p.startsWith(at + '/') || p.startsWith(dev.data + '/')
+      // the room reads its index when it first looks at its files, a few seconds after the start
+      await until(() => indexed(dev.data).filter(whole).length === 0, 30000)
+      const idx = indexed(dev.data).filter(whole); const rec = recorded(dev.data).filter(whole)
+      check(!idx.length && !rec.length, idx.length || rec.length ? `${dev.name}: no record names the data folder's place (${idx.length} in the room's index and ${rec.length} of pearcore's still do)` : `${dev.name}: no record names the data folder's place any more`)
+    }
+    await mac.http('POST', '/api/files/remove', { room: 'lab', hash: old.hash })
+    const handed = await until(() => mac.http('POST', '/api/fetch', { room: 'lab', hash: old.hash }).then(() => true, () => false), 120000)
+    check(handed === true, 'and the phone hands the picture to the mac from its new folder')
+    said(mac, /refused|nothing arrived|not accessible/, 3)
   }
   const loud = [phone, mac].flatMap((d) => d.lines(/uncaught exception/))
   check(loud.length === 0, `neither device logged an exception nobody caught${loud.length ? `: ${mask(loud[0]).slice(0, 160)}` : ''}`)

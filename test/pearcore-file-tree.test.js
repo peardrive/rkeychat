@@ -109,5 +109,5 @@ test('pearcore keeps the tree when a download ends, and never answers a request 
 
 test('package.json names the copy that carries the fix', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.match(pkg.dependencies.pearcore, /^file:vendor\/pearcore-156a268-resume-rate-files\.tgz$/)
+  assert.match(pkg.dependencies.pearcore, /^file:vendor\/pearcore-156a268-resume-rate-files-paths\.tgz$/)
 })

@@ -28,6 +28,7 @@ import { createCore } from 'pearcore/src/core.js'
 import { Chain, generate, consent, enroll, signerFromSecret } from 'rkey'
 import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, agentKeyAt, agentKeyFileIn, agentLivingIn, readKeyFile, unusableConfig } from './config.js'
 import { RoomStore } from './store.js'
+import { keptRoots, findPath } from './kept-path.js'
 import { Room, DEVICE_REMOVED, SIGNED_OUT, deviceOf } from './room.js'
 import { AgentRunner, askSettings } from './agents.js'
 import { parseTools, resolveTools, describeTools } from './tools.js'
@@ -60,7 +61,8 @@ function checkEngine (engine) {
 async function openCore (cfg) {
   // RKEYCHAT_BOOTSTRAP ('host:port'): the one meeting point this copy is given. Only the practice profile of a test
   // build sets it (scripts/start.sh --practice, scripts/practice-network.mjs), so that copy never reaches the real network.
-  const core = await createCore({ rootPath: join(dataDir(), 'pearcore'), bootstrap: process.env.RKEYCHAT_BOOTSTRAP || null })
+  // `roots`: pearcore keeps no whole path into the data folder either (kept-path.js): its records name the folder
+  const core = await createCore({ rootPath: join(dataDir(), 'pearcore'), bootstrap: process.env.RKEYCHAT_BOOTSTRAP || null, roots: keptRoots() })
   // pearcore (through c8633de) attaches its file-watcher handlers unbound, so the
   // first change to a shared file crashes the process. Bind them before it starts watching.
   const reg = core.managers?.spaceFiles?.localFileRegistry
@@ -203,7 +205,7 @@ export class App extends EventEmitter {
     const participants = this.participants
     const room = new Room({
       core: this.core,
-      store: new RoomStore(join(dataDir(), rcfg.dir)),
+      store: new RoomStore(join(dataDir(), rcfg.dir), { roots: keptRoots() }),
       room: rcfg,
       device: this.device,
       root: root && root.ref === rcfg.root ? root : null,
@@ -1116,7 +1118,7 @@ export class App extends EventEmitter {
       // the project here: its list first, then the space (this device is let into it by the computer, which owns it)
       const next = { ...card, root: r }
       if (!this.rooms.has(next.topic)) {
-        new RoomStore(join(dataDir(), `rooms/${next.topic.slice(0, 16)}`)).writeJSON('chain.json', chain.toJSON())
+        new RoomStore(join(dataDir(), `rooms/${next.topic.slice(0, 16)}`), { roots: keptRoots() }).writeJSON('chain.json', chain.toJSON())
         const { room } = await this.joinRoom(next)
         await this.enrollOwnDevices(room).catch((err) => console.error(`[${next.name}] couldn't add your other devices:`, err.message))
       }
@@ -1137,7 +1139,7 @@ export class App extends EventEmitter {
     if (!r || chain.root !== r) throw new Error('the answer is not under the account\'s key')
     if (!chain.state.isActive(this.device.ref) || !chain.state.isActive(this.participants[this.human]?.signer.ref)) throw new Error('the answer does not hold this device')
     const entry = this.rooms.get(rcfg.topic)
-    const store = entry?.room.store ?? new RoomStore(join(dataDir(), rcfg.dir))
+    const store = entry?.room.store ?? new RoomStore(join(dataDir(), rcfg.dir), { roots: keptRoots() })
     const draftChain = store.readJSON('chain.json', null)
     if (draftChain) store.writeJSON(`chain-draft-${String(rcfg.root).split(':')[1]?.slice(0, 16) ?? 'key'}.json`, draftChain)
     store.writeJSON('chain.json', chain.toJSON())
@@ -1887,7 +1889,7 @@ export class App extends EventEmitter {
       for (const a of files) if (!room.localFile(a.hash)) missingBytes += Number(a.size) || 0
       projects.push({ name: rcfg.name, folder: rcfg.folder ?? null, files: files.length, here: here.length, checked: true })
     }
-    return { state: 'done', projects, missingBytes, aside: b.aside ?? '' }
+    return { state: 'done', projects, missingBytes, aside: (b.aside && findPath(b.aside, keptRoots())) ?? '' }
   }
 
   /** The projects this device holds as one of the owner's devices, without being the one that holds the key. */
@@ -2287,7 +2289,7 @@ export class App extends EventEmitter {
         await chain.append(await enroll(root, { root: r, key: p.signer.ref, consent: await consent(p.signer, r), scope: ['bind', SCOPES.chat, role], label: p.role === 'human' ? `${pname}@${this.cfg.deviceName}` : pname }), root)
       }
     }
-    new RoomStore(join(dataDir(), rcfg.dir)).writeJSON('chain.json', chain.toJSON())
+    new RoomStore(join(dataDir(), rcfg.dir), { roots: keptRoots() }).writeJSON('chain.json', chain.toJSON())
     this.cfg.rooms.push(rcfg)
     saveConfig(this.cfg)
     const room = await this.#open(rcfg)

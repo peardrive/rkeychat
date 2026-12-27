@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { Chain, generate, consent, enroll, revoke } from 'rkey'
 import { makeTakeover, verifyTakeover, readBefore, chainFileOf, keyCode, MovedState, makeLeftBehind, verifyLeftBehind, leftBehindOf } from '../src/account-move.js'
 import { saveConfig, loadConfig, newConfig, unusableConfig, startAsNewDevice } from '../src/config.js'
+import { findPath } from 'pearcore/src/utils/keptPath.utils.js'
 import { SCOPES } from '../src/proto.js'
 
 const ROOM = 'ab'.repeat(32); const SPACE = 'cd'.repeat(32); const OLD_SPACE = 'ef'.repeat(32)
@@ -171,7 +172,9 @@ test('starting again as a new device: the records and the old database stay, the
   assert.equal(readFileSync(join(dir, 'rooms', 'aaaa', 'log.jsonl'), 'utf8'), '{"kind":"msg"}\n')
   const now = loadConfig()
   assert.deepEqual(now, cfg); assert.equal(unusableConfig(now), false); assert.equal(now.deviceName, 'macbook')
-  assert.equal(now.before.records, 2); assert.equal(now.before.aside, aside); assert.ok(now.before.at > 0)
+  assert.equal(now.before.records, 2); assert.ok(now.before.at > 0)
+  // kept by the data folder's name: where the folder is today is not written down (src/kept-path.js)
+  assert.match(now.before.aside, /^@data\/pearcore-before-\d{4}-/); assert.equal(findPath(now.before.aside, { data: dir }), aside)
   // the config that was there is kept too
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config-kept', 'previous.json'), 'utf8')), LOST())
   // and it happens once
