@@ -7,13 +7,38 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **One harness for any provider, without everyone installing an agent** (Guy, 2026-12-27: "Grok Build released an
+  agent SDK. I'm wondering how useful that is in managing our own harness and agent stack inside this app without
+  needing everyone to install Hermes or something else", and of Tether: "Is that one we could use to plug into all
+  of our various providers as we see fit? That's the main function I'm looking for"). Today: the built-in engine
+  runs on any provider that answers in Anthropic's Messages format (`src/seat-settings.js`; presets PPQ, OpenRouter,
+  llama.cpp, the Claude login); a provider that speaks only OpenAI's format is shut out. Looked at, nothing built:
+  1. Grok Build's Agent SDK: not for us (its loop runs on Grok Build's own backend, no other provider, no way for
+     the app to answer a permission, not on a phone). Its open `grok` command speaks ACP, so rKeyChat could drive
+     it as one more engine beside Claude Code and Hermes.
+  2. Tether has no agent switchboard. QVAC runs models on the device itself (Apache 2.0, on Bare, so on the phone
+     too); WDK is the wallet kit (Bitcoin, Lightning, USDT) with a tool server whose "confirm before sending" is
+     only advice, so our permission card has to be the gate.
+  3. Suggested, waiting for Guy's say: a small translator inside the daemon between the two formats, so every
+     provider plugs into the one engine we ship; then QVAC as the provider "this device", and WDK's wallet tools
+     behind the permission card. The other way: OpenCode or Goose over ACP (not yet looked at).
 - **The iPhone's folder moves at every install: keep no whole path** (Guy, 2026-12-24: "How do we fundamentally solve
   the new folder on iPhone problem? This makes no sense to me that we have a problem staying connected to local
-  files"). Today (125b5ac) is a repair at each start: a path that leads nowhere is found again under the folder as
-  it is now. Wanted, explained to Guy and waiting for his say: 1. rKeyChat's records hold only the part of a path
-  below the data folder; 2. pearcore the same, the app naming its folder at start (our copy, and reported to
-  pearcore); 3. a test that moves the whole data folder between two starts and finds the old path nowhere in what
-  is kept. A change to what is kept on disk: the practice profile first.
+  files"; 2026-12-27: "fix the iPhones moving folder"). Built, b760a69 and `rkeychat--mobile` 3b1b048, in no build
+  yet: a record holds `@data/the/way/from/there`, in the room's list of its files and in pearcore's records (our two
+  vendored copies; one file holds the rule, `keptPath.utils.js`); records from before are changed once at sign-in,
+  and a file whose folder moved is found again. Proof: `test/kept-path.test.js`, `scripts/proof-files.mjs` on two
+  practice devices (no byte the phone keeps names where its folder is; 0.3.30 and back with the folder moved), the
+  phone's `bare/paths-check.mjs` under Bare. Left whole on purpose: paths into a project's own folder. Waiting: a
+  ship and a phone install on Guy's word, then the walk on the real iPhone.
+- **Files and paths in pearcore: one box for all of it** (Guy, 2026-12-27: "propose a full ecosystem fix inside of
+  pearcore to solve this and other file registration/path problems in the future ... I want to feel like this side
+  of things has a nice box wrapped up on it finally"). The proposal: `docs/files-and-paths-in-pearcore.md`. Ten
+  faults in three apps, four causes, eight pieces: 1. a place is a named folder and the way from there (built in our
+  copies, above); 2. a record is one file in one Space, known by its content; 3. one door to a local file; 4. held
+  means whole; 5. a download is a record with one life; 6. a check at start; 7. every fault a test on Node and
+  Bare; 8. one engine for files, not two. Open: whether it goes to pearcore as an issue and a pull request (under
+  Guy's name, so on his word), who builds pieces 2 to 8, the order.
 - **The released 0.3.28 installers were gone from this Mac** (found 2026-12-24 before the ship of 0.3.30): the four
   installers of the released version left `_deliveries/rkeychat-desktop` about 16:42 that day; what removed them was
   not found (no agent session, not the tidy, nothing in PearDrive's log). Their signed records are kept in
@@ -33,7 +58,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   messages stay on the page under Files and Settings. Proven on the dev page: the same place after every time into
   and out of the field, in every frame drawn on the way, after each tab and back, with the field growing, with my
   own message, with older messages put in front, and at the computer's width. Not proven: the iPhone's own keyboard
-  and web view. Shipped on the Mac as 0.3.30 (b2d1003, not released) and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
+  and web view. Shipped on the Mac as 0.3.30 (b2d1003; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
   goes.
 - **Back in a conversation goes to where one was** (Guy, 2026-12-24: "going to those tabs and then hitting back
   should go back to the previous tab first before going back to the main chat list. Right now if I hit back when
@@ -41,7 +66,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   trying to return to where I was in the messages"). Built the same day, bf4fe75: the tabs of a conversation are a
   trail that starts at the messages (`tabTrailTo`, `tabTrailBack` in `store/nav.ts`); Back shows the tab before,
   and from the messages leaves the conversation. Walked on the dev page: Settings, Back: the messages, where they
-  were; Files, Settings, Back: Files; Back: the messages; Back: the list. Shipped on the Mac as 0.3.30 (b2d1003, not released) and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Not built: the phone's
+  were; Files, Settings, Back: Files; Back: the messages; Back: the list. Shipped on the Mac as 0.3.30 (b2d1003; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Not built: the phone's
   own back gesture (the app has none anywhere yet).
 - **Files that would not come down** (Guy, 2026-12-24: "files and media I dropped FROM MY PHONE into the chat feed,
   aren't available when I come back to them. They are even trying to redownload the screenshot and video recording I
@@ -58,7 +83,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      phone got the first one's bytes or nobody to ask. Now a request names its version, each file of a message has a
      path of its own, and a device holding two versions at one old path offers each apart.
   Proven: `RKC_BEFORE=<a checkout of 118472a> node scripts/proof-files.mjs`, each fault shown before and gone after.
-  The phone's copy: `rkeychat--mobile` 382af2c (the daemon loads under Bare). Shipped on the Mac as 0.3.30 (b2d1003, not released) and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). The Mac, at its first start on
+  The phone's copy: `rkeychat--mobile` 382af2c (the daemon loads under Bare). Shipped on the Mac as 0.3.30 (b2d1003; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). The Mac, at its first start on
   0.3.30, offered the four doubled files of the design standards project at paths of their own, and "tree is
   required" has not been logged since; the phone's side is to be seen once it has been opened. Still to do: the pearcore faults
   written up for pearcore itself.
