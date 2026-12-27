@@ -614,8 +614,9 @@ await drive.addFile('chat/plan.md', '/Users/me/Anjou/plan.md')
 See [the roadmap](https://example.com/roadmap) for what is next.
 `;
 const TRACE_LOG = Array.from({ length: 60 }, (_, i) => `2026-11-30T09:${String(10 + (i % 50)).padStart(2, '0')}:${String((i * 7) % 60).padStart(2, '0')}Z [sync] peer zorin ${i % 9 === 4 ? 'slow: 41 kB/s, retry in 5 s' : `chunk ${i * 16}..${i * 16 + 15} ok (${(1.2 + (i % 5) / 10).toFixed(1)} MB/s)`}`).join('\n');
-// a shared web page: it opens as the page it is, and its button works (DocumentViewer, kind `page`)
-const COUNTER_HTML = `<!doctype html><html><head><style>body{font:18px system-ui;margin:0;padding:32px;background:#f6f3ea;color:#222}button{font:inherit;padding:14px 22px;border-radius:14px;border:0;background:#2f6f3e;color:#fff}#n{font-size:64px;font-weight:700;margin:24px 0}</style></head><body><h1>Sync speeds</h1><p>A page shared in the conversation. Press the button.</p><div id="n">0</div><button id="b">Add one</button><script>let n=0;document.getElementById('b').onclick=()=>{document.getElementById('n').textContent=String(++n)}</script></body></html>`;
+// a shared web page: it opens as the page it is, its button works and its link to a place on the page goes there
+// (DocumentViewer, kind `page`; Guy, 2026-12-25: such a link turned the page black)
+const COUNTER_HTML = `<!doctype html><html><head><style>body{font:18px system-ui;margin:0;padding:32px;background:#f6f3ea;color:#222}button{font:inherit;padding:14px 22px;border-radius:14px;border:0;background:#2f6f3e;color:#fff}#n{font-size:64px;font-weight:700;margin:24px 0}</style></head><body><p><a id="jump" href="#end">Jump to the end</a></p><h1>Sync speeds</h1><p>A page shared in the conversation. Press the button.</p><div id="n">0</div><button id="b">Add one</button><script>let n=0;document.getElementById('b').onclick=()=>{document.getElementById('n').textContent=String(++n)}</script><div style="height:1400px"></div><h2 id="end">The end of the page</h2></body></html>`;
 const SPEEDS_CSV = 'device,direction,mbps\nmacbook,up,38.2\nmacbook,down,41.0\nzorin,up,4.1\nzorin,down,6.3\nmini,up,35.9\nmini,down,40.2\n';
 peardrive.files = [
   { hash: '9f8e7d6c5b4a39281706f5e4d3c2b1a0', kind: 'file', name: 'app-spaces-standard.md', mime: 'text/markdown', size: STANDARD_MD.length, by: 'guy', ts: min(30), local: true, providers: 3, url: WORDS('text/markdown', STANDARD_MD) },
@@ -1501,6 +1502,16 @@ export const mockApi: Api = {
       emit('file-progress', { topic: r.topic, hash: f.hash, percent: 100, done: true });
     }
     return { ...f, path: `/Users/me/.rkeychat/cache/${f.hash.slice(0, 12)}-${f.name}` };
+  },
+  // like the daemon: the other project gets the file as its own (added there, never moved); one nobody holds fails
+  async shareTo({ from, to, hash }) {
+    await sleep(LATENCY + 200);
+    const f = find(from).files.find((x) => x.hash.startsWith(hash));
+    if (!f) throw Object.assign(new Error('no such file in that room'), { status: 404 });
+    const dst = find(to);
+    if (dst.closed) throw new ApiError(403, 'that space was deleted by its owner: nothing can be shared into it');
+    if (!f.local && f.providers === 0) throw new ApiError(409, 'it is not on this device, and it could not be brought down (nobody online has it)');
+    return { kind: 'file', hash: f.hash, name: f.name, path: f.path, size: f.size ?? 0, mime: f.mime ?? 'application/octet-stream', ...((f as { url?: string }).url ? { url: (f as { url?: string }).url } : {}) } as never;
   },
   // like the daemon: the copy on this device goes, the others keep theirs
   async removeFile({ room: key, hash }) {

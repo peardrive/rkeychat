@@ -5,7 +5,8 @@
  */
 import React, { useState } from 'react';
 import { Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
-import { Icon, Menu, cn, type MenuItem } from 'pearkit';
+import { Icon, cn, type MenuItem } from 'pearkit';
+import { Menu } from './GlassMenu';
 
 export interface OptionsPadProps {
   onPress: (e: GestureResponderEvent) => void;

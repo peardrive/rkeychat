@@ -14,10 +14,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { getApi } from '../api';
-import { Button, Dialog, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
-import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
+import { ShareFilesTo } from './ShareFilesTo';
+import { DocumentViewer, Button, Dialog, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
 import { isTouch, rkc, viewerInsets } from '../hooks';
-import { bytesHere, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
+import { bytesHere, documentFailure, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
 import { shortTime } from '../time';
@@ -64,6 +64,7 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [deleting, setDeleting] = useState<FileEntry[] | null>(null);
+  const [sharing, setSharing] = useState<FileEntry[] | null>(null);
   const [width, setWidth] = useState(0);
 
   const load = useCallback(async () => {
@@ -220,6 +221,7 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     if (standing === 'here') {
       out.push({ key: 'open', label: 'Open', icon: viewable.has(i) ? 'image' : 'document', onSelect: () => open(f) });
       if (att && canSaveCopy()) out.push({ key: 'save', label: 'Save a copy', icon: 'download-solid', onSelect: () => saveCopy(att) });
+      out.push({ key: 'share-to', label: 'Share to…', icon: 'export-solid' as never, onSelect: () => setSharing([f]) });
       out.push({ key: 'remove', label: 'Remove from this device', icon: 'close', danger: true, onSelect: () => setRemoving(f) });
     } else if (standing !== 'downloading') {
       out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', icon: 'download-solid', disabled: standing === 'offline', onSelect: () => void download(f) });
@@ -284,8 +286,10 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
         onSave={canSaveCopy() ? saveCopy : undefined}
         onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
         onLinkPress={(url) => void openOutside(url)}
+        failureText={documentFailure}
         insets={viewerInsets()}
       />
+      <ShareFilesTo open={sharing !== null} onClose={() => setSharing(null)} from={topic} files={(sharing ?? []).map((f) => ({ hash: f.hash, name: f.name }))} />
       <Dialog
         open={deleting !== null}
         onClose={() => (busy ? undefined : setDeleting(null))}

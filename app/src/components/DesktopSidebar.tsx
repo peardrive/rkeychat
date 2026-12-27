@@ -13,6 +13,7 @@ import { needsYou } from '../store/home';
 import { filterByOrg, orgTabs, writeOrgFilter, type DockPage, type OrgFilter } from '../store/nav';
 import { folderName, orderedRooms } from '../store/selectors';
 import { HomeBlocks } from './HomeBlocks';
+import { JoinDialog } from './Invitations';
 import { ProjectList, type ProjectAction } from './ProjectList';
 
 const WIDTH_KEY = 'rkc.app.sidebar';
@@ -41,10 +42,14 @@ export function DesktopSidebar({ tab, onTab, orgFilter, onOrgFilter, onNewProjec
   const shown = useMemo(() => filterByOrg(rooms, current), [rooms, current]);
   const unread = needsYou(state.feed).length; // Home's count is its Notifications: what needs you
 
+  const [joining, setJoining] = useState(false);
   const plusItems: MenuItem[] = [
     { key: 'project', label: 'New project', icon: 'folder', onSelect: () => onNewProject(current !== 'all' && current !== 'none' ? { org: current } : undefined) },
     { key: 'org', label: 'New organization', icon: 'group', onSelect: onNewOrg },
+    // Guy, 2026-12-25: "nor a way to join one in the projects tab ... add a 'join with key' option there as well"
+    { key: 'join', label: 'Join with key', icon: 'key-solid' as never, onSelect: () => setJoining(true) },
   ];
+
 
   const onDrop = async (items: DroppedItem[]) => {
     const dir = items.find((i) => i.kind === 'directory') ?? items[0];
@@ -95,6 +100,7 @@ export function DesktopSidebar({ tab, onTab, orgFilter, onOrgFilter, onNewProjec
           <AccountEntry active={tab === 'account'} onPress={() => onTab('account')} />
         </SidebarFooter>
       </DropZone>
+      <JoinDialog open={joining} onClose={() => setJoining(false)} />
     </Sidebar>
   );
 }
@@ -178,7 +184,7 @@ function Body({ tab, query, setQuery, searchRef, tabs, current, onOrgFilter, onN
         <View className="min-w-0 flex-1">
           <SearchField ref={searchRef} value={query} onChangeText={setQuery} placeholder="Search" shortcut="⌘K" />
         </View>
-        <MenuButton icon="add" items={plusItems} size="sm" variant="subtle" tooltip="New project or organization" accessibilityLabel="New" />
+        <MenuButton icon="add" items={plusItems} size="sm" tooltip="New project, organization, or join with key" accessibilityLabel="New" testID="projects-plus" />
       </View>
       <OrgTabs size="sm" className="-mx-2.5" items={tabs.filter((t) => t.key !== 'all').map((t) => ({ key: t.key, name: t.name, count: t.count, avatar: { seed: `org:${t.key}` } }))} value={current === 'all' ? ALL_ORGS : current} onChange={(k) => onOrgFilter(k === ALL_ORGS ? 'all' : k)} onAdd={onNewOrg} />
       <SidebarContent className="pb-3 pt-1">

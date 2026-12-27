@@ -46,6 +46,8 @@ export interface Api {
    * of an original shared from a folder of the person's, which is never touched. It is not downloaded again on its
    * own; `fetchFile` brings it back.
    */
+  /** A file of one project shared into another of this device's (POST /api/files/share-to): the file as the other knows it. */
+  shareTo(body: { from: string; to: string; hash: string }): Promise<SharedFile>;
   removeFile(body: { room: string; hash: string }): Promise<{ hash: string; removed: boolean; deleted: boolean; kept: string | null }>;
   /** Delete files for everyone (an admin: the owner's devices). They leave every device's list. */
   deleteFiles(body: { room: string; hashes: string[] }): Promise<{ deleted: string[] }>;
@@ -308,6 +310,7 @@ export const httpApi: Api = {
   answerProposal: (b) => post('proposals/answer', b),
   files: (room) => get('files', { room }),
   fetchFile: (b) => post('fetch', b),
+  shareTo: (b) => post('files/share-to', b),
   removeFile: (b) => post('files/remove', b),
   deleteFiles: (b) => post('files/delete', b),
   offerInvitation: (room, conv) => post('login/offer', { room, conv: conv ?? undefined }),

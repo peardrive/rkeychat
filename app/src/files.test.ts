@@ -3,7 +3,7 @@
  * how a download's progress reaches the page (the daemon's `file-progress`).
  */
 import { describe, expect, it } from 'vitest';
-import { bytesHere, failureNote, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, nextTransfer, readFilesView, removeCopy, sourcePlace, transferKey } from './files';
+import { bytesHere, documentFailure, failureNote, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, nextTransfer, readFilesView, removeCopy, sourcePlace, transferKey } from './files';
 import { initialState, reducer } from './store/reducer';
 import type { FileEntry } from './types';
 
@@ -171,5 +171,14 @@ describe("a file of the project's sources folder", () => {
     expect(one.filesChanged.t).toBe(1);
     expect(two.filesChanged.t).toBe(2);
     expect(two.filesChanged.other).toBeUndefined();
+  });
+});
+
+describe('a file the daemon could not hand over', () => {
+  it('says why in a person\'s words', () => {
+    expect(documentFailure(404, 'removed from this device')).toMatch(/removed from this device\. Download it again/);
+    expect(documentFailure(404)).toMatch(/nobody online has it/);
+    expect(documentFailure(410)).toMatch(/by an admin/);
+    expect(documentFailure(500)).toBe('Could not open it (500).');
   });
 });

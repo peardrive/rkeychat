@@ -6,7 +6,7 @@
  */
 import { describeShareState } from 'pearkit';
 import { fileViewFrom, fileViewKindOf, type FileViewItem, type FileViewMode } from 'pearkit';
-import { documentKindOf } from './pending-pearkit/document';
+import { documentLogic } from 'pearkit';
 import type { FileEntry } from './types';
 
 /** One download as the daemon last told it (`file-progress`). `at`: when that was, in ms. */
@@ -120,7 +120,7 @@ export type FileOpens = 'media' | 'document' | 'none';
 
 export function fileOpens(f: Pick<FileEntry, 'name' | 'mime'>, viewable: boolean): FileOpens {
   if (viewable) return 'media';
-  return documentKindOf(f) ? 'document' : 'none';
+  return documentLogic.documentKindOf(f) ? 'document' : 'none';
 }
 
 /**
@@ -174,4 +174,13 @@ export function writeFilesView(mode: FileViewMode) {
 export function gridColumnsFor(width: number): number {
   if (!(width > 0)) return 3;
   return Math.max(3, Math.min(8, Math.floor(width / 150)));
+}
+
+/** The daemon's answers for a file it could not hand over, in words for a person (PearKit's DocumentViewer, `failureText`). */
+export function documentFailure(status: number, body = ''): string {
+  const b = body.toLowerCase();
+  if (b.includes('removed from this device')) return 'It was removed from this device. Download it again from the files page.';
+  if (status === 410) return 'It was removed from this project by an admin.';
+  if (status === 404) return 'It is not on this device, and nobody online has it right now.';
+  return `Could not open it (${status}).`;
 }

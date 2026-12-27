@@ -61,8 +61,9 @@ export {
   ShareLinkCard,
   MarkdownText,
   MediaViewer,
-  Menu,
-  MenuButton,
+  ShareToSheet,
+  DocumentViewer,
+  documentLogic,
   MessageActions,
   MessageFold,
   MessageList,
@@ -169,6 +170,8 @@ export type {
   QRCameraPermission,
   QRCameraProps,
   QRScannerProps,
+  SharePlace,
+  ShareTarget,
   StatusTone,
   SyncState,
   ToastOptions,
@@ -188,6 +191,8 @@ export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRow
 export { SwipeRow, swipeOffset, swipeRest } from './pending-pearkit/SwipeRow';
 export type { SwipeAction } from './pending-pearkit/SwipeRow';
 export { OptionsPad, OptionsMenu } from './pending-pearkit/OptionsPad';
+// every menu of the app in the held message's look (Guy, 2026-12-25); they take what PearKit's Menu and MenuButton take
+export { Menu, MenuButton } from './pending-pearkit/GlassMenu';
 export { DismissPad } from './pending-pearkit/DismissPad';
 // the two ways to start at the top of Home, new (left) and join with a key (right), as PearDrive
 export { StartTiles } from './pending-pearkit/StartTiles';

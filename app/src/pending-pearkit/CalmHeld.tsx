@@ -8,7 +8,8 @@
  *  - the message where it was, with the reactions it was given;
  *  - the emoji on one line in a pill, the seven this device uses most and a button for the rest ("one big oval ...
  *    a big wide pill"); that button opens every emoji in a small list that scrolls, with a search under it;
- *  - a small list: when it was posted (and how long its agent worked) on top, then Reply, Copy, Details, Delete.
+ *  - a small list: when it was posted (and how long its agent worked) on top, then Reply, Copy, Details, Delete;
+ *    a message that carries files also has "Share to…" (Guy, 2026-12-25: a file into another project).
  *    Delete asks which kind.
  * Details is a page of its own ("almost like a note"): the steps and the whole post, its words to select and copy,
  * and only the way back, which returns to the list.
@@ -41,6 +42,8 @@ export interface CalmHeldProps {
   onDeleteForEveryone: () => void;
   onLinkPress?: (url: string) => void;
   onOpenAttachment?: (a: ChatAttachment) => void;
+  /** The message carries files: share them into another project or conversation. Left out, there is no such line. */
+  onShareTo?: () => void;
 }
 
 type Act = { key: string; icon: string; label: string; danger?: boolean; onPress: () => void };
@@ -240,6 +243,7 @@ export function CalmHeld(p: CalmHeldProps) {
     : [
         ...(p.can.reply && !gone ? [{ key: 'reply', icon: 'reply', label: 'Reply', onPress: then(p.onReply) }] : []),
         ...(p.m.text && !gone ? [{ key: 'copy', icon: 'copy', label: 'Copy', onPress: then(p.onCopy) }] : []),
+        ...(p.onShareTo && !gone ? [{ key: 'share-to', icon: 'export-solid', label: 'Share to…', onPress: then(p.onShareTo) }] : []),
         ...(!gone ? [{ key: 'details', icon: 'list-solid', label: 'Details', onPress: () => setDetails(true) }] : []),
         ...(p.can.forMe ? [{ key: 'delete', icon: 'trash-solid', label: 'Delete', danger: true, onPress: () => setDeleting(true) }] : []),
       ];

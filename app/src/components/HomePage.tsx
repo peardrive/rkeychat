@@ -11,6 +11,7 @@ import { filterByOrg, orgTabs, writeOrgFilter, type OrgFilter } from '../store/n
 import { folderName, orderedRooms } from '../store/selectors';
 import { DebugButton } from './DebugButton';
 import { HomeBlocks } from './HomeBlocks';
+import { JoinDialog } from './Invitations';
 import { ProjectList, type ProjectAction } from './ProjectList';
 
 /**
@@ -66,10 +67,14 @@ export function ProjectsPage({ phone, orgFilter, onOrgFilter, onNewProject, onNe
   const touch = isTouch();
   // no sideways swipe between organizations: a slide belongs to the rows (their actions); organizations are their tabs
 
+  const [joining, setJoining] = useState(false);
   const plusItems: MenuItem[] = [
     { key: 'project', label: 'New project', icon: 'folder', onSelect: () => onNewProject(current !== 'all' && current !== 'none' ? { org: current } : undefined) },
     { key: 'org', label: 'New organization', icon: 'group', onSelect: onNewOrg },
+    // Guy, 2026-12-25: "nor a way to join one in the projects tab ... add a 'join with key' option there as well"
+    { key: 'join', label: 'Join with key', icon: 'key-solid' as never, onSelect: () => setJoining(true) },
   ];
+
 
   const onDrop = async (items: DroppedItem[]) => {
     const dir = items.find((i) => i.kind === 'directory') ?? items[0];
@@ -87,7 +92,7 @@ export function ProjectsPage({ phone, orgFilter, onOrgFilter, onNewProject, onNe
 
   return (
     <Pane glow>
-      <PaneHeader title="Projects" size={phone ? 'display' : 'title'} style={headerStyle(phone)} dragRegion={!phone} actions={<View className="flex-row items-center gap-1"><DebugButton /><MenuButton icon="add" items={plusItems} size="sm" variant="subtle" tooltip={touch ? undefined : 'New project or organization'} accessibilityLabel="New" /></View>} />
+      <PaneHeader title="Projects" size={phone ? 'display' : 'title'} style={headerStyle(phone)} dragRegion={!phone} actions={<View className="flex-row items-center gap-1"><DebugButton /><MenuButton icon="add" items={plusItems} size={phone ? 'lg' : 'md'} tooltip={touch ? undefined : 'New project, organization, or join with key'} accessibilityLabel="New" testID="projects-plus" /></View>} />
       <OrgTabs items={tabs.filter((t) => t.key !== 'all').map((t) => ({ key: t.key, name: t.name, count: t.count, avatar: { seed: `org:${t.key}` } }))} value={current === 'all' ? ALL_ORGS : current} onChange={(k) => { const f = k === ALL_ORGS ? 'all' : k; onOrgFilter(f); writeOrgFilter(f); }} onAdd={onNewOrg} />
       <View className="px-3 pb-1 pt-1">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search projects and conversations" />
@@ -100,6 +105,7 @@ export function ProjectsPage({ phone, orgFilter, onOrgFilter, onNewProject, onNe
           <DockSpace phone={phone} />
         </PaneBody>
       </DropZone>
+      <JoinDialog open={joining} onClose={() => setJoining(false)} />
     </Pane>
   );
 }

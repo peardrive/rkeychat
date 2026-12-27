@@ -965,6 +965,26 @@ export function serve ({ app }) {
       // a seat asking: the copy in its project's folder, which it may read (the room's own is in the data folder)
       return { ...att, path: (as && room.placeInFolder(att)) || path }
     },
+    // A file of one room shared into another of this device's rooms (Guy, 2026-12-25: "I should be able to take the
+    // registration of the file and just post it directly into any other chat or group or space"). The other room
+    // gets its own copy and offers it to its own members; what comes back is the file as that room knows it, for
+    // the message that carries it there (POST /api/send). A file that is not on this device yet is brought down
+    // first. The same room (another conversation of it): the file is already its own.
+    'POST /api/files/share-to': async (req) => {
+      const { from, to, hash, root } = await body(req)
+      const src = pick(from).room; const dst = pick(to).room
+      const att = fileAtt(src, String(root ?? hash ?? ''))
+      need(att, 'no such file in that room', 404)
+      if (src === dst) return att
+      need(!dst.closed?.(), 'that space was deleted by its owner: nothing can be shared into it', 403)
+      let local = src.localFile(att.hash)
+      if (!local) {
+        try { local = await src.fetchFile(att) } catch (err) { need(false, `it is not on this device, and it could not be brought down (${err.message})`, 409) }
+      }
+      const got = await dst.shareFile(local, { name: att.name })
+      dst.placeInFolder(got) // a project: it is in the project's folder too, where its seat can read it
+      return got
+    },
     // Take a file off this device (its bytes stay with whoever else has them); the room does not bring it back.
     'POST /api/files/remove': async (req) => {
       const { room: key, hash, root } = await body(req)

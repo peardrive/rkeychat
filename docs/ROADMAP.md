@@ -7,6 +7,41 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Every menu in the held message's look; a bigger plus with "Join with key"** (Guy, 2026-12-25: "make the plus
+  button bigger, make the drop menu more modern and touch friendly ... the context menu with reply, copy, etc when
+  you click a comment in the chat, THAT should be the style and sizing of every menu in the GUI of this app. Walk
+  through and update all of them. Then in the plus button menu ... add a 'join with key' option"). Today, in source,
+  not committed, in no build: `app/src/pending-pearkit/GlassMenu.tsx` (`Menu`, `MenuButton`, taking what PearKit's
+  take) is what `kit.ts` hands out, so the plus menu, a project's and a conversation's row menu, a file's menu and
+  the options pads all changed at once: the calm list's glass, 46 px rows on a phone (42 on a computer), bold filled
+  icons. The plus is a round glass button (44 px on the phone's Projects page) and its menu has "Join with key"
+  (the same window as Home's). Tried on the dev page at phone size. Not yet: the computer's layout by eye; PearKit's
+  own Menu in this look (then the staged one goes); the pickers that are not menus (the mode pill, the add stack).
+  **Open, his to answer:** "there is no clear place to see peers and to invite someone to a chat/project": where
+  that place is (a line in a project's menu, the conversation's header, the Peers tab) is not chosen yet.
+- **A file from one space into another** (Guy, 2026-12-25: "I can't share a file from one space into another, or
+  from one project to another. But that should be a default function ... a universal, pearkit level component ...
+  only if the space is gated or has a particular policy or permissions should that be restricted"). Today, in
+  source, not committed, in no build:
+  1. PearKit's `ShareToSheet` (PearKit `develop` bac710e, PR #69): the app's places under their headings, a search,
+     a closed place shown with its reason, a line of words, one button. rKeyChat's pin is moved to bac710e.
+  2. The daemon: `POST /api/files/share-to` (`src/server.js`): the other project gets its own registration of the
+     file, added, never moved; a file not on this device is brought down first. Proof on two practice devices,
+     19 checks: `node scripts/proof-share-to.mjs`.
+  3. The shell: "Share to…" in a file's menu on the Files page and on a held message that carries files
+     (`app/src/components/ShareFilesTo.tsx`, `app/src/shareTo.ts`). Tried on the dev page from the Files page; the
+     held message's line is not yet tried by hand.
+  Not yet: several files picked at once on the Files page; a file nobody online holds landing as "on its way"
+  (PearDrive's send does that); sharing a whole message as a repost that keeps its author (PearDrive, `debfc12`);
+  PearDrive moved onto the same window; the phone.
+- **A shared web page: its own links, and no way out** (Guy, 2026-12-25: "when I click the buttons for each proposal
+  at the top, rather than jumping to that particular area of the page, it just turns black"). Cause, seen in a
+  browser: a page in a frame made from a string has no address, so `#place` was read against the app's address and
+  the app loaded inside the frame. Fixed in PearKit bac710e: such a link goes to its place; a link out is handed to
+  the app; and the page sits in a frame inside a frame that lets none go anywhere, so a page that tries to leave
+  makes no request and is put away with a line saying why (found by kimi-mini's review of PR #68). rKeyChat now
+  draws PearKit's `DocumentViewer`; the staged copy is deleted. Tried on the dev page (Chromium). Not yet: the
+  iPhone's own web view; in no build.
 - **One harness for any provider, without everyone installing an agent** (Guy, 2026-12-27: "Grok Build released an
   agent SDK. I'm wondering how useful that is in managing our own harness and agent stack inside this app without
   needing everyone to install Hermes or something else", and of Tether: "Is that one we could use to plug into all

@@ -26,12 +26,12 @@ import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
 import { KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
-import { ActivityFold, AddFilesSheet, AddStack, AppModal as Modal, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
+import { DocumentViewer, ActivityFold, AddFilesSheet, AddStack, AppModal as Modal, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { getApi } from '../api';
-import { failureNote, waitingState } from '../files';
+import { documentFailure, failureNote, waitingState } from '../files';
 import { canSaveCopy, saveCopy } from './FilesView';
-import { DocumentViewer } from '../pending-pearkit/DocumentViewer';
+import { ShareFilesTo, type ShareFile } from './ShareFilesTo';
 import type { Rec } from '../types';
 import { useStore } from '../store/context';
 import { bumpEmoji, readEmojiCounts, saveEmojiCounts, topEmoji } from '../store/emoji';
@@ -165,6 +165,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const attachments = useMemo(() => threadAttachments(messages), [messages]);
   const [viewing, setViewing] = useState<number | null>(null);
   const [reading, setReading] = useState<ChatAttachment | null>(null);
+  const [sharing, setSharing] = useState<ShareFile[] | null>(null);
   useEffect(() => setViewing(null), [key]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   // the addresses in the messages: a web one opens in the browser, a space link is a block that asks before it joins
@@ -523,6 +524,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         }}
       />
       <MediaViewer open={viewing !== null} items={attachments} index={viewing ?? 0} onIndexChange={setViewing} onClose={() => setViewing(null)} onShare={canSaveCopy() ? saveCopy : undefined} shareLabel="Save a copy" insets={viewerInsets()} />
+      <ShareFilesTo open={sharing !== null} onClose={() => setSharing(null)} from={topic ?? null} conv={convId} files={sharing ?? []} />
       <DocumentViewer
         open={reading !== null}
         item={reading}
@@ -530,6 +532,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         onSave={canSaveCopy() ? saveCopy : undefined}
         onCopyCode={(_code, ok) => toast({ title: ok ? 'Copied' : 'Could not copy', duration: 1200 })}
         onLinkPress={(url) => void openOutside(url)}
+        failureText={documentFailure}
         insets={viewerInsets()}
       />
       {links.dialog}
@@ -586,6 +589,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
     onDeleteForEveryone: () => void deleteForEveryone(m.id),
     onLinkPress: links.onLinkPress,
     onOpenAttachment: openAttachment,
+    // files that are known by their hash can go into another project or conversation
+    onShareTo: (m.attachments ?? []).some((a) => a.id) ? () => setSharing((m.attachments ?? []).filter((a) => a.id).map((a) => ({ hash: a.id!, name: a.name }))) : undefined,
   });
   const heldMessage = calm && held ? byId.get(held.id) : undefined;
   const silence = topic ? state.details[topic]?.silence : null;

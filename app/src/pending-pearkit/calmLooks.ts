@@ -146,6 +146,14 @@ html.rkc-calm-touch .rkc-calm-bubble:not(.is-clone){-webkit-touch-callout:none;-
 .rkc-calm-phrase{display:inline-block;animation:rkc-calm-word .34s var(--calm-ease) both}
 
 @keyframes rkc-calm-fade{from{opacity:0}}
+/* every menu of the app is the held message's list (GlassMenu.tsx) */
+.rkc-menu-catch{position:fixed;inset:0;touch-action:none}
+.rkc-menu{width:auto;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow-y:auto;box-shadow:0 18px 40px -14px var(--calm-shade),inset 0 1px 0 rgb(var(--calm-ink)/.1);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
+.rkc-menu-item{width:100%;flex:none;white-space:nowrap}
+.rkc-menu-item.is-off{opacity:.4;cursor:default}
+.rkc-menu-words{flex:1}
+.rkc-menu-gap{height:6px;flex:none;background:rgb(var(--calm-ink)/.07);border-top:1px solid rgb(var(--calm-ink)/.1)}
+html.rkc-calm-touch .rkc-menu-item{height:46px}
 @keyframes rkc-calm-pop{from{opacity:0;transform:scale(.92) translateY(-6px)}}
 @keyframes rkc-calm-up{from{opacity:0;transform:translateY(8px)}}
 @keyframes rkc-calm-word{from{opacity:0;transform:translateY(5px)}}
