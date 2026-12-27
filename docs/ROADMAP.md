@@ -64,16 +64,27 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   vendored copies; one file holds the rule, `keptPath.utils.js`); records from before are changed once at sign-in,
   and a file whose folder moved is found again. Proof: `test/kept-path.test.js`, `scripts/proof-files.mjs` on two
   practice devices (no byte the phone keeps names where its folder is; 0.3.30 and back with the folder moved), the
-  phone's `bare/paths-check.mjs` under Bare. Left whole on purpose: paths into a project's own folder. Waiting: a
-  ship and a phone install on Guy's word, then the walk on the real iPhone.
+  phone's `bare/paths-check.mjs` under Bare. Left whole on purpose: paths into a project's own folder. Shipped
+  2026-12-27 (Guy: "Ship with new phone install"): Mac 0.3.31 and phone 0.3.27 (build 24), see Done. Still waiting:
+  Guy's own look on the iPhone (a picture sent from the phone before the install opens at once), and a release on
+  his word.
 - **Files and paths in pearcore: one box for all of it** (Guy, 2026-12-27: "propose a full ecosystem fix inside of
   pearcore to solve this and other file registration/path problems in the future ... I want to feel like this side
   of things has a nice box wrapped up on it finally"). The proposal: `docs/files-and-paths-in-pearcore.md`. Ten
   faults in three apps, four causes, eight pieces: 1. a place is a named folder and the way from there (built in our
   copies, above); 2. a record is one file in one Space, known by its content; 3. one door to a local file; 4. held
   means whole; 5. a download is a record with one life; 6. a check at start; 7. every fault a test on Node and
-  Bare; 8. one engine for files, not two. Open: whether it goes to pearcore as an issue and a pull request (under
-  Guy's name, so on his word), who builds pieces 2 to 8, the order.
+  Bare; 8. one engine for files, not two. Guy's answers, 2026-12-27: post it ("1. Yes"); "2. This session pearcore
+  branch for my devs to review". Posted the same day under his GitHub name: the proposal as
+  `peardrive/pearcore` issue 54, piece 1 as pull request 55 (checks pass), and the review branch
+  `feature/files-and-paths` as draft pull request 56, stacked on 55: a tree request answered only from its own
+  space, a content request that names its version, one download per version, a download that finishes onto another
+  volume (simulated, not run across two real disks), one place that says whether a record's file is here, changed,
+  gone or unavailable (a changed file is no longer served), a proof of one file on demand, and the list of faults
+  with what is still open as todo tests. pearcore's `develop` already had part of the proposal (a record holds size
+  and time and is checked at start; a download keeps its tree), said in a comment on the issue. Open, for pearcore's
+  people: pieces 2, 5, 6, 8 and the suite on Bare. None of 56 is in rKeyChat's vendored copies or in a build; that
+  needs a further word.
 - **The released 0.3.28 installers were gone from this Mac** (found 2026-12-24 before the ship of 0.3.30): the four
   installers of the released version left `_deliveries/rkeychat-desktop` about 16:42 that day; what removed them was
   not found (no agent session, not the tidy, nothing in PearDrive's log). Their signed records are kept in
@@ -2109,6 +2120,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **0.3.31 on the Mac and phone 0.3.27 (build 24): no whole path kept** (Guy, 2026-12-27: "Ship with new phone
+  install"). The Mac: shipped, 1afb181 (build 2026-12-27.1), signed and notarized, installed; not released, so no
+  other device takes it and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` 1cd30e3, by cable; its start read
+  from its own log: 3192 records now kept without a whole path, all 3192 found again where the folder is now, ready,
+  no fault. In both: the moving folder (b760a69) and what 1092e53 holds (a file from one space into another, a
+  shared page's links, one menu look, Join with key). Not proven: two unfinished video downloads were dropped at the
+  phone's start ("cannot resume", their temporary files gone), whether the app fetches them again; the Mac did not
+  list the phone as a peer at that moment; the web page fix and the share window in the iPhone's own web view. The
+  phone's install script now builds for any iPhone, so only the install needs the phone unlocked.
 - **0.3.29 on the Mac and phone 0.3.25 (build 22): zoom, the page that was blank, the typed line, Auto** (Guy,
   2026-12-24: "Merge and then ship so I can start using it on my phone"). PearKit 68 was already merged; rKeyChat
   moved to PearKit `develop` b071c8a (7d57ffb). The Mac: shipped, 989a17c (build 2026-12-24.1), signed and
