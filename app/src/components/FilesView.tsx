@@ -20,6 +20,8 @@ import { isTouch, rkc, viewerInsets } from '../hooks';
 import { bytesHere, documentFailure, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
+import { useChromeRoom } from '../chromeRoom';
+import { useSmallPictures } from '../smallPictures';
 import { shortTime } from '../time';
 import { openOutside } from '../store/outside';
 import type { FileEntry } from '../types';
@@ -49,6 +51,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const { state, dispatch } = useStore();
   const { toast } = useToast();
   const theme = useTheme();
+  // bars that float over the page (the proposal `layout`): the list runs behind them and leaves them room
+  const chrome = useChromeRoom();
   const [files, setFiles] = useState<{ list: FileEntry[]; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState<Record<string, boolean>>({});
@@ -179,6 +183,9 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const waiting = list.map((f, i) => (f.waits && standings[i] !== 'here' ? '1' : '0')).join('');
   const attachments = useMemo(() => list.map((f, i) => attachmentOf({ hash: f.hash, kind: 'file', name: f.name, mime: f.mime, size: f.size, w: f.w, h: f.h, url: f.url }, topic, waiting[i] === '1' ? 'away' : undefined)), [list, topic, waiting]);
   const viewable = useMemo(() => new Set(viewableAttachments(attachments).map((v) => v.index)), [attachments]);
+  // a tile is drawn from a small picture made once, never from the whole photograph (smallPictures.ts)
+  const pictures = list.flatMap((f, i) => (standings[i] === 'here' && f.mime?.startsWith('image/') ? [{ hash: f.hash, url: f.url ?? fileUrl(f, topic), size: f.size, mime: f.mime }] : []));
+  const small = useSmallPictures(pictures);
   const latest = useRef({ list, standings, attachments, viewable });
   latest.current = { list, standings, attachments, viewable };
 
@@ -206,7 +213,7 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
       ...situationOf(f),
       detail: [f.size != null ? formatBytes(f.size) : null, sourcePlace(f), f.by, shortTime(f.ts)].filter(Boolean).join(' · '),
       // a picture that is here; one that is not would be downloaded by asking for it
-      thumbnail: standings[i] === 'here' && f.mime?.startsWith('image/') ? f.url ?? fileUrl(f, topic) : null,
+      thumbnail: standings[i] === 'here' && f.mime?.startsWith('image/') ? small({ hash: f.hash, url: f.url ?? fileUrl(f, topic), size: f.size, mime: f.mime }) : null,
     }),
   ).map((item, i) => (selecting ? { ...item, selected: picked.has(list[i].hash) } : item));
   const held = bytesHere(list, standings);
@@ -271,8 +278,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
           mode={mode}
           colors={colors}
           columns={gridColumnsFor(width)}
-          header={header}
-          bottomRoom={phone ? 36 : 16}
+          header={chrome ? <><View style={{ height: chrome.top }} />{header}</> : header}
+          bottomRoom={chrome ? chrome.bottom + 12 : phone ? 36 : 16}
           onOpen={(item) => item.extra && (selecting ? toggle(item.extra) : open(item.extra))}
           onMore={selecting ? undefined : (item) => item.extra && setMenu(item.extra)}
         />

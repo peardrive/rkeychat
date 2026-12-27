@@ -36,6 +36,7 @@ import { SilenceStrip } from './SilenceStrip';
 import { AddPeerFlow } from './AddPeerFlow';
 import { VisitingTag } from './AgentBits';
 import { useProposalOption } from '../proposals/registry';
+import { useChromeRoom } from '../chromeRoom';
 import { AGENT_OPTIONS } from '../proposals/agents/AgentsOptions';
 import { isProject } from '../proposals/agents/world';
 import { AddLine, LineHeader, SettingLine } from './SettingLines';
@@ -54,6 +55,8 @@ const stateWord: Record<AgentState, string> = { idle: 'online', thinking: 'think
 
 export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProfile, onSetup }: ProjectPaneProps) {
   const proposal = useProposalOption('agents');
+  // bars that float over the page (the proposal `layout`): the page runs behind them and leaves them room
+  const chrome = useChromeRoom();
   const { state, actions } = useStore();
   const { toast } = useToast();
   const room = selectedRoom(state);
@@ -203,6 +206,7 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
   return frame(
     <Pane surface="transparent">
       <PaneBody contentClassName={phone ? 'px-3 pb-8 pt-3' : 'px-5 pb-8 pt-4'}>
+        {chrome ? <View style={{ height: chrome.top }} /> : null}
         {/* Name; its menu holds the folder (where the agent works, on its computer) */}
         <View className="flex-row items-center gap-2 pb-2">
           <Avatar seed={room.topic} size={36} label={room.name} />
@@ -353,6 +357,7 @@ export function ProjectPane({ phone, onChangeFolder, onProjectAction, onOpenProf
         </View>
         {/* the proposal bar floats over the bottom: room to scroll the last lines above it */}
         {proposal ? <View style={{ height: 96 }} /> : null}
+        {chrome ? <View style={{ height: chrome.bottom }} /> : null}
       </PaneBody>
 
       <Dialog

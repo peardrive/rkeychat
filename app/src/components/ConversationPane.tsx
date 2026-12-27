@@ -41,6 +41,10 @@ import { convTitle, selectedConv, selectedRoom, selectedThread, thinkingIn } fro
 import { MentionLayer, MentionsProvider } from './Mentions';
 import { closedNotice } from '../store/removing';
 import { FilesView } from './FilesView';
+import { ProjectPeers } from './ProjectPeers';
+import { ChromeRoom } from '../chromeRoom';
+import { LayoutChrome, layoutRoom, useLayoutAdd } from '../proposals/LayoutChrome';
+import { isHere } from '../store/people';
 import { DebugButton } from './DebugButton';
 import { MessageLinks, useMessageLinks } from './MessageLinks';
 import { openOutside } from '../store/outside';
@@ -390,6 +394,13 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const writerOption = proposal?.id === 'writer' ? proposal.option : oldField ? 0 : 4;
   const [composerH, setComposerH] = useState(0);
   const writing = useTyping() && (!!typingOption || !!writerOption);
+  // The proposal `layout` (the bars of a conversation; Guy's phone notes of 2026-12-27: "The dock should float, as
+  // well as the title. It should float over top of the stuff."): the bars are LayoutChrome's and float over the page,
+  // which runs behind them and leaves them the room `layoutRoom` says.
+  const layoutOption = glass && proposal?.id === 'layout' ? proposal.option : 0;
+  const layout = layoutOption ? layoutRoom(layoutOption, { keyboard, writing }) : null;
+  const chromeRoom = useMemo(() => (layout ? { top: layout.top, bottom: layout.lift } : null), [layout?.top, layout?.lift]);
+  const layoutAdd = useLayoutAdd({ topic: topic ?? null, mayInvite: !!room?.owner && !closed });
   useEffect(() => {
     if (!typingOption || typeof document === 'undefined' || document.getElementById('rkc-typing-css')) return;
     const tag = document.createElement('style');
@@ -608,6 +619,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
       <View className="min-h-0 flex-1" {...({ dataSet: { folderPage: tab } } as object)}>
       {tab === 'settings' ? (
         settings
+      ) : tab === 'members' ? (
+        <ProjectPeers onOpenProfile={onOpenProfile} onAdd={layoutAdd.openAt} />
       ) : tab === 'files' ? (
         <FilesView topic={topic!} phone={phone} />
       ) : !thread?.loaded ? (
@@ -757,7 +770,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
               ) : undefined
             }
             // the writing field lies over the end of the list: the list leaves it room and moves with it (FeedList)
-            inset={writerOption ? composerH : 0}
+            inset={(writerOption ? composerH : 0) + (layout?.lift ?? 0)}
+            topRoom={layout?.top ?? 0}
             onReachTop={thread.hasOlder ? loadOlder : undefined}
             loadingOlder={thread.loadingOlder}
             emptyState={<EmptyState icon="message" title="New conversation." description="Say what you want to work on." />}
@@ -769,7 +783,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         </View>
       ) : null}
       {tab === 'chat' && closed ? (
-        <View className="px-3" style={composerStyle} {...({ dataSet: { closed: '' } } as object)}>
+        <View className="px-3" style={layout ? ({ ...composerStyle, marginBottom: layout.lift } as never) : composerStyle} {...({ dataSet: { closed: '' } } as object)}>
           <NoticeStrip icon="alert-circle" title={closedNotice(closed, state.me?.human)} />
         </View>
       ) : tab === 'chat' ? (
@@ -777,7 +791,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         // (Guy, 2026-12-17: "the text field should just look like it's resting over top of everything")
         <View
           className="gap-1 px-3"
-          style={writerOption ? ({ ...composerStyle, position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 } as never) : composerStyle}
+          style={writerOption ? ({ ...composerStyle, position: 'absolute', left: 0, right: 0, bottom: layout?.lift ?? 0, zIndex: 5, transition: layout ? `bottom .42s ${GLASS_EASE}` : undefined } as never) : layout ? ({ ...composerStyle, marginBottom: layout.lift } as never) : composerStyle}
           onLayout={writerOption ? (e) => setComposerH(Math.ceil(e.nativeEvent.layout.height)) : undefined}
         >
           {/* someone knocking at this conversation: let them in here (Invitations.tsx, KnockCard) */}
@@ -908,6 +922,32 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
       </DropZone>
     </>
   );
+
+  if (glass && layout) {
+    const here = (state.details[topic ?? '']?.participants ?? []).filter(isHere);
+    return (
+      <Pane glow>
+        <ChromeRoom.Provider value={chromeRoom}>
+          <View className="min-h-0 flex-1">{body}</View>
+        </ChromeRoom.Provider>
+        <LayoutChrome
+          option={layoutOption}
+          title={title}
+          project={room.name}
+          tab={tab}
+          onTab={onTab}
+          onBack={onBack ?? (() => onTab('chat'))}
+          keyboard={keyboard}
+          writing={writing}
+          composerH={composerH}
+          faces={here.map((p) => ({ name: p.name, agent: p.role === 'agent' }))}
+          onAdd={layoutAdd.openAt}
+        />
+        {layoutAdd.node}
+        {overlays}
+      </Pane>
+    );
+  }
 
   if (glass) {
     // Guy, 2026-12-16: "the top of the page just has one big line, and it's the header with the name and a little

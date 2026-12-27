@@ -246,6 +246,25 @@ export const PROPOSALS: Proposal[] = [
       { n: 6, name: 'Your mix', kind: 'familiar', from: 'Your note of 2026-12-20 · picked', why: 'Picked, and the conversation as it is now. A permission that waits is a card in the conversation, with every choice on it; the line on the field says "Waiting for you".', newPiece: 'CalmRow, CalmHeld, CalmLine (to PearKit)' },
     ],
   },
+  {
+    id: 'layout',
+    title: 'The bars of a conversation',
+    asked: 'Guy, 2026-12-27 (three phone notes): "the back button is precious enough that it needs to be always available ... up here in the top bar in the top left, the same size as that title bar ... take the dock at the bottom as we have it and make it centered"; "wanting to tap the top bar ... That whole area feels like a, basically a selectable item"; "the plus button where the current three dots settings button is, but bigger, so that it looks more like an item in the dock"; "this button down here ... should just be members, and it should just be peers"; "The dock should float, as well as the title. It should float over top of the stuff."',
+    where: 'Any conversation on the phone',
+    examples: [
+      { n: 1, title: 'A long conversation', task: 'Scroll: the messages run behind the bars. Write something and go back without putting the keyboard down. Open Files and Members.' },
+      { n: 2, title: 'Only you', task: 'A project with nobody in it yet. Press the plus: add an agent, or show the code to join.' },
+      { n: 3, title: 'A full house', task: 'Seven people, four agents and a long name. Open Members, press someone. Press the title for the project.' },
+      { n: 4, title: 'Someone away', task: 'The agent\'s computer is off and Jeffrey is away. See it in Members.' },
+    ],
+    options: [
+      { n: 1, name: 'As you said it', kind: 'familiar', from: 'Your notes of 2026-12-27', why: 'Back and the title on one line at the top, both the dock\'s glass; the whole title opens the project; the plus sits in the title as an item sits in the dock; the dock is centred: Chat, Files, Members.', newPiece: 'GlassCircle, GlassTabs, GlassPill (GlassChrome, to PearKit)' },
+      { n: 2, name: 'The messenger', kind: 'familiar', from: 'Telegram, iMessage, WhatsApp', why: 'What every chat app does: one bar on top with Back, the name in the middle and the plus; the three places as a strip under it. No dock, so the field owns the bottom.', newPiece: 'GlassTabs with words (GlassChrome)' },
+      { n: 3, name: 'At the thumb', kind: 'analogue', from: 'Safari\'s bar at the bottom', why: 'Everything pressed often is where the thumb already is: Back, the three places and the plus in one row. The name is a small plate on top. While you write, Back rides just over the field.', newPiece: 'GlassCircle, GlassTabs (GlassChrome)' },
+      { n: 4, name: 'The shutter', kind: 'creative', from: 'A camera: the one big round button in the middle', why: 'Adding is the big button in the middle of the dock, Chat and Files on its sides. Who is here shows as faces at the title\'s end; press them for Members.', newPiece: 'GlassTabs with an empty place, GlassCircle (GlassChrome)' },
+      { n: 5, name: 'The nameplate', kind: 'creative', from: 'The plate on an office door', why: 'The name with the faces of who is inside. Press it and it opens: Members, Add someone, the project. The dock keeps only Chat and Files.', newPiece: 'GlassPill, GlassCircle (GlassChrome)' },
+    ],
+  },
 ];
 
 /**

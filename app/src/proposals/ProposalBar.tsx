@@ -20,9 +20,10 @@ const EXAMPLE_PROJECT: Record<string, Record<number, string>> = {
   messages: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
   wide: { 1: 'One agent', 2: 'A crowd', 3: 'Mine among theirs' },
   calm: { 1: 'Question and answer', 2: 'An agent at work', 3: 'A permission waits', 4: 'A crowd of five', 5: 'Empty and away' },
+  layout: { 1: 'House Manager', 2: 'Only you', 3: 'Winter cabin renovation and budget 2027', 4: 'Someone away' },
 };
 /** The examples that happen in the conversation itself, not in its settings: the Chat tab is pressed once it opens. */
-const EXAMPLE_IN_CHAT = new Set(['messages', 'wide', 'calm']);
+const EXAMPLE_IN_CHAT = new Set(['messages', 'wide', 'calm', 'layout']);
 
 export function runExample(id: string, n: number) {
   setExample(n);

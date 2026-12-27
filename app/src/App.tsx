@@ -34,6 +34,7 @@ import { useGlassPress } from './pending-pearkit/GlassPress';
 import { useGlassPage } from './pending-pearkit/glass';
 import { useCalmLooks } from './pending-pearkit/calmLooks';
 import { useGlassOn, useProposalOption } from './proposals/registry';
+import { layoutRoom } from './proposals/LayoutChrome';
 import { AppWindow, Avatar, CalloutBlock, Dock, EmptyState, Icon, IconLook, Pane, PaneHeader, Glyph, darkTheme, ThemeProvider, ToastProvider, useToast, type DockItem } from './kit';
 import { StoreProvider, useStore } from './store/context';
 import { needsYou } from './store/home';
@@ -104,6 +105,7 @@ function Shell() {
   useCalmLooks();
   const keyboard = useKeyboardOpen();
   const typingNow = useTyping();
+  const layoutOption = useProposalOption('layout');
   const composerRef = useRef<TextInputRef>(null);
 
   const setDock = useCallback((p: DockPage) => {
@@ -382,6 +384,7 @@ function Shell() {
       { key: 'peers', label: 'Peers', icon: <Icon name="users-three-solid" size={32} tone={on('peers') ? 'primary' : 'icon-strong'} emboss /> },
       { key: 'account', label: 'Account', icon: <Avatar seed={state.me?.human ?? 'me'} size={34} label={(state.me?.human ?? 'me').slice(0, 1).toUpperCase()} /> },
     ];
+    const layoutBars = overlay.kind === 'conversation' ? layoutOption ?? 0 : 0;
     const glassTabs = CONVERSATION_TABS.map((t) => ({ key: t.key, label: t.label, icon: <Icon name={t.icon as never} size={28} tone={tab === t.key ? 'primary' : 'icon-strong'} emboss /> }));
     return (
       <AppWindow>
@@ -391,7 +394,8 @@ function Shell() {
               {pageNode(phoneDock)}
             </div>
           )}
-          <GlassDock
+          {/* the proposal `layout`: a conversation brings its own bars (LayoutChrome), so the dock is not drawn there */}
+          {layoutBars ? null : <GlassDock
             mode={overlay.kind === 'conversation' ? 'conversation' : overlay.kind === 'profile' ? 'back' : 'home'}
             items={glassItems}
             value={phoneDock}
@@ -406,10 +410,10 @@ function Shell() {
             bottom={glassDockBottom(keyboard)}
             // the proposal `typing`: the dock steps aside while the field is written in
             hidden={typingNow && overlay.kind === 'conversation'}
-          />
+          />}
           <DebugSyncBubble phone />
           {/* over the dock; in a conversation under its header, so the field and what sits over it stay in sight */}
-          {overlay.kind === 'conversation' ? <ProposalBar top={`calc(${SAFE_TOP} + 74px)`} /> : <ProposalBar bottom={keyboard ? 70 : 96} />}
+          {overlay.kind === 'conversation' ? <ProposalBar top={`calc(${SAFE_TOP} + ${layoutBars ? layoutRoom(layoutBars, { keyboard, writing: false }).bar : 74}px)`} /> : <ProposalBar bottom={keyboard ? 70 : 96} />}
         </View>
         {dialogs}
       </AppWindow>

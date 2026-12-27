@@ -7,6 +7,69 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The bars of a conversation on the phone: five options to press** (Guy, 2026-12-27, phone debug notes
+  2026-12-27T21-36-20 and 21-37-58: "I want you to set me up a list of proposals for the new layout, like how it
+  should look with the new back button, with the settings from the tapping the top bar, the top title bar, and then
+  the plus button where the current three dots settings button is, but bigger, so that it looks more like an item in
+  the dock"). In his words, piece by piece: the dock's Project settings place "really doesn't make any sense ... I
+  found myself gravitating to wanting to tap the top bar ... That whole area feels like a, basically a selectable
+  item"; the three dots "literally only changes the name of the conversation ... and then delete archive", so "that
+  plus button should just be able to quickly add an agent or invite someone ... or just present a QR code for someone
+  to join ... exactly this ... project"; "this button down here is where the peer list, the friends list, the members
+  list of the room or the project should live ... that should just be members, and it should just be peers ... in a
+  much cleaner and larger look"; "the back button is precious enough that it needs to be always available ... up here
+  in the top bar in the top left, the same size as that title bar ... and then take the dock at the bottom as we have
+  it and make it centered" (and: "we did a lot of work on getting the back button to feel solid down at the bottom.
+  And there's some of me that still likes it"); "The dock should float, as well as the title. It should float over
+  top of the stuff." Today, in source, in no build: the proposal `?proposal=layout` on the live dev page (Account ›
+  Proposals, "The bars of a conversation"), four examples (a long conversation, only you, a full house, someone away):
+  1. **As you said it**: Back as a circle and the title pill on one line at the top, the whole title opens the
+     project's page, the plus at its right end sized as a dock's item; the dock centred: Chat, Files, Members.
+  2. **The messenger**: one top pill (Back, title, plus) and under it a strip of words, Chat · Files · Members; no dock.
+  3. **At the thumb**: the title alone on top; Back, the places and the plus on one row at the bottom, and Back rides
+     over the field while writing (the Back he still likes, kept in reach).
+  4. **The shutter**: the faces of who is here at the title's right end open Members; the plus stands raised in the
+     middle of the dock, between Chat and Files.
+  5. **The nameplate**: the title opens a glass plate: Members, Add someone, the project; the dock is Chat and Files.
+  In all five: the bars float and the conversation, the files and the members scroll behind them; the plus opens one
+  short list (Add an agent, Code to join this project: a QR and a link good once, Invite a peer); Members is a page of
+  large rows (`app/src/components/ProjectPeers.tsx`), a row opens that one's page. New pieces, staged for PearKit:
+  `app/src/pending-pearkit/GlassChrome.tsx` (round glass button, pill of places, title pill). Checked by a script at
+  phone size (every option, every example, every button, keyboard up, the top zone emulated) and by eye. **Waits for
+  his pick**; then the other four leave the code and are recorded here. It answers the open question of 2026-12-25
+  ("there is no clear place to see peers and to invite someone") in all five. **Open, his to answer:** "runtime. I
+  have no idea what that means or why that button is even there": it chooses which agent program answers in this one
+  conversation; in the proposal it has no place at all (rename, archive and delete stay on the conversation's row
+  in the project list). Keep it somewhere, or drop it?
+- **A session of proposals on the project's settings page** (Guy, 2026-12-27, note 21-37-58: "I want to do a whole
+  session with a series of proposals on the settings page because all of this is just feels off to me"; "this
+  settings is kind of like the profile of this space or this project. Even though it's terribly designed for it").
+  Today: the page as it was, opened by the title in the layout proposal. Wanted: the page as the project's profile.
+  Nothing started; on his word, as proposals (`docs/PROPOSALS.md`).
+- **The phone hangs for a second and a press does nothing** (Guy, 2026-12-27, notes 21-33-07 and 21-37-58: "I was
+  hitting it, and it wasn't doing anything ... I had it happen like three times in a row"; "It keeps, like, hanging
+  up for a second and then not doing anything ... whatever that hang up is, we need to figure out. Because I think
+  that's what was causing me to not be able to add media"). What the records show: nothing direct, a note's trace
+  held the presses and no measure of the page. Around it: both freezes of note 21-37-58 began within a second of
+  opening Files; that page drew every tile from the whole file (House Manager: 11 photographs, 31.6 MB, up to 5712 by
+  4284); the phone's backend had started from nothing two minutes before and worked in bursts of 10 to 12 seconds of
+  every 20 (presence, history asks for 34 projects, answers of 53 to 115 KB; "re-announced 36 note files" five times
+  in 90 seconds). **Likely, not proven:** the page opening whole photographs for small tiles, the backend's bursts
+  adding to it. In source, in no build:
+  1. **The page says when it stood still** (`app/src/debug/stalls.ts`): the last minute of stalls (the page stood
+     still, a press waited, an answer was slow, with the request's method and path) is written into a debug note when
+     it starts, and each one while it records. The next note about a hang says what hung.
+  2. **Tiles from small pictures** (`app/src/smallPictures.ts`): the Files page draws a picture 480 wide, made once
+     in the page, one file at a time, kept by the file's hash. Proven in the dev page's browser only (a 5712 by 4284
+     photograph: 62 ms, 68 KB); the phone's own web view is untried.
+  3. Not built: the pictures inside messages (the same whole files); the backend's work per 20 seconds across every
+     project, and its re-announcing.
+  Both reach the phone only with a phone build, on his word.
+- **The phone's debug notes did not reach the Mac by themselves** (2026-12-27): the three notes above were on the
+  phone only and were copied by cable; `rkeychat notes follow` had not brought them. Not looked into yet.
+- **The live dev page served an old PearKit for two days** (2026-12-27): the dev server started on 2026-12-24 kept
+  its bundled PearKit from before the update of 2026-12-25, and the page failed on a missing name until the server
+  was started again with an empty `app/node_modules/.vite/deps`. After every PearKit change: start it again that way.
 - **Every menu in the held message's look; a bigger plus with "Join with key"** (Guy, 2026-12-25: "make the plus
   button bigger, make the drop menu more modern and touch friendly ... the context menu with reply, copy, etc when
   you click a comment in the chat, THAT should be the style and sizing of every menu in the GUI of this app. Walk

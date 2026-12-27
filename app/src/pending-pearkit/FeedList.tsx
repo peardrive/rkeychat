@@ -110,6 +110,11 @@ export interface FeedListProps extends FeedListRowProps {
    * that much empty room, and when it changes, what sat against the field still sits against it.
    */
   inset?: number;
+  /**
+   * How much of the top of the list something lying over it covers, in px (a title bar that floats): the list starts
+   * with that much empty room, so the first message can be read and the others run on behind the bar.
+   */
+  topRoom?: number;
   className?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -144,6 +149,7 @@ export function FeedList({
   loadingOlder,
   footer,
   inset = 0,
+  topRoom = 0,
   className,
   style,
   roomOwnerId,
@@ -320,6 +326,7 @@ export function FeedList({
             })}
         keyboardShouldPersistTaps="handled"
       >
+        {topRoom ? <View style={{ height: topRoom, flexShrink: 0 }} /> : null}
         {loadingOlder ? (
           <View
             className="flex-row items-center justify-center gap-2 py-2"

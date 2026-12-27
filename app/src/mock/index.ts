@@ -549,7 +549,107 @@ const calmRooms = CALM_PROPOSAL
       return [qa, work, waits, crowd, empty];
     })()
   : null;
-const rooms = new Map<string, MockRoom>((proposalRooms ?? [...(messageRooms ?? []), ...(calmRooms ?? []), peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
+// the layout proposal (registry `layout`; Guy, 2026-12-27, his phone notes of that evening): one project per example.
+// A conversation long enough to run behind the floating bars, a project with nobody in it yet, a crowded one with a
+// long name, and one whose people and agent are away.
+const LAYOUT_PROPOSAL = openProposal()?.id === 'layout';
+const layoutRooms = LAYOUT_PROPOSAL
+  ? (() => {
+      const dir = '/Users/me/rKeyChat/house-manager';
+      const talk: [string, string][] = [
+        [ME, 'What is left on the list for the house this week?'],
+        ['claude', 'Four things:\n\n1. The furnace filter (it is three weeks late).\n2. The gutter over the back door.\n3. The water bill, due Friday.\n4. A date for the chimney sweep.'],
+        [ME, 'Put the filter on Saturday morning. Which size was it again?'],
+        ['claude', 'A **16 x 25 x 1**. There are two in the garage, on the shelf over the paint.'],
+        ['jeffrey', 'I can do the gutter on Sunday if the ladder is back.'],
+        [ME, 'The ladder is at my dad\'s. I will get it Friday.'],
+        ['claude', 'Noted: ladder back Friday, gutter Sunday with Jeffrey. I moved both onto the calendar.'],
+        [ME, 'And the water bill?'],
+        ['claude', 'It is $84.12 this month, a little under last month. I can pay it from the house account on Thursday, the day before it is due.'],
+        [ME, 'Do that.'],
+        ['claude', 'It is scheduled for Thursday at 9:00.'],
+        ['jeffrey', 'The sweep says he has the 14th or the 21st, mornings only.'],
+        [ME, 'The 14th.'],
+        ['claude', 'The 14th, 8:30 to 10:00. He asks that the fireplace is not used the day before.'],
+        [ME, 'Add a reminder for the 13th then.'],
+        ['claude', 'Done: "No fire today, the sweep comes tomorrow", on the 13th at 7:00.'],
+        ['jeffrey', 'While we are at it: the porch light is out again.'],
+        ['claude', 'That is the third bulb since October. It may be the fixture and not the bulb: the last two were both the same brand, bought together.'],
+        [ME, 'Order a new fixture, the same one as the side door.'],
+        ['claude', 'Ordered. It arrives Wednesday. I put "porch light" on Sunday beside the gutter, since the ladder will be out.'],
+        [ME, 'Good. Anything from the garden?'],
+        ['claude', 'Only the hose: it should come in before the first hard frost, which the forecast puts on Tuesday night.'],
+        [ME, 'I will do it tonight.'],
+        ['claude', 'Then the week is: hose tonight, bill Thursday, ladder Friday, filter Saturday, gutter and porch light Sunday.'],
+      ];
+      const busy = room({
+        name: 'House Manager',
+        org: 'Home',
+        folder: dir,
+        seats: [calmSeat('claude', dir)],
+        charter: 'Keeps the house running: the list, the bills, the dates.',
+        convs: [{ conv: 'main', title: 'General', created: min(4000) }],
+        log: talk.map(([who, text], i) => msg(who, text, min(60 - i * 2), 'main')),
+      });
+      const alone = room({
+        name: 'Only you',
+        org: 'Home',
+        folder: null,
+        home: null,
+        seats: [],
+        charter: 'A project with nobody in it yet.',
+        convs: [{ conv: 'main', title: 'General', created: min(2) }],
+        log: [],
+      });
+      alone.participants = [{ name: ME, role: 'human', online: true, local: true }];
+      alone.gone = [];
+      const fullDir = '/Users/me/rKeyChat/winter-cabin';
+      const full = room({
+        name: 'Winter cabin renovation and budget 2027',
+        org: 'Family',
+        folder: fullDir,
+        seats: ['claude', 'hermes', 'ledger', 'surveyor'].map((n) => calmSeat(n, fullDir)),
+        charter: 'Everybody who has a say in the cabin, and the agents that keep its numbers.',
+        convs: [{ conv: 'main', title: 'Everything about the roof before the snow', created: min(9000) }],
+        log: [
+          msg('maria', 'The roofer can start the first week of March.', min(200), 'main'),
+          msg('ledger', 'With his quote the roof is at 62% of its budget. The windows are still open.', min(198), 'main'),
+          msg(ME, 'Can the windows wait a year?', min(190), 'main'),
+          msg('surveyor', 'The north ones cannot: two frames are soft. The south side can wait.', min(188), 'main'),
+          msg('dad', 'I would rather do them all at once.', min(120), 'main'),
+          msg('hermes', 'All at once is 9,400 more this year and saves one scaffold, about 1,100.', min(118), 'main'),
+          msg('jeffrey', 'North now, south next year. I can help with the frames.', min(90), 'main'),
+          msg('claude', 'Two for "north now", one for "all at once". Sam and Amira have not said.', min(88), 'main'),
+        ],
+      });
+      full.participants = [
+        { name: ME, role: 'human', online: true, local: true },
+        ...['jeffrey', 'maria', 'dad', 'sam', 'amira', 'tomas'].map((name, i) => ({ name, role: 'human' as const, online: i % 2 === 0, local: false })),
+        ...full.seats.map((s, i) => ({ name: s.name, role: 'agent' as const, online: true, local: true, busy: i === 1 })),
+      ];
+      full.gone = [];
+      const awayDir = '/Users/me/rKeyChat/someone-away';
+      const away = room({
+        name: 'Someone away',
+        org: 'Home',
+        folder: null,
+        home: { device: 'rkey:mini', name: 'Mac Mini' },
+        seats: [calmSeat('claude', awayDir)],
+        charter: 'A project whose agent runs on a computer that is off.',
+        convs: [{ conv: 'main', title: 'General', created: min(3000) }],
+        log: [
+          msg(ME, 'Is the backup of the photos finished?', min(400), 'main'),
+          msg('claude', 'Yes: 41,203 pictures, checked against the phone. The next one runs on Sunday.', min(399), 'main'),
+          msg('jeffrey', 'I will be off until Monday, call if the Mini acts up.', min(240), 'main'),
+          msg(ME, 'Did Sunday\'s backup run?', min(12), 'main'),
+        ],
+      });
+      away.silence = { why: 'away', agent: 'claude', device: 'Mac Mini', here: false, seen: min(190) };
+      away.participants = away.participants.map((p) => (p.role === 'agent' ? { ...p, online: false, local: false } : p));
+      return [busy, alone, full, away];
+    })()
+  : null;
+const rooms = new Map<string, MockRoom>((proposalRooms ?? [...(messageRooms ?? []), ...(calmRooms ?? []), ...(layoutRooms ?? []), peardrive, pearcast, notes, family, withJeffrey, cabin, ...(AGENT_SCENE ? [house] : []), ...(SCENE === 'silent' ? [lessons] : [])]).map((r) => [r.topic, r]));
 // (the computer whose keys are gone: its projects are not open on it until it is signed in again; kept here for then)
 const roomsBefore = [...rooms.values()];
 if (currentScene() === 'macbook') rooms.clear();
@@ -587,6 +687,19 @@ const PIC = (hue: number, w = 640, h = 480): string => {
 };
 // documents, to open in the reader: a standard in Markdown, a log and a sheet as text
 const WORDS = (type: string, text: string) => `data:${type};charset=utf-8,${encodeURIComponent(text)}`;
+if (layoutRooms) {
+  // the Files page of the busy example: enough tiles to run behind the bars
+  layoutRooms[0].files = [
+    { hash: 'aa01c2d4e5b6a7c8d9e0f1a2b3c4d501', kind: 'file', name: 'furnace-filter.png', mime: 'image/png', size: 2_250_000, by: ME, ts: min(55), local: true, providers: 2, w: 1200, h: 900, url: PIC(30, 1200, 900) },
+    { hash: 'aa02c2d4e5b6a7c8d9e0f1a2b3c4d502', kind: 'file', name: 'gutter-back-door.png', mime: 'image/png', size: 3_100_000, by: 'jeffrey', ts: min(50), local: true, providers: 2, w: 1200, h: 900, url: PIC(110, 1200, 900) },
+    { hash: 'aa03c2d4e5b6a7c8d9e0f1a2b3c4d503', kind: 'file', name: 'porch-light.png', mime: 'image/png', size: 1_900_000, by: 'jeffrey', ts: min(24), local: true, providers: 2, w: 900, h: 1200, url: PIC(200, 900, 1200) },
+    { hash: 'aa04c2d4e5b6a7c8d9e0f1a2b3c4d504', kind: 'file', name: 'water-bill-december.pdf', mime: 'application/pdf', size: 48_000, by: 'claude', ts: min(44), local: true, providers: 2, url: 'data:application/pdf;base64,JVBERi0=' },
+    { hash: 'aa05c2d4e5b6a7c8d9e0f1a2b3c4d505', kind: 'file', name: 'chimney-sweep-quote.pdf', mime: 'application/pdf', size: 31_000, by: 'jeffrey', ts: min(36), local: true, providers: 2, url: 'data:application/pdf;base64,JVBERi0=' },
+    { hash: 'aa06c2d4e5b6a7c8d9e0f1a2b3c4d506', kind: 'file', name: 'garden-hose.png', mime: 'image/png', size: 2_700_000, by: ME, ts: min(18), local: true, providers: 2, w: 1200, h: 900, url: PIC(280, 1200, 900) },
+    { hash: 'aa07c2d4e5b6a7c8d9e0f1a2b3c4d507', kind: 'file', name: 'side-door-fixture.png', mime: 'image/png', size: 2_050_000, by: ME, ts: min(22), local: true, providers: 2, w: 1200, h: 900, url: PIC(340, 1200, 900) },
+    { hash: 'aa08c2d4e5b6a7c8d9e0f1a2b3c4d508', kind: 'file', name: 'the-week.md', mime: 'text/markdown', size: 420, by: 'claude', ts: min(14), local: true, providers: 2, url: WORDS('text/markdown', '# The week\n\n- hose tonight\n- bill Thursday\n- ladder Friday\n- filter Saturday\n- gutter and porch light Sunday\n') },
+  ];
+}
 const STANDARD_MD = `# App spaces: the standard
 
 Every app keeps what it shares in **one space per project**. A space is a pearcore space: the files in it reach

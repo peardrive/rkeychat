@@ -12,7 +12,7 @@
  *   QR code and link (PearKit ShareLinkCard), to scan from a phone or copy (Guy, 2026-12-07 debug note).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
 import { getApi } from '../api';
 import { Button, Dialog, LinkField, QRScanner, ShareLinkCard, Text, TextField, hasWebCamera, useToast, useWebQRCamera } from '../kit';
 import { useStore } from '../store/context';
@@ -191,6 +191,62 @@ export function KnocksAt({ topic, conv }: { topic: string | null | undefined; co
         <KnockCard key={a.topic} ask={a} />
       ))}
     </View>
+  );
+}
+
+/**
+ * The code to join one project, shown at once: opened, it makes a single-use invitation and shows its QR and link
+ * (Guy, 2026-12-27: "just present a QR code for someone to join ... exactly this ... project"). Used by the plus of the
+ * `layout` proposal. Closing it leaves the invitation good for its hour: whoever scanned it still knocks.
+ */
+export function JoinCodeDialog({ topic, open, title = 'Join this project', onClose }: { topic: string; open: boolean; title?: string; onClose: () => void }) {
+  const { state } = useStore();
+  const { toast } = useToast();
+  const { width } = useWindowDimensions();
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    let gone = false;
+    setInvitation(null);
+    getApi()
+      .offerInvitation(topic, null)
+      .then((raw) => {
+        const made = readInvitation(raw);
+        if (!made) throw new Error('rKeyChat did not answer with an invitation link');
+        if (!gone) setInvitation(made);
+      })
+      .catch((e) => {
+        if (gone) return;
+        toast({ title: 'Could not make an invitation', description: (e as Error).message, tone: 'danger' });
+        closeRef.current();
+      });
+    return () => {
+      gone = true;
+    };
+  }, [open, topic, toast]);
+  const knocking = !!invitation && state.asking.some((a) => a.topic === invitation.topic);
+  const copied = (_v: string, ok: boolean) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 });
+  const share = window.rkcMobile?.share;
+  return (
+    <Dialog open={open && !knocking} onClose={onClose} width={width < 640 ? undefined : 520}>
+      <View testID="join-code" style={{ minHeight: 120, justifyContent: 'center' }}>
+        {invitation ? (
+          <ShareLinkCard
+            link={invitation.code}
+            title={title}
+            description={invitationLine(invitation, { knocking })}
+            layout={width < 640 ? 'vertical' : 'horizontal'}
+            qrSize={width < 640 ? 200 : 148}
+            onCopy={copied}
+            secondaryAction={share ? { label: 'Share', icon: 'share', onPress: () => share(invitation.code) } : null}
+          />
+        ) : (
+          <ActivityIndicator />
+        )}
+      </View>
+    </Dialog>
   );
 }
 

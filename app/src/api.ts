@@ -3,6 +3,7 @@
  * served from an in-memory fixture (mock/), so the app runs without a daemon.
  */
 import type { AgentWhere, LinkInfo, AccountInfo, KeyProof, MovePlan, DeviceAgents, DeviceRemoved, SignedOut, Downloads, Knock, AddDeviceAnswer, DeviceCode, AddedBack, RemovedEverywhere, Grant, GrantsInfo, PlacesInfo, AgentInfo, AutoLimit, Charter, ClaudeLoginState, ClaudeStatus, DebugNoteInfo, DebugSpaceInfo, DebugSyncInfo, OpenAsk, Conversation, Device, FileEntry, Invitation, LogPage, LoginAsk, PendingProject, PendingRequest, Person, Proposal, Provider, ProviderPreset, Rec, ReleaseInfo, RemoveResult, RoomSummary, SearchHit, Seat, SeatChange, SetupInfo, StateResponse, UpdatesState } from './types';
+import { pageStalls, requestWords } from './debug/stalls';
 
 export interface Api {
   state(room?: string | null, conv?: string | null): Promise<StateResponse>;
@@ -245,12 +246,20 @@ const qs = (q: Record<string, string | number | null | undefined>) => {
 export type SharedFile = { kind: 'file'; hash: string; name: string; path: string; size: number; mime: string; w?: number; h?: number };
 
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
+  const began = Date.now();
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    text = await res.text();
+  } finally {
+    // an answer that took long is a line of the debug note (debug/stalls.ts)
+    pageStalls().request(requestWords(method, path), Date.now() - began);
+  }
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -279,7 +288,8 @@ export const httpApi: Api = {
   setConvRuntime: (b) => post('convs/runtime', b),
   send: (b) => post('send', b),
   upload: async (room, file, name) => {
-    const res = await fetch(`/api/upload${qs({ room, name })}`, { method: 'POST', body: file });
+    const began = Date.now();
+    const res = await fetch(`/api/upload${qs({ room, name })}`, { method: 'POST', body: file }).finally(() => pageStalls().request(`POST /api/upload (${Math.round(file.size / 1024)} KB)`, Date.now() - began));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, String((data as { error?: string }).error ?? res.statusText));
     return data as SharedFile;

@@ -38,7 +38,11 @@ export function writeDock(page: DockPage, store: Store | null = ls()) {
  * The three places of a conversation, drawn as folder tabs above its page (icons only; the names are what a screen
  * reader says). The project's settings were a panel beside the messages until 2026-12-01; they are the third tab now.
  */
-export type ConversationTab = 'chat' | 'files' | 'settings';
+/**
+ * 'members' is a place only under the `layout` proposal (Guy, 2026-12-27: "that should just be members, and it should
+ * just be peers"): the people and agents of the project, where the dock's settings button was.
+ */
+export type ConversationTab = 'chat' | 'files' | 'settings' | 'members';
 export const CONVERSATION_TABS = [
   { key: 'chat', label: 'Chat', icon: 'chat-solid' },
   { key: 'files', label: 'Files', icon: 'files-solid' },
@@ -68,7 +72,7 @@ export function tabTrailTo(trail: TabTrail, to: ConversationTab): TabTrail {
 export const tabTrailBack = (trail: TabTrail): TabTrail | null => (trail.length > 1 ? trail.slice(0, -1) : null);
 
 /** What a debug note calls the page a conversation's tab shows. */
-export const conversationPageName = (tab: ConversationTab): 'conversation' | 'files' | 'project' => (tab === 'files' ? 'files' : tab === 'settings' ? 'project' : 'conversation');
+export const conversationPageName = (tab: ConversationTab): 'conversation' | 'files' | 'project' => (tab === 'files' ? 'files' : tab === 'settings' || tab === 'members' ? 'project' : 'conversation');
 
 /** `'all'`, an organization's name, or `'none'` for the projects without one. */
 export type OrgFilter = 'all' | 'none' | string;

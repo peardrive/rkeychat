@@ -6,6 +6,7 @@ import { createDebugNotes, type DebugNotes, type NoteSink } from 'pearkit';
 import { getApi } from './api';
 import { describeFrom, whereFrom, type WhereInput } from './debug/where';
 import { screenWords } from './pending-pearkit/screenFit';
+import { pageStalls, stallWords, type StallWatch } from './debug/stalls';
 
 let whereNow: () => WhereInput = () => ({ page: 'home' });
 
@@ -118,6 +119,7 @@ export function debugNotes(): DebugNotes {
     ...(DEV_NOTES ? { sink: devSink, save: (note) => devSave(note as never) } : { save: (note) => saveNote(note) }),
   });
   followScreen(notes);
+  followStalls(notes);
   return notes;
 }
 
@@ -138,4 +140,24 @@ function followScreen(n: DebugNotes) {
   window.visualViewport.addEventListener('resize', tell);
   window.visualViewport.addEventListener('scroll', tell);
   window.addEventListener('resize', tell);
+}
+
+/**
+ * The page's stalls in the trace (debug/stalls.ts): a note that starts is given the last minute before it, since a
+ * note is begun after the thing went wrong, and each stall while it records is a step.
+ */
+export function followStalls(n: Pick<DebugNotes, 'trace'>, watch: StallWatch = pageStalls()) {
+  const say = (text: string) => {
+    try { n.trace.step('state', text); } catch { /* the trace is not there to break the page */ }
+  };
+  let on = false;
+  n.trace.onChange(() => {
+    const now = n.trace.active;
+    if (now === on) return;
+    on = now;
+    if (!now) return;
+    const at = Date.now();
+    for (const s of watch.recent(at)) say(`${Math.max(1, Math.round((at - s.at) / 1000))} s before the note: ${stallWords(s)}`);
+  });
+  watch.on((s) => { if (n.trace.active) say(stallWords(s)); });
 }
