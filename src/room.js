@@ -19,6 +19,7 @@ import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_A
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 import { askUntilArrived, announceToAll } from './space-ask.js'
+import { answered, downloadAsking } from './file-ask.js'
 import { recordUpTo, sendToOne } from './space-tell.js'
 import { MovedState, chainFileOf, leftBehindOf, makeLeftBehind, readBefore, verifyLeftBehind, verifyTakeover } from './account-move.js'
 import { DEVICE_PLAIN, DEVICE_SIGNS, DEVICE_WIDE, deviceChildRefusal, isDeviceLabel, isTopKey, signsAgents } from './device-signs.js'
@@ -2416,33 +2417,30 @@ export class Room extends EventEmitter {
       const dest = `${dir}/${att.name}`
       const providers = this.providersOf(att)
       console.log(`[files] fetching ${att.name} (${att.size ?? '?'} B) from ${providers.length} provider(s): ${providers.map((p) => p.slice(0, 8)).join(', ') || 'nobody listed'}`)
-      const task = await entry.download(att.hash, dest)
       this.emit('file-progress', { hash: att.hash, percent: 0 })
-      const onProgress = () => { const p = task.getProgress?.()?.percent; if (typeof p === 'number') this.emit('file-progress', { hash: att.hash, percent: p }) }
-      task.onProgress?.(onProgress)
+      let task = null
+      const onProgress = () => { const p = task?.getProgress?.()?.percent; if (typeof p === 'number') this.emit('file-progress', { hash: att.hash, percent: p }) }
       const started = Date.now()
+      let asks = 1
       try {
         // a fetch that gets nothing says so (2026-11-25: the phone waited for ever on pictures the Mac never sent, and
-        // nothing was logged): a peer's refusal, the task's own error, or no progress for FILE_STALL
-        await new Promise((resolve, reject) => {
-          let done = false
-          const finish = (fn) => { if (done) return; done = true; clearInterval(tick); clearTimeout(t); fn() }
-          const t = setTimeout(() => finish(() => reject(new Error(`download timed out after ${Math.round(FILE_LIMIT / 60000)} min`))), FILE_LIMIT); t.unref?.()
-          let lastPct = -1; let lastMove = Date.now()
-          const tick = setInterval(() => {
-            const p = task.getProgress?.()?.percent
-            if (typeof p === 'number' && p !== lastPct) { lastPct = p; lastMove = Date.now() }
-            if (Date.now() - lastMove > FILE_STALL) finish(() => reject(new Error(`nothing arrived for ${Math.round(FILE_STALL / 1000)}s (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected)`)))
-          }, 1000); tick.unref?.()
-          task.onComplete(() => finish(resolve))
-          task.onError?.((e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
-        })
+        // nothing was logged): a peer's refusal, the task's own error, or no progress for FILE_STALL. And while nobody
+        // has answered, it asks again (file-ask.js; 2026-12-28: one answer lost at the phone's start, and pearcore
+        // never asks a second time)
+        ;({ asks } = await downloadAsking({
+          begin: () => entry.download(att.hash, dest),
+          stall: FILE_STALL,
+          limit: FILE_LIMIT,
+          onTask: (next, before) => { before?.offProgress?.(onProgress); task = next; next.onProgress?.(onProgress) },
+          onAsk: (n, waited) => console.log(`[files] ${att.name}: no answer in ${Math.round(waited / 1000)}s, asking again (${n}) (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected)`)
+        }))
       } catch (err) {
-        try { await task.stop?.() } catch {}
+        const where = /^nothing arrived/.test(err.message) ? ` (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected${answered(task) ? '' : ', nobody answered'})` : ''
+        if (where) err.message += where
         console.error(`[files] ${att.name}: ${err.message} (after ${Math.round((Date.now() - started) / 1000)}s)`)
         throw err
-      } finally { task.offProgress?.(onProgress) }
-      console.log(`[files] fetched ${att.name} in ${Math.round((Date.now() - started) / 1000)}s`)
+      } finally { task?.offProgress?.(onProgress) }
+      console.log(`[files] fetched ${att.name} in ${Math.round((Date.now() - started) / 1000)}s${asks > 1 ? ` (asked ${asks} times)` : ''}`)
       this.store.rememberFile(att.hash, dest)
       // this device holds it now and says so (fire and forget)
       this.#offerFetched(att, dest)

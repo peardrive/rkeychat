@@ -7,6 +7,40 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A file that is posted and never retrieved** (Guy, 2026-12-28: "I'm STILL having trouble with downloading any of
+  the files in the files list. Things are getting instantly posted and then not being retrieved. This makes no sense
+  ... I thought we solved this"). What was solved before (0.3.30, 0.3.31) was the holder refusing or not finding the
+  file; this is another fault, on the asking side. Measured the same day from the iPhone's `boot.log` (phone 0.3.27)
+  and the Mac's daemon (0.3.31), reads only: since its install the phone asked for one file (3859 bytes, held by the
+  Mac) three times and gave up each time after 90 s. **Proven for the third try:** 22 s after the phone's start the
+  Mac sent it 136 messages in one second (34 projects each saying where they stand); the phone's pearcore lets a
+  device say a hundred a second, then drops everything from it for one second without a word; the Mac's answer to
+  "send me that file" came 754 ms into that second and was dropped with 45 other messages. And pearcore asks a
+  device for a file once: an ask that got no answer is never made again while the connection stays open (the Mac's
+  copy: never at all). **Not proven for the first two tries:** no answer is in the phone's log and no drop either;
+  the phone's backend stopped 57 s and 61 s after it asked and started from nothing (23 starts that day; the
+  entry "The phone app opens at once"). The Mac never shut the phone out, and the kept paths of 0.3.31 are not the cause (the holder
+  turns them whole before it reads). Phone to Mac works: 12 of 12 since the Mac's start.
+  1. *Built 2026-12-28, in source, proven on practice devices; in no build yet.* **A device in one of our projects is
+     never shut out** (`src/admitted-peers.js`, set once in the `App`; the same exemption PearDrive has had since
+     2026-10-23): the rate limit stays for strangers.
+  2. *Built the same day.* **A fetch asks again while nobody has answered** (`src/file-ask.js`, used by
+     `Room.fetchFile`): every 15 s the download that knows nothing yet is stopped and begun again, which is a new
+     ask; once the file's tree is known only the 90 s wait applies, as before. The log says "no answer in 15s, asking
+     again (2)" and, when it gives up, "nobody answered". `GET /api/debug` shows the rate limit per device
+     (`rateLimit`: dropped, shut out now, one of ours).
+     The proof: `node scripts/proof-file-asks.mjs` (two practice devices; 150 messages in a second all arrive; a
+     file whose first ask was lost comes down 15 s later). The same script on the code before (`BEFORE=<checkout>`)
+     fails as the phone did: "Message dropped: sender is throttled", 99 of 150, "nothing arrived for 90s".
+  3. *Not built.* **Fewer words at a start.** The burst itself: some 450 messages from the Mac and 250 to 400 from
+     another device in the first minute after each of the phone's starts, most of them every project saying where it
+     stands again. Wanted: one word per project that changed, the rest only when asked.
+  4. *Not built, pearcore's own:* a pending ask for a file's tree is forgotten after some seconds, in pearcore
+     itself, so every app has it (an issue and a pull request upstream; piece 2 is rKeyChat's way round it meanwhile).
+  5. *To look at with a build that carries pieces 1 and 2:* the first two tries. If a fetch still fails, the log now
+     says whether anybody answered.
+  Reaches the devices only with a ship (Mac, Linux) and a phone build, each on Guy's word.
+
 - **The bars of a conversation on the phone: five options to press** (Guy, 2026-12-27, phone debug notes
   2026-12-27T21-36-20 and 21-37-58: "I want you to set me up a list of proposals for the new layout, like how it
   should look with the new back button, with the settings from the tapping the top bar, the top title bar, and then

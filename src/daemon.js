@@ -42,6 +42,7 @@ import { SCOPES } from './proto.js'
 import { DEVICE_WIDE, isTopKey } from './device-signs.js'
 import { agentKeyFacts, findAgentFolders, isAgentHome, roomsOfAgent, standingOf } from './agents-back.js'
 import { Login } from './login.js'
+import { exemptAdmitted } from './admitted-peers.js'
 
 const VIAS = ['cli', 'acp']
 function checkVia (via) {
@@ -102,6 +103,8 @@ export class App extends EventEmitter {
     this.core = core
     this.device = device
     this.rooms = new Map() // topic -> { room, runners: Map<name, AgentRunner> }
+    // a device in one of our projects is never shut out by pearcore's rate limit (admitted-peers.js, 2026-12-28)
+    exemptAdmitted(core, () => [...this.rooms.values()].map((r) => r.room))
     this.inflight = new Set()
     if (Number(this.cfg.askMinutes) >= 1) askSettings.minutes = Number(this.cfg.askMinutes) // how long an agent's ask waits (docs/project-agents.md) // project request ids being made right now
     providerSettings.providers = this.cfg.providers ??= {} // where a seat's model is bought from (seat-settings.js)
