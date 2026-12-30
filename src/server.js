@@ -1259,6 +1259,9 @@ export function serve ({ app }) {
         peerTopics: Object.fromEntries(Object.entries(app.core.managers.sockets.getSnapShot({ sortByPeers: true })).map(([k, v]) => [k.slice(0, 12), v.map((t) => t.slice(0, 8))])),
         spaces: app.cfg.rooms.map((r) => [r.name, r.topic.slice(0, 8)]),
         pcEvents,
+        // the rate limit, per device: how many messages of this second, whether it is shut out now, how many of its
+        // messages were dropped since the start, and whether it is one of ours (never shut out; admitted-peers.js)
+        rateLimit: Object.fromEntries(Object.entries(app.core.managers.throttle?.getSnapShot?.() ?? {}).map(([k, v]) => [k.slice(0, 12), { ...v, admitted: !!app.core.managers.throttle.isExempt?.(k) }])),
         files: Object.fromEntries([...app.rooms.values()].map(({ room }) => [room.cfg.name, app.core.managers.spaceFileList.get(room.topic)]))
       }
     }

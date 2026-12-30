@@ -9,7 +9,8 @@ import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
-import { getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
+import { deleteFileRecord, getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
+import { clearDownloads } from './file-clear.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
@@ -19,6 +20,7 @@ import { KEEP_AT_ONCE, KEEP_SOON, SOURCES, SOURCES_EVERY, SOURCES_MOST, SOURCE_A
 import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 import { askUntilArrived, announceToAll } from './space-ask.js'
+import { answered, downloadAsking } from './file-ask.js'
 import { recordUpTo, sendToOne } from './space-tell.js'
 import { MovedState, chainFileOf, leftBehindOf, makeLeftBehind, readBefore, verifyLeftBehind, verifyTakeover } from './account-move.js'
 import { DEVICE_PLAIN, DEVICE_SIGNS, DEVICE_WIDE, deviceChildRefusal, isDeviceLabel, isTopKey, signsAgents } from './device-signs.js'
@@ -2414,35 +2416,43 @@ export class Room extends EventEmitter {
       const dir = this.store.filePath(att.hash)
       fsSync.mkdirSync(dir, { recursive: true })
       const dest = `${dir}/${att.name}`
+      // pearcore may hold the whole file already, or be bringing it down by itself (file-clear.js)
+      const held = await this.#clearDownloads(att)
+      if (held) {
+        console.log(`[files] ${att.name}: already on this device (a download of before had ended), taken as here`)
+        this.store.rememberFile(att.hash, held)
+        this.#offerFetched(att, held)
+        this.placeInFolder(att)
+        this.emit('file', { hash: att.hash, path: held })
+        return held
+      }
       const providers = this.providersOf(att)
       console.log(`[files] fetching ${att.name} (${att.size ?? '?'} B) from ${providers.length} provider(s): ${providers.map((p) => p.slice(0, 8)).join(', ') || 'nobody listed'}`)
-      const task = await entry.download(att.hash, dest)
       this.emit('file-progress', { hash: att.hash, percent: 0 })
-      const onProgress = () => { const p = task.getProgress?.()?.percent; if (typeof p === 'number') this.emit('file-progress', { hash: att.hash, percent: p }) }
-      task.onProgress?.(onProgress)
+      let task = null
+      const onProgress = () => { const p = task?.getProgress?.()?.percent; if (typeof p === 'number') this.emit('file-progress', { hash: att.hash, percent: p }) }
       const started = Date.now()
+      let asks = 1
       try {
         // a fetch that gets nothing says so (2026-11-25: the phone waited for ever on pictures the Mac never sent, and
-        // nothing was logged): a peer's refusal, the task's own error, or no progress for FILE_STALL
-        await new Promise((resolve, reject) => {
-          let done = false
-          const finish = (fn) => { if (done) return; done = true; clearInterval(tick); clearTimeout(t); fn() }
-          const t = setTimeout(() => finish(() => reject(new Error(`download timed out after ${Math.round(FILE_LIMIT / 60000)} min`))), FILE_LIMIT); t.unref?.()
-          let lastPct = -1; let lastMove = Date.now()
-          const tick = setInterval(() => {
-            const p = task.getProgress?.()?.percent
-            if (typeof p === 'number' && p !== lastPct) { lastPct = p; lastMove = Date.now() }
-            if (Date.now() - lastMove > FILE_STALL) finish(() => reject(new Error(`nothing arrived for ${Math.round(FILE_STALL / 1000)}s (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected)`)))
-          }, 1000); tick.unref?.()
-          task.onComplete(() => finish(resolve))
-          task.onError?.((e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
-        })
+        // nothing was logged): a peer's refusal, the task's own error, or no progress for FILE_STALL. And while nobody
+        // has answered, it asks again (file-ask.js; 2026-12-28: one answer lost at the phone's start, and pearcore
+        // never asks a second time)
+        ;({ asks } = await downloadAsking({
+          // begun again: the one before is stopped but still in pearcore's list, with its record (file-clear.js)
+          begin: async () => { if (task) await this.#clearDownloads(att); return entry.download(att.hash, dest) },
+          stall: FILE_STALL,
+          limit: FILE_LIMIT,
+          onTask: (next, before) => { before?.offProgress?.(onProgress); task = next; next.onProgress?.(onProgress) },
+          onAsk: (n, waited) => console.log(`[files] ${att.name}: no answer in ${Math.round(waited / 1000)}s, asking again (${n}) (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected)`)
+        }))
       } catch (err) {
-        try { await task.stop?.() } catch {}
+        const where = /^nothing arrived/.test(err.message) ? ` (${this.providersOf(att).length} provider(s) listed, ${this.connections()} peer(s) connected${answered(task) ? '' : ', nobody answered'})` : ''
+        if (where) err.message += where
         console.error(`[files] ${att.name}: ${err.message} (after ${Math.round((Date.now() - started) / 1000)}s)`)
         throw err
-      } finally { task.offProgress?.(onProgress) }
-      console.log(`[files] fetched ${att.name} in ${Math.round((Date.now() - started) / 1000)}s`)
+      } finally { task?.offProgress?.(onProgress) }
+      console.log(`[files] fetched ${att.name} in ${Math.round((Date.now() - started) / 1000)}s${asks > 1 ? ` (asked ${asks} times)` : ''}`)
       this.store.rememberFile(att.hash, dest)
       // this device holds it now and says so (fire and forget)
       this.#offerFetched(att, dest)
@@ -2452,6 +2462,30 @@ export class Room extends EventEmitter {
     })()
     this.fetching.set(att.hash, job)
     try { return await job } finally { this.fetching.delete(att.hash) }
+  }
+
+  // Before a download of this file begins: stop the ones pearcore has running for it and drop their records, and
+  // answer the whole file's path when pearcore holds it already (file-clear.js). Never throws.
+  async #clearDownloads (att) {
+    try {
+      const manager = this.core.managers?.spaceFiles
+      const db = manager?.localFileRegistry?.db
+      const space = await this.space()
+      if (!db || !space) return null
+      const { held, stopped, dropped } = await clearDownloads({
+        manager,
+        spaceId: space.id,
+        rootHash: att.hash,
+        wantSize: typeof att.size === 'number' ? att.size : null,
+        rows: () => queryFileRegistryRecords(db, { spaceId: space.id, rootHash: att.hash }),
+        pending: async (id) => !!(await getDownloadRecord(db, id)),
+        drop: (id) => deleteFileRecord(db, id),
+        size: (p) => { try { return fsSync.statSync(p).size } catch { return null } },
+        remove: (p) => fsSync.rmSync(p, { force: true })
+      })
+      if (stopped || dropped) console.log(`[files] ${att.name}: ${dropped} download(s) of before dropped${stopped ? ` (${stopped} still running, stopped)` : ''}, so one download writes the file`)
+      return held
+    } catch (err) { console.error(`[files] ${att.name}: the downloads of before were not cleared (${err.message})`); return null }
   }
 
   // ---------- every file of the room, on this device ----------
