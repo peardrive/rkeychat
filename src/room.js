@@ -9,7 +9,8 @@ import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
-import { getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
+import { deleteFileRecord, getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
+import { clearDownloads } from './file-clear.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
@@ -2415,6 +2416,16 @@ export class Room extends EventEmitter {
       const dir = this.store.filePath(att.hash)
       fsSync.mkdirSync(dir, { recursive: true })
       const dest = `${dir}/${att.name}`
+      // pearcore may hold the whole file already, or be bringing it down by itself (file-clear.js)
+      const held = await this.#clearDownloads(att)
+      if (held) {
+        console.log(`[files] ${att.name}: already on this device (a download of before had ended), taken as here`)
+        this.store.rememberFile(att.hash, held)
+        this.#offerFetched(att, held)
+        this.placeInFolder(att)
+        this.emit('file', { hash: att.hash, path: held })
+        return held
+      }
       const providers = this.providersOf(att)
       console.log(`[files] fetching ${att.name} (${att.size ?? '?'} B) from ${providers.length} provider(s): ${providers.map((p) => p.slice(0, 8)).join(', ') || 'nobody listed'}`)
       this.emit('file-progress', { hash: att.hash, percent: 0 })
@@ -2428,7 +2439,8 @@ export class Room extends EventEmitter {
         // has answered, it asks again (file-ask.js; 2026-12-28: one answer lost at the phone's start, and pearcore
         // never asks a second time)
         ;({ asks } = await downloadAsking({
-          begin: () => entry.download(att.hash, dest),
+          // begun again: the one before is stopped but still in pearcore's list, with its record (file-clear.js)
+          begin: async () => { if (task) await this.#clearDownloads(att); return entry.download(att.hash, dest) },
           stall: FILE_STALL,
           limit: FILE_LIMIT,
           onTask: (next, before) => { before?.offProgress?.(onProgress); task = next; next.onProgress?.(onProgress) },
@@ -2450,6 +2462,30 @@ export class Room extends EventEmitter {
     })()
     this.fetching.set(att.hash, job)
     try { return await job } finally { this.fetching.delete(att.hash) }
+  }
+
+  // Before a download of this file begins: stop the ones pearcore has running for it and drop their records, and
+  // answer the whole file's path when pearcore holds it already (file-clear.js). Never throws.
+  async #clearDownloads (att) {
+    try {
+      const manager = this.core.managers?.spaceFiles
+      const db = manager?.localFileRegistry?.db
+      const space = await this.space()
+      if (!db || !space) return null
+      const { held, stopped, dropped } = await clearDownloads({
+        manager,
+        spaceId: space.id,
+        rootHash: att.hash,
+        wantSize: typeof att.size === 'number' ? att.size : null,
+        rows: () => queryFileRegistryRecords(db, { spaceId: space.id, rootHash: att.hash }),
+        pending: async (id) => !!(await getDownloadRecord(db, id)),
+        drop: (id) => deleteFileRecord(db, id),
+        size: (p) => { try { return fsSync.statSync(p).size } catch { return null } },
+        remove: (p) => fsSync.rmSync(p, { force: true })
+      })
+      if (stopped || dropped) console.log(`[files] ${att.name}: ${dropped} download(s) of before dropped${stopped ? ` (${stopped} still running, stopped)` : ''}, so one download writes the file`)
+      return held
+    } catch (err) { console.error(`[files] ${att.name}: the downloads of before were not cleared (${err.message})`); return null }
   }
 
   // ---------- every file of the room, on this device ----------

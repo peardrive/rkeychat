@@ -24,7 +24,7 @@ import { WriterField } from '../pending-pearkit/WriterField';
 import { useFixWord } from '../proposals/FixWord';
 import { RoomList } from './RoomList';
 import { SAFE_BOTTOM, SAFE_TOP, isTouch, useKeyboardOpen, viewerInsets, type TextInputRef } from '../hooks';
-import { KnocksAt } from './Invitations';
+import { JoinCodeDialog, KnocksAt } from './Invitations';
 import { SilenceStrip } from './SilenceStrip';
 import { DocumentViewer, ActivityFold, AddFilesSheet, AddStack, AppModal as Modal, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
@@ -400,7 +400,12 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
   const layoutOption = glass && proposal?.id === 'layout' ? proposal.option : 0;
   const layout = layoutOption ? layoutRoom(layoutOption, { keyboard, writing }) : null;
   const chromeRoom = useMemo(() => (layout ? { top: layout.top, bottom: layout.lift } : null), [layout?.top, layout?.lift]);
-  const layoutAdd = useLayoutAdd({ topic: topic ?? null, mayInvite: !!room?.owner && !closed });
+  // "Invite someone" at the top of a conversation (Guy, 2026-12-28): the code to join this project, naming this
+  // conversation. Only the owner's device can make one.
+  const mayInvite = !!room?.owner && !closed;
+  const [inviting, setInviting] = useState(false);
+  const inviteWindow = topic && mayInvite ? <JoinCodeDialog topic={topic} conv={convId} open={inviting} title={`Join ${room?.name ?? 'this project'}`} onClose={() => setInviting(false)} /> : null;
+  const layoutAdd = useLayoutAdd({ topic: topic ?? null, mayInvite });
   useEffect(() => {
     if (!typingOption || typeof document === 'undefined' || document.getElementById('rkc-typing-css')) return;
     const tag = document.createElement('style');
@@ -965,6 +970,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
                 {room.name}
               </Text>
             </View>
+            {mayInvite ? <IconButton icon={'user-plus-solid' as never} size="sm" variant="subtle" accessibilityLabel="Invite someone" onPress={() => setInviting(true)} testID="glass-conv-invite" /> : null}
             <IconButton icon="more" size="sm" variant="subtle" accessibilityLabel="Conversation" onPress={() => setRenaming(true)} testID="glass-conv-menu" />
             <DebugButton />
           </View>
@@ -974,6 +980,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
           {body}
         </View>
         {overlays}
+        {inviteWindow}
       </Pane>
     );
   }
@@ -989,7 +996,12 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         padded={false}
         accessibilityLabel="Chat, files, project settings"
         leading={leading}
-        trailing={<DebugButton className="mb-1 mr-1 self-end app-region-no-drag" expanded={!phone} />}
+        trailing={
+          <View className="mb-1 mr-1 flex-row items-center gap-1 self-end app-region-no-drag">
+            {mayInvite ? <IconButton icon={'user-plus-solid' as never} size="sm" variant="subtle" tooltip="Invite someone" accessibilityLabel="Invite someone" onPress={() => setInviting(true)} testID="conv-invite" /> : null}
+            <DebugButton expanded={!phone} />
+          </View>
+        }
         className={phone ? 'min-h-0 flex-1 px-1' : 'min-h-0 flex-1 px-2 pb-2'}
         rowStyle={barBox}
         pageClassName="min-h-0 flex-1 overflow-hidden"
@@ -997,6 +1009,7 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
       {body}
       </FolderTabs>
       {overlays}
+      {inviteWindow}
     </Pane>
   );
 }

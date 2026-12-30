@@ -108,5 +108,7 @@ test('pearcore says it the way this reads it: leafCount is null until the tree i
 
 test('the room\'s fetch goes through it', () => {
   const src = readFileSync(new URL('../src/room.js', import.meta.url), 'utf8')
-  assert.match(src, /downloadAsking\(\{\s+begin: \(\) => entry\.download\(att\.hash, dest\),\s+stall: FILE_STALL,\s+limit: FILE_LIMIT,/)
+  assert.match(src, /downloadAsking\(\{[^}]*?begin: async \(\) => \{ if \(task\) await this\.#clearDownloads\(att\); return entry\.download\(att\.hash, dest\) \},\s+stall: FILE_STALL,\s+limit: FILE_LIMIT,/)
+  // and before the first download, what pearcore holds or has running for that file is cleared (file-clear.js)
+  assert.match(src, /const held = await this\.#clearDownloads\(att\)/)
 })

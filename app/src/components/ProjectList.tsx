@@ -12,6 +12,7 @@ import { useStore } from '../store/context';
 import { byActivity, convTitle, folderName, groupByOrg, lastActivity, homeOf, removalRole, roomIsThinking, thinkingIn, unreadIn, unreadInRoom, visibleConvs } from '../store/selectors';
 import { shortTime } from '../time';
 import type { Conversation, RoomSummary } from '../types';
+import { JoinCodeDialog } from './Invitations';
 
 const OPEN_KEY = 'rkc.app.groups';
 
@@ -80,6 +81,8 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
   const { toast } = useToast();
   const [open, setOpen] = useState<Record<string, boolean>>(readOpen);
   const [rowMenu, setRowMenu] = useState<RowMenu | null>(null);
+  // "Invite someone" in a project's menu (Guy, 2026-12-28): the code to join that project, shown at once
+  const [inviteTo, setInviteTo] = useState<string | null>(null);
   // a conversation being renamed, or one with messages about to be deleted
   const [convDialog, setConvDialog] = useState<{ kind: 'rename' | 'delete'; topic: string; conv: Conversation; value: string; busy?: boolean; error?: string } | null>(null);
   const touch = isTouch();
@@ -270,6 +273,7 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
     if (role === 'closed') return [remove];
     return [
       { key: 'conv', label: 'New conversation', icon: 'add', shortcut: touch ? undefined : '⌘N', onSelect: () => void newConversation(r.topic) },
+      ...(r.owner ? [{ key: 'invite', label: 'Invite someone', icon: 'user-plus-solid', onSelect: () => setInviteTo(r.topic) } as MenuItem] : []),
       { key: 'rename', label: 'Rename', icon: 'document', onSelect: () => onProjectAction('rename', r.topic) },
       { key: 'org', label: 'Move to organization…', icon: 'group', onSelect: () => onProjectAction('org', r.topic) },
       { key: 'sep', separator: true },
@@ -313,6 +317,7 @@ export function ProjectList({ rooms, query = '', grouped = true, phone, onNaviga
           ))}
         </>
       )}
+      {inviteTo ? <JoinCodeDialog topic={inviteTo} open title={`Join ${state.rooms[inviteTo]?.name ?? 'this project'}`} onClose={() => setInviteTo(null)} /> : null}
       <Menu open={!!rowMenu && rowItems.length > 0} onClose={() => setRowMenu(null)} items={rowItems} align="right" anchor={rowMenu?.at} width={rowMenu?.conv ? 220 : 248} />
       <Dialog
         open={convDialog?.kind === 'rename'}

@@ -7,6 +7,56 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Two downloads of one file: the bytes came and the fetch still gave up** (Guy, 2026-12-30: "Why are files I'm
+  trying to download in these chat spaces still not available? ... every device is CLEARLY online and connected ...
+  Literally everything is green… nothing is downloading. Maybe we fixed the problem but we haven't fixed the
+  consequences of when the problem was still here"). He was right about the consequences. Read the same day from the
+  iPhone's `boot.log` (phone 0.3.27, two days, 21 starts): 26 fetches begun, 5 ended, 13 gave up with "nothing
+  arrived for 90s", the rest cut by a start. In the ones that gave up after the Mac had answered, the log holds
+  "ENOENT ... rename" from pearcore's drive folder to the room's files. The cause: pearcore keeps a record of every
+  download it began and begins them all again by itself at each start; the room then begins its own download of the
+  same file; both write one half-made file, the first to end moves it into place, the second finds it gone, never
+  says it ended, and the room waits out its 90 s. A try that is given up leaves its record too, so every failure
+  added one more download to the next start: the fault of before (the lost answer, entry below) fed this one, and an
+  app that starts from nothing every few minutes met it on almost every file. On the Mac the same day: 220 of 238
+  files are here; the 18 that are not have no holder anywhere that is on (4 shared by @kimi-mini from the Mini, which
+  runs 0.3.24; 12 from October in PearCast Studio and 2 others, whose only holder was the MacBook before it became a
+  new device on 2026-12-12; their originals on this disk were changed since, all but two).
+  1. *Built 2026-12-30, proven on practice devices.* **One download of a file at a time** (`src/file-clear.js`, used
+     by `Room.fetchFile`): before the room begins a download, every download of that file pearcore has running is
+     stopped and its record dropped with the half-made file; and when pearcore holds the whole file already (a
+     download of its own ended and nobody told the room) that copy is taken as here and nobody is asked. This is also
+     what clears the records the failures of before left on a device: each is dropped the next time its file is
+     wanted, which for every file the room keeps is by itself, soon after the start. The proof:
+     `node scripts/proof-file-twice.mjs` (a 96 MB file, the phone closed while it comes down, both devices opened
+     again: here 9 s later, every byte compared). The same script on the code before (`BEFORE=<checkout>`) fails as
+     the phone did: "ENOENT ... rename", "nothing arrived for 90s".
+  2. *Not built.* The files nobody holds: the Mini needs the version that carries the fixes of 2026-12-24 for its
+     four; the October ones are gone unless a device that is off still has them. Wanted: the Files page says "no
+     device that holds it is on" and which device shared it, where today it only fails.
+  3. *Not built, pearcore's own:* a download that fails while it ends never says so (`finish()` marks itself ended
+     before the move); a download is never taken out of pearcore's list; the holder leaves a file open when the one
+     it was sending to stops in the middle ("A FileHandle object was closed during garbage collection", caught by
+     the daemon). An issue upstream.
+
+- **The phone app opens at once, where it was left** (Guy, 2026-12-28: "the app takes like 5-7 seconds to actually
+  load, I want it instant. I want to load everything just as it was unless I literally swiped up to close the app
+  completely ... typed text and all ... Connecting and getting agents back up should simply start in the background
+  immediately, but nothing should be blocked ... remove the launch screen and shorten the boot time cost"). Measured
+  the same day from the iPhone's `boot.log` (phone 0.3.27, 34 projects): the worklet's own start, the files written
+  and the daemon's code loaded take 0.03 s; then 4.5 to 5.1 s pass in `bootDaemon` before the page's server listens,
+  because `openCore` and `app.init()` (every project opened, one after the other) come before `serve()`; the native
+  page shows "rkeychat Starting…" all that time, and only then does the web view begin to load the shell. And the
+  app started from nothing seven times in 40 minutes, after 10 s, 17 s, 54 s, 68 s and twice 5 min away; the iPhone
+  holds no crash report for any of them (not known: taken by the iPhone for its memory, or swiped away). Wanted,
+  pieces that could ship one at a time:
+  1. The page's server listens first; the projects open behind it, and each answer says what is not open yet.
+  2. The shell keeps a picture of itself (the state it last drew, the place, the typed words) and draws from it
+     before the daemon answers; a message sent meanwhile waits in line and goes when the project is open.
+  3. No "Starting…" page: the web view is shown from the first moment, on the launch colour.
+  4. Why the app is gone after seconds away: `Worklet.update(state)` is sent and nothing in `bare/app.js` hears it;
+     measure the app's memory and what the iPhone does with it.
+  Nothing built. A change to the daemon's start goes to the practice profile first.
 - **A start that puts first what the person needs** (Guy, 2026-12-30, phone debug note 19-14-48: "downloading the
   new conversation that I just created, that actually took way longer than it should have. The very first thing we
   should do is sync the changes from the last time that I logged in ... run some tests and figure out why there is a
@@ -79,6 +129,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   5. *To look at with a build that carries pieces 1 and 2:* the first two tries. If a fetch still fails, the log now
      says whether anybody answered.
   Reaches the devices only with a ship (Mac, Linux) and a phone build, each on Guy's word.
+
+- **"Invite someone" in a project's menu and at the top of a conversation** (Guy, 2026-12-28: "Let's go with your
+  suggestion on this one", to the question of 2026-12-25 "there is no clear place to see peers and to invite
+  someone"). In source, in no build, not committed: the owner's project menu and the conversation's header open the
+  code to join that project (`JoinCodeDialog`); the Peers tab stays the list of people. Types clean, 352 tests; not
+  yet pressed on the dev page. The `layout` proposal's plus holds the same thing and decides the header's last form.
 
 - **The bars of a conversation on the phone: five options to press** (Guy, 2026-12-27, phone debug notes
   2026-12-27T21-36-20 and 21-37-58: "I want you to set me up a list of proposals for the new layout, like how it

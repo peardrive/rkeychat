@@ -199,7 +199,7 @@ export function KnocksAt({ topic, conv }: { topic: string | null | undefined; co
  * (Guy, 2026-12-27: "just present a QR code for someone to join ... exactly this ... project"). Used by the plus of the
  * `layout` proposal. Closing it leaves the invitation good for its hour: whoever scanned it still knocks.
  */
-export function JoinCodeDialog({ topic, open, title = 'Join this project', onClose }: { topic: string; open: boolean; title?: string; onClose: () => void }) {
+export function JoinCodeDialog({ topic, conv, open, title = 'Join this project', onClose }: { topic: string; /** From a conversation: the invitation names it. */ conv?: string | null; open: boolean; title?: string; onClose: () => void }) {
   const { state } = useStore();
   const { toast } = useToast();
   const { width } = useWindowDimensions();
@@ -211,7 +211,7 @@ export function JoinCodeDialog({ topic, open, title = 'Join this project', onClo
     let gone = false;
     setInvitation(null);
     getApi()
-      .offerInvitation(topic, null)
+      .offerInvitation(topic, conv ?? null)
       .then((raw) => {
         const made = readInvitation(raw);
         if (!made) throw new Error('rKeyChat did not answer with an invitation link');
@@ -225,7 +225,7 @@ export function JoinCodeDialog({ topic, open, title = 'Join this project', onClo
     return () => {
       gone = true;
     };
-  }, [open, topic, toast]);
+  }, [open, topic, conv, toast]);
   const knocking = !!invitation && state.asking.some((a) => a.topic === invitation.topic);
   const copied = (_v: string, ok: boolean) => toast({ title: ok ? 'Invitation copied' : 'Could not copy; long-press the link', duration: 1500 });
   const share = window.rkcMobile?.share;
