@@ -7,6 +7,45 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A start that puts first what the person needs** (Guy, 2026-12-30, phone debug note 19-14-48: "downloading the
+  new conversation that I just created, that actually took way longer than it should have. The very first thing we
+  should do is sync the changes from the last time that I logged in ... run some tests and figure out why there is a
+  delay and how to prioritize everything direct to the user that the user needs to stay in sync"). Measured that day
+  from the iPhone's `boot.log` (phone 0.3.27, 37 projects) and on the MacBook; the Mac Mini was off the network, so
+  no test ran there. The phone's start: the daemon up after 4.9 s, the first word from the MacBook after 8.6 s, the
+  first "caught up" after 22.7 s; the project made on the MacBook 38 minutes earlier was signed into the account
+  after 23 s, its rules arrived after 35 s, its 66 records after 51.7 s. The rate limit dropped nothing this time.
+  Where the 52 s went:
+  - Every hello sends the whole member list of every project, and the device that gets one checks every signature in
+    it again, also when it is the list it already holds (rkey's `merge` checks first and compares after). The phone
+    got 206 lists in 55 s and its log shows 19.4 s spent right after them (94 ms each). The MacBook holds 68 lists,
+    751 entries, 865 KB: checking them all once takes 2.5 s there, and 5.8 s without the compiler, which is how the
+    phone runs JavaScript. One signature check is 2.2 ms in JavaScript (noble) and 0.04 ms compiled (sodium, already
+    in both bundles).
+  - The same check runs over every stored list when the daemon starts: it accounts for most of the 4.5 to 5 s before
+    the page's server listens (the entry "The phone app opens at once" below; the split is not measured on the phone).
+  - A hello goes to everyone in a project each time any device's pearcore says SpaceSync: the phone said its whole
+    hello for all 37 projects seven times in 50 s (467 lists sent, about 6 MB), and every device says it again every
+    60 s, all at the same moment (about 300 messages in 10 s, each minute, while the app is open).
+  - Nothing has an order: the answer that carries what is new stands in line behind the lists. The new project's 66
+    records waited 16 s behind some 130 lists the phone already held, while file announcements (144 lines) and two
+    automatic downloads ran in the same minute.
+
+  Wanted, pieces that could ship one at a time:
+  1. A list already held is not checked again: same length and same last entry, nothing to do; a longer one, only
+     its new entries. In `room.js`, before `merge`; nothing is taken in that was not checked.
+  2. The signature check compiled (sodium) in place of JavaScript. It is in rkey's `keys.js`, so it is rkey's change
+     and waits for Guy's word (his rKey redesign is coming).
+  3. Say less: a hello to the device that arrived, not to all, once per device per interval; the minute's hello
+     spread out; the head of a list (its length and last entry) in place of the list, the list only when the heads
+     differ. Devices on 0.3.31 still expect the whole list: to be thought through.
+  4. An order at a start: the account's space first (new projects, devices), then what is new since last time for
+     the project on screen and the ones last active, then the rest; presence, file announcements and automatic
+     downloads after the catch-up.
+  5. Counters in `GET /api/debug` (lists checked, the time it took, hellos said) and a practice proof with a real
+     account's number of projects, run before and after (`node --jitless` stands in for the phone).
+
+  Nothing built. Open: whether the stored lists need checking at every start once piece 2 is in.
 - **A file that is posted and never retrieved** (Guy, 2026-12-28: "I'm STILL having trouble with downloading any of
   the files in the files list. Things are getting instantly posted and then not being retrieved. This makes no sense
   ... I thought we solved this"). What was solved before (0.3.30, 0.3.31) was the holder refusing or not finding the
