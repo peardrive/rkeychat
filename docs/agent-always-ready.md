@@ -45,7 +45,7 @@ open line.
 | Weeks later, same conversation | **Holds.** Each room keeps its conversation id, and a message weeks later resumes it. |
 | Always ready | **No.** The program stops after 30 minutes idle and a message starts it again. |
 | The person sees it working | **No.** Steps are live-only and the reply comes at the end. |
-| Messages never lost | **Holds.** Messages are stored and caught up on reconnect, and the screen now reloads the open conversation after a gap (6a20875). |
+| Messages never lost | **Holds.** Messages are stored and caught up on reconnect, and the screen now reloads the open conversation after a gap (61a4bb9). |
 
 ## Proposal
 

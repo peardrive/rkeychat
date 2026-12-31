@@ -2,7 +2,7 @@
 
 A proposal (Guy, 2026-12-27: "propose a full ecosystem fix inside of pearcore to solve this and other file
 registration/path problems in the future. We've hit a ton of these and I want to feel like this side of things has a
-nice box wrapped up on it finally"). Piece 1 is built in rKeyChat's two vendored copies of pearcore (b760a69).
+nice box wrapped up on it finally"). Piece 1 is built in rKeyChat's two vendored copies of pearcore (a6e4583).
 Nothing else here is built. It is written for whoever works in pearcore, and for every app on it: PearDrive,
 PearDrop, rKeyChat, pearcast.
 
@@ -101,7 +101,7 @@ leads nowhere and finds the file by itself).
 
 ## What exists today
 
-- Piece 1 for the data folder: rKeyChat b760a69, in `vendor/pearcore-156a268-resume-rate-files-paths.tgz` (the
+- Piece 1 for the data folder: rKeyChat a6e4583, in `vendor/pearcore-156a268-resume-rate-files-paths.tgz` (the
   change alone: `vendor/pearcore-156a268-paths.patch`) and the phone's
   `bare/vendor/pearcore-mobile-0.1.0-bare.4-resume-files-paths.tgz` (`pearcore-mobile-paths.patch`). Proven on two
   practice devices with the phone's folder moved, and under Bare. In no build yet.

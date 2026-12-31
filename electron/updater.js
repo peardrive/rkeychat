@@ -11,7 +11,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-/** The mark of a test build ("projects, 4ed629c"), set by scripts/start.sh; null in the shipped app. */
+/** The mark of a test build ("projects, 6d3a992"), set by scripts/start.sh; null in the shipped app. */
 export const fromSource = (env = process.env) => env.RKEYCHAT_FROM_SOURCE || null
 
 /**

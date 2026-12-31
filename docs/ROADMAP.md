@@ -63,7 +63,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      Looked at again 2026-12-30 evening, after the install of 0.3.32 and phone 0.3.28 (Guy: "There's a ton from
      'Claude-studio' that still aren't responding or available on mobile"). They are the twelve of PearCast Studio,
      2026-10-02 to 10-10, all from @claude-studio: shared from the agent's working folder before a room kept its own
-     copy (af30fe8, 2026-12-09), so the only bytes were the agent's files. Seven were temporary and are deleted (two
+     copy (6045024, 2026-12-09), so the only bytes were the agent's files. Seven were temporary and are deleted (two
      transcribed notes, one archive, three `pearcast-projects-sync.bundle`, `rKey.bundle`); two were written to
      again (`LAYERS-AND-TRACKS.md`, `HANDOFF-FABLE.md`); one is in pearcast's git history at the size shared
      (`APP-SPACES-CLI.md`, 1366145); two are still on the Mac at the size shared (`PEARDRIVE-CLI-PLAN.md`,
@@ -72,7 +72,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      nothing built: (a) the file says "No device holds this file any more", who shared it and when, and its owner
      can take it off the list; (b) a device that finds the same bytes again (same name in the project's folder, the
      hash compared) offers them by itself.
-     **Built 2026-12-30 (Guy: "Yes build both"; 15ca2ae); shipped in Mac 0.3.33 and phone 0.3.29, not released.** (a) Each device keeps, per project,
+     **Built 2026-12-30 (Guy: "Yes build both"; b23ad6e); shipped in Mac 0.3.33 and phone 0.3.29, not released.** (a) Each device keeps, per project,
      which devices said they hold a file and when each device was last heard (`src/file-holders.js`,
      `file-holders.json`: pearcore's own list is only what was said since the start, so it could not tell a device
      that is off from no device at all). A file's row says "On zorin, which is off", "On no device that is on" (a
@@ -85,7 +85,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      that is on. Not heard from: ..." until it is. The two still on the Mac have the same hash as the shared ones
      (compared 2026-12-30): they come back by themselves once PearCast Studio is given its folder on the Mac again
      (Guy's to do, in the app). The rows say, in Guy's words of the same evening: "On zorin, offline", "Offline",
-     "Not found" (825e40d). Still open: the same line in a conversation
+     "Not found" (05074a2). Still open: the same line in a conversation
      (there a touch says it in a toast); `APP-SPACES-CLI.md` could be brought back from pearcast's history by hand.
   3. *Not built, pearcore's own:* a download that fails while it ends never says so (`finish()` marks itself ended
      before the move); a download is never taken out of pearcore's list; the holder leaves a file open when the one
@@ -148,8 +148,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   5. Counters in `GET /api/debug` (lists checked, the time it took, hellos said) and a practice proof with a real
      account's number of projects, run before and after (`node --jitless` stands in for the phone).
 
-  **Pieces 1, 2 and 5 built in source 2026-12-30 (Guy: "yes build 1 and 5 with the faster signatures"; b79ac7e,
-  50bd74e), in no build.** Said plainly, where it differs from the lines above:
+  **Pieces 1, 2 and 5 built in source 2026-12-30 (Guy: "yes build 1 and 5 with the faster signatures"; 2948a04,
+  f4bf757), in no build.** Said plainly, where it differs from the lines above:
   - Piece 1 is inside rKey's `merge`, not in `room.js` before it: only rKey can check one entry against the list
     held. A copy of the list held costs no signature; a longer one, only its new entries.
   - Piece 2: rKey takes a faster ed25519 check from the app (`useFastVerify`); `src/fast-verify.js` tries sodium on
@@ -165,14 +165,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     11.4 s and 2.4 s; signatures checked 3122 and 770; the new project's first words read after 22.7 s and 12.5 s.
     A practice list names 3 keys; a real one about 11 entries.
   - The phone: Bare has no `performance`, and the first version of the counters called it: every project would
-    have failed to open, found by running the code under Bare before any bundle (50bd74e). `rkeychat--mobile`
-    dddb51c has the source, rKey 0.0.2, and a link check that now runs the counters and the compiled check under
+    have failed to open, found by running the code under Bare before any bundle (f4bf757). `rkeychat--mobile`
+    d22380e has the source, rKey 0.0.2, and a link check that now runs the counters and the compiled check under
     Bare (on, 0.038 ms each on the Mac). No bundle made, nothing installed. Not proven: the same on the iPhone
     itself, and inside the packaged Mac app.
 
   What was left, measured the same day, and Guy's answer to all three, 2026-12-30: "Yes on all counts" (push and
   merge rKey's branches; go on with the next gains; rewrite GitHub's history, see "Nothing personal in the
-  history" in Done). **Built in source the same night (b94e0d4), in no build:**
+  history" in Done). **Built in source the same night (1ed45d9), in no build:**
   - **The hash, compiled.** What was left of hearing a list already held was the hash of every entry, in
     JavaScript: 0.85 ms for 1 KB without a compiler, 0.006 ms in sodium, same bytes. rKey 0.0.3 takes a faster
     sha256 from the app (`useFastSha256`), tries it against its own on lengths around every block boundary and
@@ -196,7 +196,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   - rKey: `reinstate` and `fast-verify` are pushed and merged, rKey's master is 9682dba (0.0.3) on GitHub; the
     checkout `~/Anjou/rkey--fast-verify` is removed. `~/Anjou/rkey--reinstate` (merged, finished) and
     `~/Anjou/rkey--reenroll` (nothing of its own) are not this session's: Guy's word to remove them.
-  - The phone: `rkeychat--mobile` f247086 has the source, rKey 0.0.3, `sodium-universal` by name, and a link check
+  - The phone: `rkeychat--mobile` 8bd7baf has the source, rKey 0.0.3, `sodium-universal` by name, and a link check
     that turns the compiled hash on and opens a sealed list under Bare. No bundle made, nothing installed.
   - Not proven: any of it on the iPhone itself or inside the packaged Mac app (a ship and a phone build, each on
     Guy's word). The first start after the update is the slower one (every list checked once more, then sealed).
@@ -358,7 +358,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      behind the permission card. The other way: OpenCode or Goose over ACP (not yet looked at).
 - **The iPhone's folder moves at every install: keep no whole path** (Guy, 2026-12-24: "How do we fundamentally solve
   the new folder on iPhone problem? This makes no sense to me that we have a problem staying connected to local
-  files"; 2026-12-27: "fix the iPhones moving folder"). Built, b760a69 and `rkeychat--mobile` 3b1b048, in no build
+  files"; 2026-12-27: "fix the iPhones moving folder"). Built, a6e4583 and `rkeychat--mobile` e31e85d, in no build
   yet: a record holds `@data/the/way/from/there`, in the room's list of its files and in pearcore's records (our two
   vendored copies; one file holds the rule, `keptPath.utils.js`); records from before are changed once at sign-in,
   and a file whose folder moved is found again. Proof: `test/kept-path.test.js`, `scripts/proof-files.mjs` on two
@@ -397,27 +397,27 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the list 336 px up the history, a keyboard's height, and it stayed there; 300 px up became 336; Files or Settings
   and back lost the place. The cause: PearKit's list kept four numbers and heard of each late, so a list the browser
   had already moved was moved a second time; and the messages were taken off the page for the other tabs. Built the
-  same day, 6e0b8ca: the place is one number (how far the bottom edge is from the end), one rule says what it is
+  same day, 144ab7a: the place is one number (how far the bottom edge is from the end), one rule says what it is
   after any change of size (`pending-pearkit/feedPlace.ts`), and one function in the list moves it
   (`pending-pearkit/FeedList.tsx`, PearKit's MessageList with that rule and an `inset` for the writing field); the
   messages stay on the page under Files and Settings. Proven on the dev page: the same place after every time into
   and out of the field, in every frame drawn on the way, after each tab and back, with the field growing, with my
   own message, with older messages put in front, and at the computer's width. Not proven: the iPhone's own keyboard
-  and web view. Shipped on the Mac as 0.3.30 (b2d1003; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
+  and web view. Shipped on the Mac as 0.3.30 (fc92d68; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Still to do: the rule into PearKit's own list (issue and PR), then the staged copy
   goes.
 - **Back in a conversation goes to where one was** (Guy, 2026-12-24: "going to those tabs and then hitting back
   should go back to the previous tab first before going back to the main chat list. Right now if I hit back when
   going to settings in a chat I'm pretty sure it returns to the main chat window, even though I naturally hit back
-  trying to return to where I was in the messages"). Built the same day, bf4fe75: the tabs of a conversation are a
+  trying to return to where I was in the messages"). Built the same day, b67157c: the tabs of a conversation are a
   trail that starts at the messages (`tabTrailTo`, `tabTrailBack` in `store/nav.ts`); Back shows the tab before,
   and from the messages leaves the conversation. Walked on the dev page: Settings, Back: the messages, where they
-  were; Files, Settings, Back: Files; Back: the messages; Back: the list. Shipped on the Mac as 0.3.30 (b2d1003; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Not built: the phone's
+  were; Files, Settings, Back: Files; Back: the messages; Back: the list. Shipped on the Mac as 0.3.30 (fc92d68; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). Not built: the phone's
   own back gesture (the app has none anywhere yet).
 - **Files that would not come down** (Guy, 2026-12-24: "files and media I dropped FROM MY PHONE into the chat feed,
   aren't available when I come back to them. They are even trying to redownload the screenshot and video recording I
   did in the pearkit and design standards chat. As if it's not on this phone when it obviously is ... it should also
   be automatically downloading to my Mac"; and: "My bot added some small files to the chat space and my phone can't
-  seem to download them"). Found on his devices (read only) and made again on two practice devices, 125b5ac:
+  seem to download them"). Found on his devices (read only) and made again on two practice devices, 0801269:
   1. An iPhone gives the app's folder a new path at every install; the list of the room's files kept whole paths, so
      after an install every file the phone held read "Not downloaded". Now found again under the folder as it is.
   2. The Mac had fetched both of his files (they are in the project's `sources/`), but a device that downloaded a
@@ -427,8 +427,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   4. The bot's files: a picture made again and shared under the same name sat at the same path as the first; the
      phone got the first one's bytes or nobody to ask. Now a request names its version, each file of a message has a
      path of its own, and a device holding two versions at one old path offers each apart.
-  Proven: `RKC_BEFORE=<a checkout of 118472a> node scripts/proof-files.mjs`, each fault shown before and gone after.
-  The phone's copy: `rkeychat--mobile` 382af2c (the daemon loads under Bare). Shipped on the Mac as 0.3.30 (b2d1003; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). The Mac, at its first start on
+  Proven: `RKC_BEFORE=<a checkout of 64c58f5> node scripts/proof-files.mjs`, each fault shown before and gone after.
+  The phone's copy: `rkeychat--mobile` c9cf70b (the daemon loads under Bare). Shipped on the Mac as 0.3.30 (fc92d68; released on the Mac and Linux 2026-12-27, Guy: "release 0.3.30") and in phone 0.3.26 (build 23) on the iPhone, 2026-12-24 (Guy: "Ship both"). The Mac, at its first start on
   0.3.30, offered the four doubled files of the design standards project at paths of their own, and "tree is
   required" has not been logged since; the phone's side is to be seen once it has been opened. Still to do: the pearcore faults
   written up for pearcore itself.
@@ -437,7 +437,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   can't see it and it's behind the bottom bar of the text field options. What I want is for the input text to shift
   up when i add or wrap around to a new line so that the line in actively typing on is always sitting at the bottom
   of the text box area completely visible. Only when I explicitly scroll should it go behind the bottom bar and the
-  fade transition area"). Built the same day on the dev page, c2d5d62: after every letter, new line, wrap and move of
+  fade transition area"). Built the same day on the dev page, 62d2db4: after every letter, new line, wrap and move of
   the caret the field brings the caret's line over the fade and the buttons (`caretShift` in
   `pending-pearkit/writerCaret.ts`, called from `WriterField`); a scroll by hand is never answered, the next letter
   brings the line back. Proven at phone size in Chromium: no moment with the line under the bar in thirty lines and
@@ -445,7 +445,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   view, and the computer's width. In the Mac's 0.3.29 (shipped 2026-12-24, not released) and the phone's 0.3.25; see Done.
 - **A new agent starts in Auto and says so once** (Guy, 2026-12-24: "Starts in Auto mode. With one little indicator
   (please no verbosity here, simple and short is best) when the agent spawns with its announcement and mode
-  (auto/edit/etc)"). Built the same day, 9ec8dfb: an agent the device starts for a project, or adds when asked, is
+  (auto/edit/etc)"). Built the same day, 649c499: an agent the device starts for a project, or adds when asked, is
   in Auto; its device writes one line in the conversation, small and grey: "@name joined · Auto" (the mode's name on
   the pill: Ask, Edits, Plan, Auto). Once per agent per project: none at a restart, none for an agent that comes
   back. Proven on practice devices (`node scripts/proof-project-agent.mjs`, part 6: one line each on the computer
@@ -455,7 +455,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   "Pearkit & Design Standards", pasted by Guy 2026-12-24: on 2026-12-23 at 15:43 its `rkeychat send --file PATH TEXT`,
   typed as its instructions said, went to the first room on the device, rKeyChat Lab, under Guy's name, and woke the
   agent there. "Wanted: run by an agent, the command goes to that agent's room and seat, or refuses"). Built
-  2026-12-24, a27a880: the device starts an agent with its room, name and conversation in its environment and
+  2026-12-24, 6f89ef6: the device starts an agent with its room, name and conversation in its environment and
   `send`, `react`, `files`, `get` take them when nothing is typed; in any other agent's shell they refuse until
   the room and the seat are typed; the daemon no longer picks the first room for an agent that names none; the
   agent's instructions name both (`docs/project-agents.md`, "Its own rkeychat"). A person at a terminal is asked
@@ -480,7 +480,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2. Zoom for pictures (pinch, double tap, drag, the wheel on a computer): a change in PearKit's `MediaViewer`.
      Done 2026-12-24: PearKit #68, in rKeyChat with piece 3.
   3. PearKit moved to `develop` (the newer options box; with #67 the staged calm pieces can go). Done 2026-12-24,
-     7d57ffb: `develop` b071c8a. The staged calm pieces and the staged `DocumentViewer` are still the ones drawn;
+     eb5f06f: `develop` b071c8a. The staged calm pieces and the staged `DocumentViewer` are still the ones drawn;
      dropping them for PearKit's is its own piece (PearKit's calm copy has no arrival line yet).
   4. Turning: the viewer given `settings`, kept per device; the phone app's window allowed to turn while a film or
      picture is open. Only a phone build proves it.
@@ -488,7 +488,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   make images full screen or zoom in on them either"):
   - The blank page: the phone app's web view asks its list of allowed addresses before it lets any frame load, and
     the list held only the daemon's address; the page is drawn in a frame whose address is `about:srcdoc`, so it was
-    stopped and stayed white. Fixed in the phone's source the same day (`rkeychat--mobile` 35acef6: the list also
+    stopped and stayed white. Fixed in the phone's source the same day (`rkeychat--mobile` db80714: the list also
     holds `about:srcdoc`), with a lesson and its check (`a-shared-web-page-was-blank-white-in-the-phone-app`). Not
     seen on a phone: it needs a phone build, on his word.
   - Zoom is piece 2 and is not in rKeyChat yet: it is PearKit's pull request 68 (pinch, double tap, drag, the wheel,
@@ -503,14 +503,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **The line of an agent at work, as the last line of the conversation** (Guy, 2026-12-23: "virtually identical to
   how it looks in grokbot ... just the last line in the chat, with no background ... breathing bright and dark as it
   waves down the length of the text ... 'bot is searching' ... 'bot is programming' or 'building'"). Built the same
-  day in source, on the dev page, committed in 26f5201 (swept into another session's roadmap commit): `CalmLine` in the list's footer, `doingWords`, `.rkc-calm-wave`.
+  day in source, on the dev page, committed in 3e181a0 (swept into another session's roadmap commit): `CalmLine` in the list's footer, `doingWords`, `.rkc-calm-wave`.
   It replaces the line on the writing field with the agent's mark (2026-12-19).
 - **Projects in order of activity** (Guy, 2026-12-23: "the active ones at the top of each organization. So the last
   one I or an agent sent a message in would be at the top of its group"). Built the same day in source, not
   committed: `byActivity`, `lastActivity` (`app/src/store/selectors.ts`). Organizations stay alphabetical.
 - **Back from a profile returns to the conversation, as it was** (Guy, 2026-12-23: "when I go to an agent profile to
   change the settings and hit back it should return to the same chat I was in at the same place. It instead jumps
-  all the way back to the project list"). Built the same day in source for the phone, committed in 26f5201 (the same sweep): the
+  all the way back to the project list"). Built the same day in source for the phone, committed in 3e181a0 (the same sweep): the
   conversation stays on the page under the profile (`App.tsx`, `under`). Not yet: the same on a computer.
 - **The MacBook shown as offline, and agents that seem not to start** (Guy, 2026-12-23: "Rkeychat is saying my
   MacBook is offline which it clearly isn't (your session is on the same machine), and it's been completely
@@ -590,7 +590,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   What is wanted, in pieces that could ship one at a time (none started but piece 1; each waits for Guy):
   1. A new agent does not stop on its first step. His to answer, asked on 2026-12-21 and now shown to matter (the
      entry below, question 2): a new agent starts in Auto, on his own computers at least, or stays in Edits.
-     Answered and built 2026-12-24 ("Starts in Auto mode", 9ec8dfb; the entry at the top of Next). In no build yet.
+     Answered and built 2026-12-24 ("Starts in Auto mode", 649c499; the entry at the top of Next). In no build yet.
   2. A waiting ask is told: a mark on the project in the list, a notification on the Mac and on the phone, and how
      long it has waited. His to answer: how loud.
   3. The Mac keeps the account's own devices as peers it calls again by itself, quickly, instead of waiting to find
@@ -609,14 +609,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **The agent's mode: what is still to answer** (Guy, 2026-12-21: "whether or not it is in ask mode or mention only
   or auto or whatever the various modes are, because this thing's still just constantly asking me. And I'll be
   perfectly honest, I don't even know in my own app where I need to go to change that setting"). The pill under the
-  agent's name is built (Done, 4ce0a14) and holds the four modes of asking: Ask, Edits, Plan, Auto. Open:
+  agent's name is built (Done, d51bf36) and holds the four modes of asking: Ask, Edits, Plan, Auto. Open:
   1. "Mention only" is another setting today: when the agent wakes (In turn, On mention, Backup). It is per agent
      too (the project's rule for that agent, the owner's to change), and sits on the same page in the folded
      "Settings in <project>" › Rules › Wakes, saved with a button. In the same pill, a second pill beside it, or
      left where it is?
   2. A new agent starts in "Edits" (changes files in its folder, asks before every command), which is why it "is
      constantly asking". Should a new agent start in Auto, on the owner's own computers at least? Answered
-     2026-12-24: "Starts in Auto mode", with one short line when it arrives (built, 9ec8dfb).
+     2026-12-24: "Starts in Auto mode", with one short line when it arrives (built, 649c499).
   3. Which agents have the pill. Corrected 2026-12-21 after Guy asked ("the auto/edit/etc settings have been
      universal across Hermes and PPQ and everything else. Any particular reason why you are saying it only works for
      Claude?"): he is right. Every agent rKeyChat runs itself in a folder has the mode and the pill, whatever engine
@@ -636,7 +636,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   are still just one simple click away"). Today: under every message its time and four buttons (react, reply, copy,
   delete); the agent's steps folded in the conversation with a drop button, an "All steps" switch, "woken by ...";
   a status line with the agent's name and its step; dark surfaces on a black page that "just kind of blends into the
-  background". Proposed the same day (commit ed65217), **picked 2026-12-20 as a mix, built on the live dev page**
+  background". Proposed the same day (commit 7b52279), **picked 2026-12-20 as a mix, built on the live dev page**
   (below, "The pick"): `?proposal=calm` (Account › Proposals, "A calm conversation"), five options on
   five example projects (question and answer, an agent at work, a permission waits, a crowd of five, empty and away):
   1 Your words (the message to the centre, the emoji in two rows, a glass list), 2 Grok (the agent's answer plain on
@@ -690,7 +690,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the note, so kept as they were and **still open**:
   - Answered 2026-12-21, Guy: **"Permission request as a card"**. A permission that waits is a card in the
     conversation, the line on the field says "Waiting for you". Option 7 "The request on the line" left the code
-    the same day (4ce0a14); the proposal keeps option 6 and its five examples.
+    the same day (d51bf36); the proposal keeps option 6 and its five examples.
   - Answered 2026-12-21, Guy: **"Seven most used"**. The pill of a held message shows the seven emoji this device
     uses most, which is what was drawn; no record of "the last seven given" is needed.
   - Read, not said: Details is offered on every message (an answer without steps shows its post and its time);
@@ -792,7 +792,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   1. On his phone in the real app (his word: "build it in the official GUI version on my phone ... and then we can
      push a new version"). Done the same day: option 4 is the real field everywhere (Guy: "yes lets do option 4 as
      the real field"), staged as `app/src/pending-pearkit/WriterField.tsx`; the proposals about the older field
-     (typing, speak, fixword) still show PearKit's Composer. Shipped and released as 0.3.27 (f3ad00b, Mac and
+     (typing, speak, fixword) still show PearKit's Composer. Shipped and released as 0.3.27 (a84900a, Mac and
      Linux); on the iPhone as 0.3.22 (build 19), the APK beside it.
   2. The add menu keeps the keyboard up: PearKit's AddLayer is a Modal that takes the focus (the field gets it back
      when the menu closes). To ask PearKit.
@@ -988,9 +988,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      there too.
   3. The use: one agent per project, named for it; another agent brought in explicitly for a job (a PearKit agent
      into a project to align a proposal with PearKit), then sent back out, still in its own project.
-  Today: Remove is in each project's ⋯ menu on an agent row (4febf0b) and Add agent can bring an agent from
+  Today: Remove is in each project's ⋯ menu on an agent row (4ac9f1c) and Add agent can bring an agent from
   another project; there is no per-agent list of its projects and no slide.
-  The cause of the 15 (fixed 93fceb4): 12-13's adoption signed every agent of the MacBook into three drafts.
+  The cause of the 15 (fixed d49f544): 12-13's adoption signed every agent of the MacBook into three drafts.
   Proposed 2026-12-14 (docs/PROPOSALS.md, the first proposal built that way): `?proposal=agents` on the dev page, in
   project settings › Agents: 1 Swipe (iOS Mail), 2 Switches (Spotify "Add to playlist"), 3 Board (Trello; drag), 4
   Party (game party and summon screens), 5 Web (Tailscale's map). Five examples in the bar. Waiting for the pick.
@@ -1073,8 +1073,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Also from the note: default settings for a new project; the PPQ choice in Add agent ("Pearkit Studio has ... the
   best, no obligation ... set up, which is a PPQ API key ... and then bam, it's connected to an agent").
   Today: Add agent from the phone onto the MacBook was refused outright ("add this agent from that device for now");
-  fixed in bda2236 ('agent-ask', the computer starts it in the project's folder). The MacBook was deaf from 20:28 to
-  the restart: a signed-in draft had every agent of the computer pending in it (bda2236). PPQ needs a key on the
+  fixed in 6260010 ('agent-ask', the computer starts it in the project's folder). The MacBook was deaf from 20:28 to
+  the restart: a signed-in draft had every agent of the computer pending in it (6260010). PPQ needs a key on the
   device that runs the agent (the MacBook has none) or the provider-direct engine on the phone (below).
   **2026-12-14, built on the live dev page** (Guy: "make sure to get it to feel and be as simple as the project
   creation flow"): 2, 4 (both kinds of Add agent; PPQ and OpenRouter offered with no key yet, the key typed in place;
@@ -1251,7 +1251,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      its profile, and "Add agent" beside "Invite someone".
   Not in this plan, by Guy's word: tools and permissions as a system; the wiki. Also later: one agent in several
   projects by choice (today `agents/add` can), an agent that moves to another computer with its folder.
-  Guy's answers (2026-12-12, in his words; the questions as asked are in the commit 36bd53a):
+  Guy's answers (2026-12-12, in his words; the questions as asked are in the commit e95284c):
   (a) Old key still in the folder, or a fresh key with the context? **"a, bring old key back"**
   (b) A tap on the phone, or let in by itself and told? **"b, yes agents come back automatically, but notifies
       with an undo button"**
@@ -1433,10 +1433,10 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   What is still there: the 23 project folders with their records and conversations, the shared files, and every
   other device with what it holds. The same run also replaced `invitations.json` and added test knocks to
   `knocks.json`.
-  1. **A test cannot use the real data folder, however it is started** (built e4a64cc): the rule is where the folder
+  1. **A test cannot use the real data folder, however it is started** (built 1bc0779): the rule is where the folder
      is chosen (`dataDir` in `src/config.js`): under node's test runner, or in a `*.test.js` file, with no folder
      named, it throws.
-  2. **The config is never lost in one write** (built 51735d3, the same day; Guy: "before writing anything anywhere,
+  2. **The config is never lost in one write** (built e15cd4a, the same day; Guy: "before writing anything anywhere,
      there needs to be a small gate that says, is a file here? Does this file contain information? Do we have a
      config.json at this location? If we do, dear God, do not overwrite it"). `saveConfig` reads what is there,
      refuses another device's config, writes beside and renames, and keeps what it replaces in `config-kept/` (the
@@ -1692,16 +1692,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   release made a new one under a new link, kept in the MacBook's settings, while every installed copy reads the
   link baked into the app (lesson `the-update-channel-was-swept-away-by-the-sign-in-cleanup`). The debug notes'
   Space goes the same way ("announce: Space not found" in the log). Wanted:
-  1. The sweep leaves only the login spaces this device made, never the channel or the notes. Built, 7f5062f
+  1. The sweep leaves only the login spaces this device made, never the channel or the notes. Built, 682e239
      (`isSignInSpace`); on the practice profile the channel's link is the same after two sign-in codes (with the
      old clean-up it changed after one). Not in a shipped version yet.
-  2. The channel is back under the link the copies already out read. Built, 7f5062f (`channelSpace`: the publisher
+  2. The channel is back under the link the copies already out read. Built, 682e239 (`channelSpace`: the publisher
      makes the Space again with the link's nonce). Proven on three pearcores on a private network: same link, and a
      reader that never rejoined lists and fetches the new record. It happens on Guy's MacBook at the first release
      of the next version; not done there yet.
   3. The page tells "nothing posted" from "the channel has not been reached": open (PearKit's `UpdatesPanel` and
      `channel.ts`). The release says plainly when no other device is on the channel, and refuses a channel Space
-     that is not the one in CHANNEL.json: built, 7f5062f.
+     that is not the one in CHANNEL.json: built, 682e239.
   4. A release is not called done until a computer that is not the publisher shows "Update to X": open, at the
      next release.
   5. **The deliveries and the channel are held by PearDrive on three machines** (Guy, 2026-12-09, answering the
@@ -1817,7 +1817,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   agent isn't responding or there's nobody else in that chat, the files should still go in there ... There should
   be no tokens related to this. The agent should simply get the link or the connection to the file so that it has
   access to it from the sources folder." Held for the drop: the daemon puts the file in the space and in
-  `sources/` at the drop, before any message and with no seat (and, since 5b80d1e, for every older file by
+  `sources/` at the drop, before any message and with no seat (and, since f0ba7a8, for every older file by
   itself). Held for what is saved in the folder too, by anyone, since the folder is watched (Done, below): the app
   shares it, with no message, no seat and no tokens.
 
@@ -1848,7 +1848,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   scan, which gives me their public key and connection space, which i sign and then return in a handshake inside
   that temporary space ... also in plain terms walk me through the step by step process of adding the key and
   connecting it to the account"). What existed: the account's device made a login link and the new device pasted
-  it (Account › Add a device as a QR, Join with key on the new one). Done the same day, commit 4804cce:
+  it (Account › Add a device as a QR, Join with key on the new one). Done the same day, commit e249d32:
   1. The daemon (`src/login.js`): `show()` on the new device (a throwaway space `rkeychat-device:`, its link is the
      code: the device's key, the space's name, a one-time number), `add(code)` on the device that holds the account
      key (joins, says who the account is with the account key's signature over that number), the new device's
@@ -1869,7 +1869,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
       "scan it with my phone" does not work yet. Passing the code from the phone to the key's device needs a
       channel only the account's own devices read, or the code sealed to that device's key: a project is read by
       all its members and the code is a credential. Same root as (i) "Invitations from any of your devices" below.
-  (b) ~~Should the new device confirm the account before it asks?~~ **Done 2026-12-09, commit 6263851** (Guy: "I
+  (b) ~~Should the new device confirm the account before it asks?~~ **Done 2026-12-09, commit 6a858b9** (Guy: "I
       think a simple 'confirm' from the original device is safe and not too painful. Let's then check the details
       before signing the opposite side of the handshake. Don't trust, verify and all that."). When a device
       answers, the new device shows its person the account's name and key and the answering device's name and key,
@@ -1941,7 +1941,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
        Netflix and stuff does now ... They show a QR code and then a pin or a code to punch in somewhere, and you
        scan it with your phone to basically give it access ... the opposite direction is a little bit confusing,
        and it should only exist as a, turn this around sort of thing, as a show QR, or show invite QR ... when it
-       comes to devices that don't have the right camera set up." Today (4804cce, 6263851) the new device shows the
+       comes to devices that don't have the right camera set up." Today (e249d32, 6a858b9) the new device shows the
        code and each side says yes after comparing keys by eye. Wanted: (i) a QR on the new device's code and a
        scan on the phone; (ii) the digits to punch in, in place of comparing keys; (iii) "Show a QR here instead" on
        the signed-in device. Open detail, proposed: the screen that shows the QR shows the digits, the hand that
@@ -1975,7 +1975,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   for GUI and interface design ... we can literally have it run a little tiny fake pair core that syncs files ...
   for now let's do this for the phone build and make sure to add a mic or some way for me to communicate and do the
   equivalent of a debug note to the desktop MacBook so that my movements, taps, and comments are received
-  immediately"). Built the same day, commit cfb748d: `npm --prefix app run dev:phone` (Vite on the network, HTTPS
+  immediately"). Built the same day, commit 875d6fa: `npm --prefix app run dev:phone` (Vite on the network, HTTPS
   self-signed for the microphone, the fake daemon, Add to Home Screen opens it full screen), and its debug notes
   streaming to `~/.anjou/dev-notes/rkeychat/<id>/` as they record (`app/scripts/dev-notes-plugin.mjs`, through
   PearKit's NoteSink). The rule is in AGENTS.md ("Interface work: on the live dev page first").
@@ -1985,14 +1985,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the rule in ~/Anjou/AGENTS.md (Guy's to add); (3) Guy's "tiny fake pearcore that syncs files": today the fake
   daemon is in the page itself, so two phones on the dev page do not see each other; a small shared fake daemon in
   the dev server would make them.
-  Fixed the same evening (bdcc644): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
+  Fixed the same evening (f512f8a): Safari's "can't provide a secure connection" on the IP (the page is at the Mac's
   Tailscale name, `tailscale serve` with a real certificate), the light theme in Safari (the dev page is dark like the
   app), and a note that said "Saved on this device" when it was already on the Mac.
 - **One line for what an agent did between two messages, on the phone and the desktop alike** (2026-12-08; Guy:
   "between one of my pearcore links at 4:37 and the leaf note agent response at 4:39, I have an entire page ... of
   just different updates ... it should literally always just take up essentially one line ... expand to see the
   details"; and "all of our changes should exist in both ... a wide screen view and a small screen view of one
-  system"). Done the same day (commit f9c4e3b): collapseActivity folds every stretch between two messages (steps,
+  system"). Done the same day (commit d924dd0): collapseActivity folds every stretch between two messages (steps,
   asks answered or lapsed, seat and Auto lines) into ONE line ("rkeychat · 12 steps · 3 permissions, all allowed";
   while the agent works: "rkeychat is working: <its last step>"), which opens to one line per item
   (app/src/pending-pearkit/ActivityFold.tsx, one piece in the conversation both layouts use). An open ask stands
@@ -2003,7 +2003,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   drag and drop in the text field ... a little attachment, like paperclip button over to the right side of that text
   field ... the files tab ... drag and drop into that as well ... a little message in the chat that Guy added 4 files
   ... with little thumbnails"; and "I hit allow once ... it still just sits there with the allow and refuse
-  buttons ... it should collapse basically into a single line"). Done the same day (commit 19805da):
+  buttons ... it should collapse basically into a single line"). Done the same day (commit 1c75e92):
   1. The add window (app/src/pending-pearkit/AddFilesSheet.tsx, PearDrive's Adder as a component): the files as
      tiles with thumbnails, "Add files" and "Download from link" items, words to go with them, one button. Opened by
      the paperclip on the right of the field, or by files dropped on the chat or the Files tab.
@@ -2020,7 +2020,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   organization, none of these changes provide any value at all"; "please dear god stop using the old thin line icons
   ... always use the bold, filled, embossed icons for all things moving forward ... home and project header/tab icons
   should update to match those in the mobile"; and the invite flow of dev note 2026-12-08T17-59-23). Built the same
-  day (commit ac34556):
+  day (commit 84bed2c):
   1. The daemon: `POST /api/peers/invite` — nothing chosen makes a contact (a new two-person space, role `contact`,
      named "<you> · <them>" once they are let in), `org` one invitation into every project of that organization you
      own (one yes, as a guest), `room`/`conv` one project; `POST /api/peers/add-to-org` adds a contact you already
@@ -2042,7 +2042,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   agent icon everywhere ... the profile image is completely different than it is right here, and it needs to be the
   same ... pulled from the same place ... the online indicator ... is not the right color green ... the People page
   highlighted in the dock, that icon is now green. That is the green ... and it should be glowing"). Done the same
-  day (commit 9ba6620): rKeyChat's theme makes PearKit's `success` (every online dot) the primary green, glowing;
+  day (commit 439be7f): rKeyChat's theme makes PearKit's `success` (every online dot) the primary green, glowing;
   PearKit's AgentMark is replaced at build time by a staged one with the filled robot (vite.config.ts), so chat,
   asks, profiles, Home and Peers draw an agent the same way; every person's picture is seeded by the plain name, as
   chat messages are. The same note asks for the invite flow reworked (one "Invite a peer" heading; adding a contact
@@ -2056,7 +2056,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   ask in that same kind of three-step process ... do you want to invite them to an organization? ... What
   organization? And, if not, you just want to add them as a contact ... a tiny little space that's just the two of
   you ... the same thing with the agents ... where the agent lives, and what agent we're adding"). Built the same day
-  (commit 524ae2c): the blocks' icons are the dock's filled people glyph and Phosphor's filled robot; each row is the
+  (commit 13fba63): the blocks' icons are the dock's filled people glyph and Phosphor's filled robot; each row is the
   picture with PearKit's StatusDot (green with its glow online, grey offline) and the name; the counts are gone; each
   block has PearKit's embossed round + (GlassBarButton with a filled plus) opening AddPeerFlow: a person into an
   organization or as a contact, then the QR code; an agent: where it lives, which agent, its name, its projects.
@@ -2072,7 +2072,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   button I want to be peers ... organizations at the top ... exactly who is in each organization ... where we added
   new people to an organization ... how do we just connect directly to and talk directly to individual people"; then
   "squeeze them a little closer ... icons a tiny bit bigger ... the dock to basically rest on the bottom, maybe 15
-  pixels ... I don't want to see anything really underneath it"). Built the same day (commit fd2b634): the staged
+  pixels ... I don't want to see anything really underneath it"). Built the same day (commit 9ab0aa7): the staged
   dock is one embossed bar 15 px over the bottom edge, nearly opaque, with only the chosen place raised; the count is
   the iOS one (solid red, white number); Home's top block is "Needs your attention" (what needs you is the
   notifications, the separate feed block is gone; Recent is the most recently active conversations); the Peers page
@@ -2088,13 +2088,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   because a dark red looks scary"; then "That's a bad color choice ... that should be a variable in the theme ...
   PearKit should allow custom settings for those"). PearKit PR #54 (peardrive/pearkit, into develop): `Theme.tones`,
   `tones.badge` default `warning`, `badgeTone` per item. rKeyChat stages the dock in `pending-pearkit/Dock.tsx`
-  (commit 1bf9b35) until it moves to develop.
+  (commit 85e439c) until it moves to develop.
 - **One Home, and the account with its devices** (2026-12-07; Guy: "combine the notifications and the home page into
   one ... add a profile or account tab to the right next to settings ... a pear kit item for my peer or my account
   ... a simple and clean new interface and page for the account ... bring back the devices on my account so that I
   can sign devices in, or I can sign a device into another account ... my account is not just my main account, it's
   also all of my subkeys that I sign in ... edit the organization and the conversations and give invites from every
-  one of my devices because they're all part of my account"). Built the same day, commit 043c945:
+  one of my devices because they're all part of my account"). Built the same day, commit c438155:
   1. Home holds the notifications: Needs you, then Notifications (the rest of the feed, Mark read, Show more), then
      Recent, Organizations, Online. The Activity page is gone; Home's tab carries the count.
   2. The dock: Home, Projects, Settings, and the account as your PearKit Avatar. On a desktop the sidebar's tabs are
@@ -2132,7 +2132,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   added to the account), related to PearDrive's host mark; more agents from other accounts or tools;
   (4) organizations drawn as the same scrolling icons everywhere (PearKit `OrgTabs`), with + to add one;
   (5) PearDrive mobile's look: solid embossed icons, glassy raised buttons (PearKit `embossPad`, PR #51);
-  (6) five versions to choose from: `docs/design/new-project-options.html` (75f5add): two rows (the simplest),
+  (6) five versions to choose from: `docs/design/new-project-options.html` (1828945): two rows (the simplest),
   Connect bar (Spotify Connect, AirPlay), Create on (Xbox remote install, Steam, VS Code Remote; with the waiting
   card after Create), Party (game character creation), Map. Open: which one; Claude's pick is 1 with 3's waiting
   card.
@@ -2146,7 +2146,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   wears one badge: online dot, "zz" asleep (a tap wakes it), a spinner while waking, grey offline. An offline home
   base: one line at Create ("MacBook Pro is offline. It will sync this when it comes back online"). Colours only
   through the theme (pear green for now; the brand later, with April). Then the pieces go into PearKit.
-  **Built** (0a709f8; shipped and released as rKeyChat 0.3.17, 39bb99f, 2026-12-07; phone 0.3.12 on the iPhone and as
+  **Built** (f563867; shipped and released as rKeyChat 0.3.17, 422774a, 2026-12-07; phone 0.3.12 on the iPhone and as
   the APK): `components/NewProjectFlow.tsx` with `store/newProject.ts`; staged in
   `pending-pearkit/`: `DeviceTile` (DeviceMark, DeviceTile, DeviceCarousel), `PeerChoice` (AgentChip, AgentBadge,
   PersonChip), `StepFlow`, `KeyboardSheet` (the window rests on the keyboard). The chosen agent and people are applied
@@ -2163,7 +2163,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   isn't pulling from the same set of keys and spaces"). Today: `npm start` is the test build and "rKeyChat Beta" is
   in `~/Applications` (Done, below). Left, each on its own:
   (1) the real data: opened for Guy on 2026-12-01, 4:56 pm, by the Beta icon, on his word ("open the new one so i
-  can test"); 13 rooms, the mark "projects, 299274d", the Lab listener attached again (Done, below: the start finds
+  can test"); 13 rooms, the mark "projects, d19baee", the Lab listener attached again (Done, below: the start finds
   the installed app by its executable). Still Guy's: his walk through it, and the microphone allowed once under the
   Beta name. To look into: the installed 0.3.15 had stopped by itself at 4:19 pm with no line of its own; the last
   thing in `~/.rkeychat/daemon.log` is pearcore's "Error: tree is required" (a peer's file-tree request,
@@ -2194,7 +2194,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      from develop in `app/src/pending-pearkit/QRScanner.tsx` until the move to develop), reading the code with
      jsQR in the web view (`pending-pearkit/WebQRCamera.tsx`, to go to PearKit beside QRScanner), with "Paste a
      code instead". A computer keeps the paste field. GUI tests: the invitation QR on desktop and phone, and a
-     fake camera showing a code that knocks with nothing pressed. Commit 61a2a51. Not yet: tried with the real
+     fake camera showing a code that knocks with nothing pressed. Commit 46f6abc. Not yet: tried with the real
      camera on the iPhone and on Android (needs a phone build); WebQRCamera into PearKit.
   2. The first contact takes 12 to 40 seconds on a network of two devices before the owner is asked, and the
      person joining sees only "waiting for the other device". Wanted: say what is happening (found the other
@@ -2241,7 +2241,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
       other's device back on Add back. Wanted: Add back names exactly the keys of the one removal.
 - **To look into: tests that wait a fixed time fail on a busy Mac** (2026-12-11, found while running the whole
   suite for "Links in a conversation" with the Mac's load average over 20). `test/setup.test.js` (the fake login
-  CLI) failed and then hung its file; it now waits for the state itself (ff1f4c6). `test/asks.test.js`, "an ask that
+  CLI) failed and then hung its file; it now waits for the state itself (0e5b4cf). `test/asks.test.js`, "an ask that
   nobody answers lapses", failed once in the same run and passes alone: its ask lives 50 ms. Others of the kind are
   not looked for yet.
 
@@ -2342,7 +2342,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   says com.bitcoinaudible.rkeychat, the installed app is com.anjouinc.rkeychat) must be settled first.
 - **Owner devices exchange their notes links through a room** (2026-11-23, Guy: the Mac should follow the phone's
   notes without a link pasted by hand). Today: Settings › Debug has a "Follow" field for a pasted link (shipped
-  2026-11-24, 96688cb). Wanted: an owner's devices post their notes link as a signed control and follow each other.
+  2026-11-24, bbbfb57). Wanted: an owner's devices post their notes link as a signed control and follow each other.
 - **Seat rename**, and **one runtime per conversation** chosen from the conversation's menu (today per seat).
 
 - **What removing and deleting still lack** (2026-11-30; debug note 2026-11-30T16-43-12, the rest of "a universal
@@ -2423,22 +2423,36 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **Nothing personal in the history** (Guy, 2026-12-30, on rewriting GitHub's history: "Yes on all counts"). Done
+  2026-12-31. The files were clean since d6b693f and 72716d6; every earlier commit still held this Mac's home folder,
+  its name, its Tailscale name and network, an iPhone's identifier and a real device's public key (2192 places in
+  192 versions of 29 files, from the first commit on). All 566 commits were rewritten with those values replaced and
+  every branch and tag pushed over the old one: every commit has a new hash, every tag moved, the files of
+  `projects` and `mobile` are the same byte for byte. Checked before the push: same commits, people, dates and
+  parents; every changed file differs only by the replaced values; the personal scan over the whole history 416
+  findings before, 0 after. The hashes this roadmap and the other files name were changed to the new ones in the
+  commit that added `docs/history-rewrite-2026-12-31.md` (what happened, how to move an older clone, the shipped
+  versions' old and new commits). The old history and the whole old-to-new list are on Guy's Mac in
+  `~/Anjou/_archive/2026-12-31_rkeychat-history-before-the-rewrite/`, never pushed. **What a push cannot do, and is
+  Guy's:** GitHub still shows an old commit to whoever has its hash, and the refs of pull requests 1 to 3 still name
+  old commits, until its Support removes them; the five people with write access, Zorin and the Mini must clone
+  again (or fetch and reset) before they push anything, or the old history comes back.
 - **0.3.33 on the Mac and phone 0.3.29 (build 26): the files nobody holds, said in three rows** (Guy, 2026-12-30:
-  "Ship it with phone build"). The Mac: shipped, 72a4f0f (build 2026-12-30.1), signed and notarized, seven PASS on
+  "Ship it with phone build"). The Mac: shipped, 8defe81 (build 2026-12-30.1), signed and notarized, seven PASS on
   the build and on the installed copy; not released, so Linux and every other copy stay on 0.3.30. The iPhone:
-  `rkeychat--mobile` 6b6fe67, installed by cable; its start read from its own `boot.log` (a new start, the shell
-  written, no failed handler, the Mac sees it). In both, for the first time in a build: 15ca2ae (which devices
-  hold a file, kept per project; the same bytes found again in the folder are offered) and 825e40d (the rows, in
+  `rkeychat--mobile` 3c2298a, installed by cable; its start read from its own `boot.log` (a new start, the shell
+  written, no failed handler, the Mac sees it). In both, for the first time in a build: b23ad6e (which devices
+  hold a file, kept per project; the same bytes found again in the folder are offered) and 05074a2 (the rows, in
   Guy's words: "On zorin, offline", "Offline", "Not found"). Before the ship the personal scan was run over the
-  repo for the first time (db0206c, fe02b36: this Mac's names, a home folder and a real device's key taken out of
+  repo for the first time (d6b693f, 72716d6: this Mac's names, a home folder and a real device's key taken out of
   the files; GitHub's history still holds them, rewriting it is Guy's decision) and two finished second checkouts
-  were removed on his word (abfe1f1). Not in it: the member-list work of the same day (Next, "A start that puts
+  were removed on his word (91eca09). Not in it: the member-list work of the same day (Next, "A start that puts
   first what the person needs"). Not walked through by Guy yet.
 - **0.3.32 on the Mac and phone 0.3.28 (build 25): one download of a file at a time, a fetch that asks again**
-  (Guy, 2026-12-30, in rKeyChat Lab: "Make it a ship that updates my phone app"). The Mac: shipped, cb107a7 (build
+  (Guy, 2026-12-30, in rKeyChat Lab: "Make it a ship that updates my phone app"). The Mac: shipped, d462beb (build
   2026-12-30.1), signed and notarized, installed and answering as 0.3.32; not released, so no other device takes it
-  and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` a8488c6, installed by cable. In both, for the first time
-  in a build: d36161a (one of ours is never shut out by the rate limit, a fetch asks again every 15 s) and 2762c35
+  and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` 817a3b1, installed by cable. In both, for the first time
+  in a build: fac186c (one of ours is never shut out by the rate limit, a fetch asks again every 15 s) and ad5724b
   (one download of a file at a time, "Invite someone"). Before the ship: `npm test` 399 of 400 (one skipped),
   `proof-file-twice.mjs` and `proof-file-asks.mjs` passed. Not proven yet: the phone's first start on this build
   (it was locked after the install; to read from its `boot.log`: the downloads of before dropped, files fetched, no
@@ -2446,29 +2460,29 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   (as 0.3.28 on 12-24, cause not found) and moved to `~/Anjou/_archive/2026-12-30_rkeychat-0.3.30-release-records/`:
   an older copy cannot update from this Mac until a release.
 - **0.3.31 on the Mac and phone 0.3.27 (build 24): no whole path kept** (Guy, 2026-12-27: "Ship with new phone
-  install"). The Mac: shipped, 1afb181 (build 2026-12-27.1), signed and notarized, installed; not released, so no
-  other device takes it and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` 1cd30e3, by cable; its start read
+  install"). The Mac: shipped, c86835c (build 2026-12-27.1), signed and notarized, installed; not released, so no
+  other device takes it and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` 05cccad, by cable; its start read
   from its own log: 3192 records now kept without a whole path, all 3192 found again where the folder is now, ready,
-  no fault. In both: the moving folder (b760a69) and what 1092e53 holds (a file from one space into another, a
+  no fault. In both: the moving folder (a6e4583) and what 7eb0965 holds (a file from one space into another, a
   shared page's links, one menu look, Join with key). Not proven: two unfinished video downloads were dropped at the
   phone's start ("cannot resume", their temporary files gone), whether the app fetches them again; the Mac did not
   list the phone as a peer at that moment; the web page fix and the share window in the iPhone's own web view. The
   phone's install script now builds for any iPhone, so only the install needs the phone unlocked.
 - **0.3.29 on the Mac and phone 0.3.25 (build 22): zoom, the page that was blank, the typed line, Auto** (Guy,
   2026-12-24: "Merge and then ship so I can start using it on my phone"). PearKit 68 was already merged; rKeyChat
-  moved to PearKit `develop` b071c8a (7d57ffb). The Mac: shipped, 989a17c (build 2026-12-24.1), signed and
+  moved to PearKit `develop` b071c8a (eb5f06f). The Mac: shipped, 6c5ea57 (build 2026-12-24.1), signed and
   notarized, installed and running, its agents back; not released, so no other device takes it and Linux stays on
-  0.3.28. The iPhone: `rkeychat--mobile` phone 0.3.25 (build 22), the daemon source of 7d57ffb, by cable; no APK. In
+  0.3.28. The iPhone: `rkeychat--mobile` phone 0.3.25 (build 22), the daemon source of eb5f06f, by cable; no APK. In
   both: a picture zooms (pinch, double tap, drag, the row with minus, Fit, plus and the turn), the line being
   written stays over the buttons, a new agent starts in Auto with its one arrival line, an agent's `rkeychat` goes
-  to its own room or refuses; on the phone also the shared web page that stayed white (35acef6). Proven: the ship's
+  to its own room or refuses; on the phone also the shared web page that stayed white (db80714). Proven: the ship's
   checks, the install, a clean start in the phone's own log (14:53:17 local, the shell written, ready, nothing
   uncaught). Not proven on the phone: each of these by Guy's hand (open a shared .html, pinch a picture, type many
   lines). Still open: what "full screen" means beyond this viewer, and turning (the viewer entry's piece 4).
 - **Phone 0.3.24 (build 21): what was on the dev page is in the app on the iPhone** (Guy, 2026-12-23 evening: "we
   have a number of useful changes in the GUI ... the mock version on my phone. And I want them in the official app on
   my phone. Can we push them"). A phone build only, installed on his iPhone by cable the same evening
-  (`rkeychat--mobile` 1aa6af0, the shell of `projects` 9b81c64, the daemon unchanged since 0.3.28); the Mac and Linux
+  (`rkeychat--mobile` e6c63d6, the shell of `projects` 0f54f2e, the daemon unchanged since 0.3.28); the Mac and Linux
   stay on 0.3.28 (no ship, no release), no APK made. In it: the line of an agent at work as the last line of the
   conversation, projects in order of activity, back from a profile to the conversation as it was, a shared web page
   opened as the page with Code one press away (the four entries at the top of Next keep what is still open in each).
@@ -2477,12 +2491,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   dev page), and each of the four by Guy's hand.
 - **0.3.28: the calm conversation on every device** (Guy, 2026-12-21: "Can we update the app on desktop and my
   mobile to a full release of the new chat interface? I am already impatient with the old one"). Shipped and released
-  2026-12-21, commit 10ab3a0 (build 2026-12-21.1): the calm conversation as the conversation, a new project's agent
+  2026-12-21, commit 4d47f7b (build 2026-12-21.1): the calm conversation as the conversation, a new project's agent
   starting by itself, the small "Starting on" line, the mode pill, a waiting permission as a card. Mac: shipped,
   installed, signed and notarized (seven checks on the installed copy), on the update channel. On Guy's Mac the two
   projects left without an agent got theirs when 0.3.28 first started (the repair, not a hand). Linux: tag
   `v0.3.28-projects.1`, the .deb and the AppImage on the channel. Phone 0.3.23 (build 20), `rkeychat--mobile`
-  4adf4a0: the Android APK is in the deliveries folder (debug-signed, as before: no keystore yet); the iPhone got
+  2f975d6: the Android APK is in the deliveries folder (debug-signed, as before: no keystore yet); the iPhone got
   it by cable the same day, once the phone was plugged in (over Wi-Fi the Mac never reached it: paired, no
   connection), and Guy confirmed it on 2026-12-23: "Calm is on the phone btw".
 - **A new project's agent starts by itself, at once** (Guy, 2026-12-21: "when I create a project it isn't
@@ -2494,14 +2508,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   marked only once its agent is made, a project of this device left without one gets it at the next start (an agent
   taken out stays out), and a failed start is kept and told. Proof on two practice devices:
   `scripts/proof-project-agent.mjs`. On Guy's Mac two projects wait for that repair (both "GT - ..." with long
-  names); they get their agent the first time the next version starts. Branch `projects`, 4ce0a14.
+  names); they get their agent the first time the next version starts. Branch `projects`, d51bf36.
 - **"No agent in this project" no longer shouts** (Guy, 2026-12-21: "a big notification of 'no agent in this
   project' and I don't like how it looks. It's big, permanent even after I try to start one, and it makes the UX
   feel like things are broken"). While an agent is on its way (a new project, Add agent) the conversation says
   "Starting on <device>" on the small breathing line over the field and the toast says "Project ready. The agent on
   <device> joins in a moment."; the line goes when the agent is there, and says why if the start failed. In the calm
   conversation every reason nobody answers is that one small line; the big strip is left only under the `messages`
-  and `wide` proposals. 4ce0a14.
+  and `wide` proposals. d51bf36.
 - **The agent's mode, one glass pill under its name** (Guy, 2026-12-21: "one simple little like clean glassy pill
   that expands down into a small drop down, and it's just like literally right underneath the name of the agent ...
   I want to remove this setting from everywhere else and make it so that it's a per agent setting ... first clean,
@@ -2511,7 +2525,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   its mark, its name, the pill (150 by 38; open 254 wide), one line saying what the mode means. Ask, Edits, Plan,
   Auto, each with a bold icon and a few words; the mode is kept per agent by the device it runs on, across restarts;
   Auto picked there has no end. The "Mode" row left the folded settings; it is nowhere else. Staged for PearKit:
-  `ModePill`, `AgentHead` (`app/src/pending-pearkit/`). What is still to answer is in Next. 4ce0a14.
+  `ModePill`, `AgentHead` (`app/src/pending-pearkit/`). What is still to answer is in Next. d51bf36.
 
 - **The app on PearKit v0.4.0, its copies gone** (2026-12-16; PearKit's guides, "Ways it has been got wrong" 4). The
   root and `app/` depend on `github:peardrive/pearkit#semver:^0.4.0`; the checkout beside the repo, the vite
@@ -2530,7 +2544,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   and just be like, okay, let's just get rid of all of this").
   Found: claude, kimi-mini and kimi-zorin are in rKeyChat Lab only on the member list from before the account move
   (they never followed it), so the room still trusts them and lists them, while the remove looked in the new list
-  alone. Built the same day (76e3503), released in 0.3.25 (fb569d5, 2026-12-15) on Mac, Linux, iPhone (0.3.20) and Android:
+  alone. Built the same day (eea6453), released in 0.3.25 (6430c6d, 2026-12-15) on Mac, Linux, iPhone (0.3.20) and Android:
   (1) the owner leaves such a key behind with a signed statement of its own (`left-behind`, src/account-move.js),
   sent to every device; it is out from that moment, what it said before stays its own, and Undo takes the
   statement back (test/account-move.test.js); (2) a message taller than half the window folds, with Show more,
@@ -2542,7 +2556,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **Agents come back by themselves, signed in by their computer's own key** (2026-12-12; pieces 1 to 3 of "Getting
   an agent back, and adding one in two or three steps" under Next; Guy: "agents come back automatically, but
   notifies with an undo button", "let the warm keys sign them in ... with root able to ban or override", "I agree
-  the devices own key is the signer"; commit 6842125). A computer finds the agents it forgot in their folders, takes
+  the devices own key is the signer"; commit 8d0274a). A computer finds the agents it forgot in their folders, takes
   back under their own keys the ones whose file shows a conversation of a project here, and signs them in with its
   device key, which may give an agent what it needs and nothing more (checked on every device). A computer signed in
   before asks once for that right; the account's device gives it. The account's device lists each one with Undo (a
@@ -2552,7 +2566,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   a new build.
 
 - **An agent's key file is never written over** (2026-12-12; piece 0 of "Getting an agent back, and adding one in
-  two or three steps" under Next; Guy: "a, bring old key back"; commit 82e1cb9). A folder that holds an agent's
+  two or three steps" under Next; Guy: "a, bring old key back"; commit 9135135). A folder that holds an agent's
   key is taken as that agent, under its own key and name, and the file is not touched; another name on that
   folder, or a file that is not a key, is refused in words. "New project" on such a folder looks before anything
   is made and gives the project the agent that lives there. The file is written beside and renamed, and a key
@@ -2565,7 +2579,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   root key, and do the migration to get all of the rooms, spaces, agents, and the rest updated and synced to a new
   set of devices with one of the old keys as the new root. Without losing any data."). Pieces 3 to 6 of "Moving an
   account to a new key, and seeing the account as a tree" under Next, and 7 for agents on a device that follows
-  (commit 9c327f1; the phone's copy of the daemon on `mobile`). Never run on a real device: that run is Guy's.
+  (commit d8661c4; the phone's copy of the daemon on `mobile`). Never run on a real device: that run is Guy's.
   Seen: `node scripts/proof-account-move.mjs`, three runs in a row with every one of its 123 checks passing, the
   move made through the Account page on the practice phone; 305 daemon tests, 287 + 55 in the shell.
   1. **The move**: the key the device already has becomes the account key; each project gets a new member list and
@@ -2586,7 +2600,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   (2026-12-11, phone memo `2026-12-11T14-37-46`; Guy: "if there's a link ... I want to be able to click on it, tap
   on it, and open it in a browser", and of a space's link: "it should show up as a blob, like a block ... if it's a
   room invite link, it will ask you, do you want to join this room or a space?"). Pieces 1 to 3 of the entry under
-  Next (commit ff1f4c6; the phone app's way out to a browser and its copy of the daemon a6a6d4b on `mobile`).
+  Next (commit 0e5b4cf; the phone app's way out to a browser and its copy of the daemon a539ba2 on `mobile`).
   Seen on the live dev page at phone width and on the desktop; 15 + 10 tests in the shell, 6 + 13 in the daemon.
   Not seen yet: the phone app handing an address to its browser, which needs a phone install.
   1. **A pasted address is a link**: `https://…`, `http://…` and `pearcore://…` written as they are
@@ -2610,7 +2624,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   should trigger an instance and total lockdown on that device's messages and agents. The user should be able to say
   "let's keep the agents" and then it instantly unlocks activity from them", and: "2 different communications from
   the same device should be treated the same according to the device, not the kind of communication"). It replaces
-  piece 6 of the entry below (an agent in a project used to stay). Built (commit 90871a1; the phone's copy 66d738b
+  piece 6 of the entry below (an agent in a project used to stay). Built (commit 960e671; the phone's copy 9448113
   on `mobile`):
   1. **The lockdown.** A Remove or a Sign out cuts, in every project the account owns and in one act: the owner's
      person on the device, each agent that runs there, an agent's own account when all its keys ran there, and the
@@ -2642,7 +2656,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   leaving should work from both sides"). What started it: the Linux machine said "Signed in on 3 devices" and got no
   organization and no project. Found: it was never signed in. It held 2 of the account's 24 projects as a guest with
   its agents; its request still waited for a yes on the MacBook; the page told the account's devices by the NAME
-  "guy". Built (commit a5f878b; the phone's copy c324d17 on `mobile`):
+  "guy". Built (commit 3422407; the phone's copy c92d472 on `mobile`):
   1. The account's devices are read from the account key's own lines, by key; `rkeychat account` and the Account
      page say where a device stands (holds the key, signed in, asked and waiting, signed out, removed).
   2. **Remove**, on the device that holds the account key (Account › Your devices, `rkeychat device remove NAME`):
@@ -2670,7 +2684,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   reason it failed and build or propose a SOLUTION and then have that new code AUTOMATICALLY and properly download
   and sync the project"). Found: the phone joined the project and said once what it now held; the MacBook, the only
   device holding it, never answered; nothing asked again, so it stayed empty for eight minutes, until the phone
-  reconnected. Built (081d1e0; the phone's copy de8af8f on `mobile`): (1) a room whose rules have not arrived says
+  reconnected. Built (32449de; the phone's copy 9a53927 on `mobile`): (1) a room whose rules have not arrived says
   the announcement again after 4, 8, 15, 30, 60 s, 2, 5, 10 min and then every 10 min, on every live connection
   (src/space-ask.js); (2) the desktop's pearcore no longer drops every hundredth message from a device, and writes a
   line when it drops one (vendor/pearcore-156a268-resume-rate.tgz); (3) proven on two practice devices: with the
@@ -2682,7 +2696,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **The test build says which Electron to install** (2026-12-10, from the Linux machine: "the database module did not
   compile for Electron 45.7.0"). `npm install -g electron` gave 45; the code is tried with 43.8.1 and the database
   module has no code for 45. `scripts/start.sh` now says so with the command; docs/ZORIN-SETUP.md 5b and
-  docs/DESKTOP.md name the version (081d1e0).
+  docs/DESKTOP.md name the version (32449de).
 
 - **0.3.22 on every platform: the Mac shipped and released, Linux built, the iPhone installed, the Android APK
   delivered** (2026-12-09; Guy: "let's go ahead and do a release here, because the one on my MacBook, Linux, and
@@ -2690,14 +2704,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   as the latest or the main version"; "My brother just needs a copy of this so that we can both start working on
   it"). What it holds since 0.3.21: the device sign-in turned around (the new device shows the code), emoji
   reactions, a project's `sources` folder, Settings › Downloads.
-  - Mac: `npm run ship` then `npm run release`, dd45b34. Signed by Peardrive LLC, notarized, installed over 0.3.21
+  - Mac: `npm run ship` then `npm run release`, eda3085. Signed by Peardrive LLC, notarized, installed over 0.3.21
     on Guy's MacBook, on the update channel (dmg and zip, records signed).
-  - Linux: built on GitHub from the tag `v0.3.22-projects.2`, 2efe39c (one fix after the Mac's, the next entry).
+  - Linux: built on GitHub from the tag `v0.3.22-projects.2`, 264bed1 (one fix after the Mac's, the next entry).
     The AppImage and the deb are in `_deliveries/rkeychat-desktop` with signed records. GitHub names them
     `-amd64.deb` and `-x86_64.AppImage`; the channel takes `-x64` only, so they were renamed by hand after the
     download. Open: the workflow hands them over already named (`scripts/build-app.sh` does the renaming when it
     copies into the deliveries folder, which on GitHub is thrown away).
-  - iPhone: phone 0.3.17 (build 13), daemon copy from 2efe39c (`mobile` ffcb194), installed on Guy's iPhone; the
+  - iPhone: phone 0.3.17 (build 13), daemon copy from 264bed1 (`mobile` a2afcd8), installed on Guy's iPhone; the
     start seen from the Mac (the app opened, the phone connected with its rooms, no crash line in its log).
   - Android: `rkeychat-mobile-0.3.17-android-arm64.apk` in `_deliveries/rkeychat-mobile`, debug-signed until Guy's
     keystore exists; not tried on a device.
@@ -2707,7 +2721,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     pearkit-studio-desktop's 0.1.13 names and record); none is rKeyChat's and none was touched.
 
 - **A rule for a folder that is not on this device is kept** (2026-12-09, found by the Linux build's tests,
-  2efe39c; lesson `a-test-passed-only-where-a-folder-of-this-mac-exists`). Before: the check of a permission rule
+  264bed1; lesson `a-test-passed-only-where-a-folder-of-this-mac-exists`). Before: the check of a permission rule
   asked the disk whether the rule's folder was a folder, and took a folder that is not there for a file, so on a
   device without it (a phone, another computer) the rule came out one level too wide and was thrown away. Now a
   rule's folder is checked as a folder wherever it is (`widest`, src/grants.js), and no rule is offered from inside
@@ -2715,7 +2729,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   and phone builds of 0.3.22; the Mac has it from the next ship.
 
 - **The ship ends an old app stuck in its own quit, and says "shipped" only when the new version answers**
-  (2026-12-09, 8ab3745; piece 1 of "A quit that cannot get stuck" in Next; lesson
+  (2026-12-09, 430739d; piece 1 of "A quit that cannot get stuck" in Next; lesson
   `an-app-stuck-in-its-own-quit-was-shipped-over`). `scripts/ship-app.sh`: after the quit and the kill it waits
   five seconds, ends what is left with `kill -9` and says so, installs nothing under a process that is still
   there, and after `open` waits for `GET /api/state` to name this version from /Applications. Not yet run by a
@@ -2742,7 +2756,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   waited past every look, drawing it answered 404, a touch brought it whole, the rule held across a restart, a
   change to Everything brought the next one in 1 s, and On a touch held even a one-line file.
   Not proven: the real phone (its `src` copy and bundle come before a ship). Known gap: a message already on
-  screen when its file is taken off this device learns it only when the thread is loaded again. Commit 0a69aa1.
+  screen when its file is taken off this device learns it only when the thread is loaded again. Commit bdd9df2.
 
 - **The sources folder of a project is watched by the app: what is saved there is in the space, with no message
   and no agent** (2026-12-09; Guy's words, his rule and his three answers are on "A project's sources" in Next).
@@ -2764,7 +2778,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   network of their own, with no seat on either: a file saved in `sources/threads/` was under Files on both after
   9 s and in the other device's folder after 11 s, a change to it reached the other folder in 4 s with one file
   listed, a file saved on the second device reached the first, a `.env` was not shared, and a picture dropped in
-  the conversation was listed once. The page: looked at on the live dev page, phone and desktop. Commit 232c04c.
+  the conversation was listed once. The page: looked at on the live dev page, phone and desktop. Commit be44938.
   In the source only: the installed 0.3.21 gets it with a test build or a ship, on Guy's word; the phone has no
   project folder, so there it lists and opens these files and adds none (its copy of `src/` is due before a phone
   bundle). Left (pieces 4 to 6 in Next): a deletion in the folder stays local; two devices changing the same file at
@@ -2790,8 +2804,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   is, is kept in the room's `files/placed.json`. Eight tests (`test/file-keep.test.js`); proven on a throwaway
   device run from this source: a picture dropped into a new project landed in `sources/`, its seat woke, read it
   from there and said what was in it, and a file the seat posted from `sources/x/` was listed with no second copy.
-  Commit 47ab2d7. In the source only: the installed 0.3.21 and the phone get it with a test build or a ship, on
-  Guy's word; the phone's copy of `src/` is due before a phone bundle. Added the same day (5b80d1e), on Guy's
+  Commit a712a0a. In the source only: the installed 0.3.21 and the phone get it with a test build or a ship, on
+  Guy's word; the phone's copy of `src/` is due before a phone bundle. Added the same day (f0ba7a8), on Guy's
   rule that no core function waits for an agent: the room's own pass (`placeShared`, with the keep pass: at the
   start, after a new file, when a device connects) puts every file already shared in the project in `sources/`,
   so nothing waits for a seat to be told of it; a copy the person deleted from the folder is not put back by it. Left: taking a file off this device leaves
@@ -2809,7 +2823,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   PearKit's, so phone and desktop draw the same one. Ten tests of the pill's rules (`reactionsLogic.test.ts`);
   walked through on the dev page at a phone's size and a desktop's (open, the pill inside the window, closed from
   the pill and from the icons alone, one message taking over from another, a pick shown as given, the plus opening
-  the list, Escape), pictures looked at. Commit d806081. On the dev page and in `app/dist`; not in the installed
+  the list, Escape), pictures looked at. Commit 7d6845c. On the dev page and in `app/dist`; not in the installed
   app or on the phone until Guy asks for a test build or a ship.
 
 - **A file a seat posted could not be opened, on the very Mac it was posted from** (2026-12-09, debug note
@@ -2826,7 +2840,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   connected" counts them. `src/room.js` (`shareFile`, `takeFileFrom`), `src/store.js` (`sharedDir`),
   `src/server.js`, `bin/rkeychat.js`; four tests in `test/file-keep.test.js`; proved on a real daemon with two
   rooms on a network of its own (the original changed, the page still got the file as shared; a file shared into
-  the wrong room moved, one record withdrawn there). Commit af30fe8. Test level: not in the installed app until a
+  the wrong room moved, one record withdrawn there). Commit 6045024. Test level: not in the installed app until a
   ship, and the phone's copy of `src/` follows then.
   Left: the tweets.md already posted cannot be brought back (ask the seat to post it again once this runs); its
   listing in the first room's space (no message shows it) is still there on the installed app; old files of the Lab
@@ -2847,8 +2861,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Found and closed on the way: a guest whose device had no account of its own counted as one of the owner's keys
   (lesson `a-guest-without-an-account-looked-like-the-owner`); the tests wrote into the real data folder (lesson
   `tests-wrote-into-the-real-data-folder`). Proved on two practice devices (knock past 3 min, both restarted, yes,
-  join, the agent switch both ways). Left in Next: parts 2 (scope) and 3 (the sidebar's foot). Commit b9c141f. Shipped and
-  released on Guy's word as desktop 0.3.16 (8d93e7d, signed and notarized, on the update channel); the iPhone installed
+  join, the agent switch both ways). Left in Next: parts 2 (scope) and 3 (the sidebar's foot). Commit 69a7cfb. Shipped and
+  released on Guy's word as desktop 0.3.16 (27670cf, signed and notarized, on the update channel); the iPhone installed
   over the cable; the APK 0.3.11 (debug-signed, the Android keystore does not exist yet) in _deliveries with its record.
 - **A long debug note was refused and lost** (2026-12-04; Guy: "I recorded a 5-second memo as a test, and it did
   actually save, but I recorded another 8-minute one ... it did not save, and it's not in the folder"; "why is there
@@ -2859,11 +2873,11 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   route still gets the old JSON; a note that cannot be saved is downloaded on the device and a message says so. A
   note id made of dots could name the folder above; cleaned. Proved with 30 MB through a throwaway daemon. Lesson
   `a-long-debug-note-was-refused-and-lost`. Left for PearKit (after the develop move): the button itself should say
-  when a save fails. Commit b52c0fa.
+  when a save fails. Commit bf64171.
 - **The freeze, and a new project in an organization** (2026-12-03; Guy: "I was trying to start a new project in
   Bitcoin Audible ... it was still trying to go to [~/rKeyChat] ... it said, oh, there's already one called Bitcoin
   Audible ... I woke the agent, but then the agent didn't respond ... the app has 200 notifications of hit an error ...
-  Do a little hunting"; commit `ece1a4b`).
+  Do a little hunting"; commit `b3f64b4`).
   1. The freeze: the Beta was moved into `~/Applications/Pear Betas/` while it ran, so starting an agent with the app's
      own program failed every time, and each failure woke the agent again at once (42,000 tries; the daemon at 100%
      CPU). A failed turn now rests (5 s, doubling to five minutes; a new message from a person tries once more); a
@@ -2879,7 +2893,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   re-add a user or key that was removed ... i want nothing to feel trapped or irrevocable in this system ... But
   while a key is banned/removed, it should not be able to request joining again ... it should be sitting in the list
   showing that i banned them and then should be able to undo right there ... I may want to ban them globally, or
-  from just a single room"; commit `c3d46f3`). Before: only the classic page removed anyone; the shell listed
+  from just a single room"; commit `a7072ad`). Before: only the classic page removed anyone; the shell listed
   removed people as members; a removed key waited an hour and needed a new invitation.
   1. rKey, member rules 2 (its branch `reinstate`, vendored as `vendor/rkey-a698e13.tgz`; that archive was replaced 2026-12-30 by
      `vendor/rkey-9682dba.tgz`, rKey 0.0.3 on its master, which holds it): no wait, and the owner's
@@ -2899,7 +2913,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   `a-new-member-rule-leaves-older-devices-behind`, `a-notice-sent-before-the-list-it-reads-was-saved`.
 - **One kind of link: the old tagged codes are gone** (2026-12-02; Guy: "in the latest version of rKeyChat I STILL
   have [the old tagged] keys in the settings ... We need to remove ALL reference to those old link types ... so we
-  never have this conflict again"; commit `1d685a4`). Why they were still there: the invitation was added beside
+  never have this conflict again"; commit `e814643`). Why they were still there: the invitation was added beside
   the codes in October and never in place of them. The project's settings asked the daemon's oldest route for "the
   invite"; the classic page offered "Send a code instead"; the CLI kept `request` and `approve`; the README and
   three setup documents described pasting codes back and forth.
@@ -2932,7 +2946,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   areas of the green outline stuck in a specific distance rather than traveling with the tab itself as i make the
   window bigger. This is a design structure problem of the component itself. Come up with a new design to ensure the
   tab and gap and outline all travel together and then propose a new build for the tabs in pearkit"; commit
-  `fee9f17`, PearKit `0489397` on `feat/chat-shell`). Measured before: at 1100 wide the open tab and the gap both
+  `6ec85df`, PearKit `0489397` on `feat/chat-shell`). Measured before: at 1100 wide the open tab and the gap both
   at 845 to 895; at 1500 wide the tab at 1245 to 1295, the gap still at 845 to 895. The gap was drawn by the page
   from a measurement of where the tabs were, and a wider window only moves the tabs (the title before them takes the
   width), which the web reports to nobody.
@@ -2956,7 +2970,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 - **`npm start` is the test build; "rKeyChat Beta" is its icon** (2026-12-01; Guy's decision for every app: test
   build, ship, release, "Is this a test build, a ship or a release?"; the standard is
-  `~/Anjou/_publishing/start-and-ship.md`, PearDrive the model; commit `b3c8b17`). Before: no `start`; `npm run app` ran `electron .`
+  `~/Anjou/_publishing/start-and-ship.md`, PearDrive the model; commit `3978fd3`). Before: no `start`; `npm run app` ran `electron .`
   in the repo's own Electron on the real data, with no mark, fell back to a child daemon because the database module
   was compiled for plain Node, and Pearkit's updater would have named the Electron bundle as the place to install.
   1. `scripts/start.sh`: the one global Electron (`node_modules/.bin` off the PATH), the database module compiled
@@ -2981,7 +2995,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **Shared files are simply here: no "Active", a tick, a touch opens** (2026-12-01; debug note
   2026-12-01T12-57-44: "everything is basically always active … I don't even want to worry about that", "all the
   files and everything should just be default downloaded. And then … I can individually delete them", "I want to
-  click to open it"; commit `242c060`, PearKit `4fa658d` on `feat/chat-shell`).
+  click to open it"; commit `df5f2b1`, PearKit `4fa658d` on `feat/chat-shell`).
   1. Words: nothing says "Active" or "Unavailable". A file on this device shows a small white tick; one that is not
      says "Not downloaded" (dimmed when nobody online has it). PearKit: `FileViewItem.here`, off by default.
   2. Default download: every file shared in a conversation comes down on every device on its own, two at a time,
@@ -2998,7 +3012,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 - **The files page on PearKit, real tabs, solid icons, the dock on the edge** (2026-12-01; Guy: "the file viewer
   for the rkeychat rooms. Right now is a generic list with little options or interactivity. This is the perfect
-  place to lean on pearkit"; commit `feaa6a7`, PearKit `95bfc13` on `feat/chat-shell`).
+  place to lean on pearkit"; commit `07aa358`, PearKit `95bfc13` on `feat/chat-shell`).
   1. Files: PearKit's `FileViews` in its three looks (list, expanded, grid; the choice is remembered), with
      PearKit's own words and progress pie. A file shared in the space that is not on this device says "Not
      downloaded"; a touch downloads it and the bar moves with the daemon's own numbers (`file-progress`, and
@@ -3015,7 +3029,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 - **The phone app starts again, and a bundle that cannot start is refused** (2026-11-30; Guy's screenshot: "Something
   went wrong starting up: … 'node:child_process' does not provide an export named 'spawnSync'"; rkeychat--mobile
-  c790815 and 114b32a). 0.3.15's `src/trash.js` imported a name the phone's stand-in for `child_process` did not
+  cf227c6 and 52fcf95). 0.3.15's `src/trash.js` imported a name the phone's stand-in for `child_process` did not
   have, and one missing name stops the whole daemon from loading.
   1. The stand-in has `spawnSync` (it answers "not available on this device").
   2. `npm run bundle` on the phone now loads the daemon under Bare on the Mac before it packs
@@ -3026,7 +3040,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      copy allows).
 
 - **Delete anything, from anywhere** (2026-11-30; debug note 2026-11-30T16-43-12: "I just need a universal delete";
-  commit 6c2ca02, 0.3.15). All in `docs/removing-and-deleting.md`.
+  commit 20602f4, 0.3.15). All in `docs/removing-and-deleting.md`.
   1. Conversations: delete from the row menu, a right click, a held finger, a slide on the phone, the Conversation
      dialog and the Archived list; a question when it has messages, Undo in the toast; gone on every device.
   2. A right click on a row opens the menu its ⋯ opens, hanging from the ⋯ ("as if I've hit these three dots").
@@ -3099,5 +3113,5 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   home page"). Shipped: name → Connect your AI (Claude login from the app, PPQ, OpenRouter, llama.cpp, another
   gateway) → Where projects live → Ready, every step skippable; the "Connect your AI" block stays on Home until an
   agent is connected; Settings › AI and › Debug "Follow". Mac dmg (signed, notarized), Linux AppImage and deb from
-  the tag workflow, Android APK (debug-signed). `docs/first-run.md`; commits a630fd0 … bd6f029, PearKit
+  the tag workflow, Android APK (debug-signed). `docs/first-run.md`; commits b6bb150 … dfdd636, PearKit
   feat/chat-shell bd1df1d (SetupStep, ChoiceCard, CalloutBlock).

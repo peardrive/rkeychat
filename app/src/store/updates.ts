@@ -16,7 +16,7 @@ export function noticeOf(u: UpdatesState | null): Notice {
   return noticeFor({ ...u, running } as unknown as UpdateChannelState);
 }
 
-/** "0.3.1 · build 2026-11-25.3 · 3698535", as much of it as the copy knows. */
+/** "0.3.1 · build 2026-11-25.3 · 5faa624", as much of it as the copy knows. */
 export function runningLabel(u: UpdatesState): string {
   return [u.running.version, u.running.build ? `build ${u.running.build}` : null, u.running.commit].filter(Boolean).join(' · ');
 }

@@ -21,7 +21,7 @@
 //
 //   node scripts/proof-files.mjs       about a minute (before the fix: four, it waits out the refusals)
 //   KEEP=1 …                           keep the devices' folders afterwards
-//   RKC_0330=<folder> …                step 9: a checkout of 0.3.30 (git archive b2d1003) with its node_modules,
+//   RKC_0330=<folder> …                step 9: a checkout of 0.3.30 (git archive fc92d68) with its node_modules,
 //                                      the pearcore it names unpacked in it
 //
 //   phone   the account is made here; the files are dropped in here; its data folder moves (an install)
@@ -205,7 +205,7 @@ try {
   said(phone, /acts\.png/, 6)
 
   // What the devices held on 2026-12-24: two versions shared at one path by the version before. RKC_BEFORE names a
-  // checkout of that version with its node_modules (git archive 118472a, the pearcore it names unpacked in it).
+  // checkout of that version with its node_modules (git archive 64c58f5, the pearcore it names unpacked in it).
   const before = process.env.RKC_BEFORE
   if (!before) note('7. two versions shared by the version before, then the update: left out (RKC_BEFORE names no checkout of it)')
   else {

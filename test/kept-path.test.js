@@ -141,7 +141,7 @@ test('an index written before the rule (whole paths) is read, healed when the fo
 test('a step back to the version before: it finds a kept entry by the room\'s folder, as it finds a moved one', () => {
   const a = install('STEPBACK')
   const kept = indexOf(a.dir).aa11
-  // what 0.3.30 does with a path that leads nowhere (store.js #moved, b2d1003): everything after `/<the room's folder>/`
+  // what 0.3.30 does with a path that leads nowhere (store.js #moved, fc92d68): everything after `/<the room's folder>/`
   const mark = '/f51267f5f4dcc657/'
   assert.ok(!existsSync(kept) && kept.includes(mark))
   assert.equal(join(a.dir, kept.slice(kept.lastIndexOf(mark) + mark.length)), a.shared)

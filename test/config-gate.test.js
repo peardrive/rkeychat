@@ -124,7 +124,7 @@ test('seven days of kept configs, no more', inFolder((dir) => {
   assert.deepEqual(days, ['2026-01-04.json', '2026-01-05.json', '2026-01-06.json', '2026-01-07.json', '2026-01-08.json', '2026-01-09.json', '2026-01-10.json'])
 }))
 
-// The other half (e4a64cc): a test started without test/setup.mjs has no data folder at all, rather than the real one.
+// The other half (1bc0779): a test started without test/setup.mjs has no data folder at all, rather than the real one.
 test('under the test runner with no data folder named, there is no data folder: nothing is read or saved', async () => {
   const { spawnSync } = await import('node:child_process')
   const home = mkdtempSync(join(tmpdir(), 'rkc-config-home-')) // were the rule ever lost, this run still could not reach the real folder

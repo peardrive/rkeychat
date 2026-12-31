@@ -8,7 +8,7 @@
  *   npm run release -- --notes "what changed"
  *   npm run release -- --folder ~/Anjou/_deliveries/rkeychat-mobile --app rkeychat-mobile   (the phone's folder)
  *   npm run release -- --dry                  show what would be written, write nothing
- *   npm run release -- --version 0.3.3 --build 2026-11-25.3 --commit 9eb8e0b   an earlier version's late artifacts
+ *   npm run release -- --version 0.3.3 --build 2026-11-25.3 --commit 18af30d   an earlier version's late artifacts
  *
  *   npm run release -- --key /path/to/rkeychat-release-backup.pem   sign with the backup key (the first one is lost)
  *

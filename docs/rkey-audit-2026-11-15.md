@@ -1,7 +1,7 @@
 # rKey in rKeyChat: audit of signing, logging in and revoking (2026-11-15)
 
 *Claude, for Guy, on his request in the room. Checked against the code as it runs today: rKey 66862ba
-(`SPEC.md`, `src/{canon,keys,ops,chain,state}.js`, 450 lines) and rKeyChat master 8a8f09d
+(`SPEC.md`, `src/{canon,keys,ops,chain,state}.js`, 450 lines) and rKeyChat master 61da229
 (`src/room.js`, `src/login.js`, `src/proto.js`, `src/config.js`). Every finding names the line it was read at.
 Kimi-mini's `rkey-security-audit.md` (shared in the room the same day) is read alongside; §5 says where it holds
 and where the current code already answers it. The five October design notes in `docs/` are not repeated, only
@@ -170,7 +170,7 @@ several people's accounts.
 - Invitation replay and interception: the nonce proof is bound to the topic (login.js:58), the space is used
   once and the host approves by hand. A photographed QR still needs Guy to tap yes for the photographer's
   device, and the device's key prefix is on screen. The old pasted join-request code Kimi-mini describes is gone
-  since 6d18aac; the old room code remained only as what the host sends after approval (it left everything a
+  since b515cd1; the old room code remained only as what the host sends after approval (it left everything a
   person sees on 2026-12-02: docs/links.md).
 - Consent: nobody can be enrolled without their key's own signature over `{root, key}` (state.js:106), so a
   pasted public key cannot be bound to a stranger's account. Re-enrollment needs a consent over the revoke
@@ -202,7 +202,7 @@ Right, and already in §3: self-asserted timestamps (M1, M2), expiry designed-no
 confirmation before consenting (M4), a compromised delegating key can spam enrolls (H3, worse than stated: no
 compromise needed, any member account is a delegating key).
 
-Overtaken by the code: "bearer join-request tokens usable by anyone" describes the flow before 6d18aac; today the link
+Overtaken by the code: "bearer join-request tokens usable by anyone" describes the flow before b515cd1; today the link
 needs a nonce proof and a human yes on the host, and the host sees the device key. "No visual confirmation" is
 true on the joiner side only. "Rate limit enrollment" is a symptom; the cause is `delegate` on every account.
 

@@ -101,7 +101,7 @@ with the longer Recent list and will also carry new rooms, published files, and 
 
 Done in PearKit (`feat/chat-shell` b7e60b7): `Icon emboss`, `embossPad`, the nine filled icons drawn from
 geometry (`scripts/draw-filled-icons.mjs`), `Dock` / `GlassBar` / `OrgTabs` on the pads, feed kinds
-`project`, `publish`, `proposal`, `zap`. In the shell (25b7cce): the icons swapped, the Recent section on
+`project`, `publish`, `proposal`, `zap`. In the shell (1a3224d): the icons swapped, the Recent section on
 Activity, a room that appears after boot announced as a `project` item. Still daemon-side: `publish` (a file
 added to a project's space), and `proposal` / `zap` once those exist.
 

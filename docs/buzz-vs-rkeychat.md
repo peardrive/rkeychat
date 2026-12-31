@@ -1,6 +1,6 @@
 # Buzz and rKeyChat: an audit, a comparison, and how to marry them
 
-*Preliminary, 2026-10-14. Buzz read at block/buzz commit 67c4fe5 (same day). rKeyChat at 39d6b16.*
+*Preliminary, 2026-10-14. Buzz read at block/buzz commit 67c4fe5 (same day). rKeyChat at 10cc080.*
 
 ## 0. The short version
 
