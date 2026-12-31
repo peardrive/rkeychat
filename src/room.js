@@ -12,6 +12,7 @@ import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 
 import { checkedList, helloSaid, OLD_LISTS } from './list-cost.js' // what the member lists cost a start (2026-12-30)
 import { deleteFileRecord, getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
 import { clearDownloads } from './file-clear.js'
+import { heldUnsaid } from './file-held.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
 import { budget, addressedTo, replyDepth } from './turns.js'
 import { windowOf } from './feed-window.js'
@@ -2637,6 +2638,58 @@ export class Room extends EventEmitter {
     return true
   }
 
+  // Files whose bytes are on this device and which pearcore's list does not name this device for are offered
+  // again (file-held.js): by the record pearcore has of them, or, when it has none, as a file added anew. One pass
+  // at a time; never throws. Answers how many were offered.
+  async offerHeldFiles () {
+    if (this.stopped || this.offeringHeld) return 0
+    this.offeringHeld = true
+    try {
+      const reg = this.core.managers?.spaceFiles?.localFileRegistry
+      const space = await this.space()
+      if (!reg?.db || !space) return 0
+      const me = this.device.ref.slice(8)
+      const list = this.core.managers.spaceFileList.get(this.spaceTopic) ?? {}
+      this.heldFailed ??= new Map()
+      const todo = heldUnsaid(this.files(), {
+        here: (h) => this.localFile(h),
+        listed: (a) => [a.path, ownPathOf(a)].some((p) => p && list[p]?.[a.hash]?.peers?.[me]),
+        blocked: this.blocked().hashes,
+        removed: this.store.removedFiles(),
+        failed: this.heldFailed
+      })
+      if (!todo.length) return 0
+      const rows = await queryFileRegistryRecords(reg.db, { spaceId: space.id })
+      let n = 0; let byRecord = 0
+      let browser = null
+      for (const { file: att, path: local } of todo) {
+        if (this.stopped) break
+        try {
+          const mine = []
+          for (const r of rows) if (r.rootHash === att.hash && fsSync.existsSync(r.fileSourcePath) && !(await getDownloadRecord(reg.db, r.id))) mine.push(r)
+          const row = mine.find((r) => `${r.spacePath === '/' ? '' : r.spacePath}/${r.spaceFilename}` === att.path) ?? mine[0]
+          if (row) { await this.#offer(reg, row); byRecord++ } else {
+            browser ??= await this.#browser()
+            const entry = await browser.addFile(att.path.slice(1), local)
+            const root = await new Promise((resolve, reject) => { entry.onError(reject); entry.onComplete(() => resolve(entry.rootHash)) })
+            if (root !== att.hash) throw new Error('the copy on this device is not the file that was shared')
+          }
+          n++
+        } catch (err) {
+          this.heldFailed.set(att.hash, Date.now())
+          console.error(`[files] ${att.name}: held here, and not offered to the others (${err.message})`)
+        }
+      }
+      if (n) {
+        console.log(`[files] ${this.cfg.name}: ${n} file(s) held here were not said to be held: offered again (${byRecord} by the record pearcore has, ${n - byRecord} added anew)`)
+        this.heldOffered = (this.heldOffered ?? 0) + n
+        this.announceFiles()
+        this.emit('files', {})
+      }
+      return n
+    } catch (err) { console.error(`[files] ${this.cfg.name}: looking for files held and not said: ${err.message}`); return 0 } finally { this.offeringHeld = false }
+  }
+
   // A file that just came down is held here: say so, where everyone looks for it (the file's own path in the space).
   // Until 2026-12-24 the copy was added a second time under its bare name, a path nobody asks at, so a device that
   // had fetched a file was not known to hold it until its next start. Never throws.
@@ -2782,6 +2835,7 @@ export class Room extends EventEmitter {
     this.rehomeFiles().then(() => { if (this.rehomed != null && !this.untangled) { this.untangled = true; this.untangleFiles() } })
     this.placeShared()
     this.scanSourcesSoon()
+    this.offerHeldFiles()
     this.noteHolders()
     this.findAgain().catch((err) => { if (DEBUG) console.error('[files] looking in the folder:', err.message) })
     let wanted = []

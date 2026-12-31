@@ -7,6 +7,31 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Held here and said by nobody** (Guy, 2026-12-30, 23:01: "Why are there dozens of items registered that all show
+  offline when we've clearly JUST saved them and you are clearly online? ... Are we registering .part files or
+  things not actually downloaded or being renamed or something!?"). Measured that evening on the MacBook (0.3.33)
+  through its daemon, in the one project he named: 147 files, every one on the Mac's disk; for 31 of them pearcore's
+  list of who holds what did not name the Mac, and so named nobody (19 whose file in the sources folder is there
+  and whole, 12 whose file there was deleted by the project's agent after it was shared; the room keeps its own copy
+  of both kinds). The other 116 are listed for the Mac and for one more device. Every other device asks that list,
+  so to the phone the 31 were held by nobody: drawn "Offline", never asked for. All 31 were shared in one stretch,
+  22:28:21 to 22:31:01; everything shared before 22:26 and after 22:31:46 is listed. No .part file is among them
+  (the scan skips those) and no file changed after it was shared (sizes and times on disk are those of the record).
+  **Not known:** what took those three minutes off the list; the Mac's log could not be read. **Known:** nothing
+  ever put them back, because a device says what it holds from that same list (`Room.announceFiles`).
+  1. *Built 2026-12-30, proven on practice devices; in no build.* **A device offers again what it holds and is not
+     listed for** (`src/file-held.js`, `Room.offerHeldFiles`, at every look at the room's files: the start, a
+     device met, a file event): by the record pearcore has of the file, or added anew when it has none; the log
+     says how many and which way, `GET /api/debug` counts them per project (`heldOffered`). The proof:
+     `node scripts/proof-file-held.mjs` (the mac's record of a file is taken out of its database; the phone has the
+     file 10 s after it is opened, every byte compared); on the code before, the phone never gets it ("holders on
+     0").
+  2. *Not built.* **What takes a file off the list.** With piece 1 in a build, the Mac's log names each file it had
+     to offer again and whether pearcore still had its record: that is the evidence this entry lacks.
+  3. *Not built.* **A file deleted from the sources folder stays under Files** (the project's agent deleted 16
+     captures; they are still listed, and still held by the room's own copy). Open, Guy's to answer: does deleting
+     a file in the folder take it out of the project for everyone, or only stop this device offering it?
+
 - **Two downloads of one file: the bytes came and the fetch still gave up** (Guy, 2026-12-30: "Why are files I'm
   trying to download in these chat spaces still not available? ... every device is CLEARLY online and connected ...
   Literally everything is green… nothing is downloading. Maybe we fixed the problem but we haven't fixed the
