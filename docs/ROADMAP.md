@@ -22,7 +22,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   files are here; the 18 that are not have no holder anywhere that is on (4 shared by @kimi-mini from the Mini, which
   runs 0.3.24; 12 from October in PearCast Studio and 2 others, whose only holder was the MacBook before it became a
   new device on 2026-12-12; their originals on this disk were changed since, all but two).
-  1. *Built 2026-12-30, proven on practice devices.* **One download of a file at a time** (`src/file-clear.js`, used
+  1. *Built 2026-12-30, proven on practice devices; shipped in Mac 0.3.32 and phone 0.3.28 the same day, not
+     released.* **One download of a file at a time** (`src/file-clear.js`, used
      by `Room.fetchFile`): before the room begins a download, every download of that file pearcore has running is
      stopped and its record dropped with the half-made file; and when pearcore holds the whole file already (a
      download of its own ended and nobody told the room) that copy is taken as here and nobody is asked. This is also
@@ -2312,6 +2313,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **0.3.32 on the Mac and phone 0.3.28 (build 25): one download of a file at a time, a fetch that asks again**
+  (Guy, 2026-12-30, in rKeyChat Lab: "Make it a ship that updates my phone app"). The Mac: shipped, cb107a7 (build
+  2026-12-30.1), signed and notarized, installed and answering as 0.3.32; not released, so no other device takes it
+  and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` a8488c6, installed by cable. In both, for the first time
+  in a build: d36161a (one of ours is never shut out by the rate limit, a fetch asks again every 15 s) and 2762c35
+  (one download of a file at a time, "Invite someone"). Before the ship: `npm test` 399 of 400 (one skipped),
+  `proof-file-twice.mjs` and `proof-file-asks.mjs` passed. Not proven yet: the phone's first start on this build
+  (it was locked after the install; to read from its `boot.log`: the downloads of before dropped, files fetched, no
+  "ENOENT ... rename"). The four signed records of the released 0.3.30 were found without their installers again
+  (as 0.3.28 on 12-24, cause not found) and moved to `~/Anjou/_archive/2026-12-30_rkeychat-0.3.30-release-records/`:
+  an older copy cannot update from this Mac until a release.
 - **0.3.31 on the Mac and phone 0.3.27 (build 24): no whole path kept** (Guy, 2026-12-27: "Ship with new phone
   install"). The Mac: shipped, 1afb181 (build 2026-12-27.1), signed and notarized, installed; not released, so no
   other device takes it and Linux stays on 0.3.30. The iPhone: `rkeychat--mobile` 1cd30e3, by cable; its start read
