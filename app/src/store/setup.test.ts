@@ -7,7 +7,7 @@ const PRESETS = {
   openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api', key: 'required' as const },
   llamacpp: { label: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080', key: 'none' as const },
 };
-const fresh: SetupInfo = { name: 'ben', device: 'ben-macbook', canHost: true, claude: { loggedIn: false }, providers: [], presets: PRESETS, agent: null, connected: false, workspace: '/Users/bob/rKeyChat', workspaceSet: false, done: false };
+const fresh: SetupInfo = { name: 'bob', device: 'bob-macbook', canHost: true, claude: { loggedIn: false }, providers: [], presets: PRESETS, agent: null, connected: false, workspace: '/Users/bob/rKeyChat', workspaceSet: false, done: false };
 
 describe('first-run setup', () => {
   it('has three steps on a computer and two on a phone (no folders there)', () => {
@@ -40,16 +40,16 @@ describe('first-run setup', () => {
     const withKey = { ...fresh, providers: [{ name: 'ppq', baseUrl: 'https://api.ppq.ai', hasToken: true, preset: 'ppq', label: 'PPQ', ready: true }], agent: 'ppq', connected: true };
     const c = agentChoices(withKey);
     expect(c.find((x) => x.key === 'ppq')).toMatchObject({ state: 'ready', chosen: true });
-    const loggedIn = { ...fresh, claude: { loggedIn: true, email: 'ben@example.com', plan: 'pro' }, connected: true };
+    const loggedIn = { ...fresh, claude: { loggedIn: true, email: 'bob@example.com', plan: 'pro' }, connected: true };
     const cl = agentChoices(loggedIn)[0];
     expect(cl).toMatchObject({ state: 'ready', chosen: true });
-    expect(cl.description).toBe('Logged in as ben@example.com · pro');
+    expect(cl.description).toBe('Logged in as bob@example.com · pro');
   });
 
   it('the summary says who, which AI and where projects go', () => {
-    expect(setupSummary({ ...fresh, claude: { loggedIn: true, email: 'ben@example.com' }, connected: true })).toEqual(['@ben on ben-macbook', 'AI: Claude subscription, ben@example.com', 'Projects: /Users/bob/rKeyChat']);
+    expect(setupSummary({ ...fresh, claude: { loggedIn: true, email: 'bob@example.com' }, connected: true })).toEqual(['@bob on bob-macbook', 'AI: Claude subscription, bob@example.com', 'Projects: /Users/bob/rKeyChat']);
     expect(setupSummary({ ...fresh, agent: 'llamacpp', connected: true })[1]).toBe('AI: llama.cpp');
     expect(setupSummary(fresh)[1]).toBe('AI: not connected yet (Home will remind you)');
-    expect(setupSummary({ ...fresh, canHost: false })).toEqual(['@ben on ben-macbook', 'Agents run on your computer; this phone talks to them.']);
+    expect(setupSummary({ ...fresh, canHost: false })).toEqual(['@bob on bob-macbook', 'Agents run on your computer; this phone talks to them.']);
   });
 });

@@ -1,0 +1,14 @@
+# Values in this repo that LOOK personal and are not. One per line (or re:<pattern>, or file:<pattern of a path>),
+# then the reason. Read by ~/Anjou/_publishing/lessons/tools/personal-scan/personal-scan.mjs, which refuses a commit,
+# a push and a ship that carries anything personal (lesson: nothing-personal-goes-to-github, 2026-12-30). A line here
+# says "this value is public or made up". Never put a real address, key or name here to get a commit through.
+15e5c0e6ebc0bf9e0421cd226a4e42b83885a983a5d4c61621a5d793b2380c45   # the release key: public, every copy of the app carries it (src/release-channel.js)
+193031122b4db43e4e9c04a5216a6b2a9f51def036a11b55e7b532402e79315a   # the backup release key: public, the same
+8b3d42af0e97e9d7f054af4ab04e1f5981f10d9c7fa7d632f499b957b6c1cd7e   # the publisher key of the channel that ended 2026-12-11: public, kept so its records are refused
+3aa0c94e17b2d0556e08c1f4a2975bd3c06e81fa4d27b9350a8e6c1f92d47be6   # made up: a key of the fake daemon and its practice scenes (app/src/mock/index.ts, keyEnds.test.ts)
+67d7e652e4e9ecb555427f2e679a3797c9e0447711b6b45e0041fc0557b201a2   # made up: a key of the fake daemon and its practice scenes (app/src/mock/index.ts, keyEnds.test.ts)
+9c41d07be25a11f04b7d3e9a60c85f12d7a94e03b6c1587fe2a0d4396bc3e81f   # made up: a key of the fake daemon and its practice scenes (app/src/mock/index.ts, keyEnds.test.ts)
+b81f6d20a4e37c195d02e7f8361ac4b9e0752d1c8f64a30b97e5d2c14f6a83d5   # made up: a key of the fake daemon and its practice scenes (app/src/mock/index.ts, keyEnds.test.ts)
+e27a05b3c8d944127f60a1d5938b2ce4401fd96a7c35e8b21d0f64a97b5c2d08   # made up: a key of the fake daemon and its practice scenes (app/src/mock/index.ts, keyEnds.test.ts)
+lost-keys-show-code   # a test id in the shell (AccountKey.tsx): four words of four letters, not a password
+file:^graphify-out/cache/   # checksums of this repo's own files, written by graphify

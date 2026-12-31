@@ -4,11 +4,11 @@
 
 | Role | Path | Identity |
 |---|---|---|
-| PearDrive (canonical) | `/Users/me/Claude/Projects/pearsync` | `package.json` name `peardrive`, version `0.6.101`, `src/build.js` BUILD `2026-09-10.127`, HEAD `7b9c718`. Pin: `"pearcore": "github:peardrive/Pearcore#d819780acdfed2f32bd07868107b3420a5f12eee"` |
-| Old pearcore (reference copy, installed) | `/Users/me/Anjou/peardrive/node_modules/pearcore` | same generation as the pin; `node_modules` is **not** installed under `pearsync`, so I read the old API from this copy |
-| New pearcore (target) | `/Users/me/Anjou/pearcore-mobile` | git worktree at `35dfca1` ("fix(file-registry): bind watcher handlers"), i.e. **newer than** the commit `docs/drive-migration-map.md` was written against (`32d5869`) |
+| PearDrive (canonical) | `~/Claude/Projects/pearsync` | `package.json` name `peardrive`, version `0.6.101`, `src/build.js` BUILD `2026-09-10.127`, HEAD `7b9c718`. Pin: `"pearcore": "github:peardrive/Pearcore#d819780acdfed2f32bd07868107b3420a5f12eee"` |
+| Old pearcore (reference copy, installed) | `~/Anjou/peardrive/node_modules/pearcore` | same generation as the pin; `node_modules` is **not** installed under `pearsync`, so I read the old API from this copy |
+| New pearcore (target) | `~/Anjou/pearcore-mobile` | git worktree at `35dfca1` ("fix(file-registry): bind watcher handlers"), i.e. **newer than** the commit `docs/drive-migration-map.md` was written against (`32d5869`) |
 
-`/Users/me/Anjou/peardrive` is an older delivery of the same tree (same mtime on `package.json`); I used `/Users/me/Claude/Projects/pearsync` as the source of truth, as instructed.
+`~/Anjou/peardrive` is an older delivery of the same tree (same mtime on `package.json`); I used `~/Claude/Projects/pearsync` as the source of truth, as instructed.
 
 **Ignore these when porting** — they are FUSE/NFS "deleted but open" remnants of old file versions, not live code, and they contain stale `core.*` call sites that will pollute greps:
 `src/.fuse_hidden0000000f00000003`, `src/engine/.fuse_hidden0000000c00000001`, `src/engine/.fuse_hidden0000000c00000002`, `src/engine/.fuse_hidden0000000d00000002`, `src/ui/.fuse_hidden0000000c00000001`, plus the whole `_to_delete/` and `Claude outputs/` directories (archived copies of `engine.js`, `swarm.manager.js`, `catalog.js`, `patch-pearcore.mjs`, …).

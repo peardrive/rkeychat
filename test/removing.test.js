@@ -136,7 +136,7 @@ test('a folder that holds or is something else never goes to the Trash', () => {
   assert.match(ok('/Users/me/Projects'), /home's own folders/)
   assert.match(ok('/Users/me/.rkeychat'), /home's own folders/)
   assert.match(ok('/Users/me/Anjou', ['/Users/me/Anjou']), /also used for something else/)
-  assert.match(ok('/Users/me/Anjou', ['/Users/me/Anjou/rKeyChat']), /holds \/Users\/guy\/Anjou\/rKeyChat/)
+  assert.match(ok('/Users/me/Anjou', ['/Users/me/Anjou/rKeyChat']), /holds \/Users\/me\/Anjou\/rKeyChat/)
   assert.match(ok('/Volumes/Work'), /too close to the top/)
   assert.equal(ok('/Volumes/Work/projects/notes'), null)
   assert.match(ok('relative/path'), /not a folder path/)

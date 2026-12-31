@@ -317,6 +317,7 @@ const mockNotes: { id: string; startedAt?: string; seconds?: number; steps?: num
   { id: '2026-11-19T09-40-03', startedAt: new Date(min(60)).toISOString(), seconds: 9, steps: 4, where: { page: 'home' }, audio: null },
 ];
 const noteSavedAt = new Map<string, number>(); // when a note was saved here (the sync bubble's clock); older notes count as long fetched
+// Made up (the hash of a sentence). Until 2026-12-30 a real device's public key stood here: the personal scan found it.
 const MAC_KEY = '67d7e652e4e9ecb555427f2e679a3797c9e0447711b6b45e0041fc0557b201a2';
 const following: string[] = [];
 // the agents proposal (docs/PROPOSALS.md): its five projects, each with its own agent, and nothing else
