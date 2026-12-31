@@ -35,6 +35,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2. *Not built.* The files nobody holds: the Mini needs the version that carries the fixes of 2026-12-24 for its
      four; the October ones are gone unless a device that is off still has them. Wanted: the Files page says "no
      device that holds it is on" and which device shared it, where today it only fails.
+     Looked at again 2026-12-30 evening, after the install of 0.3.32 and phone 0.3.28 (Guy: "There's a ton from
+     'Claude-studio' that still aren't responding or available on mobile"). They are the twelve of PearCast Studio,
+     2026-10-02 to 10-10, all from @claude-studio: shared from the agent's working folder before a room kept its own
+     copy (af30fe8, 2026-12-09), so the only bytes were the agent's files. Seven were temporary and are deleted (two
+     transcribed notes, one archive, three `pearcast-projects-sync.bundle`, `rKey.bundle`); two were written to
+     again (`LAYERS-AND-TRACKS.md`, `HANDOFF-FABLE.md`); one is in pearcast's git history at the size shared
+     (`APP-SPACES-CLI.md`, 1366145); two are still on the Mac at the size shared (`PEARDRIVE-CLI-PLAN.md`,
+     `REPORT-2026-10-07-LAYERS.md`). The project has no folder on the Mac since 2026-12-12. No download fix brings
+     these down. Since the install the phone began no fetch and logged no fault in seven starts. Offered to Guy,
+     nothing built: (a) the file says "No device holds this file any more", who shared it and when, and its owner
+     can take it off the list; (b) a device that finds the same bytes again (same name in the project's folder, the
+     hash compared) offers them by itself.
   3. *Not built, pearcore's own:* a download that fails while it ends never says so (`finish()` marks itself ended
      before the move); a download is never taken out of pearcore's list; the holder leaves a file open when the one
      it was sending to stops in the middle ("A FileHandle object was closed during garbage collection", caught by
