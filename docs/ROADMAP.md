@@ -59,7 +59,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      no device *heard from since the Mac's start*; the Mini was off and not asked, so they will say "On no device
      that is on. Not heard from: ..." until it is. The two still on the Mac have the same hash as the shared ones
      (compared 2026-12-30): they come back by themselves once PearCast Studio is given its folder on the Mac again
-     (Guy's to do, in the app). Still open: a ship and a phone build (Guy's word); the same line in a conversation
+     (Guy's to do, in the app). The rows say, in Guy's words of the same evening: "On zorin, offline", "Offline",
+     "Not found" (825e40d). Still open: the same line in a conversation
      (there a touch says it in a toast); `APP-SPACES-CLI.md` could be brought back from pearcast's history by hand.
   3. *Not built, pearcore's own:* a download that fails while it ends never says so (`finish()` marks itself ended
      before the move); a download is never taken out of pearcore's list; the holder leaves a file open when the one
@@ -2234,7 +2235,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 - **The old links outside this repo** (2026-12-02, found while removing them here; not this repo's to change):
   pearcast (`docs/APP-SPACES-CLI.md`, `docs/SPEC.md`, `docs/ISSUES.md`, `spikes/capture/src/tools/space-modal.js`
   still takes an old tag for an invite, and the engine vendored into pearcast-mobile); the worktree
-  `~/Anjou/rkeychat--login` (branch `login`); `~/Anjou/rkeychat--mobile` until its `src/` copy is brought over
+  the branch `login` (its second checkout `~/Anjou/rkeychat--login` was removed 2026-12-30 on Guy's word: clean,
+  every commit already in `projects`; so was the agent worktree of branch `pearkit-0.4.0`. Both branches stay in git);
+  `~/Anjou/rkeychat--mobile` until its `src/` copy is brought over
   before the next phone bundle; `lab-report-2026-11-08.md` at this repo's root (not tracked, Guy's word awaited).
 - **The link's prefix is one decision in one place** (2026-12-02; Guy: "we *could* use something like rKeyChat://
   or rKey://"). Kept `pearcore://`: every link made so far has it and a second prefix would be a second kind of
