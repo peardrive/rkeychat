@@ -9,7 +9,8 @@ import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
-import { checkedList, helloSaid, OLD_LISTS } from './list-cost.js' // what the member lists cost a start (2026-12-30)
+import { checkedList, helloSaid, OLD_LISTS } from './list-cost.js'
+import { openKept, keepSeal } from './list-seal.js' // what the member lists cost a start (2026-12-30)
 import { deleteFileRecord, getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
 import { clearDownloads } from './file-clear.js'
 import { heldUnsaid } from './file-held.js'
@@ -140,12 +141,13 @@ export class Room extends EventEmitter {
         if (ok.statement.room !== room.topic) throw new Error('its statement names another project')
         const kept = store.readJSON(chainFileOf(room, ok.root), null)
         const row = { ...ok, chain: null, retired: new Set(ok.statement.retire), at: ok.statement.ts, onDisk: kept?.length ?? 0 }
-        if (kept) this.#takeOld(row, kept, 'disk')
+        if (kept) this.#takeOld(row, kept, chainFileOf(room, ok.root))
         this.before.push(row)
       } catch (err) { console.error(`[account] ${room.name}: a member list this project moved from cannot be used here (${err.message})`) }
     })
     const entries = store.readJSON(chainFileOf(room, room.root), null)
-    this.chain = entries ? checkedList('disk', entries.length, () => new Chain(entries)) : null
+    // a list this device checked and sealed is not checked again at every start (list-seal.js, 2026-12-30)
+    this.chain = entries ? openKept(store, chainFileOf(room, room.root), entries) : null
     this.#tidyPending()
     // what this device was told about a move of the account, and what its person answered. Kept, never deleted.
     this.moves = store.readJSON('move.json', [])
@@ -289,12 +291,14 @@ export class Room extends EventEmitter {
 
   // An old list, as this device holds it: only up to the entry the takeover names, and only when it is that list.
   // Returns whether the row's list grew.
-  #takeOld (row, entries, place = 'heard') {
+  // `keptIn`: the file it was read from, at a start (its seal lies beside it: list-seal.js); else it was heard.
+  #takeOld (row, entries, keptIn = null) {
+    const place = keptIn ? 'disk' : 'heard'
     const upTo = entries.slice(0, row.statement.from.seq + 1)
     let chain = row.chain
     let grew = false
     if (!chain) {
-      chain = checkedList(place, upTo.length, () => new Chain(upTo))
+      chain = keptIn ? openKept(this.store, keptIn, upTo) : checkedList(place, upTo.length, () => new Chain(upTo))
       if (chain.root !== row.root) throw new Error('the list kept for it is another one')
       grew = true
     } else {
@@ -1045,6 +1049,7 @@ export class Room extends EventEmitter {
       if (r.result !== 'advanced') return this.#onPending(pending)
     }
     this.store.writeJSON(chainFileOf(this.cfg, this.cfg.root), this.chain.toJSON())
+    keepSeal(this.store, chainFileOf(this.cfg, this.cfg.root), this.chain)
     this.#tidyPending()
     this.#onPending(pending)
     // the device that made the space keeps who may read it, owner of the record or not (a project made as a draft)
@@ -1082,6 +1087,7 @@ export class Room extends EventEmitter {
     if (!grew) return
     // the file is only ever written longer: what a device kept of the old list is never cut
     if (b.chain.entries.length >= b.onDisk) { this.store.writeJSON(chainFileOf(this.cfg, b.root), b.chain.toJSON()); b.onDisk = b.chain.entries.length }
+    keepSeal(this.store, chainFileOf(this.cfg, b.root), b.chain)
     this.oldNeededAt = null
     this.#hello() // what was said under that list can be judged now: ask for it again
     this.emit('chain')
@@ -1278,6 +1284,7 @@ export class Room extends EventEmitter {
 
   #chainChanged () {
     this.store.writeJSON(chainFileOf(this.cfg, this.cfg.root), this.chain.toJSON())
+    keepSeal(this.store, chainFileOf(this.cfg, this.cfg.root), this.chain)
     this.store.writeJSON('pending.json', this.pending)
     // a change of who may read that fails is said, and tried again by the next change or the next start; the
     // member list goes out all the same

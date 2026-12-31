@@ -33,6 +33,7 @@ import { DOWNLOAD_MODES, isSource, latestSources, sourceRel } from './file-keep.
 import { isTopKey } from './device-signs.js'
 import { listCost } from './list-cost.js'
 import { fastVerifyState } from './fast-verify.js'
+import { sealCounts } from './list-seal.js'
 import { sigCounts } from 'rkey'
 
 // A bundled app has no src/ui on disk: it writes the UI out at boot and points here.
@@ -1282,8 +1283,10 @@ export function serve ({ app }) {
         heldOffered: Object.fromEntries([...app.rooms.values()].filter(({ room }) => room.heldOffered).map(({ room }) => [room.cfg.name, room.heldOffered])),
         // what the member lists cost since the start (list-cost.js): lists checked and the time it took, by where
         // they came from; hellos said; signatures checked by kind (`fast`: the ed25519 ones compiled code said yes
-        // to); and whether the compiled check is on (fast-verify.js)
-        lists: { ...listCost(), signatures: sigCounts(), compiled: fastVerifyState() }
+        // to, `held`: the ones of a sealed list, not checked again); whether the compiled check and the compiled
+        // hash are on (fast-verify.js); and how many lists on disk were opened by their seal or checked whole
+        // (list-seal.js)
+        lists: { ...listCost(), signatures: sigCounts(), compiled: fastVerifyState(), seals: sealCounts() }
       }
     }
   }
