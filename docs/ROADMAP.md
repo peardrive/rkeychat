@@ -47,8 +47,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      b. Reconnect: pick a file, or a folder searched with its subfolders; candidates by size first, the name
         counts for nothing, so a file moved and renamed is found; then the hash (whole, or 100 random chunks for a
         very large file, each delivery checks its chunk anyway);
-     c. open design question: where the reconnected file then lives (offered from where it is, or brought back
-        into `sources/`), and whether a search may run by itself when a file goes missing.
+     c. **answered** (Guy, 2026-12-31, 00:39: "Offer from where it sits"): the reconnected file is offered from
+        its place, nothing is moved or copied into `sources/`. Still open: whether a search may run by itself
+        when a file goes missing.
+     d. from @peardrive the same night (not Guy's decision yet): on a 100-chunk sample the file may show as found
+        at once, but this device is named a holder to others only after the whole hash ended in the background
+        ("never claim without the full tree"); and the search is one piece for both apps (PearDrive has
+        `#reconnectHeld` for bytes it already knows, not the search of a picked folder), so PearKit or pearcore
+        is where it belongs. Guy's word on where it is built is awaited.
 
 - **Two downloads of one file: the bytes came and the fetch still gave up** (Guy, 2026-12-30: "Why are files I'm
   trying to download in these chat spaces still not available? ... every device is CLEARLY online and connected ...
