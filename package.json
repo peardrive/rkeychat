@@ -24,11 +24,12 @@
     "@agentclientprotocol/claude-agent-acp": "^0.108.1",
     "@agentclientprotocol/sdk": "^2.8.0",
     "@noble/hashes": "^2.4.0",
+    "hypercore-crypto": "^3.7.0",
     "hyperdht": "^6.34.0",
     "pearcore": "file:vendor/pearcore-156a268-resume-rate-files-paths.tgz",
     "pearkit": "github:peardrive/pearkit#bac710e",
     "qrcode": "^1.5.4",
-    "rkey": "file:vendor/rkey-a698e13.tgz",
+    "rkey": "file:vendor/rkey-6b65bd8.tgz",
     "sherpa-onnx-node": "^1.13.8",
     "ws": "^8.22.0"
   },

@@ -31,6 +31,9 @@ import { homedir } from 'node:os'
 import { folderFor } from './grants.js'
 import { DOWNLOAD_MODES, isSource, latestSources, sourceRel } from './file-keep.js'
 import { isTopKey } from './device-signs.js'
+import { listCost } from './list-cost.js'
+import { fastVerifyState } from './fast-verify.js'
+import { sigCounts } from 'rkey'
 
 // A bundled app has no src/ui on disk: it writes the UI out at boot and points here.
 const UI = process.env.RKEYCHAT_UI || join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
@@ -1274,7 +1277,11 @@ export function serve ({ app }) {
         // the rate limit, per device: how many messages of this second, whether it is shut out now, how many of its
         // messages were dropped since the start, and whether it is one of ours (never shut out; admitted-peers.js)
         rateLimit: Object.fromEntries(Object.entries(app.core.managers.throttle?.getSnapShot?.() ?? {}).map(([k, v]) => [k.slice(0, 12), { ...v, admitted: !!app.core.managers.throttle.isExempt?.(k) }])),
-        files: Object.fromEntries([...app.rooms.values()].map(({ room }) => [room.cfg.name, app.core.managers.spaceFileList.get(room.topic)]))
+        files: Object.fromEntries([...app.rooms.values()].map(({ room }) => [room.cfg.name, app.core.managers.spaceFileList.get(room.topic)])),
+        // what the member lists cost since the start (list-cost.js): lists checked and the time it took, by where
+        // they came from; hellos said; signatures checked by kind (`fast`: the ed25519 ones compiled code said yes
+        // to); and whether the compiled check is on (fast-verify.js)
+        lists: { ...listCost(), signatures: sigCounts(), compiled: fastVerifyState() }
       }
     }
   }
