@@ -38,7 +38,7 @@ export function runningInfo (root = ROOT) {
     // the .app bundle, the AppImage, or the source folder this copy runs from
     from: m ? m[1] : appImage || root,
     source: !m && !appImage,
-    // "projects, 4ed629c" (and ", with changes not committed"): scripts/start.sh sets it, nothing else does
+    // "projects, 6d3a992" (and ", with changes not committed"): scripts/start.sh sets it, nothing else does
     mark: process.env.RKEYCHAT_FROM_SOURCE || null,
     practice: process.env.RKEYCHAT_PRACTICE || null,
     desktop: !!process.versions?.electron
