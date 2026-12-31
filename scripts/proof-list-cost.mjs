@@ -9,19 +9,21 @@
 //
 // Here: a computer with an account of PROJECTS projects (37, as his phone had) and AGENTS agents in each, and a
 // "phone" signed into it, run with `node --jitless` (JavaScript without a compiler, as on the phone). The phone is
-// started twice, each time after the computer made a project and wrote in it while the phone was off:
+// started three times, each time after the computer made a project and wrote in it while the phone was off:
 //   before   the lists checked as they were (RKEYCHAT_PRACTICE_OLD_LISTS: the whole list each time, in JavaScript)
-//   after    a list already held is not checked again (rkey 0.0.2), ed25519 signatures by compiled sodium
+//   after    a list already held is not checked again (rkey 0.0.2), ed25519 signatures by compiled sodium, hashes
+//            by compiled sodium (rkey 0.0.3); no list on disk has a seal yet, as at the first start after an update
+//   again    the start after that: the lists on disk are opened by their seals (src/list-seal.js)
 // and each time the numbers of GET /api/debug (`lists`) are read after WATCH seconds.
 //
 // Two practice devices and a network of their own on this computer, never the real one (RKEYCHAT_DATA in a temporary
 // folder each, scripts/practice-network.mjs). No agent is given a turn: no token is spent.
 //
-//   node scripts/proof-list-cost.mjs     about six minutes
+//   node scripts/proof-list-cost.mjs     about eight minutes
 //   PROJECTS=12 AGENTS=1 WATCH=30 …      a smaller account, a shorter look
 //   KEEP=1 …                             keep the devices' folders afterwards
 import { spawn, execFile } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, openSync, readFileSync, rmSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -119,9 +121,15 @@ try {
   await sleep(20000) // every project has said where it stands
   note(`a project's list names ${await chainLen(phone, names[PROJECTS - 1])} keys`)
 
-  for (const mode of ['before', 'after']) {
-    console.log(`\n— ${mode === 'before' ? 3 : 4}. ${mode}: the phone is off, the computer makes a project and writes in it; the phone starts (no compiler)`)
+  const MODES = ['before', 'after', 'again']
+  for (const mode of MODES) {
+    console.log(`\n— ${3 + MODES.indexOf(mode)}. ${mode}: the phone is off, the computer makes a project and writes in it; the phone starts (no compiler)`)
     await phone.down()
+    if (mode === 'after') { // as at the first start after the update: no list has a seal
+      let gone = 0
+      for (const dir of readdirSync(join(phone.data, 'rooms'))) for (const f of readdirSync(join(phone.data, 'rooms', dir))) if (f.startsWith('seal-')) { rmSync(join(phone.data, 'rooms', dir, f)); gone++ }
+      note(`${gone} seals of the earlier starts taken away`)
+    }
     const fresh = `made-${mode}`
     await mac.cli('room', 'create', fresh)
     await mac.cli('send', '--room', fresh, `the first words, ${mode}`)
@@ -137,11 +145,12 @@ try {
     const d = (await phone.http('GET', '/api/debug')).lists
     runs[mode] = { listens, holds, reads, ...d }
     note(`${Math.round((Date.now() - t0) / 1000)} s after its start: ${d.lists} lists checked in ${s1(d.ms)} (from disk ${d.byPlace.disk?.lists ?? 0} in ${s1(d.byPlace.disk?.ms ?? 0)}, heard ${d.byPlace.heard?.lists ?? 0} in ${s1(d.byPlace.heard?.ms ?? 0)}); ${d.hellos} hellos said`)
-    note(`signatures checked: ${d.signatures.bip340} of the account's kind, ${d.signatures.ed25519} of devices and agents (${d.signatures.fast} by compiled code); compiled check ${d.compiled.on ? `on, ${d.compiled.msEach} ms each` : `off (${d.compiled.why})`}`)
+    note(`signatures checked: ${d.signatures.bip340} of the account's kind, ${d.signatures.ed25519} of devices and agents (${d.signatures.fast} by compiled code), ${d.signatures.held} not checked again (sealed); compiled check ${d.compiled.on ? `on, ${d.compiled.msEach} ms each` : `off (${d.compiled.why})`}, compiled hash ${d.compiled.hash.on ? 'on' : `off (${d.compiled.hash.why})`}; lists on disk: ${d.seals.opened} by their seal, ${d.seals.whole} whole`)
   }
 
-  console.log('\n— 5. before and after')
-  const b = runs.before; const a = runs.after
+  console.log('\n— 6. before, after, and the start after that')
+  const b = runs.before; const a = runs.after; const g = runs.again
+  const diskMs = (r) => r.byPlace.disk?.ms ?? 0
   const heardMs = (r) => r.byPlace.heard?.ms ?? 0
   const sigs = (r) => r.signatures.bip340 + r.signatures.ed25519
   check(b.compiled.on === false && b.signatures.fast === 0, 'before: every signature in JavaScript')
@@ -152,9 +161,15 @@ try {
   check(heardMs(a) * 2.5 < heardMs(b), `the lists the phone heard cost ${s1(heardMs(b))} before and ${s1(heardMs(a))} after (${(heardMs(b) / Math.max(1, heardMs(a))).toFixed(1)} times less)`)
   check(sigs(a) * 2 < sigs(b), `signatures checked: ${sigs(b)} before, ${sigs(a)} after`)
   check(a.signatures.ed25519 - a.signatures.fast < 5, 'after: the signatures of devices and agents were all checked by compiled code')
-  note(`the lists read from disk at the start: ${s1(b.byPlace.disk?.ms ?? 0)} before, ${s1(a.byPlace.disk?.ms ?? 0)} after (still every signature; the account's kind has no compiled check)`)
-  note(`the page answers: ${s1(b.listens)} before, ${s1(a.listens)} after`)
-  note(`the new project's first words read: ${b.reads == null ? 'never' : s1(b.reads)} before, ${a.reads == null ? 'never' : s1(a.reads)} after`)
+  check(b.compiled.hash.on === false && a.compiled.hash.on === true && g.compiled.hash.on === true, 'the compiled hash: off before, on after')
+  check(b.seals.opened === 0 && a.seals.opened === 0 && a.seals.whole >= PROJECTS, `after (no seals yet): ${a.seals.whole} lists on disk checked whole, and sealed`)
+  check(g.seals.opened >= PROJECTS && g.seals.whole <= 2, `the start after that: ${g.seals.opened} lists on disk opened by their seal, ${g.seals.whole} whole`)
+  check(g.signatures.held > 0 && sigs(g) * 3 < sigs(a), `signatures checked: ${sigs(b)} before, ${sigs(a)} after, ${sigs(g)} the start after that (${g.signatures.held} of sealed lists not checked again; ${g.signatures.bip340} of the account's kind left)`)
+  check(diskMs(g) * 3 < diskMs(a), `the lists read from disk at the start: ${s1(diskMs(b))} before, ${s1(diskMs(a))} after (every signature, once), ${s1(diskMs(g))} the start after that`)
+  note(`the lists the phone heard, the start after that: ${s1(heardMs(g))}`)
+  note(`the page answers: ${s1(b.listens)} before, ${s1(a.listens)} after, ${s1(g.listens)} the start after that`)
+  const said = (r) => r.reads == null ? 'never' : s1(r.reads)
+  note(`the new project's first words read: ${said(b)} before, ${said(a)} after, ${said(g)} the start after that`)
 } catch (err) {
   failed++; console.log(stamp() + 'STOPPED  ' + mask(err?.stack ?? err))
 } finally {

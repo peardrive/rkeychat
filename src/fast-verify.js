@@ -12,16 +12,48 @@
 // says so in GET /api/debug.
 //
 // Only ed25519 (devices, agents, consents). The account's key is bip340 and has no compiled check here: about six
-// signatures in ten of a member list are of that kind (counted on the MacBook's 69 lists, 2026-12-30).
+// signatures in ten of a member list are of that kind (counted on the MacBook's 69 lists, 2026-12-30). No library
+// with one loads on the phone (looked for the same day: the npm ones are Node add-ons or WebAssembly, and the
+// phone has neither); what keeps those signatures from costing is that a list is checked once (rkey's merge, and
+// the seal of a list on disk, list-seal.js).
+//
+// The compiled sha256 (Guy, 2026-12-30: "Yes on all counts"): every entry of a list has an id, a hash over about
+// 1 KB; 0.85 ms each on the phone in JavaScript, 0.006 ms in sodium. rkey tries the one it is given against its
+// own and refuses one that differs (its canon.js), so here it is only handed over.
 
 import sodium from 'hypercore-crypto'
-import { generate, parseRef, useFastVerify } from 'rkey'
+import sodiumRaw from 'sodium-universal'
+import { generate, parseRef, useFastVerify, useFastSha256 } from 'rkey'
 import { clockMs } from './list-cost.js' // the phone has no `performance`
 
 const state = { on: false, why: 'not started', msEach: null }
+const hash = { on: false, why: 'not started' }
 
-/** @returns {{ on: boolean, why: string | null, msEach: number | null }} for GET /api/debug */
-export function fastVerifyState () { return { ...state } }
+/** @returns {{ on: boolean, why: string | null, msEach: number | null, hash: { on: boolean, why: string | null } }} for GET /api/debug */
+export function fastVerifyState () { return { ...state, hash: { ...hash } } }
+
+const sodiumSha256 = (bytes) => {
+  const out = new Uint8Array(32)
+  sodiumRaw.crypto_hash_sha256(out, bytes)
+  return out
+}
+
+/**
+ * Give rkey the compiled sha256, when rkey finds it answers as its own does.
+ * @param {object} [o]
+ * @param {(bytes: Uint8Array) => Uint8Array} [o.sha256] - a test names its own
+ * @returns {{ on: boolean, why: string | null }}
+ */
+export function startFastHash ({ sha256 = sodiumSha256 } = {}) {
+  try {
+    hash.on = useFastSha256(sha256); hash.why = hash.on ? null : 'nothing to use'
+  } catch (err) {
+    useFastSha256(null)
+    hash.on = false; hash.why = err?.message ?? String(err)
+    console.error(`[keys] the compiled hash is off (${hash.why}): hashes are made in JavaScript, as before`)
+  }
+  return { ...hash }
+}
 
 const sodiumVerify = (sig, msg, publicKey) => sodium.verify(msg, sig, publicKey)
 

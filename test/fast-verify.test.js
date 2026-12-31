@@ -4,10 +4,11 @@ import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import sodium from 'hypercore-crypto'
 import { generate, parseRef, verifySig, sigCounts, useFastVerify } from 'rkey'
-import { startFastVerify, fastVerifyState } from '../src/fast-verify.js'
+import { startFastVerify, startFastHash, fastVerifyState } from '../src/fast-verify.js'
+import { digest, hashHex, useFastSha256 } from 'rkey'
 
 const hex = (b) => Buffer.from(b).toString('hex')
-afterEach(() => useFastVerify(null))
+afterEach(() => { useFastVerify(null); useFastSha256(null) })
 
 test('sodium is given to rkey after it answered right on a key made for the try', () => {
   const s = startFastVerify()
@@ -75,4 +76,27 @@ test('the account\'s kind of key (bip340) is not sent to it', () => {
   const after = sigCounts()
   assert.equal(after.bip340 - before.bip340, 1)
   assert.equal(after.fast - before.fast, 0)
+})
+
+// The compiled sha256 (2026-12-30): 0.85 ms for one entry's id on the phone in JavaScript, 0.006 ms in sodium.
+test('sodium\'s sha256 is given to rkey, and every hash is the one the JavaScript makes', () => {
+  const things = [{}, { a: 1, b: ['x', null] }, { text: 'é'.repeat(700) }, { big: 'x'.repeat(5000) }]
+  const slow = things.map((t) => [hex(digest('op', t)), hashHex('entry-id', t)])
+  const h = startFastHash()
+  assert.deepEqual(h, { on: true, why: null })
+  assert.deepEqual(fastVerifyState().hash, h)
+  assert.deepEqual(things.map((t) => [hex(digest('op', t)), hashHex('entry-id', t)]), slow)
+})
+
+test('a hash that answers wrong stays off, and the app says why', () => {
+  const at = hashHex('entry-id', { a: 1 })
+  const quiet = console.error; console.error = () => {}
+  try {
+    assert.match(startFastHash({ sha256: () => new Uint8Array(32) }).why, /does not answer as sha256 does/)
+    assert.equal(fastVerifyState().hash.on, false)
+    assert.equal(hashHex('entry-id', { a: 1 }), at)
+    assert.match(startFastHash({ sha256: () => { throw new Error('no such library') } }).why, /no such library/)
+    assert.equal(startFastHash({ sha256: null }).on, false)
+    assert.equal(hashHex('entry-id', { a: 1 }), at)
+  } finally { console.error = quiet }
 })
