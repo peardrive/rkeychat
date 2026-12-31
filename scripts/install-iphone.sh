@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the phone app for the iPhone on the cable or wifi pairing, install it, and take the built app off this Mac.
 #
-#   bash scripts/install-iphone.sh                 the iPhone in IPHONE (default: Guy's)
+#   bash scripts/install-iphone.sh                 the iPhone in IPHONE (default: the one paired iPhone)
 #
 # Why not `npx expo run:ios`: after building and installing it waits on its own and never returns (2026-11-25: 11 hours),
 # so a chain behind it never ran. xcodebuild builds into ios/build/device, devicectl installs, and the built .app is
@@ -9,7 +9,17 @@
 # build (Guy, 2026-11-26; ~/Anjou/_publishing/disk.md: one build kept).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-IPHONE="${IPHONE:-<the iPhone's identifier>}"
+# The iPhone: IPHONE, or the one paired iPhone this Mac lists. Its identifier is not written here: this repo is
+# public (the personal scan, 2026-12-30; lesson nothing-personal-goes-to-github).
+if [[ -z "${IPHONE:-}" ]]; then
+  LIST="$(xcrun devicectl list devices 2>/dev/null || true)"
+  ROWS="$(grep -E 'paired.*iPhone' <<<"$LIST" || true)"
+  IPHONE="$(grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' <<<"$ROWS" || true)"
+  if [[ -z "$IPHONE" || "$IPHONE" == *$'\n'* ]]; then
+    echo "✗ not exactly one paired iPhone here; name it: IPHONE=<its identifier> bash scripts/install-iphone.sh" >&2
+    exit 1
+  fi
+fi
 OUT="$HERE/mobile/ios/build/device"
 # the shell the phone shows is rKeyChat/app/dist: build it now, or the phone gets whatever the last Mac ship left there
 # (2026-11-28: the menu fix was committed after the ship and missed the first phone build)
@@ -35,7 +45,7 @@ fi
 # the built app off this Mac (the build cache stays for the next build's speed; only the .app shows in Spotlight)
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
 rm -rf "${APP:?}" "$OUT.log"
-echo "installed on $IPHONE; the built app removed from this Mac"
+echo "installed on the iPhone; the built app removed from this Mac"
 # like every ship script, end with the disk rules (one build kept): the build folder left here otherwise stops the
 # next Mac release at its lessons check (2026-11-29)
 node "$HOME/Anjou/_publishing/lessons/tools/tidy-disk/tidy-disk.mjs" --app rkeychat --apply 2>&1 | tail -1 || true

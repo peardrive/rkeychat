@@ -1,0 +1,7 @@
+# Values in this repo that LOOK personal and are not. One per line (or re:<pattern>, or file:<pattern of a path>),
+# then the reason. Read by ~/Anjou/_publishing/lessons/tools/personal-scan/personal-scan.mjs, which refuses a commit,
+# a push and a ship that carries anything personal (lesson: nothing-personal-goes-to-github, 2026-12-30). A line here
+# says "this value is public or made up". Never put a real address, key or name here to get a commit through.
+15e5c0e6ebc0bf9e0421cd226a4e42b83885a983a5d4c61621a5d793b2380c45   # the release key: public, every copy of the app carries it (src/release-channel.js)
+193031122b4db43e4e9c04a5216a6b2a9f51def036a11b55e7b532402e79315a   # the backup release key: public, the same
+8b3d42af0e97e9d7f054af4ab04e1f5981f10d9c7fa7d632f499b957b6c1cd7e   # the publisher key of the channel that ended 2026-12-11: public, kept so its records are refused
