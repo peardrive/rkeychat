@@ -76,8 +76,8 @@ export function waitingState(a: { waits?: boolean; kind?: string }, { arrived, a
 /** The daemon's reasons, in the few words a status line holds. */
 export function failureNote(message: string | null | undefined): string {
   const m = String(message ?? '').toLowerCase();
-  if (m.includes('no device holds')) return 'No device holds it any more';
-  if (m.includes('has this file is off')) return 'Its device is off';
+  if (m.includes('no device holds')) return 'Not found';
+  if (m.includes('has this file is off')) return 'Offline';
   if (m.includes('nobody online')) return 'Nobody online has it';
   if (m.includes('nothing arrived') || m.includes('timed out')) return 'Stalled, try again';
   if (m.includes('removed from this room')) return 'Removed by an admin';
@@ -122,13 +122,16 @@ export const NOT_DOWNLOADED = 'Not downloaded';
 const namesOf = (held: FileHeld) => (held.devices ?? []).map((d) => d.name).filter(Boolean);
 const listed = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
-/** A file's line when no device that is on holds it: where it is, in the few words a row has. */
+/**
+ * A file's line when no device that is on holds it, in the few words a row has. The words are Guy's (2026-12-30):
+ * "on Zorin, offline", then simply "offline", and "not found" for one no device has any more.
+ */
 export function heldStatus(held: FileHeld | null | undefined): { status: string; short: string } | null {
   if (!held) return null;
   const names = namesOf(held);
-  if (held.state === 'nobody') return { status: 'On no device any more', short: 'On no device' };
-  if (held.state === 'off') return { status: names.length ? `On ${listed(names)}, which ${names.length === 1 ? 'is' : 'are'} off` : 'On a device that is off', short: 'Device off' };
-  return { status: 'On no device that is on', short: NOT_DOWNLOADED };
+  if (held.state === 'nobody') return { status: 'Not found', short: 'Not found' };
+  if (held.state === 'off') return { status: names.length ? `On ${listed(names)}, offline` : 'Offline', short: 'Offline' };
+  return { status: 'Offline', short: 'Offline' };
 }
 
 /**
@@ -143,21 +146,21 @@ export function heldCopy(f: Pick<FileEntry, 'name' | 'by' | 'held'>, { when, own
   const shared = `${f.by} shared it${when ? `, ${when}` : ''}.`;
   if (held.state === 'nobody') {
     return {
-      title: 'No device holds this file any more',
-      description: `${f.name}: ${shared} Every device of this project was asked, and none has it. It comes back by itself if a device finds the same file again in the project's folder. ${owner ? 'You can take it off the list for everyone.' : "The project's owner can take it off the list."}`,
+      title: 'Not found',
+      description: `${f.name}: ${shared} No device of this project has it any more. It comes back by itself if a device finds the same file again in the project's folder. ${owner ? 'You can take it off the list for everyone.' : "The project's owner can take it off the list."}`,
       canDelete: !!owner,
     };
   }
   if (held.state === 'off') {
     return {
-      title: names.length ? `It is on ${listed(names)}, which ${names.length === 1 ? 'is' : 'are'} off` : 'It is on a device that is off',
-      description: `${f.name}: ${shared} It can be downloaded when ${names.length > 1 ? 'one of those devices' : 'that device'} is on again.`,
+      title: names.length ? `On ${listed(names)}, offline` : 'Offline',
+      description: `${f.name}: ${shared} It can be downloaded when ${names.length > 1 ? 'one of those devices' : 'that device'} is online again.`,
       canDelete: false,
     };
   }
   return {
-    title: 'No device that is on has this file',
-    description: `${f.name}: ${shared} ${names.length ? `Not heard from yet: ${listed(names)}. If ${names.length === 1 ? 'it has' : 'one of them has'} the file, it can be downloaded once that device is on and has said so.` : 'It can be downloaded when a device that has it is on.'}`,
+    title: 'Offline',
+    description: `${f.name}: ${shared} ${names.length ? `Not heard from yet: ${listed(names)}. If ${names.length === 1 ? 'it has' : 'one of them has'} the file, it can be downloaded once that device is online.` : 'It can be downloaded when a device that has it is online.'}`,
     canDelete: false,
   };
 }
@@ -165,9 +168,9 @@ export function heldCopy(f: Pick<FileEntry, 'name' | 'by' | 'held'>, { when, own
 /** The toast for a download that was asked for and could not be had: the title says so, or says where the file is. */
 export function downloadFailure(name: string, message: string | null | undefined): { title: string; description: string } {
   const m = String(message ?? '').toLowerCase();
-  if (m.includes('no device holds')) return { title: `${name} is on no device any more`, description: 'Every device of this project was asked, and none has it.' };
+  if (m.includes('no device holds')) return { title: `${name}: not found`, description: 'No device of this project has it any more.' };
   const off = /has this file is off \(([^)]*)\)/.exec(String(message ?? ''));
-  if (off) return { title: `${name} is on a device that is off`, description: off[1] ? `It is on ${off[1]}.` : 'It can be downloaded when that device is on again.' };
+  if (off) return { title: `${name}: offline`, description: off[1] ? `It is on ${off[1]}, which is offline.` : 'It can be downloaded when its device is online again.' };
   return { title: `Could not download ${name}`, description: failureNote(message) };
 }
 
@@ -193,7 +196,7 @@ export function filesSummary(standings: FileStanding[], held?: string | null): s
   const coming = standings.filter((s) => s === 'downloading').length;
   const parts = [`${n} file${n === 1 ? '' : 's'}`];
   if (away) parts.push(coming === away ? `${coming} downloading` : `${away} not downloaded`);
-  if (gone) parts.push(`${gone} on no device`);
+  if (gone) parts.push(`${gone} not found`);
   if (held && away + gone < n) parts.push(`${held} on this device`);
   return parts.join(' · ');
 }
@@ -242,8 +245,8 @@ export function documentFailure(status: number, body = ''): string {
   const b = body.toLowerCase();
   if (b.includes('removed from this device')) return 'It was removed from this device. Download it again from the files page.';
   if (status === 410) return 'It was removed from this project by an admin.';
-  if (b.includes('no device holds')) return 'No device holds this file any more.';
-  if (b.includes('has this file is off')) return 'It is not on this device, and the device that has it is off.';
+  if (b.includes('no device holds')) return 'Not found: no device has this file any more.';
+  if (b.includes('has this file is off')) return 'Offline: the device that has this file is not on.';
   if (status === 404) return 'It is not on this device, and nobody online has it right now.';
   return `Could not open it (${status}).`;
 }

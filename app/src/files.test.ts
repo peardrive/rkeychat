@@ -201,10 +201,10 @@ describe('a file no device that is on holds', () => {
   });
 
   it('says where it is on its row, not "Not downloaded"', () => {
-    expect(fileViewItemOf(nobody)).toMatchObject({ status: 'On no device any more', shortStatus: 'On no device', dim: true });
-    expect(fileViewItemOf(off)).toMatchObject({ status: 'On zorin, which is off', shortStatus: 'Device off', dim: true });
-    expect(fileViewItemOf(unknown)).toMatchObject({ status: 'On no device that is on', dim: true });
-    expect(heldStatus({ state: 'off', devices: [{ name: 'zorin', at: 1 }, { name: 'mini', at: 1 }] })?.status).toBe('On zorin and mini, which are off');
+    expect(fileViewItemOf(nobody)).toMatchObject({ status: 'Not found', shortStatus: 'Not found', dim: true });
+    expect(fileViewItemOf(off)).toMatchObject({ status: 'On zorin, offline', shortStatus: 'Offline', dim: true });
+    expect(fileViewItemOf(unknown)).toMatchObject({ status: 'Offline', shortStatus: 'Offline', dim: true });
+    expect(heldStatus({ state: 'off', devices: [{ name: 'zorin', at: 1 }, { name: 'mini', at: 1 }] })?.status).toBe('On zorin and mini, offline');
     expect(heldStatus(undefined)).toBeNull();
     // a file somebody online has says what it always said
     expect(fileViewItemOf(file({ providers: 1 }))).toMatchObject({ status: 'Not downloaded', dim: false });
@@ -212,7 +212,7 @@ describe('a file no device that is on holds', () => {
 
   it('a touch says it in full: who shared it and when, and only the owner may take it off the list', () => {
     const mine = heldCopy(nobody, { when: 'Dec 2', owner: true })!;
-    expect(mine.title).toBe('No device holds this file any more');
+    expect(mine.title).toBe('Not found');
     expect(mine.description).toContain('amir shared it, Dec 2.');
     expect(mine.description).toContain('You can take it off the list for everyone.');
     expect(mine.canDelete).toBe(true);
@@ -220,24 +220,24 @@ describe('a file no device that is on holds', () => {
     expect(theirs.canDelete).toBe(false);
     expect(theirs.description).toContain("The project's owner can take it off the list.");
     // a file that a device may still have is never offered for deleting from here
-    expect(heldCopy(off, { owner: true })).toMatchObject({ title: 'It is on zorin, which is off', canDelete: false });
-    expect(heldCopy(unknown, { owner: true })).toMatchObject({ title: 'No device that is on has this file', canDelete: false });
+    expect(heldCopy(off, { owner: true })).toMatchObject({ title: 'On zorin, offline', canDelete: false });
+    expect(heldCopy(unknown, { owner: true })).toMatchObject({ title: 'Offline', canDelete: false });
     expect(heldCopy(unknown, { owner: true })!.description).toContain('Not heard from yet: mini and zorin.');
     expect(heldCopy(file({ providers: 2 }))).toBeNull();
   });
 
   it('the line over the files counts them apart from what can be downloaded', () => {
-    expect(filesSummary(['here', 'away', 'gone', 'gone'], '2 MB')).toBe('4 files · 1 not downloaded · 2 on no device · 2 MB on this device');
-    expect(filesSummary(['gone'])).toBe('1 file · 1 on no device');
+    expect(filesSummary(['here', 'away', 'gone', 'gone'], '2 MB')).toBe('4 files · 1 not downloaded · 2 not found · 2 MB on this device');
+    expect(filesSummary(['gone'])).toBe('1 file · 1 not found');
   });
 
   it("the daemon's reasons, in a toast and on the document page", () => {
-    expect(downloadFailure('a.md', 'no device holds this file any more')).toEqual({ title: 'a.md is on no device any more', description: 'Every device of this project was asked, and none has it.' });
-    expect(downloadFailure('a.md', 'the device that has this file is off (zorin)')).toEqual({ title: 'a.md is on a device that is off', description: 'It is on zorin.' });
+    expect(downloadFailure('a.md', 'no device holds this file any more')).toEqual({ title: 'a.md: not found', description: 'No device of this project has it any more.' });
+    expect(downloadFailure('a.md', 'the device that has this file is off (zorin)')).toEqual({ title: 'a.md: offline', description: 'It is on zorin, which is offline.' });
     expect(downloadFailure('a.md', 'nobody online has this file right now (2 peer(s) connected)')).toEqual({ title: 'Could not download a.md', description: 'Nobody online has it' });
-    expect(failureNote('no device holds this file any more')).toBe('No device holds it any more');
-    expect(failureNote('the device that has this file is off (zorin)')).toBe('Its device is off');
-    expect(documentFailure(404, 'no device holds this file any more')).toBe('No device holds this file any more.');
-    expect(documentFailure(404, 'the device that has this file is off (zorin)')).toBe('It is not on this device, and the device that has it is off.');
+    expect(failureNote('no device holds this file any more')).toBe('Not found');
+    expect(failureNote('the device that has this file is off (zorin)')).toBe('Offline');
+    expect(documentFailure(404, 'no device holds this file any more')).toBe('Not found: no device has this file any more.');
+    expect(documentFailure(404, 'the device that has this file is off (zorin)')).toBe('Offline: the device that has this file is not on.');
   });
 });
