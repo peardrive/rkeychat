@@ -47,7 +47,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      nothing built: (a) the file says "No device holds this file any more", who shared it and when, and its owner
      can take it off the list; (b) a device that finds the same bytes again (same name in the project's folder, the
      hash compared) offers them by itself.
-     **Built in source 2026-12-30 (Guy: "Yes build both"), in no build yet.** (a) Each device keeps, per project,
+     **Built in source 2026-12-30 (Guy: "Yes build both"; 15ca2ae), in no build yet.** (a) Each device keeps, per project,
      which devices said they hold a file and when each device was last heard (`src/file-holders.js`,
      `file-holders.json`: pearcore's own list is only what was said since the start, so it could not tell a device
      that is off from no device at all). A file's row says "On zorin, which is off", "On no device that is on" (a
