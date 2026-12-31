@@ -1,7 +1,9 @@
 // The counters of what the member lists cost a start (src/list-cost.js), shown in GET /api/debug. 2026-12-30.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkedList, helloSaid, listCost, resetListCost } from '../src/list-cost.js'
+import { checkedList, helloSaid, listCost, resetListCost, clockMs } from '../src/list-cost.js'
+import { startFastVerify } from '../src/fast-verify.js'
+import { useFastVerify } from 'rkey'
 
 test('a check is counted with its place, its length and its time, and gives what the check gave', () => {
   resetListCost()
@@ -26,4 +28,23 @@ test('hellos and the lists they carried', () => {
   helloSaid(2); helloSaid(1); helloSaid()
   const c = listCost()
   assert.deepEqual([c.hellos, c.listsSent, c.lists], [3, 3, 0])
+})
+
+// The phone's JavaScript (Bare) has no `performance`. 2026-12-30: the first version called performance.now() and
+// would have thrown at every member list on the phone, where no test runs.
+test('without `performance`, as on the phone: the counters count and the compiled check is on', () => {
+  const kept = Object.getOwnPropertyDescriptor(globalThis, 'performance')
+  Object.defineProperty(globalThis, 'performance', { value: undefined, configurable: true, writable: true })
+  try {
+    assert.equal(typeof performance, 'undefined')
+    assert.ok(clockMs() > 0)
+    resetListCost()
+    assert.equal(checkedList('disk', 2, () => 'the list'), 'the list')
+    assert.equal(listCost().lists, 1)
+    const s = startFastVerify()
+    assert.equal(s.on, true, s.why ?? '')
+  } finally {
+    Object.defineProperty(globalThis, 'performance', kept)
+    useFastVerify(null)
+  }
 })

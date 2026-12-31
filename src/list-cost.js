@@ -12,6 +12,16 @@
 // proof can measure before and after on the same devices. Only on a practice network, never on a real device.
 export const OLD_LISTS = !!process.env.RKEYCHAT_PRACTICE_OLD_LISTS && !!process.env.RKEYCHAT_BOOTSTRAP?.startsWith('127.0.0.1')
 
+// The clock. The phone's JavaScript (Bare) has no `performance`: found 2026-12-30 by running this under Bare before
+// any bundle was made; a bare `performance.now()` here would have stopped every project from opening on the phone.
+// So it is looked for at each call, and a whole millisecond is the worst it gets.
+export function clockMs () {
+  const p = globalThis.performance
+  if (typeof p?.now === 'function') return p.now()
+  try { const h = globalThis.process?.hrtime?.bigint?.(); if (typeof h === 'bigint') return Number(h) / 1e6 } catch {}
+  return Date.now()
+}
+
 const cost = { since: Date.now(), lists: 0, entries: 0, ms: 0, slowestMs: 0, hellos: 0, listsSent: 0, byPlace: {} }
 
 /**
@@ -23,9 +33,9 @@ const cost = { since: Date.now(), lists: 0, entries: 0, ms: 0, slowestMs: 0, hel
  * @template T
  */
 export function checkedList (place, entries, fn) {
-  const t = performance.now()
+  const t = clockMs()
   try { return fn() } finally {
-    const ms = performance.now() - t
+    const ms = clockMs() - t
     cost.lists++; cost.entries += entries || 0; cost.ms += ms
     if (ms > cost.slowestMs) cost.slowestMs = ms
     const p = (cost.byPlace[place] ??= { lists: 0, ms: 0 })

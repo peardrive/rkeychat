@@ -16,6 +16,7 @@
 
 import sodium from 'hypercore-crypto'
 import { generate, parseRef, useFastVerify } from 'rkey'
+import { clockMs } from './list-cost.js' // the phone has no `performance`
 
 const state = { on: false, why: 'not started', msEach: null }
 
@@ -30,7 +31,7 @@ const sodiumVerify = (sig, msg, publicKey) => sodium.verify(msg, sig, publicKey)
  * @param {(sig: Uint8Array, msg: Uint8Array, publicKey: Uint8Array) => boolean} [o.verify] - a test names its own
  * @returns {{ on: boolean, why: string | null, msEach: number | null }}
  */
-export function startFastVerify ({ verify = sodiumVerify, rounds = 20 } = {}) {
+export function startFastVerify ({ verify = sodiumVerify, rounds = 50 } = {}) {
   useFastVerify(null)
   state.on = false; state.msEach = null
   try {
@@ -46,9 +47,9 @@ export function startFastVerify ({ verify = sodiumVerify, rounds = 20 } = {}) {
     if (verify(sig, otherWords, publicKey) !== false) throw new Error('it took a signature over other words')
     if (verify(changed, msg, publicKey) !== false) throw new Error('it took a changed signature')
     if (verify(sig, msg, otherKey) !== false) throw new Error('it took a signature of another key')
-    const t = performance.now()
+    const t = clockMs()
     for (let i = 0; i < rounds; i++) if (verify(sig, msg, publicKey) !== true) throw new Error('it changed its answer')
-    state.msEach = Math.round((performance.now() - t) / rounds * 1000) / 1000
+    state.msEach = Math.round((clockMs() - t) / rounds * 1000) / 1000
     useFastVerify(verify)
     state.on = true; state.why = null
   } catch (err) {
