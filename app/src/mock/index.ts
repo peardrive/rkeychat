@@ -493,7 +493,7 @@ const calmRooms = CALM_PROPOSAL
       });
       waits.convs.get('main')!.busy = ['claude'];
       const liked = msg(ME, 'So Zorin needs the new list. Who does it?', min(44), 'main');
-      const offer = msg('claude', 'I can. The list is in `deliveries/CURRENT.json`; I add the Mini there and Zorin reads it at its next check:\n\n```json\n{ "holders": ["new-macbook", "mac-mini"] }\n```', min(43), 'main');
+      const offer = msg('claude', 'I can. The list is in `deliveries/CURRENT.json`; I add the Mini there and Zorin reads it at its next check:\n\n```json\n{ "holders": ["macbook", "mac-mini"] }\n```', min(43), 'main');
       const done = msg(
         'claude',
         'Done: the Mini is in the list.\n\nWhat I changed, so nobody has to look for it:\n\n- `deliveries/CURRENT.json` names both holders, the MacBook first.\n- The check on every box now tries each holder in turn and waits five seconds between them, instead of giving up after the first.\n- A box that finds no holder at all says so in its log with the names it tried, which is the line that was missing last night.\n\nNothing is released: this only changes where a box looks. The next check on Zorin is at 02:00.',

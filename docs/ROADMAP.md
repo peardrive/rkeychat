@@ -1069,7 +1069,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   host acts on it when it comes online (`requestsFor(..., this.device.ref)`), so being offline is fine. A host that
   came back as a new device has a new key: the request names a key that no longer exists, nobody ever acts on it, and
   the phone shows it waiting for up to 30 days (`REQUEST_TTL`). Wanted: the asker sees that the device it waits on is
-  gone ("MacBook was replaced by new-macbook") and moves the request to another computer in one tap (a new request
+  gone ("MacBook was replaced by <the new MacBook's name>") and moves the request to another computer in one tap (a new request
   that replaces the old one; the owner's act, never a guess by name). Open question: whether a device that signs in
   for the same computer should take over the old one's waiting requests by itself.
 - **The computer waiting on the phone says why** (2026-12-12; same memo: "there's a message that says house manager
