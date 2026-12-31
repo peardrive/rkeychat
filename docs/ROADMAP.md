@@ -29,8 +29,14 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2. *Not built.* **What takes a file off the list.** With piece 1 in a build, the Mac's log names each file it had
      to offer again and whether pearcore still had its record: that is the evidence this entry lacks.
   3. *Not built.* **A file deleted from the sources folder stays under Files** (the project's agent deleted 16
-     captures; they are still listed, and still held by the room's own copy). Open, Guy's to answer: does deleting
-     a file in the folder take it out of the project for everyone, or only stop this device offering it?
+     captures; they are still listed, and still held by the room's own copy). **Answered** (Guy, 2026-12-31,
+     00:09: "deleting anything given the owners account (or any of its signed in devices), it should ask if it's
+     simply local or global from the space. Otherwise if it's a normal user, all deletions are only local"). So: a
+     delete on a device of the owner's account asks "only on this device" or "from the project for everyone";
+     anybody else's delete is local, always. Open, proposed to him the same night and not answered: a file deleted
+     straight in the folder (Finder, an agent) has no window to ask in. Proposed: local at once (this device stops
+     offering it), and on an owner's device its row under Files says "Removed from the folder on <device>" with
+     "Remove for everyone", so the step for everyone is always his press, never an agent's side effect.
 
 - **Two downloads of one file: the bytes came and the fetch still gave up** (Guy, 2026-12-30: "Why are files I'm
   trying to download in these chat spaces still not available? ... every device is CLEARLY online and connected ...
