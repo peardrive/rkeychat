@@ -2253,6 +2253,8 @@ export class App extends EventEmitter {
     const human = Object.entries(this.cfg.participants).find(([, p]) => p.role === 'human')?.[0]
     if (human && r.room.isOwner) await r.room.setApp(human, { role: folder ? 'project' : 'chat', home: folder ? { device: this.device.ref, name: this.cfg.deviceName } : null }).catch(() => {})
     if (r.room.isOwner) this.#manifest(r.room, folder ? 'project' : 'chat').catch(() => {})
+    // a file of the project that no device holds may lie in the folder it was just given (file-found.js)
+    if (folder) r.room.keepFilesSoon(500)
     r.room.emit('changed')
     this.emit('rooms-changed')
     return this.list().find((x) => x.topic === topic)
