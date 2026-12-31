@@ -1278,6 +1278,8 @@ export function serve ({ app }) {
         // messages were dropped since the start, and whether it is one of ours (never shut out; admitted-peers.js)
         rateLimit: Object.fromEntries(Object.entries(app.core.managers.throttle?.getSnapShot?.() ?? {}).map(([k, v]) => [k.slice(0, 12), { ...v, admitted: !!app.core.managers.throttle.isExempt?.(k) }])),
         files: Object.fromEntries([...app.rooms.values()].map(({ room }) => [room.cfg.name, app.core.managers.spaceFileList.get(room.topic)])),
+        // files a device held and was not listed for, offered again since the start, per project (file-held.js)
+        heldOffered: Object.fromEntries([...app.rooms.values()].filter(({ room }) => room.heldOffered).map(({ room }) => [room.cfg.name, room.heldOffered])),
         // what the member lists cost since the start (list-cost.js): lists checked and the time it took, by where
         // they came from; hellos said; signatures checked by kind (`fast`: the ed25519 ones compiled code said yes
         // to); and whether the compiled check is on (fast-verify.js)
