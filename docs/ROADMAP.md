@@ -37,6 +37,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      straight in the folder (Finder, an agent) has no window to ask in. Proposed: local at once (this device stops
      offering it), and on an owner's device its row under Files says "Removed from the folder on <device>" with
      "Remove for everyone", so the step for everyone is always his press, never an agent's side effect.
+     **Agreed, and more** (Guy, 2026-12-31, 00:33: "Yes that solution makes sense. Local disk delete makes it 'file
+     removed' but with two new options, 'remove for everyone' or 'reconnect' with the user then able to select a
+     location or a folder and have the app reconnect it or search through subfolders to find it. Then confirming
+     the hash once found (or possibly just 100 random chunks if the file is massive, it's checked again upon each
+     chunk delivery ...). Although a way to connect a moved AND renamed file would be insanely good UX, and
+     verifiable by hash. I know some editors who would cry for that capability"). Pieces, none built:
+     a. the row "File removed" with **Remove for everyone** (owner's devices) and **Reconnect**;
+     b. Reconnect: pick a file, or a folder searched with its subfolders; candidates by size first, the name
+        counts for nothing, so a file moved and renamed is found; then the hash (whole, or 100 random chunks for a
+        very large file, each delivery checks its chunk anyway);
+     c. open design question: where the reconnected file then lives (offered from where it is, or brought back
+        into `sources/`), and whether a search may run by itself when a file goes missing.
 
 - **Two downloads of one file: the bytes came and the fetch still gave up** (Guy, 2026-12-30: "Why are files I'm
   trying to download in these chat spaces still not available? ... every device is CLEARLY online and connected ...
