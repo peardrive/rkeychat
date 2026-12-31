@@ -32,7 +32,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      `node scripts/proof-file-twice.mjs` (a 96 MB file, the phone closed while it comes down, both devices opened
      again: here 9 s later, every byte compared). The same script on the code before (`BEFORE=<checkout>`) fails as
      the phone did: "ENOENT ... rename", "nothing arrived for 90s".
-  2. *Built in source 2026-12-30, in no build yet.* The files nobody holds: the Mini needs the version that carries the fixes of 2026-12-24 for its
+  2. *Built 2026-12-30; shipped in Mac 0.3.33 and phone 0.3.29 the same day, not released.* The files nobody holds: the Mini needs the version that carries the fixes of 2026-12-24 for its
      four; the October ones are gone unless a device that is off still has them. Wanted: the Files page says "no
      device that holds it is on" and which device shared it, where today it only fails.
      Looked at again 2026-12-30 evening, after the install of 0.3.32 and phone 0.3.28 (Guy: "There's a ton from
@@ -47,7 +47,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      nothing built: (a) the file says "No device holds this file any more", who shared it and when, and its owner
      can take it off the list; (b) a device that finds the same bytes again (same name in the project's folder, the
      hash compared) offers them by itself.
-     **Built in source 2026-12-30 (Guy: "Yes build both"; 15ca2ae), in no build yet.** (a) Each device keeps, per project,
+     **Built 2026-12-30 (Guy: "Yes build both"; 15ca2ae); shipped in Mac 0.3.33 and phone 0.3.29, not released.** (a) Each device keeps, per project,
      which devices said they hold a file and when each device was last heard (`src/file-holders.js`,
      `file-holders.json`: pearcore's own list is only what was said since the start, so it could not tell a device
      that is off from no device at all). A file's row says "On zorin, which is off", "On no device that is on" (a
@@ -123,7 +123,37 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   5. Counters in `GET /api/debug` (lists checked, the time it took, hellos said) and a practice proof with a real
      account's number of projects, run before and after (`node --jitless` stands in for the phone).
 
-  Nothing built. Open: whether the stored lists need checking at every start once piece 2 is in.
+  **Pieces 1, 2 and 5 built in source 2026-12-30 (Guy: "yes build 1 and 5 with the faster signatures"; b79ac7e,
+  50bd74e), in no build.** Said plainly, where it differs from the lines above:
+  - Piece 1 is inside rKey's `merge`, not in `room.js` before it: only rKey can check one entry against the list
+    held. A copy of the list held costs no signature; a longer one, only its new entries.
+  - Piece 2: rKey takes a faster ed25519 check from the app (`useFastVerify`); `src/fast-verify.js` tries sodium on
+    a key made for the try and hands it over only when every answer is right, else it stays off and says why. A
+    "no" from it is always asked again in JavaScript, so no signature is accepted or refused that was not before.
+  - rKey is 0.0.2, on its branch `fast-verify` (6b65bd8, checkout `~/Anjou/rkey--fast-verify`, on top of
+    `reinstate`), vendored here as `vendor/rkey-6b65bd8.tgz`; `rkey-a698e13.tgz` is deleted. The branch is on this
+    Mac only. Guy's word wanted: push it, merge it.
+  - Piece 5: `GET /api/debug` `lists` (lists checked and the time, from disk and heard; hellos said; signatures by
+    kind; whether the compiled check is on), and `node scripts/proof-list-cost.mjs`: two practice devices, the
+    phone without a compiler, 37 projects with two agents each, the phone started after a new project was made and
+    written in. One run, before and after: lists heard 9.3 s and 0.9 s; all lists checked in the first minute
+    11.4 s and 2.4 s; signatures checked 3122 and 770; the new project's first words read after 22.7 s and 12.5 s.
+    A practice list names 3 keys; a real one about 11 entries.
+  - The phone: Bare has no `performance`, and the first version of the counters called it: every project would
+    have failed to open, found by running the code under Bare before any bundle (50bd74e). `rkeychat--mobile`
+    dddb51c has the source, rKey 0.0.2, and a link check that now runs the counters and the compiled check under
+    Bare (on, 0.038 ms each on the Mac). No bundle made, nothing installed. Not proven: the same on the iPhone
+    itself, and inside the packaged Mac app.
+
+  What is left, measured the same day (each waits for Guy's word):
+  - Six signatures in ten are the account's key (bip340: 62 % of about 2200 over this Mac's 69 lists). Sodium has
+    no check for it, so those stay in JavaScript, 1.9 ms each without a compiler. A compiled one would need a
+    library that loads on the phone.
+  - What is left of hearing a list already held is the hash of every entry, in JavaScript: 0.85 ms for 1 KB
+    without a compiler, 0.006 ms in sodium, same bytes. A real list of 11 entries: 113 ms before, 10 ms now, all
+    of it hashing. A compiled hash is one more hook in rKey.
+  - The stored lists are still checked whole at every start (2.1 s and 1.5 s in the proof): the open question
+    above. Pieces 3 and 4 are not begun.
 - **A file that is posted and never retrieved** (Guy, 2026-12-28: "I'm STILL having trouble with downloading any of
   the files in the files list. Things are getting instantly posted and then not being retrieved. This makes no sense
   ... I thought we solved this"). What was solved before (0.3.30, 0.3.31) was the holder refusing or not finding the
@@ -2149,13 +2179,13 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   7. The removed person's own device says nothing: it keeps the project in its list and simply sees nothing new.
      Wanted: "the owner removed you from this project", and the composer closed.
   8. The profile page of somebody removed still reads as a member's. Wanted: the same words and Add back there.
-  9. The phone: `rkeychat--mobile` needs this rKey (`vendor/rkey-a698e13.tgz`) and the `src/` copy before its next
+  9. The phone: `rkeychat--mobile` needs this rKey (`vendor/rkey-a698e13.tgz`; since 2026-12-30 inside `vendor/rkey-6b65bd8.tgz`, rKey 0.0.2) and the `src/` copy before its next
      bundle; until a device updates it stops following a project's members at the first Add back
      (`docs/removing-and-deleting.md`, "Devices on an older version"). The Mini and friends' copies likewise.
   10. PearDrive carries its own copy of rKey, with the hour's wait. Not this repo's to change: for Guy to hand to
       the PearDrive session if the same rule is wanted there.
   11. rKey's change is on its branch `reinstate` (commit `a698e13`, checkout `~/Anjou/rkey--reinstate`), not on its
-      master. Guy's word wanted: push the branch, merge it.
+      master. Guy's word wanted: push the branch, merge it. (2026-12-30: `fast-verify`, 6b65bd8, is built on top of it.)
   12. Two keys without a label (made before devices had names) removed one right after the other can bring each
       other's device back on Add back. Wanted: Add back names exactly the keys of the one removal.
 - **To look into: tests that wait a fixed time fail on a busy Mac** (2026-12-11, found while running the whole
@@ -2342,6 +2372,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Done
 
+- **0.3.33 on the Mac and phone 0.3.29 (build 26): the files nobody holds, said in three rows** (Guy, 2026-12-30:
+  "Ship it with phone build"). The Mac: shipped, 72a4f0f (build 2026-12-30.1), signed and notarized, seven PASS on
+  the build and on the installed copy; not released, so Linux and every other copy stay on 0.3.30. The iPhone:
+  `rkeychat--mobile` 6b6fe67, installed by cable; its start read from its own `boot.log` (a new start, the shell
+  written, no failed handler, the Mac sees it). In both, for the first time in a build: 15ca2ae (which devices
+  hold a file, kept per project; the same bytes found again in the folder are offered) and 825e40d (the rows, in
+  Guy's words: "On zorin, offline", "Offline", "Not found"). Before the ship the personal scan was run over the
+  repo for the first time (db0206c, fe02b36: this Mac's names, a home folder and a real device's key taken out of
+  the files; GitHub's history still holds them, rewriting it is Guy's decision) and two finished second checkouts
+  were removed on his word (abfe1f1). Not in it: the member-list work of the same day (Next, "A start that puts
+  first what the person needs"). Not walked through by Guy yet.
 - **0.3.32 on the Mac and phone 0.3.28 (build 25): one download of a file at a time, a fetch that asks again**
   (Guy, 2026-12-30, in rKeyChat Lab: "Make it a ship that updates my phone app"). The Mac: shipped, cb107a7 (build
   2026-12-30.1), signed and notarized, installed and answering as 0.3.32; not released, so no other device takes it
@@ -2789,7 +2830,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   showing that i banned them and then should be able to undo right there ... I may want to ban them globally, or
   from just a single room"; commit `c3d46f3`). Before: only the classic page removed anyone; the shell listed
   removed people as members; a removed key waited an hour and needed a new invitation.
-  1. rKey, member rules 2 (its branch `reinstate`, vendored as `vendor/rkey-a698e13.tgz`): no wait, and the owner's
+  1. rKey, member rules 2 (its branch `reinstate`, vendored as `vendor/rkey-a698e13.tgz`; that archive was replaced 2026-12-30 by
+     `vendor/rkey-6b65bd8.tgz`, which holds it): no wait, and the owner's
      undo, a signed `reinstate` statement: the key and everything under it is back at once, with nothing asked of
      the removed device.
   2. The daemon: Remove from this project or from every project of mine; Add back (here, everywhere, or from the
