@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
+import { checkedList, helloSaid, OLD_LISTS } from './list-cost.js' // what the member lists cost a start (2026-12-30)
 import { deleteFileRecord, getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
 import { clearDownloads } from './file-clear.js'
 import { SCOPES, MAIN, isConvId, newConvId, APP_ROLES, ASK_CHOICES, envelope, isOurs, makeMessage, makeControl, makeActivity, makeReaction, makeRedaction, makeInvite, makeAsk, verifyRecord, parseMentions } from './proto.js'
@@ -138,12 +139,12 @@ export class Room extends EventEmitter {
         if (ok.statement.room !== room.topic) throw new Error('its statement names another project')
         const kept = store.readJSON(chainFileOf(room, ok.root), null)
         const row = { ...ok, chain: null, retired: new Set(ok.statement.retire), at: ok.statement.ts, onDisk: kept?.length ?? 0 }
-        if (kept) this.#takeOld(row, kept)
+        if (kept) this.#takeOld(row, kept, 'disk')
         this.before.push(row)
       } catch (err) { console.error(`[account] ${room.name}: a member list this project moved from cannot be used here (${err.message})`) }
     })
     const entries = store.readJSON(chainFileOf(room, room.root), null)
-    this.chain = entries ? new Chain(entries) : null
+    this.chain = entries ? checkedList('disk', entries.length, () => new Chain(entries)) : null
     this.#tidyPending()
     // what this device was told about a move of the account, and what its person answered. Kept, never deleted.
     this.moves = store.readJSON('move.json', [])
@@ -287,16 +288,16 @@ export class Room extends EventEmitter {
 
   // An old list, as this device holds it: only up to the entry the takeover names, and only when it is that list.
   // Returns whether the row's list grew.
-  #takeOld (row, entries) {
+  #takeOld (row, entries, place = 'heard') {
     const upTo = entries.slice(0, row.statement.from.seq + 1)
     let chain = row.chain
     let grew = false
     if (!chain) {
-      chain = new Chain(upTo)
+      chain = checkedList(place, upTo.length, () => new Chain(upTo))
       if (chain.root !== row.root) throw new Error('the list kept for it is another one')
       grew = true
     } else {
-      grew = chain.merge(upTo).result === 'advanced'
+      grew = checkedList(place, upTo.length, () => { if (OLD_LISTS) { try { new Chain(upTo) } catch {} } return chain.merge(upTo) }).result === 'advanced'
     }
     // the takeover names the entry it starts from: a list that has another entry in that place is not the one
     if (chain.seq === row.statement.from.seq && chain.head !== row.statement.from.head) throw new Error('the list kept for it does not end where the takeover says')
@@ -308,6 +309,7 @@ export class Room extends EventEmitter {
     clearTimeout(this.helloTimer)
     this.helloTimer = setTimeout(async () => {
       if (this.stopped) return
+      helloSaid(this.before.filter((b) => b.chain).length + (this.chain ? 1 : 0))
       // the lists this project moved from go first: what was said under them is judged by them
       for (const b of this.before) if (b.chain) await this.#send('chain', { entries: b.chain.toJSON(), pending: [] })
       if (this.chain) await this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending })
@@ -1025,12 +1027,14 @@ export class Room extends EventEmitter {
     }
     if (!this.chain) {
       try {
-        const c = new Chain(entries)
+        const c = checkedList('heard', entries.length, () => new Chain(entries))
         if (c.root !== this.cfg.root) return // not the account our invite named
         this.chain = c
       } catch { return }
     } else {
-      const r = this.chain.merge(entries)
+      // a list this device already holds costs no signature check, a longer one only its new entries (rkey 0.0.2,
+      // 2026-12-30: the phone spent 19 s of a start checking lists it held)
+      const r = checkedList('heard', entries.length, () => { if (OLD_LISTS) { try { new Chain(entries) } catch {} } return this.chain.merge(entries) })
       if (r.result === 'fork') this.emit('fork', r)
       // The record goes on with a kind of statement this version does not know: a newer rKeyChat wrote it, and
       // this device follows who is in the room only up to there. Said to the person, never passed over in silence.
@@ -1070,7 +1074,7 @@ export class Room extends EventEmitter {
   #onOldChain (b, entries) {
     const cap = b.statement.from.seq + 1
     if (entries.length > cap) {
-      try { if (new Chain(entries.slice(0, cap + 1)).root === b.root) this.#oldKeySpoke({ root: b.root, seq: cap, ts: entries[cap]?.ts }) } catch {}
+      try { if (checkedList('heard', cap + 1, () => new Chain(entries.slice(0, cap + 1))).root === b.root) this.#oldKeySpoke({ root: b.root, seq: cap, ts: entries[cap]?.ts }) } catch {}
     }
     let grew = false
     try { grew = this.#takeOld(b, entries) } catch (err) { if (DEBUG) console.error(`[account] ${this.cfg.name}: an old member list was not taken (${err.message})`); return }
@@ -1087,7 +1091,7 @@ export class Room extends EventEmitter {
   #onNewChain (wish, entries) {
     if (this.switching) return
     let c
-    try { c = new Chain(entries) } catch { return }
+    try { c = checkedList('heard', entries.length, () => new Chain(entries)) } catch { return }
     if (c.root !== wish.statement.to || !c.state.isActive(this.device.ref)) return
     this.switching = true
     this.emit('switch', { wish, entries: c.toJSON() })

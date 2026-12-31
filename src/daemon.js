@@ -43,6 +43,8 @@ import { DEVICE_WIDE, isTopKey } from './device-signs.js'
 import { agentKeyFacts, findAgentFolders, isAgentHome, roomsOfAgent, standingOf } from './agents-back.js'
 import { Login } from './login.js'
 import { exemptAdmitted } from './admitted-peers.js'
+import { startFastVerify } from './fast-verify.js'
+import { OLD_LISTS } from './list-cost.js'
 
 const VIAS = ['cli', 'acp']
 function checkVia (via) {
@@ -105,6 +107,9 @@ export class App extends EventEmitter {
     this.rooms = new Map() // topic -> { room, runners: Map<name, AgentRunner> }
     // a device in one of our projects is never shut out by pearcore's rate limit (admitted-peers.js, 2026-12-28)
     exemptAdmitted(core, () => [...this.rooms.values()].map((r) => r.room))
+    // signatures of devices and agents are checked by compiled code from here on, before any member list is read
+    // (fast-verify.js, 2026-12-30: 2.3 ms a check on the phone in JavaScript, 0.04 ms compiled)
+    if (!OLD_LISTS) startFastVerify()
     this.inflight = new Set()
     if (Number(this.cfg.askMinutes) >= 1) askSettings.minutes = Number(this.cfg.askMinutes) // how long an agent's ask waits (docs/project-agents.md) // project request ids being made right now
     providerSettings.providers = this.cfg.providers ??= {} // where a seat's model is bought from (seat-settings.js)
