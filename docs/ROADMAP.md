@@ -155,9 +155,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   - Piece 2: rKey takes a faster ed25519 check from the app (`useFastVerify`); `src/fast-verify.js` tries sodium on
     a key made for the try and hands it over only when every answer is right, else it stays off and says why. A
     "no" from it is always asked again in JavaScript, so no signature is accepted or refused that was not before.
-  - rKey is 0.0.2, on its branch `fast-verify` (6b65bd8, checkout `~/Anjou/rkey--fast-verify`, on top of
-    `reinstate`), vendored here as `vendor/rkey-6b65bd8.tgz`; `rkey-a698e13.tgz` is deleted. The branch is on this
-    Mac only. Guy's word wanted: push it, merge it.
+  - rKey was 0.0.2 for this (its commit 6b65bd8, on top of `reinstate`). Since 2026-12-30 it is 0.0.3, on rKey's
+    master, vendored here as `vendor/rkey-9682dba.tgz` (below); the archives `rkey-a698e13.tgz` and
+    `rkey-6b65bd8.tgz` are deleted, each in the commit that replaced it.
   - Piece 5: `GET /api/debug` `lists` (lists checked and the time, from disk and heard; hellos said; signatures by
     kind; whether the compiled check is on), and `node scripts/proof-list-cost.mjs`: two practice devices, the
     phone without a compiler, 37 projects with two agents each, the phone started after a new project was made and
@@ -170,15 +170,39 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
     Bare (on, 0.038 ms each on the Mac). No bundle made, nothing installed. Not proven: the same on the iPhone
     itself, and inside the packaged Mac app.
 
-  What is left, measured the same day (each waits for Guy's word):
-  - Six signatures in ten are the account's key (bip340: 62 % of about 2200 over this Mac's 69 lists). Sodium has
-    no check for it, so those stay in JavaScript, 1.9 ms each without a compiler. A compiled one would need a
-    library that loads on the phone.
-  - What is left of hearing a list already held is the hash of every entry, in JavaScript: 0.85 ms for 1 KB
-    without a compiler, 0.006 ms in sodium, same bytes. A real list of 11 entries: 113 ms before, 10 ms now, all
-    of it hashing. A compiled hash is one more hook in rKey.
-  - The stored lists are still checked whole at every start (2.1 s and 1.5 s in the proof): the open question
-    above. Pieces 3 and 4 are not begun.
+  What was left, measured the same day, and Guy's answer to all three, 2026-12-30: "Yes on all counts" (push and
+  merge rKey's branches; go on with the next gains; rewrite GitHub's history, see "Nothing personal in the
+  history" in Done). **Built in source the same night (b94e0d4), in no build:**
+  - **The hash, compiled.** What was left of hearing a list already held was the hash of every entry, in
+    JavaScript: 0.85 ms for 1 KB without a compiler, 0.006 ms in sodium, same bytes. rKey 0.0.3 takes a faster
+    sha256 from the app (`useFastSha256`), tries it against its own on lengths around every block boundary and
+    refuses one that differs; `startFastHash` in `src/fast-verify.js` hands it sodium's.
+  - **The stored lists, sealed** (the open question above, answered by building it). Beside each list file lies its
+    seal (`seal-chain.json`: the rules it was checked by, its length, the id of its last entry; rKey's
+    `chain.seal()`). A list that matches its seal goes through every rule again but not through its signatures
+    (`Chain.sealed`); anything else is checked whole and sealed then (`src/list-seal.js`). The list files are
+    unchanged, so an older version still reads them; a seal can always be made again. What it rests on: the seal
+    lies in the folder that holds the device's own keys, and whoever can write a false seal there can already
+    sign as the device. A seal is never sent and never taken from another device. A change of rKey's rules
+    (`RULES`) unseals every list once.
+  - **The account's kind of signature (bip340): no compiled check, and none wanted now.** Looked for on npm the
+    same day: the ones that exist are Node add-ons or WebAssembly, neither of which the phone loads; one would
+    have to be built into the phone app. After the seal and the held-list check, a start checks 10 of them (the
+    entries that really are new), so there is nothing left for it to gain.
+  - The proof, with a third start (`node scripts/proof-list-cost.mjs`, 37 projects, the phone without a compiler),
+    one run: lists heard 6.8 s before, 0.0 s after; lists read from disk 2.0 s before, 1.1 s at the first start
+    after the change (every list checked once and sealed), 0.0 s at the next; signatures checked 3146, 770, 16;
+    the new project's first words read after 17.9 s, 11.6 s, 10.5 s.
+  - rKey: `reinstate` and `fast-verify` are pushed and merged, rKey's master is 9682dba (0.0.3) on GitHub; the
+    checkout `~/Anjou/rkey--fast-verify` is removed. `~/Anjou/rkey--reinstate` (merged, finished) and
+    `~/Anjou/rkey--reenroll` (nothing of its own) are not this session's: Guy's word to remove them.
+  - The phone: `rkeychat--mobile` f247086 has the source, rKey 0.0.3, `sodium-universal` by name, and a link check
+    that turns the compiled hash on and opens a sealed list under Bare. No bundle made, nothing installed.
+  - Not proven: any of it on the iPhone itself or inside the packaged Mac app (a ship and a phone build, each on
+    Guy's word). The first start after the update is the slower one (every list checked once more, then sealed).
+  - Still open: pieces 3 and 4 are not begun. What a start still costs after this is no longer the lists: the
+    page answers after 4.4 s in the proof and the first words come at 10.5 s, which is the network and the hellos
+    (piece 3) and the order of what is asked for (piece 4).
 - **A file that is posted and never retrieved** (Guy, 2026-12-28: "I'm STILL having trouble with downloading any of
   the files in the files list. Things are getting instantly posted and then not being retrieved. This makes no sense
   ... I thought we solved this"). What was solved before (0.3.30, 0.3.31) was the holder refusing or not finding the
@@ -2204,13 +2228,15 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   7. The removed person's own device says nothing: it keeps the project in its list and simply sees nothing new.
      Wanted: "the owner removed you from this project", and the composer closed.
   8. The profile page of somebody removed still reads as a member's. Wanted: the same words and Add back there.
-  9. The phone: `rkeychat--mobile` needs this rKey (`vendor/rkey-a698e13.tgz`; since 2026-12-30 inside `vendor/rkey-6b65bd8.tgz`, rKey 0.0.2) and the `src/` copy before its next
+  9. The phone: `rkeychat--mobile` needs this rKey (`vendor/rkey-a698e13.tgz`; since 2026-12-30 inside `vendor/rkey-9682dba.tgz`, rKey 0.0.3) and the `src/` copy before its next
      bundle; until a device updates it stops following a project's members at the first Add back
      (`docs/removing-and-deleting.md`, "Devices on an older version"). The Mini and friends' copies likewise.
   10. PearDrive carries its own copy of rKey, with the hour's wait. Not this repo's to change: for Guy to hand to
       the PearDrive session if the same rule is wanted there.
   11. rKey's change is on its branch `reinstate` (commit `a698e13`, checkout `~/Anjou/rkey--reinstate`), not on its
-      master. Guy's word wanted: push the branch, merge it. (2026-12-30: `fast-verify`, 6b65bd8, is built on top of it.)
+      master. Guy's word wanted: push the branch, merge it. **Done 2026-12-30** (Guy: "Yes on all counts"): `reinstate` and
+      `fast-verify` are pushed, and rKey's master is 9682dba, which holds both. The checkout `~/Anjou/rkey--reinstate` is
+      finished work and waits for Guy's word to be removed.
   12. Two keys without a label (made before devices had names) removed one right after the other can bring each
       other's device back on Add back. Wanted: Add back names exactly the keys of the one removal.
 - **To look into: tests that wait a fixed time fail on a busy Mac** (2026-12-11, found while running the whole
@@ -2856,7 +2882,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   from just a single room"; commit `c3d46f3`). Before: only the classic page removed anyone; the shell listed
   removed people as members; a removed key waited an hour and needed a new invitation.
   1. rKey, member rules 2 (its branch `reinstate`, vendored as `vendor/rkey-a698e13.tgz`; that archive was replaced 2026-12-30 by
-     `vendor/rkey-6b65bd8.tgz`, which holds it): no wait, and the owner's
+     `vendor/rkey-9682dba.tgz`, rKey 0.0.3 on its master, which holds it): no wait, and the owner's
      undo, a signed `reinstate` statement: the key and everything under it is back at once, with nothing asked of
      the removed device.
   2. The daemon: Remove from this project or from every project of mine; Add back (here, everywhere, or from the
