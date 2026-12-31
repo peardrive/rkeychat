@@ -32,7 +32,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      `node scripts/proof-file-twice.mjs` (a 96 MB file, the phone closed while it comes down, both devices opened
      again: here 9 s later, every byte compared). The same script on the code before (`BEFORE=<checkout>`) fails as
      the phone did: "ENOENT ... rename", "nothing arrived for 90s".
-  2. *Not built.* The files nobody holds: the Mini needs the version that carries the fixes of 2026-12-24 for its
+  2. *Built in source 2026-12-30, in no build yet.* The files nobody holds: the Mini needs the version that carries the fixes of 2026-12-24 for its
      four; the October ones are gone unless a device that is off still has them. Wanted: the Files page says "no
      device that holds it is on" and which device shared it, where today it only fails.
      Looked at again 2026-12-30 evening, after the install of 0.3.32 and phone 0.3.28 (Guy: "There's a ton from
@@ -47,6 +47,20 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      nothing built: (a) the file says "No device holds this file any more", who shared it and when, and its owner
      can take it off the list; (b) a device that finds the same bytes again (same name in the project's folder, the
      hash compared) offers them by itself.
+     **Built in source 2026-12-30 (Guy: "Yes build both"), in no build yet.** (a) Each device keeps, per project,
+     which devices said they hold a file and when each device was last heard (`src/file-holders.js`,
+     `file-holders.json`: pearcore's own list is only what was said since the start, so it could not tell a device
+     that is off from no device at all). A file's row says "On zorin, which is off", "On no device that is on" (a
+     device was not heard from since: it is named) or "On no device any more"; a touch says it in full with who
+     shared it and when, the fetch answers at once instead of after 20 s, and the owner's button there is "Take it
+     off the list". (b) `src/file-found.js`: a device looks in the project's folder for a file of the same name and
+     size, compares pearcore's hash and offers it; also at once when a project is given its folder. Proof on three
+     practice devices: `node scripts/proof-file-nobody.mjs`. Correction to the note above: the twelve are held by
+     no device *heard from since the Mac's start*; the Mini was off and not asked, so they will say "On no device
+     that is on. Not heard from: ..." until it is. The two still on the Mac have the same hash as the shared ones
+     (compared 2026-12-30): they come back by themselves once PearCast Studio is given its folder on the Mac again
+     (Guy's to do, in the app). Still open: a ship and a phone build (Guy's word); the same line in a conversation
+     (there a touch says it in a toast); `APP-SPACES-CLI.md` could be brought back from pearcast's history by hand.
   3. *Not built, pearcore's own:* a download that fails while it ends never says so (`finish()` marks itself ended
      before the move); a download is never taken out of pearcore's list; the holder leaves a file open when the one
      it was sending to stops in the middle ("A FileHandle object was closed during garbage collection", caught by

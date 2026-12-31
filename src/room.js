@@ -21,6 +21,8 @@ import { cleanGrantRule, describeRule } from './grants.js'
 import { oldRoomCode } from './old-room-code.js'
 import { askUntilArrived, announceToAll } from './space-ask.js'
 import { answered, downloadAsking } from './file-ask.js'
+import { HEARD_SETTLE, STAMP_EVERY, heldBy, noHolderReason, noteHolders, readHolders } from './file-holders.js'
+import { FOUND_EVERY, findAgain } from './file-found.js'
 import { recordUpTo, sendToOne } from './space-tell.js'
 import { MovedState, chainFileOf, leftBehindOf, makeLeftBehind, readBefore, verifyLeftBehind, verifyTakeover } from './account-move.js'
 import { DEVICE_PLAIN, DEVICE_SIGNS, DEVICE_WIDE, deviceChildRefusal, isDeviceLabel, isTopKey, signsAgents } from './device-signs.js'
@@ -69,6 +71,10 @@ const sameFile = (a, b, size) => {
   } catch { return false }
 }
 const FILE_LIST_WAIT = 20_000 // how long a fetch waits for the space's listing to show the file
+// file-holders.js: how long a device is here before its word is in, and how far the disk may be behind. A practice
+// proof names shorter ones (scripts/proof-file-nobody.mjs), as it does for the sign-in's wait.
+const HOLDERS_SETTLE = Number(process.env.RKEYCHAT_HOLDERS_SETTLE_MS) || HEARD_SETTLE
+const HOLDERS_EVERY = Number(process.env.RKEYCHAT_HOLDERS_EVERY_MS) || STAMP_EVERY
 const RECENT = 48 * 3600_000 // history sync compares ids within this window
 const ACT_RECENT = 6 * 3600_000 // ...and steps within this one
 const ACT_BATCH = 400 // the newest steps a catch-up carries
@@ -115,6 +121,13 @@ export class Room extends EventEmitter {
     this.fetching = new Map()
     this.fileFailures = new Map() // hash → { n, at }: downloads the room started on its own that failed (file-keep.js)
     this.keeping = 0 // downloads the room is running on its own right now // root -> in-flight fetch
+    // which devices hold which file, as far as this device was told: kept between starts, because pearcore's own
+    // list is what was said since this start and cannot tell "its device is off" from "no device has it"
+    // (file-holders.js, 2026-12-30)
+    this.holders = readHolders(store.readJSON('file-holders.json', null))
+    this.hereSince = new Map() // device key -> since when it is connected, this run
+    this.foundTried = new Map() // file-found.js: the files of the folder already compared with a missing one
+    this.foundAt = 0; this.foundFor = ''
     // A project whose account moved to a new key (account-move.js) keeps the member lists it moved from, oldest
     // first, each one frozen at the entry its takeover names. They are read; nothing is written past that entry.
     this.before = []
@@ -153,7 +166,7 @@ export class Room extends EventEmitter {
     const { emitter } = this.core
     const ours = (topics) => Array.isArray(topics) && topics.some((t) => this.topics.includes(t))
     // a device connected, or said what it holds: files that had nobody to ask may have somebody now
-    const met = (key) => { this.#hello(); this.announceFiles(); this.keepFilesSoon(); this.reofferFilesSoon(); this.#tellOut(key) }
+    const met = (key) => { this.#hello(); this.announceFiles(); this.keepFilesSoon(); this.reofferFilesSoon(); this.#tellOut(key); this.#seen(); this.noteHoldersSoon() }
     // kept, so stop() can take them off again: a project whose account moved is closed and opened again in place
     this.onCore = {
       SpaceMessage: (e) => this.#onSpaceMessage(e).catch((err) => this.emit('error', err)),
@@ -216,7 +229,7 @@ export class Room extends EventEmitter {
   stop () {
     for (const [name, fn] of Object.entries(this.onCore ?? {})) this.core.emitter.removeListener?.(name, fn)
     this.onCore = null
-    clearTimeout(this.helloTimer); clearTimeout(this.reofferTimer)
+    clearTimeout(this.helloTimer); clearTimeout(this.reofferTimer); clearTimeout(this.holdersTimer)
     this.#stop()
   }
 
@@ -953,6 +966,8 @@ export class Room extends EventEmitter {
         return this.#takeLeftBehind(content.statements)
       case 'presence':
         if (this.trust?.can(fromDevice, SCOPES.host)) {
+          // the first word of a device since it came: what it holds can be written down soon (file-holders.js)
+          if ((this.presence.get(fromDevice)?.ts ?? 0) <= (this.hereSince.get(String(fromDevice).slice(8)) ?? Infinity)) this.noteHoldersSoon()
           this.presence.set(fromDevice, { ts: Date.now(), participants: content.participants ?? [] })
           this.#noteRules(fromDevice, content.rules)
           // `remote`: another device spoke (agents.js wakes on this, never on this device's own state changes)
@@ -2383,6 +2398,79 @@ export class Room extends EventEmitter {
     } catch { return [] }
   }
 
+  // The pearcore keys of the project's devices that are connected right now.
+  connectedKeys () {
+    const keys = new Set()
+    try {
+      const swarm = this.core.managers?.connection?.swarmInstance
+      const s = this.state && this.trust
+      if (!swarm || !s) return keys
+      for (const c of swarm.connections ?? []) {
+        if (c.destroyed || !c.remotePublicKey) continue
+        const key = Buffer.from(c.remotePublicKey).toString('hex')
+        if (s.can(edRef(key), SCOPES.host)) keys.add(key)
+      }
+    } catch {}
+    return keys
+  }
+
+  // Since when each connected device is here, this run. Answers the connected keys.
+  #seen (now = Date.now()) {
+    const on = this.connectedKeys()
+    for (const key of [...this.hereSince.keys()]) if (!on.has(key)) this.hereSince.delete(key)
+    for (const key of on) if (!this.hereSince.has(key)) this.hereSince.set(key, now)
+    return on
+  }
+
+  // Write down which devices hold which files, and which devices were here long enough to have said what they
+  // hold (file-holders.js). A device's word is in when it has been connected for HOLDERS_SETTLE and was heard in
+  // this project since it came. Never throws.
+  noteHolders () {
+    try {
+      if (this.stopped || !this.state) return
+      const now = Date.now()
+      const on = this.#seen(now)
+      const asked = [...on].filter((key) => now - this.hereSince.get(key) >= HOLDERS_SETTLE && (this.presence.get(edRef(key))?.ts ?? 0) > this.hereSince.get(key))
+      const me = this.device.ref.slice(8)
+      const dirty = noteHolders(this.holders, { files: this.files(), said: (att) => this.providersOf(att).filter((key) => key !== me), asked, now, every: HOLDERS_EVERY })
+      if (dirty) this.store.writeJSON('file-holders.json', this.holders)
+      // a device that came a moment ago: look again when it has had its time
+      const waits = [...on].map((key) => HOLDERS_SETTLE - (now - this.hereSince.get(key))).filter((ms) => ms > 0)
+      if (waits.length) this.noteHoldersSoon(Math.min(...waits) + HOLDERS_SETTLE / 12)
+    } catch (err) { if (DEBUG) console.error('[files] who holds what:', err.message) }
+  }
+
+  noteHoldersSoon (ms = HOLDERS_SETTLE + HOLDERS_SETTLE / 12) {
+    if (this.stopped || this.holdersTimer) return
+    this.holdersTimer = setTimeout(() => { this.holdersTimer = null; this.noteHolders(); this.emit('files', {}) }, ms)
+    this.holdersTimer.unref?.()
+  }
+
+  // The project's other devices, by pearcore key.
+  #otherDevices () {
+    return this.members()
+      .filter((m) => m.status === 'active' && isDeviceLabel(m.label) && m.ref !== this.device.ref && typeof m.ref === 'string' && m.ref.startsWith('ed25519:'))
+      .map((m) => ({ key: m.ref.slice(8), name: m.label.slice(7) }))
+  }
+
+  // Where a file that is not on this device stands (file-holders.js): null when a device that is on holds it, else
+  // 'off' (its devices are off), 'unknown' (devices not heard from since it was last held) or 'nobody'.
+  // `ts`: when it was shared. `look`: the answer for several files at once (heldLook), so the lists are read once.
+  heldOf (att, ts, look = this.heldLook()) {
+    try {
+      return heldBy(this.holders, { hash: att.hash, ts }, { devices: look.devices, said: this.providersOf(att).filter((key) => key !== look.me), online: (key) => look.on.has(key), margin: HOLDERS_EVERY })
+    } catch { return null }
+  }
+
+  heldLook () { return { on: this.#seen(), devices: this.#otherDevices(), me: this.device.ref.slice(8) } }
+
+  // When a file was last shared in this project (the newest message or source record that carries it).
+  sharedAt (hash) {
+    let ts = 0
+    for (const r of this.store.ordered) if (r.att?.length && r.ts > ts && r.att.some((a) => a.hash === hash)) ts = r.ts
+    return ts
+  }
+
   // The path to ask for a file at: its own one when a device offers it there (untangleFiles), else the message's.
   #askAt (att) {
     try {
@@ -2407,12 +2495,16 @@ export class Room extends EventEmitter {
       // the listing can lag the message by a few seconds on a device that just connected (the phone, 2026-11-25:
       // its first request for a picture came before the entry and the page gave up): wait a little for it
       let entry = await browser.getFile(this.#askAt(att))
-      const until = Date.now() + FILE_LIST_WAIT
+      // why nobody can be asked, said as it is (2026-12-30: twelve files no device held any more answered "nobody
+      // online has this file right now" at every touch, as if waiting would help). A file that every device of
+      // the project was asked for and none holds is not waited for at all.
+      const standing = () => (this.providersOf(att).length ? null : this.heldOf(att, this.sharedAt(att.hash)))
+      const until = Date.now() + (standing()?.state === 'nobody' ? 0 : FILE_LIST_WAIT)
       while (!(entry && entry.exists) && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 1000))
         entry = await browser.getFile(this.#askAt(att))
       }
-      if (!entry || !entry.exists) throw new Error(`nobody online has this file right now (${this.connections()} peer(s) connected)`)
+      if (!entry || !entry.exists) throw new Error(noHolderReason(standing(), this.connections()))
       const dir = this.store.filePath(att.hash)
       fsSync.mkdirSync(dir, { recursive: true })
       const dest = `${dir}/${att.name}`
@@ -2686,6 +2778,8 @@ export class Room extends EventEmitter {
     this.rehomeFiles().then(() => { if (this.rehomed != null && !this.untangled) { this.untangled = true; this.untangleFiles() } })
     this.placeShared()
     this.scanSourcesSoon()
+    this.noteHolders()
+    this.findAgain().catch((err) => { if (DEBUG) console.error('[files] looking in the folder:', err.message) })
     let wanted = []
     try {
       const rule = this.downloadRule()
@@ -2710,6 +2804,59 @@ export class Room extends EventEmitter {
         .finally(() => { this.keeping--; this.keepFilesSoon(500) })
     }
     return started
+  }
+
+  // A file of the project that no device that is on holds, found again in the project's folder (file-found.js,
+  // Guy 2026-12-30: "get all of the old media/files/notes reattached to the space and downloadable"): the same
+  // name, the same size and the same root, so it is the file that was shared, and this device offers it. Looked for
+  // when the list of missing files or the folder changes, else every FOUND_EVERY. A file its owner took off this
+  // device, or the project's owner deleted for everyone, is not looked for. Answers the files found.
+  async findAgain ({ now = Date.now() } = {}) {
+    const folder = this.cfg.folder
+    if (this.stopped || this.finding || !folder || !this.state) return []
+    const blocked = this.blocked().hashes; const removed = this.store.removedFiles()
+    const on = this.connectedKeys()
+    const wanted = this.files().filter((a) => a.size > 0 && !this.localFile(a.hash) && !blocked.has(a.hash) && !removed.has(a.hash) && !this.fetching.has(a.hash) && !this.providersOf(a).some((key) => on.has(key)))
+    if (!wanted.length) { this.foundFor = ''; return [] }
+    const what = `${folder}|${wanted.map((a) => a.hash).sort().join(',')}`
+    if (what === this.foundFor && now - this.foundAt < FOUND_EVERY) return []
+    this.finding = true
+    const back = []
+    try {
+      this.foundFor = what; this.foundAt = now
+      if (!fsSync.existsSync(folder)) return []
+      const { found, over } = await findAgain({ fs: fsSync, dir: folder, wanted, tried: this.foundTried })
+      if (over) console.error(`[files] ${this.cfg.name}: the project's folder is too big to look through whole for the ${wanted.length} file(s) no device holds`)
+      const me = this.device.ref.slice(8)
+      let browser = null
+      for (const { att, path } of found) {
+        if (this.stopped) break
+        try {
+          const st = fsSync.statSync(path)
+          const source = await this.#ownCopy(path, att.name, st)
+          // at the message's path, where every version of the app asks; at a path of its own when this device
+          // already offers another file there (a path holds one version for each device: untangleFiles)
+          const list = this.core.managers?.spaceFileList?.get(this.spaceTopic) ?? {}
+          const taken = Object.entries(list[att.path] ?? {}).some(([root, v]) => root !== att.hash && v.peers?.[me])
+          const at = (taken ? ownPathOf(att) ?? att.path : att.path).slice(1)
+          browser ??= await this.#browser()
+          try {
+            const entry = await browser.addFile(at, source)
+            const root = await new Promise((resolve, reject) => { entry.onError(reject); entry.onComplete(() => resolve(entry.rootHash)) })
+            if (root !== att.hash) { console.error(`[files] ${att.name}: the file in the project's folder is not the one that was shared after all`); continue }
+          } catch (err) {
+            // offered there by this device already: the space's own list says so
+            if (!this.core.managers?.spaceFileList?.get(this.spaceTopic)?.[`/${at}`]?.[att.hash]?.peers?.[me]) throw err
+          }
+          this.store.rememberFile(att.hash, source)
+          this.store.rememberPlaced(att.hash, resolve(path))
+          back.push(att)
+          console.log(`[files] ${att.name}: no device held it, found again in the project's folder (${path.slice(folder.length + 1)}) and offered to the others`)
+        } catch (err) { console.error(`[files] ${att.name}: found in the project's folder, not offered (${err.message})`) }
+      }
+      if (back.length) { this.announceFiles(); this.emit('files', {}); this.emit('file-found', { hashes: back.map((a) => a.hash) }) }
+    } finally { this.finding = false }
+    return back
   }
 
   // Take a file off this device: this device stops offering it, the room forgets where it was, and its bytes are

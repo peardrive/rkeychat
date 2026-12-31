@@ -746,8 +746,17 @@ peardrive.files = [
   { hash: '2c3d4e5f60718293a4b5c6d7e8f9a0b1', kind: 'file', name: 'transfer-speeds.csv', mime: 'text/csv', size: SPEEDS_CSV.length, by: 'amir', ts: min(47), local: false, providers: 2, url: WORDS('text/csv', SPEEDS_CSV) },
   // saved in the project's sources folder (by a person or a seat): in the space with no message, and its row says where
   { hash: '4e5f60718293a4b5c6d7e8f9a0b1c2d3', kind: 'file', name: 'tweets.md', path: '/sources/threads/tweets.md', source: 'threads/tweets.md', mime: 'text/markdown', size: STANDARD_MD.length, by: 'rkeychat', ts: min(12), local: true, providers: 2, url: WORDS('text/markdown', STANDARD_MD) },
-  { hash: '3d4e5f60718293a4b5c6d7e8f9a0b1c2', kind: 'file', name: 'old-build.zip', mime: 'application/zip', size: 96_300_000, by: 'jeffrey', ts: min(2900), local: false, providers: 0 },
+  // files no device that is on holds, each saying where it stands (the daemon's file-holders.js, 2026-12-30): one
+  // that no device holds at all, one on a device that is off, one that a device not heard from may still have
+  { hash: '3d4e5f60718293a4b5c6d7e8f9a0b1c2', kind: 'file', name: 'old-build.zip', mime: 'application/zip', size: 96_300_000, by: 'jeffrey', ts: min(2900), local: false, providers: 0, held: { state: 'nobody' } },
+  { hash: '5f60718293a4b5c6d7e8f9a0b1c2d3e4', kind: 'file', name: 'interview-raw.wav', mime: 'audio/wav', size: 311_000_000, by: 'amir', ts: min(1500), local: false, providers: 0, held: { state: 'off', devices: [{ name: 'zorin', at: Date.now() - 26 * 3_600_000 }] } },
+  { hash: '60718293a4b5c6d7e8f9a0b1c2d3e4f5', kind: 'file', name: 'field-notes.md', mime: 'text/markdown', size: 9_639, by: 'claude-studio', ts: min(30000), local: false, providers: 0, held: { state: 'unknown', devices: [{ name: 'mini', at: null }] } },
 ];
+/** Like the daemon's `noHolderReason`: why a file nobody online has cannot be had, in the daemon's words. */
+const noHolder = (f: FileEntry) =>
+  f.held?.state === 'nobody' ? 'no device holds this file any more'
+    : f.held?.state === 'off' ? `the device that has this file is off (${(f.held.devices ?? []).map((d) => d.name).join(', ')})`
+      : 'nobody online has this file right now (2 peer(s) connected)';
 /** The recording that is on its way when the app opens: the daemon says how far it is. */
 const ON_ITS_WAY = { hash: '0a1b2c3d4e5f60718293a4b5c6d7e8f9', percent: 48 };
 // the message that shared a picture, found by its words (an index moved once when the ask was added, and the picture
@@ -1600,8 +1609,9 @@ export const mockApi: Api = {
     const f = r.files.find((x) => x.hash.startsWith(hash));
     if (!f) throw Object.assign(new Error('no such file in this room'), { status: 404 });
     if (!f.local && f.providers === 0) {
-      await sleep(LATENCY * 2);
-      throw new ApiError(504, 'nobody online has this file right now (0 of 2 members are online)');
+      // a file no device holds answers at once: there is nobody to wait for
+      if (f.held?.state !== 'nobody') await sleep(LATENCY * 2);
+      throw new ApiError(504, noHolder(f));
     }
     if (!f.local) {
       f.fetching = true;
@@ -1623,7 +1633,7 @@ export const mockApi: Api = {
     if (!f) throw Object.assign(new Error('no such file in that room'), { status: 404 });
     const dst = find(to);
     if (dst.closed) throw new ApiError(403, 'that space was deleted by its owner: nothing can be shared into it');
-    if (!f.local && f.providers === 0) throw new ApiError(409, 'it is not on this device, and it could not be brought down (nobody online has it)');
+    if (!f.local && f.providers === 0) throw new ApiError(409, `it is not on this device, and it could not be brought down (${noHolder(f)})`);
     return { kind: 'file', hash: f.hash, name: f.name, path: f.path, size: f.size ?? 0, mime: f.mime ?? 'application/octet-stream', ...((f as { url?: string }).url ? { url: (f as { url?: string }).url } : {}) } as never;
   },
   // like the daemon: the copy on this device goes, the others keep theirs

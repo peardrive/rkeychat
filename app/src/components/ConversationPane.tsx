@@ -29,7 +29,7 @@ import { SilenceStrip } from './SilenceStrip';
 import { DocumentViewer, ActivityFold, AddFilesSheet, AddStack, AppModal as Modal, AskCard, Button, Composer, DropZone, type DroppedItem, Dialog, EmptyState, FolderTabs, GlassBar, Icon, IconButton, MediaViewer, NoticeStrip, Pane, isHeart, placeOf, quotedMessages, sendReaction, standardAddItems, whenModalsSettled, SegmentedControl, StatusDot, Text, TextField, Toggle, copyToClipboard, useToast, viewableAttachments, type AskChoice, type ChatMessage, type FolderTab, type ChatAttachment } from '../kit';
 import { attachmentIndex, threadAttachments } from '../store/attachments';
 import { getApi } from '../api';
-import { documentFailure, failureNote, waitingState } from '../files';
+import { documentFailure, downloadFailure, waitingState } from '../files';
 import { canSaveCopy, saveCopy } from './FilesView';
 import { ShareFilesTo, type ShareFile } from './ShareFilesTo';
 import type { Rec } from '../types';
@@ -144,7 +144,8 @@ export function ConversationPane({ phone, glass, tab, onTab, onBack, onOpenProfi
         await getApi().fetchFile({ room: topic, hash });
         setGot((x) => ({ ...x, [hash]: true }));
       } catch (e) {
-        toast({ title: `Could not download ${a.name}`, description: failureNote((e as Error).message), tone: 'danger' });
+        // a file no device holds, or whose device is off, says that: nothing "could not" be done (2026-12-30)
+        toast({ ...downloadFailure(a.name, (e as Error).message), tone: 'danger' });
       } finally {
         setAsked(({ [hash]: _done, ...rest }) => rest);
       }

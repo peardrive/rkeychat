@@ -1007,12 +1007,24 @@ export function serve ({ app }) {
       const log = room.log(); const latest = latestSources(log)
       const seen = new Map()
       const deleted = room.blocked().hashes // deleted for everyone by an admin: not listed
+      const last = new Map() // hash -> when it was last shared
       for (const r of log) {
         const source = isSource(r)
         for (const a of r.att ?? []) {
-          if (a.kind !== 'file' || seen.has(a.hash) || deleted.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
+          if (a.kind !== 'file' || deleted.has(a.hash) || (source && latest.get(a.path) !== r.id)) continue
+          if (r.ts > (last.get(a.hash) ?? 0)) last.set(a.hash, r.ts)
+          if (seen.has(a.hash)) continue
           seen.set(a.hash, { ...a, by: r.name, ts: r.ts, local: !!room.localFile(a.hash), providers: room.providersOf(a).length, fetching: room.fetching.has(a.hash), ...(room.waits(a) ? { waits: true } : {}), ...(source ? { source: sourceRel(a.path) } : {}) })
         }
+      }
+      // a file that is not here and that no device that is on holds says where it stands: its devices are off,
+      // some device was not heard from, or no device holds it any more (file-holders.js, 2026-12-30)
+      room.noteHolders()
+      const look = room.heldLook()
+      for (const f of seen.values()) {
+        if (f.local || f.fetching) continue
+        const held = room.heldOf(f, last.get(f.hash) ?? f.ts, look)
+        if (held) f.held = held
       }
       return [...seen.values()]
     },

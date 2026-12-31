@@ -33,6 +33,16 @@ export type AppRecord = {
   request?: string | null;
 } | null;
 
+/**
+ * Where a file stands that is not on this device and that no device now on holds (the daemon's file-holders.js;
+ * Guy, 2026-12-30: files no device had said "Not downloaded" and failed at every touch):
+ *  - `off`: `devices` hold it and are off.
+ *  - `unknown`: no device known to hold it is off, and `devices` have not said yet (not heard from since it was
+ *    last held, or on and their list of files has not come).
+ *  - `nobody`: every device of the project was asked, and none holds it.
+ */
+export type FileHeld = { state: 'off' | 'unknown' | 'nobody'; devices?: { name: string; at: number | null }[] };
+
 /** A file shared in a room (`GET /api/files?room=`). `local`: the bytes are on this device. */
 export type FileEntry = { hash: string; kind?: 'file'; name: string; path?: string; mime?: string; size?: number; by: string; ts: number; local: boolean; providers: number
   /** The daemon is downloading it right now (its progress comes as `file-progress`). */
@@ -44,6 +54,8 @@ export type FileEntry = { hash: string; kind?: 'file'; name: string; path?: stri
   source?: string;
   /** Not here and it does not come by itself: a touch brings it (see `Attachment.waits`). */
   waits?: boolean;
+  /** Not here, and no device that is on holds it: where it stands. Left out when a touch can bring it down. */
+  held?: FileHeld;
   /** The mock only. */
   url?: string;
 };

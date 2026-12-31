@@ -10,6 +10,10 @@
  * The project's owner can also delete files for everyone (Guy, 2026-12-15: "this is my space ... I should be able to
  * select and just be like, okay, let's just get rid of all of this"): from a file's menu, or with Select, several
  * at once. They leave every device's list; a copy in somebody's own folder stays theirs.
+ *
+ * A file no device that is on holds says where it is (the device that is off, or no device at all) and a touch
+ * says so in full instead of trying a download that cannot work; one that no device holds at all, the owner can
+ * take off the list from there (Guy, 2026-12-30: "There's a ton ... that still aren't responding").
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -17,7 +21,7 @@ import { getApi } from '../api';
 import { ShareFilesTo } from './ShareFilesTo';
 import { DocumentViewer, Button, Dialog, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
 import { isTouch, rkc, viewerInsets } from '../hooks';
-import { bytesHere, documentFailure, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
+import { bytesHere, documentFailure, downloadFailure, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, heldCopy, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
 import { useChromeRoom } from '../chromeRoom';
@@ -69,6 +73,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [deleting, setDeleting] = useState<FileEntry[] | null>(null);
   const [sharing, setSharing] = useState<FileEntry[] | null>(null);
+  // the file whose whereabouts are shown (its hash: the list is asked again, and the newest entry is the one read)
+  const [where, setWhere] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
 
   const load = useCallback(async () => {
@@ -134,11 +140,12 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     } catch (e) {
       const why = (e as Error).message;
       setFailed((x) => ({ ...x, [f.hash]: why }));
-      if (!quiet) toast({ title: `Could not download ${f.name}`, description: why, tone: 'danger' });
+      if (!quiet) toast({ ...downloadFailure(f.name, why), tone: 'danger' });
+      void load(); // where the file stands may be known now
     } finally {
       setAsked(({ [f.hash]: _done, ...rest }) => rest);
     }
-  }, [topic, toast]);
+  }, [topic, toast, load]);
 
   // off this device: the room's copy goes, the others keep theirs, and it is not brought back on its own
   const remove = useCallback(async (f: FileEntry) => {
@@ -194,11 +201,13 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
     const i = now.list.findIndex((x) => x.hash === f.hash);
     const standing = now.standings[i];
     if (i < 0 || standing === 'downloading') return;
+    // no device that is on holds it: say where it is (and look again: a device may have come on since)
+    if ((standing === 'offline' || standing === 'gone') && now.list[i].held) { setWhere(f.hash); return void load(); }
     if (standing !== 'here') return void download(f);
     // a file that is here always opens: it is in the conversation to be looked at
     if (fileOpens(f, now.viewable.has(i)) === 'media') setViewing(i);
     else setReading(f);
-  }, [download]);
+  }, [download, load]);
 
   if (!files) {
     return (
@@ -219,6 +228,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const held = bytesHere(list, standings);
   const readingAtt = reading ? attachments[list.findIndex((x) => x.hash === reading.hash)] ?? null : null;
   const asking = removing ? removeCopy(removing) : null;
+  const whereFile = where ? list.find((x) => x.hash === where && !x.local && !x.fetching && x.held) ?? null : null;
+  const whereCopy = whereFile ? heldCopy(whereFile, { when: shortTime(whereFile.ts), owner }) : null;
 
   const menuItems = (f: FileEntry): MenuItem[] => {
     const i = list.findIndex((x) => x.hash === f.hash);
@@ -231,7 +242,8 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
       out.push({ key: 'share-to', label: 'Share to…', icon: 'export-solid' as never, onSelect: () => setSharing([f]) });
       out.push({ key: 'remove', label: 'Remove from this device', icon: 'close', danger: true, onSelect: () => setRemoving(f) });
     } else if (standing !== 'downloading') {
-      out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', icon: 'download-solid', disabled: standing === 'offline', onSelect: () => void download(f) });
+      if (f.held && (standing === 'offline' || standing === 'gone')) out.push({ key: 'where', label: 'Where is it?', icon: 'info-solid' as never, onSelect: () => open(f) });
+      else out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', icon: 'download-solid', disabled: standing === 'offline', onSelect: () => void download(f) });
     }
     out.push({ key: 'name', label: 'Copy its name', icon: 'copy', onSelect: () => void copyToClipboard(f.name).then((ok) => toast({ title: ok ? 'Name copied' : 'Could not copy', description: f.name, duration: 1500 })) });
     if (owner) out.push({ key: 'delete', label: 'Delete for everyone', icon: 'trash-solid' as never, danger: true, onSelect: () => setDeleting([f]) });
@@ -308,6 +320,23 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
             <Button label="Cancel" variant="ghost" disabled={busy} onPress={() => setDeleting(null)} testID="files-delete-no" />
             <Button label="Delete for everyone" variant="danger" loading={busy} onPress={() => deleting && void deleteForEveryone(deleting)} testID="files-delete-yes" />
           </>
+        }
+      />
+      <Dialog
+        open={whereCopy !== null}
+        onClose={() => (busy ? undefined : setWhere(null))}
+        icon="alert-circle"
+        title={whereCopy?.title ?? ''}
+        description={whereCopy?.description}
+        actions={
+          whereCopy?.canDelete ? (
+            <>
+              <Button label="Close" variant="ghost" disabled={busy} onPress={() => setWhere(null)} testID="files-where-close" />
+              <Button label="Take it off the list" variant="danger" loading={busy} onPress={() => whereFile && void deleteForEveryone([whereFile]).then(() => setWhere(null))} testID="files-where-delete" />
+            </>
+          ) : (
+            <Button label="OK" onPress={() => setWhere(null)} testID="files-where-close" />
+          )
         }
       />
       <Dialog

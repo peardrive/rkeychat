@@ -7,7 +7,7 @@
 import { describeShareState } from 'pearkit';
 import { fileViewFrom, fileViewKindOf, type FileViewItem, type FileViewMode } from 'pearkit';
 import { documentLogic } from 'pearkit';
-import type { FileEntry } from './types';
+import type { FileEntry, FileHeld } from './types';
 
 /** One download as the daemon last told it (`file-progress`). `at`: when that was, in ms. */
 export type Transfer = { percent: number; done: boolean; at: number };
@@ -35,10 +35,11 @@ export function nextTransfer(had: Transfer | undefined, ev: { percent: number; d
  *  - `here`: its bytes are on this device.
  *  - `downloading`: the daemon is bringing it down.
  *  - `away`: not here, and somebody online has it (it was removed from this device, or is about to come down).
- *  - `offline`: not here, and nobody online has it right now.
+ *  - `offline`: not here, and nobody online has it right now (`held` says whose it is, when the daemon knows).
+ *  - `gone`: not here, and no device of the project holds it any more: no touch can bring it down.
  *  - `failed`: a download that was asked for here gave up; `note` says why.
  */
-export type FileStanding = 'here' | 'downloading' | 'away' | 'offline' | 'failed';
+export type FileStanding = 'here' | 'downloading' | 'away' | 'offline' | 'gone' | 'failed';
 
 export type FileSituation = {
   /** The daemon's last word on its download. */
@@ -51,9 +52,11 @@ export type FileSituation = {
   failed?: string | null;
 };
 
-export function fileStanding(f: Pick<FileEntry, 'local' | 'providers' | 'fetching'>, { transfer, listAt = 0, asked, failed }: FileSituation = {}): FileStanding {
+export function fileStanding(f: Pick<FileEntry, 'local' | 'providers' | 'fetching' | 'held'>, { transfer, listAt = 0, asked, failed }: FileSituation = {}): FileStanding {
   if (f.local || transfer?.done) return 'here';
   if (asked) return 'downloading';
+  // before "failed": a file no device holds did not fail, there is nothing to try again
+  if (!f.fetching && f.held?.state === 'nobody') return 'gone';
   if (failed) return 'failed';
   // a number is believed while the list agrees, or when it is newer than the list: a download the daemon gave up
   // on (nothing arrived for 90 s) says nothing more, and the next list no longer has it as fetching
@@ -73,6 +76,8 @@ export function waitingState(a: { waits?: boolean; kind?: string }, { arrived, a
 /** The daemon's reasons, in the few words a status line holds. */
 export function failureNote(message: string | null | undefined): string {
   const m = String(message ?? '').toLowerCase();
+  if (m.includes('no device holds')) return 'No device holds it any more';
+  if (m.includes('has this file is off')) return 'Its device is off';
   if (m.includes('nobody online')) return 'Nobody online has it';
   if (m.includes('nothing arrived') || m.includes('timed out')) return 'Stalled, try again';
   if (m.includes('removed from this room')) return 'Removed by an admin';
@@ -105,12 +110,66 @@ export function fileViewItemOf(f: FileEntry, situation: FileSituation & { detail
     const v = describeShareState({ kind: 'attention', note: failureNote(situation.failed) });
     return { ...base, status: v.label, shortStatus: 'Failed', tone: v.tone };
   }
-  // not here: one phrase, whoever has it. A file nobody online has is dimmed: a touch can not bring it down now.
-  return { ...base, status: NOT_DOWNLOADED, shortStatus: NOT_DOWNLOADED, tone: 'plain', dim: standing === 'offline' };
+  // not here: one phrase, whoever has it. A file nobody online has is dimmed: a touch can not bring it down now,
+  // and its line says where it is instead (the device that is off, or no device at all).
+  const where = standing === 'offline' || standing === 'gone' ? heldStatus(f.held) : null;
+  return { ...base, status: where?.status ?? NOT_DOWNLOADED, shortStatus: where?.short ?? NOT_DOWNLOADED, tone: 'plain', dim: standing === 'offline' || standing === 'gone' };
 }
 
 /** The one phrase for a file whose bytes are not on this device. */
 export const NOT_DOWNLOADED = 'Not downloaded';
+
+const namesOf = (held: FileHeld) => (held.devices ?? []).map((d) => d.name).filter(Boolean);
+const listed = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** A file's line when no device that is on holds it: where it is, in the few words a row has. */
+export function heldStatus(held: FileHeld | null | undefined): { status: string; short: string } | null {
+  if (!held) return null;
+  const names = namesOf(held);
+  if (held.state === 'nobody') return { status: 'On no device any more', short: 'On no device' };
+  if (held.state === 'off') return { status: names.length ? `On ${listed(names)}, which ${names.length === 1 ? 'is' : 'are'} off` : 'On a device that is off', short: 'Device off' };
+  return { status: 'On no device that is on', short: NOT_DOWNLOADED };
+}
+
+/**
+ * What the page says when such a file is touched, instead of trying a download that cannot work (Guy, 2026-12-30:
+ * "There's a ton ... that still aren't responding"). `when`: when it was shared, already in words.
+ * `canDelete`: the reader may take it off everyone's list (the project's owner) and nobody holds it.
+ */
+export function heldCopy(f: Pick<FileEntry, 'name' | 'by' | 'held'>, { when, owner }: { when?: string | null; owner?: boolean } = {}): { title: string; description: string; canDelete: boolean } | null {
+  const held = f.held;
+  if (!held) return null;
+  const names = namesOf(held);
+  const shared = `${f.by} shared it${when ? `, ${when}` : ''}.`;
+  if (held.state === 'nobody') {
+    return {
+      title: 'No device holds this file any more',
+      description: `${f.name}: ${shared} Every device of this project was asked, and none has it. It comes back by itself if a device finds the same file again in the project's folder. ${owner ? 'You can take it off the list for everyone.' : "The project's owner can take it off the list."}`,
+      canDelete: !!owner,
+    };
+  }
+  if (held.state === 'off') {
+    return {
+      title: names.length ? `It is on ${listed(names)}, which ${names.length === 1 ? 'is' : 'are'} off` : 'It is on a device that is off',
+      description: `${f.name}: ${shared} It can be downloaded when ${names.length > 1 ? 'one of those devices' : 'that device'} is on again.`,
+      canDelete: false,
+    };
+  }
+  return {
+    title: 'No device that is on has this file',
+    description: `${f.name}: ${shared} ${names.length ? `Not heard from yet: ${listed(names)}. If ${names.length === 1 ? 'it has' : 'one of them has'} the file, it can be downloaded once that device is on and has said so.` : 'It can be downloaded when a device that has it is on.'}`,
+    canDelete: false,
+  };
+}
+
+/** The toast for a download that was asked for and could not be had: the title says so, or says where the file is. */
+export function downloadFailure(name: string, message: string | null | undefined): { title: string; description: string } {
+  const m = String(message ?? '').toLowerCase();
+  if (m.includes('no device holds')) return { title: `${name} is on no device any more`, description: 'Every device of this project was asked, and none has it.' };
+  const off = /has this file is off \(([^)]*)\)/.exec(String(message ?? ''));
+  if (off) return { title: `${name} is on a device that is off`, description: off[1] ? `It is on ${off[1]}.` : 'It can be downloaded when that device is on again.' };
+  return { title: `Could not download ${name}`, description: failureNote(message) };
+}
 
 /**
  * What a touch on a file that is here opens: PearKit's media viewer (a picture, film, sound), the document viewer
@@ -129,11 +188,13 @@ export function fileOpens(f: Pick<FileEntry, 'name' | 'mime'>, viewable: boolean
  */
 export function filesSummary(standings: FileStanding[], held?: string | null): string {
   const n = standings.length;
-  const away = standings.filter((s) => s !== 'here').length;
+  const gone = standings.filter((s) => s === 'gone').length;
+  const away = standings.filter((s) => s !== 'here' && s !== 'gone').length;
   const coming = standings.filter((s) => s === 'downloading').length;
   const parts = [`${n} file${n === 1 ? '' : 's'}`];
   if (away) parts.push(coming === away ? `${coming} downloading` : `${away} not downloaded`);
-  if (held && away < n) parts.push(`${held} on this device`);
+  if (gone) parts.push(`${gone} on no device`);
+  if (held && away + gone < n) parts.push(`${held} on this device`);
   return parts.join(' · ');
 }
 
@@ -181,6 +242,8 @@ export function documentFailure(status: number, body = ''): string {
   const b = body.toLowerCase();
   if (b.includes('removed from this device')) return 'It was removed from this device. Download it again from the files page.';
   if (status === 410) return 'It was removed from this project by an admin.';
+  if (b.includes('no device holds')) return 'No device holds this file any more.';
+  if (b.includes('has this file is off')) return 'It is not on this device, and the device that has it is off.';
   if (status === 404) return 'It is not on this device, and nobody online has it right now.';
   return `Could not open it (${status}).`;
 }
