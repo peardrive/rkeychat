@@ -43,7 +43,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   that file is coming from because you're not trying to read the folder"). What happened: the PearDrive seat was
   refused three reads of files Guy had shared into its own room, with no ask. That room has no folder on the Mac,
   so `rkeychat get` printed the room's own copy inside the data folder, a place no agent reads (`src/grants.js`).
-  1. Built in source 2027-01-01, in no build: `src/file-handover.js`. A seat of a room with no folder gets a copy
+  1. Built in source 2027-01-01 (68ec460); shipped in Mac 0.3.34 and phone 0.3.30 on 2027-01-01, not released: `src/file-handover.js`. A seat of a room with no folder gets a copy
      of its own in the system's temporary folder (a clone where the disk makes one, gone after a day); the rule
      that closes the data folder is untouched. `test/file-handover.test.js`. Not proven with a real seat yet.
   2. Wanted, not built: the bytes with no copy on disk at all (streamed to the seat), for media too large to copy.
@@ -53,7 +53,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   recordings or our conversations"). Today: the mock server and the dev page save every memo under `~/.anjou/notes`
   and `~/.anjou/dev-notes`; `src/grants.js` closes all of `~/.anjou` to room agents (the keys are there), so the
   PearDrive seat could not read the two memos it had asked for on 2026-12-31, with no ask shown.
-  1. Built in source 2027-01-01, in no build: `OPEN_IN_SECRET` in `src/grants.js` opens only those two folders; the
+  1. Built in source 2027-01-01 (b6a788c); shipped in Mac 0.3.34 and phone 0.3.30 on 2027-01-01, not released: `OPEN_IN_SECRET` in `src/grants.js` opens only those two folders; the
      rest of `~/.anjou` stays closed (`test/grants.test.js`). Reaches the agents with the next ship.
   2. Wanted: the memos leave `~/.anjou`. Proposed to Guy the same day, waiting for his pick: a mock's memos beside
      the mock (`<repo>/docs/design/<round>/memos/`, the text in git, the audio ignored), the dev page's and the
@@ -120,7 +120,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   (the scan skips those) and no file changed after it was shared (sizes and times on disk are those of the record).
   **Not known:** what took those three minutes off the list; the Mac's log could not be read. **Known:** nothing
   ever put them back, because a device says what it holds from that same list (`Room.announceFiles`).
-  1. *Built 2026-12-30, proven on practice devices; in no build.* **A device offers again what it holds and is not
+  1. *Built 2026-12-30, proven on practice devices; shipped in Mac 0.3.34 and phone 0.3.30 on 2027-01-01, not released.* **A device offers again what it holds and is not
      listed for** (`src/file-held.js`, `Room.offerHeldFiles`, at every look at the room's files: the start, a
      device met, a file event): by the record pearcore has of the file, or added anew when it has none; the log
      says how many and which way, `GET /api/debug` counts them per project (`heldOffered`). The proof:
@@ -274,7 +274,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      account's number of projects, run before and after (`node --jitless` stands in for the phone).
 
   **Pieces 1, 2 and 5 built in source 2026-12-30 (Guy: "yes build 1 and 5 with the faster signatures"; 2948a04,
-  f4bf757), in no build.** Said plainly, where it differs from the lines above:
+  f4bf757); shipped in Mac 0.3.34 and phone 0.3.30 on 2027-01-01, not released.** Said plainly, where it differs from the lines above:
   - Piece 1 is inside rKey's `merge`, not in `room.js` before it: only rKey can check one entry against the list
     held. A copy of the list held costs no signature; a longer one, only its new entries.
   - Piece 2: rKey takes a faster ed25519 check from the app (`useFastVerify`); `src/fast-verify.js` tries sodium on
@@ -297,7 +297,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
   What was left, measured the same day, and Guy's answer to all three, 2026-12-30: "Yes on all counts" (push and
   merge rKey's branches; go on with the next gains; rewrite GitHub's history, see "Nothing personal in the
-  history" in Done). **Built in source the same night (1ed45d9), in no build:**
+  history" in Done). **Built in source the same night (1ed45d9);
+  shipped in Mac 0.3.34 and phone 0.3.30 on 2027-01-01, not released:**
   - **The hash, compiled.** What was left of hearing a list already held was the hash of every entry, in
     JavaScript: 0.85 ms for 1 KB without a compiler, 0.006 ms in sodium, same bytes. rKey 0.0.3 takes a faster
     sha256 from the app (`useFastSha256`), tries it against its own on lengths around every block boundary and
@@ -342,7 +343,7 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the phone's backend stopped 57 s and 61 s after it asked and started from nothing (23 starts that day; the
   entry "The phone app opens at once"). The Mac never shut the phone out, and the kept paths of 0.3.31 are not the cause (the holder
   turns them whole before it reads). Phone to Mac works: 12 of 12 since the Mac's start.
-  1. *Built 2026-12-28, in source, proven on practice devices; in no build yet.* **A device in one of our projects is
+  1. *Built 2026-12-28, proven on practice devices; shipped in Mac 0.3.32 and phone 0.3.28 on 2026-12-30.* **A device in one of our projects is
      never shut out** (`src/admitted-peers.js`, set once in the `App`; the same exemption PearDrive has had since
      2026-10-23): the rate limit stays for strangers.
   2. *Built the same day.* **A fetch asks again while nobody has answered** (`src/file-ask.js`, used by
@@ -2562,6 +2563,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   Guy's:** GitHub still shows an old commit to whoever has its hash, and the refs of pull requests 1 to 3 still name
   old commits, until its Support removes them; the five people with write access, Zorin and the Mini must clone
   again (or fetch and reset) before they push anything, or the old history comes back.
+- **0.3.34 on the Mac and phone 0.3.30 (build 27): member lists made fast, a device offers again what it holds**
+  (Guy, 2027-01-01, at the terminal: "ship it"). The Mac: shipped, 36fa5a5 (build 2027-01-01.1), signed and
+  notarized, seven PASS on the build and on the installed copy, running; not released, so Linux and every other copy
+  stay on 0.3.30. The iPhone: `rkeychat--mobile` a05c189, installed by cable; **its start is not proven**: the phone
+  was locked, so the app could not be opened from the Mac and its `boot.log` ends before the install. In both, for
+  the first time in a build: f4bf757 and 1ed45d9 (member lists checked by compiled code and opened by their seal),
+  bf315ae (a device offers again what it holds), 023a41e (the page about the rewritten history), 68ec460 (a file of
+  the room handed to the seat that asks), b6a788c (agents may read the memos). Before the ship one stray copy was
+  cleared with the tidy-apps tool, because the lessons check stops a ship on it: PearDrive's iPhone build of
+  2026-12-31 in Xcode's build cache. Not in it: the deaf phone backend (Next, "The phone's backend goes deaf after
+  the app was away"), for which nothing is built. Not walked through by Guy yet.
 - **0.3.33 on the Mac and phone 0.3.29 (build 26): the files nobody holds, said in three rows** (Guy, 2026-12-30:
   "Ship it with phone build"). The Mac: shipped, 8defe81 (build 2026-12-30.1), signed and notarized, seven PASS on
   the build and on the installed copy; not released, so Linux and every other copy stay on 0.3.30. The iPhone:
