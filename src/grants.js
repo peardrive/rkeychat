@@ -24,6 +24,12 @@ const SECRET_DIRS = ['.ssh', '.gnupg', '.aws', '.rkeychat', '.anjou', '.config/g
 
 const within = (p, dir) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep)
 
+// The parts of a secret folder agents are meant to work from: the memos Guy records on a mock or the dev page (his
+// voice, transcribed, and every click). On 2026-12-31 the PearDrive seat could not read the two memos it had asked
+// him to record, and the refusal showed no ask (Guy, 2027-01-01: "yes open the notes to all agents"). Everything
+// else in ~/.anjou (the keys first) stays closed. To go when the memos leave ~/.anjou (roadmap).
+const OPEN_IN_SECRET = ['.anjou/notes', '.anjou/dev-notes']
+
 // The parts of a business folder every agent is meant to use, as the workspace rules say (~/Anjou/AGENTS.md: "Before
 // building or releasing: node ~/Anjou/_publishing/lessons/check.mjs"). Leaf Note's lessons check was refused as a
 // business folder six times on 2026-11-29, with no ask, and it couldn't build.
@@ -53,7 +59,7 @@ export function isForbidden (p, dir = null) {
   if (!p) return false
   const abs = resolve(p)
   const home = HOME()
-  if (SECRET_DIRS.some((d) => within(abs, join(home, d)))) return true
+  if (SECRET_DIRS.some((d) => within(abs, join(home, d)))) return !OPEN_IN_SECRET.some((d) => within(abs, join(home, d)))
   return businessSegment(abs, dir)
 }
 
