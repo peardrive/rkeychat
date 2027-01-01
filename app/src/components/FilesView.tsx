@@ -21,7 +21,8 @@ import { getApi } from '../api';
 import { ShareFilesTo } from './ShareFilesTo';
 import { DocumentViewer, Button, Dialog, EmptyState, FileViews, MediaViewer, Menu, Text, ViewSwitcher, copyToClipboard, formatBytes, useTheme, useToast, viewableAttachments, withAlpha, type ChatAttachment, type FileViewColors, type FileViewItem, type FileViewMode, type MenuItem } from '../kit';
 import { isTouch, rkc, viewerInsets } from '../hooks';
-import { bytesHere, documentFailure, downloadFailure, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, heldCopy, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, type FileStanding } from '../files';
+import { PRESS_AGAIN, canSendOut, sendOut } from '../sendOut';
+import { bytesHere, documentFailure, downloadFailure, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, heldCopy, readFilesView, removeCopy, sourcePlace, transferKey, writeFilesView, fileMenu, type FileMenuKey, type FileStanding } from '../files';
 import { attachmentOf } from '../store/mapping';
 import { useStore } from '../store/context';
 import { useChromeRoom } from '../chromeRoom';
@@ -231,23 +232,40 @@ export function FilesView({ topic, phone }: { topic: string; phone?: boolean }) 
   const whereFile = where ? list.find((x) => x.hash === where && !x.local && !x.fetching && x.held) ?? null : null;
   const whereCopy = whereFile ? heldCopy(whereFile, { when: shortTime(whereFile.ts), owner }) : null;
 
+  // the phone's own list: another app, its Files, Photos (sendOut.ts)
+  const sendFileOut = async (f: FileEntry) => {
+    try {
+      await sendOut({ url: f.url ?? fileUrl(f, topic), name: f.name, mime: f.mime });
+    } catch (e) {
+      const why = (e as Error).message;
+      if (why === PRESS_AGAIN) toast({ title: 'It is ready', description: `Press "Save or send…" once more for ${f.name}.`, duration: 4000 });
+      else toast({ title: 'It could not be sent', description: why, tone: 'danger' });
+    }
+  };
+
+  // which entries, their order and their colours: `fileMenu` (files.ts, tested); here only what each one does
   const menuItems = (f: FileEntry): MenuItem[] => {
     const i = list.findIndex((x) => x.hash === f.hash);
-    const standing = standings[i];
     const att = attachments[i];
-    const out: MenuItem[] = [];
-    if (standing === 'here') {
-      out.push({ key: 'open', label: 'Open', icon: viewable.has(i) ? 'image' : 'document', onSelect: () => open(f) });
-      if (att && canSaveCopy()) out.push({ key: 'save', label: 'Save a copy', icon: 'download-solid', onSelect: () => saveCopy(att) });
-      out.push({ key: 'share-to', label: 'Share to…', icon: 'export-solid' as never, onSelect: () => setSharing([f]) });
-      out.push({ key: 'remove', label: 'Remove from this device', icon: 'close', danger: true, onSelect: () => setRemoving(f) });
-    } else if (standing !== 'downloading') {
-      if (f.held && (standing === 'offline' || standing === 'gone')) out.push({ key: 'where', label: 'Where is it?', icon: 'info-solid' as never, onSelect: () => open(f) });
-      else out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', icon: 'download-solid', disabled: standing === 'offline', onSelect: () => void download(f) });
-    }
-    out.push({ key: 'name', label: 'Copy its name', icon: 'copy', onSelect: () => void copyToClipboard(f.name).then((ok) => toast({ title: ok ? 'Name copied' : 'Could not copy', description: f.name, duration: 1500 })) });
-    if (owner) out.push({ key: 'delete', label: 'Delete for everyone', icon: 'trash-solid' as never, danger: true, onSelect: () => setDeleting([f]) });
-    return out;
+    const does: Record<FileMenuKey, Pick<Extract<MenuItem, { label: string }>, 'icon' | 'onSelect'>> = {
+      open: { icon: viewable.has(i) ? 'image' : 'document', onSelect: () => open(f) },
+      save: { icon: 'download-solid', onSelect: () => att && saveCopy(att) },
+      send: { icon: 'export-solid' as never, onSelect: () => void sendFileOut(f) },
+      forward: { icon: 'send-solid' as never, onSelect: () => setSharing([f]) },
+      where: { icon: 'info-solid' as never, onSelect: () => open(f) },
+      download: { icon: 'download-solid', onSelect: () => void download(f) },
+      name: { icon: 'copy', onSelect: () => void copyToClipboard(f.name).then((ok) => toast({ title: ok ? 'Name copied' : 'Could not copy', description: f.name, duration: 1500 })) },
+      remove: { icon: 'close', onSelect: () => setRemoving(f) },
+      delete: { icon: 'trash-solid' as never, onSelect: () => setDeleting([f]) },
+    };
+    return fileMenu(standings[i] ?? 'offline', { owner, held: !!f.held, canSave: !!att && canSaveCopy(), canSend: canSendOut() }).map((e) => ({
+      key: e.key,
+      label: e.label,
+      disabled: e.disabled,
+      danger: e.tone === 'danger',
+      iconTone: e.tone === 'caution' ? ('warning' as const) : undefined,
+      ...does[e.key],
+    }));
   };
 
   const chosen = list.filter((f) => picked.has(f.hash));

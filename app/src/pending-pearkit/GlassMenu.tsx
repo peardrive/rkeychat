@@ -93,7 +93,7 @@ export function Menu({ open, onClose, items, anchor, align = 'left', width, test
                 }}
               >
                 {iconOf(it.icon, !!it.danger, it.lead ? 'primary' : it.iconTone)}
-                <span className={`rkc-calm-t is-menu rkc-menu-words${it.danger ? ' is-danger' : ''}${it.lead ? ' is-bold' : ''}`}>{it.label}</span>
+                <span className={`rkc-calm-t is-menu rkc-menu-words${it.danger ? ' is-danger' : it.iconTone === 'warning' ? ' is-caution' : ''}${it.lead ? ' is-bold' : ''}`}>{it.label}</span>
                 {some && it.shortcut ? <span className="rkc-calm-t is-small is-subtle">{it.shortcut}</span> : null}
               </button>
             ),

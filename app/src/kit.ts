@@ -61,7 +61,6 @@ export {
   ShareLinkCard,
   MarkdownText,
   MediaViewer,
-  ShareToSheet,
   DocumentViewer,
   documentLogic,
   MessageActions,
@@ -187,6 +186,9 @@ export type { UpdateChannelState } from 'pearkit/updates';
 
 // sidebar rows with two lines (a group head with avatar + subtitle; a thread with a snippet)
 export { SidebarGroupRow, SidebarThreadItem } from './pending-pearkit/SidebarRows';
+// a file forwarded into another space, picked from the list's own rows (Guy, memo 2027-01-01T21-04-00); PearKit's
+// ShareToSheet is no longer used by the app
+export { ForwardSheet } from './pending-pearkit/ForwardSheet';
 // a list row that slides left to show its actions (a phone's Delete / Archive / More)
 export { SwipeRow, swipeOffset, swipeRest } from './pending-pearkit/SwipeRow';
 export type { SwipeAction } from './pending-pearkit/SwipeRow';

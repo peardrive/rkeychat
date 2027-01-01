@@ -3,7 +3,7 @@
  * how a download's progress reaches the page (the daemon's `file-progress`).
  */
 import { describe, expect, it } from 'vitest';
-import { bytesHere, documentFailure, downloadFailure, failureNote, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, heldCopy, heldStatus, nextTransfer, readFilesView, removeCopy, sourcePlace, transferKey } from './files';
+import { bytesHere, documentFailure, downloadFailure, failureNote, fileMenu, fileOpens, fileStanding, fileViewItemOf, filesSummary, gridColumnsFor, heldCopy, heldStatus, nextTransfer, readFilesView, removeCopy, sourcePlace, transferKey } from './files';
 import { initialState, reducer } from './store/reducer';
 import type { FileEntry } from './types';
 
@@ -104,6 +104,33 @@ describe('a touch on a file that is here', () => {
     expect(fileOpens(file({ name: 'sync-trace.log', mime: 'text/plain' }), false)).toBe('document');
     expect(fileOpens(file({ name: 'old-build.zip', mime: 'application/zip' }), false)).toBe('none');
     expect(fileOpens(file({ name: 'notes.pdf', mime: 'application/pdf' }), false)).toBe('none');
+  });
+});
+
+// Guy, memo 2027-01-01T21-04-00
+describe("a file's menu", () => {
+  const keys = (...a: Parameters<typeof fileMenu>) => fileMenu(...a).map((e) => e.key);
+  it('what takes something away stands last: off this device, just above for everyone', () => {
+    expect(keys('here', { owner: true })).toEqual(['open', 'forward', 'name', 'remove', 'delete']);
+    expect(keys('here')).toEqual(['open', 'forward', 'name', 'remove']);
+  });
+  it('off this device is the warning colour, not red ("Red is just scary"); only for everyone is red', () => {
+    const tones = Object.fromEntries(fileMenu('here', { owner: true, canSave: true, canSend: true }).map((e) => [e.key, e.tone]));
+    expect(tones).toEqual({ open: undefined, save: undefined, send: undefined, forward: undefined, name: undefined, remove: 'caution', delete: 'danger' });
+  });
+  it('"Share to" is gone: forwarding inside the app says so, and the phone\'s own list is its own entry', () => {
+    const phone = fileMenu('here', { canSend: true });
+    expect(phone.map((e) => e.label)).toEqual(['Open', 'Save or send…', 'Forward to a space…', 'Copy its name', 'Remove from this device']);
+    expect(fileMenu('here', { canSave: true }).map((e) => e.label)).toEqual(['Open', 'Save a copy', 'Forward to a space…', 'Copy its name', 'Remove from this device']);
+    for (const e of fileMenu('here', { owner: true, canSave: true, canSend: true })) expect(e.label).not.toMatch(/share to/i);
+  });
+  it('a file that is not here can be neither sent, forwarded nor removed', () => {
+    expect(keys('away', { owner: true, canSend: true, canSave: true })).toEqual(['download', 'name', 'delete']);
+    expect(fileMenu('offline')[0]).toEqual({ key: 'download', label: 'Download to this device', disabled: true });
+    expect(fileMenu('failed')[0]!.label).toBe('Try again');
+    expect(keys('offline', { held: true })).toEqual(['where', 'name']);
+    expect(keys('gone', { held: true, owner: true })).toEqual(['where', 'name', 'delete']);
+    expect(keys('downloading')).toEqual(['name']);
   });
 });
 

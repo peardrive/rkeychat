@@ -7,6 +7,62 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A file's menu, "Forward to a space", and a way out of the app** (Guy, phone memo 2027-01-01T21-04-00, on the
+  Files page of rKeyChat Lab; its last words: "we want to go ahead and clean that up before we ship the next
+  version"). Three asks, each built on the live dev page the same day, in source, in no build:
+  1. **The menu's order and colours** ("remove from this device, should be down at the bottom, just above delete for
+     everyone, because it's in the danger zone. And I think that one should just be like yellow or something ... Red
+     is just scary"). Built: the menu is one tested rule (`fileMenu` in `app/src/files.ts`): Open, Save or send…,
+     Forward to a space…, Copy its name, then "Remove from this device" in the warning yellow and "Delete for
+     everyone" in red, always the last two. The glass menu has a caution tone for it
+     (`app/src/pending-pearkit/GlassMenu.tsx`).
+  2. **"Share to…" is now "Forward to a space…", and its window is the app's own list** ("share to ... implies that
+     I'm going to be able to use it somewhere on my phone ... forward to a space. Maybe that's the way to think
+     about it"; "this is just a straight list. They don't even look selectable ... this should actually just be a
+     list of my spaces with like the visual layout and the elements and the styling that we use for everything").
+     Built: `app/src/pending-pearkit/ForwardSheet.tsx` in place of PearKit's `ShareToSheet`, on PearKit's own rules
+     (`shareToLogic`): the list's rows (the coloured mark, the name, a line under it) under the list's headings in
+     the list's order (Spaces, each organization, then People and agents; most recently active first, what cannot
+     be written to last, dimmed, with its reason); a ring at the right of what can be picked, filled when it is; a
+     space with several conversations opens to them; the button says where it goes ("Forward to PearDrive ·
+     General"). The held message's line carries the same name. To PearKit: an issue and a pull request for this
+     look and for the menu's caution tone, then the staged copies go.
+  3. **"Save or send…": the phone's own list** ("it should have a save or like send option, which opens up the iOS
+     list to be able to use it in another app or send it to files or save it to photos ... right now these files,
+     they're kind of not even accessible on my phone basically because I can't take them anywhere else"). Built, the
+     page's half: `app/src/sendOut.ts`, offered only where the device has such a list. In a phone's browser it is
+     the browser's own share. In the phone app the page asks the app (`rkcMobile.shareFile`). Built, the app's half
+     (`rkeychat--mobile`, `mobile/App.js`, iPhone only): a copy under the file's own name in the cache folder (one
+     at a time), then the iPhone's list with that file. **Proven only by a phone install** (a ship): the dev page
+     cannot show the app's list. Not on Android yet: React Native's share carries no file there, so the entry is
+     not shown; it needs a module of its own.
+  4. **Found on the way, in the phone build:** the iOS project is generated once and never made again (this Mac's
+     is of 2026-12-16), so a permission sentence added to `mobile/app.json` since then is not in the installed app,
+     and the phone ends an app that asks without its sentence. Saving to Photos needs one
+     (`NSPhotoLibraryAddUsageDescription`, added). `scripts/patch-ios.mjs` now puts every such sentence of app.json
+     into the generated project before the build (`install-iphone.sh` calls it) and touches nothing else. **Open,
+     Guy's:** the generated project carries another app identifier than `mobile/app.json` names, and version 1.0
+     (build 1) where app.json says 0.3.30 (27). Making the project again from app.json would install a second,
+     empty app beside the one on his iPhone, so it is not done; which identifier is the right one is his to say.
+- **The phone's list of spaces is refused by every device: it is over pearcore's limit of 64** (found 2027-01-01,
+  from Guy's words with the memo above: "It never indicated the Mac had fully received it so you may have to pull
+  from the phone directly"). The memo was read by cable. On the Mac the newest phone note is of 2026-12-07, and its
+  copy of the phone's notes space has no peer and no file. The phone's own log, four and a half hours of
+  2027-01-01: 1312 refusals "SpaceHashList payload array should not exceed 64 elements", from all three devices it
+  talks to (the log of 2026-12-31 has them too, so it is not new with build 27). At the handshake a device sends
+  the list of every space it is in; pearcore refuses a list longer than 64
+  (`validateSpaceHashListPayload`), and the handler then leaves before it notes which spaces that peer has
+  (`SpaceHashListHandler`): to the other devices, the phone is in no space. Very likely this is why no phone note
+  reaches the Mac, and it may stand behind files that never arrive from the phone. Not yet measured: how many
+  spaces the phone is in, since when, and the Mac's side of one refusal. Nothing built. The ways, for Guy to
+  choose (a change to the handshake, so explained before built):
+  1. pearcore sends the list in parts of 64, and the receiver adds them up (upstream, issue and pull request;
+     every device needs the new pearcore before it helps).
+  2. pearcore's limit raised (the same wait, and the next limit comes later).
+  3. rKeyChat keeps fewer spaces open at once (a phone opens what it shows and what was active lately); no wait
+     for other devices, but a project that is not open hears nothing.
+  Also in that log: the Mac refused 6478 requests for one project ("space is not found") and 615 times "peer is not
+  subscribed for the space": to be read with the same fault in mind.
 - **The space is the disk and the permission** (Guy, 2027-01-01, rKeyChat Lab, dictated: "we can use the space
   itself as our permissions control ... If it's not in the space then we don't have access to it ... the command
   line interface ... should exactly have the ability to pull the stream through the space ... that needs to be a
@@ -453,7 +509,8 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2. The daemon: `POST /api/files/share-to` (`src/server.js`): the other project gets its own registration of the
      file, added, never moved; a file not on this device is brought down first. Proof on two practice devices,
      19 checks: `node scripts/proof-share-to.mjs`.
-  3. The shell: "Share to…" in a file's menu on the Files page and on a held message that carries files
+  3. The shell: "Share to…" (since 2027-01-01 "Forward to a space…", with the app's own rows: the first entry of
+     Next) in a file's menu on the Files page and on a held message that carries files
      (`app/src/components/ShareFilesTo.tsx`, `app/src/shareTo.ts`). Tried on the dev page from the Files page; the
      held message's line is not yet tried by hand.
   Not yet: several files picked at once on the Files page; a file nobody online holds landing as "on its way"
@@ -2573,7 +2630,9 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   the room handed to the seat that asks), b6a788c (agents may read the memos). Before the ship one stray copy was
   cleared with the tidy-apps tool, because the lessons check stops a ship on it: PearDrive's iPhone build of
   2026-12-31 in Xcode's build cache. Not in it: the deaf phone backend (Next, "The phone's backend goes deaf after
-  the app was away"), for which nothing is built. Not walked through by Guy yet.
+  the app was away"), for which nothing is built. Not walked through by Guy yet. *Added 2027-01-01, evening:* the
+  phone's start is proven after all: its `boot.log`, read by cable for the memo of 21:04, has new starts at 20:50,
+  20:52, 20:53 and 21:03 UTC, and the memo was recorded in that build.
 - **0.3.33 on the Mac and phone 0.3.29 (build 26): the files nobody holds, said in three rows** (Guy, 2026-12-30:
   "Ship it with phone build"). The Mac: shipped, 8defe81 (build 2026-12-30.1), signed and notarized, seven PASS on
   the build and on the installed copy; not released, so Linux and every other copy stay on 0.3.30. The iPhone:

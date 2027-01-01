@@ -174,6 +174,42 @@ export function downloadFailure(name: string, message: string | null | undefined
   return { title: `Could not download ${name}`, description: failureNote(message) };
 }
 
+export type FileMenuKey = 'open' | 'save' | 'send' | 'forward' | 'where' | 'download' | 'name' | 'remove' | 'delete';
+/** `caution`: takes something away that a press brings back (the warning colour). `danger`: for good (red). */
+export type FileMenuEntry = { key: FileMenuKey; label: string; tone?: 'caution' | 'danger'; disabled?: boolean };
+
+/**
+ * A file's menu on the Files page: which entries, in which order, in which colour.
+ *
+ * Guy, memo 2027-01-01T21-04-00: "remove from this device, should be down at the bottom, just above delete for
+ * everyone, because it's in the danger zone. And I think that one should just be like yellow or something. I don't
+ * think it needs to be red. Red is just scary." And of "Share to…": it "implies that I'm going to be able to use it
+ * somewhere on my phone", so that name went to what it promised ("a save or like send option, which opens up the
+ * iOS list": `send`, where the device has such a list), and the file sent inside the app is "Forward to a space…".
+ *
+ * `save`: a copy saved outside the app (a computer). `send`: the phone's own share list (sendOut.ts).
+ */
+export function fileMenu(
+  standing: FileStanding,
+  { owner, held, canSave, canSend }: { owner?: boolean; held?: boolean; canSave?: boolean; canSend?: boolean } = {},
+): FileMenuEntry[] {
+  const out: FileMenuEntry[] = [];
+  if (standing === 'here') {
+    out.push({ key: 'open', label: 'Open' });
+    if (canSave) out.push({ key: 'save', label: 'Save a copy' });
+    if (canSend) out.push({ key: 'send', label: 'Save or send…' });
+    out.push({ key: 'forward', label: 'Forward to a space…' });
+  } else if (standing !== 'downloading') {
+    if (held && (standing === 'offline' || standing === 'gone')) out.push({ key: 'where', label: 'Where is it?' });
+    else out.push({ key: 'download', label: standing === 'failed' ? 'Try again' : 'Download to this device', disabled: standing === 'offline' });
+  }
+  out.push({ key: 'name', label: 'Copy its name' });
+  // the two that take something away stand last, together: the one a download undoes, then the one nothing undoes
+  if (standing === 'here') out.push({ key: 'remove', label: 'Remove from this device', tone: 'caution' });
+  if (owner) out.push({ key: 'delete', label: 'Delete for everyone', tone: 'danger' });
+  return out;
+}
+
 /**
  * What a touch on a file that is here opens: PearKit's media viewer (a picture, film, sound), the document viewer
  * (Markdown, text), or the document viewer's "no preview" page. A touch always opens the file; it never copies a link.

@@ -34,6 +34,8 @@ html.rkc-calm.rkc-calm-light{--calm-ink:0 0 0;
 .rkc-calm-t.is-semi{font-weight:600}
 .rkc-calm-t.is-bold{font-weight:700}
 .rkc-calm-t.is-danger{color:rgb(var(--pk-danger))}
+/* an entry that takes something away but can be undone (a file removed from this device): the warning colour, in its words as in its icon */
+.rkc-calm-t.is-caution{color:rgb(var(--pk-warning,242 201 107))}
 .rkc-calm-t.is-dark{color:rgb(var(--pk-primary-foreground))}
 .rkc-calm-t.is-small{font-size:12.5px}
 .rkc-calm-t.is-name{font-size:13px;font-weight:700}

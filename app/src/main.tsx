@@ -37,7 +37,7 @@ function followVisualViewport() {
 }
 
 // Inside the phone app the page has no browser clipboard (plain http in a WebView): the app bridges it.
-declare global { interface Window { rkcMobile?: { copy: (t: string) => boolean; share?: (t: string) => boolean; open?: (url: string) => boolean } } }
+declare global { interface Window { rkcMobile?: { copy: (t: string) => boolean; share?: (t: string) => boolean; open?: (url: string) => boolean; shareFile?: (f: { id: string; url: string; name: string }) => boolean } } }
 function useAppClipboard() {
   if (window.rkcMobile?.copy) setClipboardWriter((text) => window.rkcMobile!.copy(text));
 }
