@@ -27,7 +27,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   verbs `list`, `read` (`--range`, `--to`), `add`, `rename`, `remove [--everyone]`; identity is the hash, a path is
   a label; a refusal names the rule that refused; every verb names its space (`--space`), never a default one;
   rKeyChat's `files`, `get`, `send --file` stay as other names for them.
-  Open: which changes a member who is not the owner may make (deletes are answered: local only).
+  **Roles** (Guy, 2027-01-01, 12:04: "An ordinary member should have read access and add access. But no deletion
+  or edit, that's left to the senior and admins. There should be a guest/read only access as well. And then of
+  course the admin access which means creating and editing, inviting people and assigning any access below the
+  admin capacity, banning any non admin ... They CAN rename or remove their own files though ... unless it's lucky
+  that we've already put that in place, add it to the roadmap and just do the generic read and add only option").
+  So, wanted: guest (reads only); member (reads, adds files and messages, renames or removes only what is their
+  own); senior (also edits and deletes); admin (creates, edits, invites, gives any role below admin, bans any
+  non-admin). Not in place today: a room knows its owner, its members, and guests who need the owner's allow to
+  wake agents, nothing finer. **Until the roles exist: a member reads and adds, nothing else**; the owner does
+  the rest. The roles themselves are a piece of their own (the member lists would carry them), not built.
 
 - **A file of the room is handed to the seat that asks, wherever the room keeps it** (Guy, 2027-01-01, rKeyChat Lab:
   "You might not have access to the folder, but you do have access to the space ... it doesn't really matter where
@@ -38,6 +47,18 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
      of its own in the system's temporary folder (a clone where the disk makes one, gone after a day); the rule
      that closes the data folder is untouched. `test/file-handover.test.js`. Not proven with a real seat yet.
   2. Wanted, not built: the bytes with no copy on disk at all (streamed to the seat), for media too large to copy.
+
+- **Memos an agent in a room can read, and a home for them that is not `~/.anjou`** (Guy, 2027-01-01, PearDrive Lab:
+  "yes open the notes to all agents ... .anjou is not the place for media or random files ... never a bunch of audio
+  recordings or our conversations"). Today: the mock server and the dev page save every memo under `~/.anjou/notes`
+  and `~/.anjou/dev-notes`; `src/grants.js` closes all of `~/.anjou` to room agents (the keys are there), so the
+  PearDrive seat could not read the two memos it had asked for on 2026-12-31, with no ask shown.
+  1. Built in source 2027-01-01, in no build: `OPEN_IN_SECRET` in `src/grants.js` opens only those two folders; the
+     rest of `~/.anjou` stays closed (`test/grants.test.js`). Reaches the agents with the next ship.
+  2. Wanted: the memos leave `~/.anjou`. Proposed to Guy the same day, waiting for his pick: a mock's memos beside
+     the mock (`<repo>/docs/design/<round>/memos/`, the text in git, the audio ignored), the dev page's and the
+     phone's in `<repo>/docs/notes/` the same way; the watcher and the mock kit (`pear-ui/mock`) follow; then piece 1's exception goes.
+  Open: his other candidates were the Agents Wiki, or the project's folder in rKeyChat.
 
 - **The phone's backend goes deaf after the app was away, and a note that cannot be saved is lost** (Guy,
   2027-01-01, with a picture of the phone: "there's a recurring, rare bug in rKeyChat that we need to investigate.

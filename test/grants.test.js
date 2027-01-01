@@ -46,6 +46,13 @@ test('the lessons folder is open; the rest of its business folder is not', () =>
 test('keys, rKeyChat\'s config and business folders are never read, whatever the command', () => {
   assert.ok(isForbidden(join(H, '.ssh/id_ed25519')))
   assert.ok(isForbidden(join(H, '.rkeychat/config.json')))
+  // the memos are open (Guy, 2027-01-01), nothing else of ~/.anjou is
+  assert.ok(!isForbidden(join(H, '.anjou/notes/mock-home-blocks/2027-01-01T04-53-44/brief.txt')))
+  assert.ok(!isForbidden(join(H, '.anjou/dev-notes/rkeychat/x/note.json')))
+  assert.ok(isForbidden(join(H, '.anjou/keys/figma.env')))
+  assert.ok(isForbidden(join(H, '.anjou/versions.json')))
+  assert.ok(isForbidden(join(H, '.anjou/notes-not/x')), 'only the notes folders themselves')
+  assert.ok(isForbidden(join(H, '.anjou/notes/../keys/x')), 'no way out through ..')
   assert.ok(isForbidden(join(H, 'Anjou/_keys/x')))
   assert.ok(isForbidden(join(ROOT, '_keys/secret.txt'), DIR), 'a _ folder beside the project')
   assert.ok(!isForbidden(join(H, 'Anjou/pearkit/README.md')))
