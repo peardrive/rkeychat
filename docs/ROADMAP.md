@@ -7,6 +7,25 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The space is the disk and the permission** (Guy, 2027-01-01, rKeyChat Lab, dictated: "we can use the space
+  itself as our permissions control ... If it's not in the space then we don't have access to it ... the command
+  line interface ... should exactly have the ability to pull the stream through the space ... that needs to be a
+  universal action that all of our apps have so that when it's granted a key to a space we always have the capacity
+  to pull files, to list, view, stream or make any changes that the space allows us ... whether or not they are on
+  disk or they are on a completely different device that is online they are accessible to us as if the space itself
+  is our disk"). Also his: an agent that does hold wider access could be asked to pull something into a space.
+  Today: an agent's reach is decided by folders on one device (`src/grants.js`), and by the room only for
+  `rkeychat files` / `get` / `send --file`; `get` hands a path (the entry below). Wanted, as pieces, none built:
+  1. One set of verbs by space key, the same in every app: list, read (whole or a range, as a stream), write,
+     rename, remove, each allowed or refused by the space's own rules. A file held here is read at local speed; a
+     file held elsewhere comes by chunks from whoever is online.
+  2. In rKeyChat: `rkeychat` commands for those verbs, bound to the seat's own room; a file too large to copy is
+     streamed, never placed on disk.
+  3. Then the folder rules shrink: a seat needs its project's folder and its spaces, nothing else.
+  Open: where the verbs live (pearcore, so PearDrive, rKeyChat and pearcast share them; @peardrive proposed the
+  same for Reconnect), and which changes a member who is not the owner may make (deletes are already answered:
+  local only).
+
 - **A file of the room is handed to the seat that asks, wherever the room keeps it** (Guy, 2027-01-01, rKeyChat Lab:
   "You might not have access to the folder, but you do have access to the space ... it doesn't really matter where
   that file is coming from because you're not trying to read the folder"). What happened: the PearDrive seat was
