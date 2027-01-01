@@ -26,6 +26,9 @@ OUT="$HERE/mobile/ios/build/device"
 npm --prefix "$HERE/../rKeyChat/app" run build 2>&1 | tail -1
 cd "$HERE/mobile"
 npm run bundle 2>&1 | tail -1
+# every permission sentence of app.json into the generated project, which is not made again for a build (2027-01-01:
+# scripts/patch-ios.mjs says why)
+node "$HERE/scripts/patch-ios.mjs"
 cd ios
 # built for "any iPhone", not for the one on the cable: a build aimed at a locked phone stops before it starts
 # ("The developer disk image could not be mounted", 2026-11-11 and again 2026-12-27). Only the install needs the phone.

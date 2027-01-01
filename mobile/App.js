@@ -9,20 +9,29 @@ import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition'
 
 // what the page sees as window.rkcMobile: copy and share through the app, and a web address opened in the phone's
 // browser (2026-12-11: a link in a message did nothing here, because this view lets nothing replace the chat page)
+// A shared file handed to the phone's own list (another app, Files, Photos): Guy, memo 2027-01-01T21-04-00, "these
+// files, they're kind of not even accessible on my phone basically because I can't take them anywhere else". Only
+// where the phone can take a file that way: the iPhone. (React Native's Share carries no file on Android; there the
+// page is given no `shareFile` and offers nothing, until a module for it is added.) The answer comes back to the
+// page as an 'rkc-share-file' event: { id } when the list was shown, { id, error } when it could not be.
+const SHARE_FILE = Platform.OS === 'ios'
+  ? `,
+  shareFile: (f) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'share-file', id: String(f && f.id), url: String(f && f.url), name: String(f && f.name) })); return true }`
+  : ''
 const BRIDGE = `window.rkcMobile = {
   copy: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'copy', text: String(text) })); return true },
   share: (text) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'share', text: String(text) })); return true },
   open: (url) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'open', url: String(url) })); return true },
   // the mic (2026-12-16): the phone writes the words itself, on the device; what it hears comes back to the page as
   // 'rkc-listen' events ({ kind: 'words' | 'level' | 'error' | 'end', text, level, error })
-  listen: (cmd) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'listen', cmd })); return true }
+  listen: (cmd) => { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'listen', cmd })); return true }${SHARE_FILE}
 }; true;`
 // only a web address leaves the app: a link in a message is somebody else's words
 const isWebAddress = (u) => typeof u === 'string' && /^https?:\/\/\S+$/i.test(u)
 const openOutside = (u) => { if (isWebAddress(u)) Linking.openURL(u).catch(() => {}) }
 import { WebView } from 'react-native-webview'
 import { Worklet } from 'react-native-bare-kit'
-import { File, Paths } from 'expo-file-system'
+import { Directory, File, Paths } from 'expo-file-system'
 import b4a from 'b4a'
 import bundle from './app.bundle.mjs'
 
@@ -215,6 +224,10 @@ export default function App () {
               if (m?.type === 'copy' && typeof m.text === 'string') Clipboard.setStringAsync(m.text).catch(() => {})
               if (m?.type === 'share' && typeof m.text === 'string') Share.share({ message: m.text }).catch(() => {})
               if (m?.type === 'open') openOutside(m.url)
+              if (m?.type === 'share-file' && Platform.OS === 'ios') {
+                const tell = (detail) => web.current?.injectJavaScript(`window.dispatchEvent(new CustomEvent('rkc-share-file', { detail: ${JSON.stringify(detail)} })); true;`)
+                shareFile(url, m).then(() => tell({ id: m.id }), (err) => tell({ id: m.id, error: String(err?.message || err).slice(0, 200) }))
+              }
               if (m?.type === 'listen') {
                 if (!ears.current) ears.current = listener((ev) => web.current?.injectJavaScript(`window.dispatchEvent(new CustomEvent('rkc-listen', { detail: ${JSON.stringify(ev)} })); true;`))
                 const a = m.cmd?.action
@@ -241,6 +254,24 @@ export default function App () {
         : null}
     </View>
   )
+}
+
+// The name a copy is given on its way out: the file's own, without anything that is a path.
+function outName (name) {
+  const n = String(name ?? '').replace(/[\\/:\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim().slice(-120)
+  return n || 'file'
+}
+
+// A file of this app's own daemon, to the phone's list. The list wants a file with its real name, and the daemon
+// keeps its files its own way, so a copy is made in the cache folder under that name (the one before it is removed
+// first: at most one copy waits there, and the system may clear that folder when it likes).
+async function shareFile (home, m) {
+  if (typeof m.url !== 'string' || !/^http:\/\/127\.0\.0\.1[:/]/.test(m.url) || !sameOrigin(m.url, home) || !new URL(m.url).pathname.startsWith('/api/file/')) throw new Error('Only a file of this app can be sent.')
+  const dir = new Directory(Paths.cache, 'send-out')
+  try { if (dir.exists) dir.delete() } catch {}
+  dir.create({ intermediates: true, idempotent: true })
+  const copy = await File.downloadFileAsync(m.url, new File(dir, outName(m.name)), { idempotent: true })
+  await Share.share({ url: copy.uri })
 }
 
 // Same origin, and the path is the page itself (the hash can be anything).

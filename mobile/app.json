@@ -16,7 +16,8 @@
           "NSAllowsLocalNetworking": true
         },
         "NSCameraUsageDescription": "rKeyChat uses the camera to scan login codes and room invites.",
-        "NSSpeechRecognitionUsageDescription": "rKeyChat writes down what you say into the message field. On this iPhone it is done on the device."
+        "NSSpeechRecognitionUsageDescription": "rKeyChat writes down what you say into the message field. On this iPhone it is done on the device.",
+        "NSPhotoLibraryAddUsageDescription": "rKeyChat saves a picture or a video to Photos when you choose Save in the share list."
       },
       "buildNumber": "27"
     },
