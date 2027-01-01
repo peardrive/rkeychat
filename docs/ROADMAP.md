@@ -7,6 +7,16 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **A file of the room is handed to the seat that asks, wherever the room keeps it** (Guy, 2027-01-01, rKeyChat Lab:
+  "You might not have access to the folder, but you do have access to the space ... it doesn't really matter where
+  that file is coming from because you're not trying to read the folder"). What happened: the PearDrive seat was
+  refused three reads of files Guy had shared into its own room, with no ask. That room has no folder on the Mac,
+  so `rkeychat get` printed the room's own copy inside the data folder, a place no agent reads (`src/grants.js`).
+  1. Built in source 2027-01-01, in no build: `src/file-handover.js`. A seat of a room with no folder gets a copy
+     of its own in the system's temporary folder (a clone where the disk makes one, gone after a day); the rule
+     that closes the data folder is untouched. `test/file-handover.test.js`. Not proven with a real seat yet.
+  2. Wanted, not built: the bytes with no copy on disk at all (streamed to the seat), for media too large to copy.
+
 - **The phone's backend goes deaf after the app was away, and a note that cannot be saved is lost** (Guy,
   2027-01-01, with a picture of the phone: "there's a recurring, rare bug in rKeyChat that we need to investigate.
   Can you access the debug memo mentioned in this error notification?"). The picture: a conversation that never

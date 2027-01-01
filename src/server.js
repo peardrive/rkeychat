@@ -31,6 +31,7 @@ import { homedir } from 'node:os'
 import { folderFor } from './grants.js'
 import { DOWNLOAD_MODES, isSource, latestSources, sourceRel } from './file-keep.js'
 import { isTopKey } from './device-signs.js'
+import { handOver } from './file-handover.js'
 import { listCost } from './list-cost.js'
 import { fastVerifyState } from './fast-verify.js'
 import { sealCounts } from './list-seal.js'
@@ -966,8 +967,10 @@ export function serve ({ app }) {
       const att = fileAtt(room, String(root ?? hash ?? ''))
       need(att, 'no such file in this room', 404)
       const path = await room.fetchFile(att)
-      // a seat asking: the copy in its project's folder, which it may read (the room's own is in the data folder)
-      return { ...att, path: (as && room.placeInFolder(att)) || path }
+      // a seat asking: the copy in its project's folder, which it may read (the room's own is in the data folder);
+      // in a room with no folder, a copy of its own outside every forbidden place (file-handover.js)
+      if (!as) return { ...att, path }
+      return { ...att, path: room.placeInFolder(att) || handOver({ from: path, att, seat: as, topic: room.topic ?? room.cfg?.topic }) || path }
     },
     // A file of one room shared into another of this device's rooms (Guy, 2026-12-25: "I should be able to take the
     // registration of the file and just post it directly into any other chat or group or space"). The other room
