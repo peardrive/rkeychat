@@ -7,6 +7,54 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **The phone's backend goes deaf after the app was away, and a note that cannot be saved is lost** (Guy,
+  2027-01-01, with a picture of the phone: "there's a recurring, rare bug in rKeyChat that we need to investigate.
+  Can you access the debug memo mentioned in this error notification?"). The picture: a conversation that never
+  loads (the spinner) and "The debug note was not saved. Could not save the note (Load failed). Nothing is lost: it
+  was downloaded as debug-note-2027-01-01T06-16-56.m4a and ....json". Read that night from the phone by cable (phone
+  0.3.29, build 26: its `boot.log`, its notes folder, a list of every file the app holds). Nothing built.
+  What was found:
+  - **The note is gone.** Nothing of it reached the backend (no folder for it under `debug-notes/notes/`), and no
+    `debug-note-*` file is anywhere in the app. "Downloaded" is a click on a download link (`keepLocally`,
+    `app/src/debugNotes.ts`), which a browser turns into a file; the phone app's web view refuses every navigation
+    that is not the chat page and has no download handler (`mobile/App.js`), so nothing was written. The words
+    "Nothing is lost" are said whether or not a file was made.
+  - **The backend heard nothing for the last 2 minutes of that run.** Last line heard 06:15:32 UTC, then 15 s with
+    no line at all (its own timers included), then only its timers: 712 lines sent, none received, until the log
+    ends at 06:17:56. The note was taken at 06:16:56. The page got no answer from `127.0.0.1:4455` either.
+  - **It is the same every time.** In that log (8.5 hours, 14 starts from nothing): every standstill of 15 s or more
+    that is not the once-a-minute one was followed by a backend that never heard again in that run, 5 of the 5 that
+    ran on long enough to tell (15 s, 40 s, 259 s, 514 s and 8114 s, the last three in one run; two more runs ended
+    within seconds). The run before ended the same way after 40 s away, 6.7 minutes deaf with 1848 lines sent, and
+    every project said "no traffic for 180s and no connections: refreshing discovery", then 300 s, then 420 s, with
+    no effect. The once-a-minute standstills of 11 to 13 s (the member lists, "Member lists made fast", in source)
+    were each followed by hearing again within 3 s, 8 of 8.
+  - **Why, as far as it is known:** the app left the screen and the iPhone froze it. `react-native-bare-kit` tells
+    the backend (suspend, resume); nothing in `bare/app.js` listens, so `swarm.suspend()` and `swarm.resume()` of
+    hyperswarm 4.17.2 (they close the sockets and bind them again, made for this) are never called, and the local
+    server on 4455 is never made to listen again. Seen on 2026-12-23 already (piece 8 of "The MacBook shown as
+    offline"). Not proven on a phone: that the iPhone takes the sockets of a frozen app (the flat practice network,
+    where a frozen device keeps its sockets, comes back in 0 to 53 s), and that the local server's socket is one of
+    them. The log has no line for leaving, returning, a connection made or lost, or a request of the page.
+  - Also in the log: one `Writable stream closed` from the server's answer, 12 s after a start (05:41:15, "kept
+    running"), the only uncaught error in it.
+  Pieces, each its own:
+  1. The log says it: a line for suspend, resume, every connection made and lost, the count of connections with the
+     once-a-minute line, and a failed request of the page. Without it the next case is read from silences again.
+  2. Leaving and returning: on suspend `swarm.suspend()`, on resume `swarm.resume()`, and the local server closed
+     and listening again; then every project asks for what it missed. Proven on the practice profile by freezing a
+     device and closing its sockets, then on the phone: away 20 s, 1 minute, 10 minutes, screen locked.
+  3. The backend checks itself: it asks its own address once a minute and after every return; no answer, or no
+     connection for 2 minutes while the phone has a network, and it binds again without waiting to be asked.
+  4. The page says when its backend does not answer ("Reconnecting"), asks again by itself, and the app starts the
+     backend again when it stays silent, instead of a spinner that never ends.
+  5. A note that cannot be saved is kept where it can be found: in the page's own store, sent again when the
+     backend answers, and on the phone handed to the app to write into its Documents (a new word on the bridge).
+     The list of notes shows "not sent yet".
+  6. The toast says only what happened: "downloaded as" only where a file was made.
+  Open question: after a long time away, is the backend started again from nothing (40 projects joined anew, 5 s
+  and more) or only bound again? Goes with "The phone app opens at once, where it was left".
+
 - **Held here and said by nobody** (Guy, 2026-12-30, 23:01: "Why are there dozens of items registered that all show
   offline when we've clearly JUST saved them and you are clearly online? ... Are we registering .part files or
   things not actually downloaded or being renamed or something!?"). Measured that evening on the MacBook (0.3.33)
