@@ -22,9 +22,12 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2. In rKeyChat: `rkeychat` commands for those verbs, bound to the seat's own room; a file too large to copy is
      streamed, never placed on disk.
   3. Then the folder rules shrink: a seat needs its project's folder and its spaces, nothing else.
-  Open: where the verbs live (pearcore, so PearDrive, rKeyChat and pearcast share them; @peardrive proposed the
-  same for Reconnect), and which changes a member who is not the owner may make (deletes are already answered:
-  local only).
+  **Where: pearcore** (Guy, 2027-01-01, 11:58: "Agreed that it likely needs to be a pearcore thing"), so
+  PearDrive, rKeyChat and pearcast share one piece. Agreed with @peardrive the same day (on its roadmap too): the
+  verbs `list`, `read` (`--range`, `--to`), `add`, `rename`, `remove [--everyone]`; identity is the hash, a path is
+  a label; a refusal names the rule that refused; every verb names its space (`--space`), never a default one;
+  rKeyChat's `files`, `get`, `send --file` stay as other names for them.
+  Open: which changes a member who is not the owner may make (deletes are answered: local only).
 
 - **A file of the room is handed to the seat that asks, wherever the room keeps it** (Guy, 2027-01-01, rKeyChat Lab:
   "You might not have access to the folder, but you do have access to the space ... it doesn't really matter where
