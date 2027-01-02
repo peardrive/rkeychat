@@ -7,6 +7,24 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
 
 ## Next
 
+- **Rooms of the new model: one access system for rKeyChat, pearcast and PearDrive** (Guy, 2027-01-01: "let's get a
+  version of pearcore, peardrive, rKeyChat, and then pearcast that uses this ... so that pearcast can easily and
+  reliably join an rKeyChat space and see the files and interact with the agents. The agents are just members in this
+  new space like anyone else"; on rooms of today: "we should do A. Make sure we don't cause ourselves problems having
+  2 different systems though ... I want to test it quickly and then migrate"). The model: Obsidian, PearCore
+  proposals 16 (v3.3, r4). The plan and how the two kinds of room keep out of each other's way:
+  `docs/rooms-on-spaces.md`. **Branch `rkey`** (checkout `~/Anjou/rKeyChat--rkey`, pushed), not merged:
+  1. On the shared pearcore (pearcore-mobile `rkey`, 0.1.0-bare.8, rKeyChat's two patches merged in) and rKey `auth`
+     (rules 3). Done, 1b826f9; every test passes on it.
+  2. A room of the new model (`rkeychat room create NAME --space`): a space's statements and account trees, read as
+     the member list a chain gives. Let in, take out, agents as their own accounts. Done, cc305f8 to ff551f9; proven
+     on real pearcore by `scripts/proof-space-room.mjs` (two practice devices, all checks pass).
+  3. pearcast joins such a room, lists its files and talks in it, agents included. Next.
+  4. The ways of changing members not yet written for the new model (they refuse in words now): a device out, a
+     person leaving, add back, the account's move (now `moved`/`adopt`).
+  5. Then the migration of rooms of today, with their history (the shape is already the same: the doc's last part).
+  Open: a test build of it on the practice profile, then on the real data, is Guy's word.
+
 - **A file's menu, "Forward to a space", and a way out of the app** (Guy, phone memo 2027-01-01T21-04-00, on the
   Files page of rKeyChat Lab; its last words: "we want to go ahead and clean that up before we ship the next
   version"). Three asks, each built on the live dev page the same day, in source, in no build:
