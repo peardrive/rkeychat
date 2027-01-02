@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Chain, generate, consent, enroll, revoke, RULES, REENROLL_COOLDOWN } from 'rkey'
 import { RoomStore } from '../src/store.js'
-import { Room, joinRequest } from '../src/room.js'
+import { Room, joinRequest, ROOM_RULES } from '../src/room.js'
 import { SCOPES } from '../src/proto.js'
 import { App } from '../src/daemon.js'
 
@@ -46,7 +46,9 @@ const status = (room, ref) => room.state.status(ref)
 const row = (room, name) => room.participantsList().find((x) => x.name === name)
 
 test('the rules this version writes are rKey rules 2: no wait is built into them', () => {
-  assert.equal(RULES, 2)
+  // rKey knows rules 3 (account trees); a room's list is still written in 2 (room.js, ROOM_RULES)
+  assert.equal(ROOM_RULES, 2)
+  assert.ok(RULES >= 2)
   assert.equal(REENROLL_COOLDOWN, 0)
 })
 

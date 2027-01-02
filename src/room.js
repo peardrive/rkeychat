@@ -37,6 +37,10 @@ export { DEVICE_PLAIN, DEVICE_WIDE }
 export const FEED_SKIP = ['react', 'redact', 'invite']
 // controls only the owner's own keys may write (see #admits); 'close' ends the room for everyone; 'propose' and
 // 'resolve' are one of the owner's devices asking for something only the device with the room's key may do
+// The rKey rules a room's member list is written in. rKey's rules 3 (2027-01-01) added a key suite and the
+// statements of account trees (moved, adopt); a room list uses none of them, so a device on rules 2 follows every
+// room this version writes, and is not listed as older (olderDevices). Presence still says the rules this code knows.
+export const ROOM_RULES = 2
 export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out', 'takeover', 'adopt', 'adopted', 'agent-ask']
 // The two ways a device leaves the owner's account: the owner takes it out, or it signs out by itself (and the
 // device that holds the account key writes that down). In the record both are the root's plain removal of the
@@ -557,12 +561,12 @@ export class Room extends EventEmitter {
     return { name, hidden: hide }
   }
 
-  // Devices in this room that have not said they know the member rules this version writes (rKey RULES). A device
+  // Devices in this room that have not said they know the member rules this version writes (ROOM_RULES). A device
   // on older rules stops following who is in the room at the first statement it does not know, until it updates.
   olderDevices () {
     const known = this.store.readJSON('device-rules.json', {})
     return this.members()
-      .filter((m) => m.status === 'active' && m.label?.startsWith('device:') && m.ref !== this.device.ref && !((known[m.ref] ?? 0) >= RULES))
+      .filter((m) => m.status === 'active' && m.label?.startsWith('device:') && m.ref !== this.device.ref && !((known[m.ref] ?? 0) >= ROOM_RULES))
       .map((m) => m.label.slice(7))
   }
 
