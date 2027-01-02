@@ -539,6 +539,21 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   3. Suggested, waiting for Guy's say: a small translator inside the daemon between the two formats, so every
      provider plugs into the one engine we ship; then QVAC as the provider "this device", and WDK's wallet tools
      behind the permission card. The other way: OpenCode or Goose over ACP (not yet looked at).
+  **Brainstorm only, nothing decided** (Guy, 2027-01-02: "I'm trying to make this system much more reliable AND
+  more standalone with agents. So that an agent is reachable even if no other device is online if say we plug in
+  through Grok Login or a PPQ account, but then also have agents that live specifically on a particular device or
+  computer as well so it has access to the local tools"; he brought a sketch: rKeyChat as an ACP client, `grok
+  agent stdio` per project, the agent's messages relayed to whichever device has the chat open, hosted agents by
+  `grok agent serve` or the Agent SDK). Said back: the daemon is an ACP client already (`src/acp.js`: Claude's
+  adapter, Hermes), so `grok` is one more engine. The agent's own protocol should keep ending at the device that
+  runs it, and only signed room events travel (so it works with the chat open nowhere, and any member with the
+  right can answer a permission). An account with a provider is a model, not an agent: something has to be on to
+  run the loop and hold a key in the space. Three places for it, to choose among: (a) a device with the folder
+  (today); (b) an always-on host of his own, the host-only device of the identity notes, running the same daemon on
+  PPQ or Grok; (c) the phone itself running the engine against the provider, working on the space's files ("The
+  space is the disk"), which needs an engine that runs under Bare: today the phone starts no agent. A loop on
+  somebody else's machines (an SDK deploy) is the last choice: our permission card cannot gate it and the space's
+  key would live there. Not checked: what `grok agent serve` is.
 - **The iPhone's folder moves at every install: keep no whole path** (Guy, 2026-12-24: "How do we fundamentally solve
   the new folder on iPhone problem? This makes no sense to me that we have a problem staying connected to local
   files"; 2026-12-27: "fix the iPhones moving folder"). Built, a6e4583 and `rkeychat--mobile` e31e85d, in no build
