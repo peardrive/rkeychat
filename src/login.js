@@ -24,14 +24,13 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir } from './config.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
-import { digest, verifySig } from 'rkey'
 import { envelope, isOurs } from './proto.js'
 import { joinRequest } from './room.js'
 import { roomCard } from './room-card.js'
 import { oldRoomCode, cardFrom, cardsAnswered } from './old-room-code.js'
 import { decodeShareLink } from 'pearcore/src/utils/sharelink.utils.js'
 import { leaveSpace } from './space-ask.js'
+import { INVITE, LOGIN, DEVICE, PROOF, readLink, proofBody, signProof, checkProof } from './handover.js'
 
 // How long an invitation can be USED. Long enough to send someone the link and let them get to it; short enough
 // that one you forgot about dies by itself. It is used-once whatever happens, and the host can cancel any of them
@@ -60,19 +59,10 @@ const unb64 = (s) => JSON.parse(Buffer.from(s, 'base64url').toString())
 // that learned the topic some other way could knock on it; the requester therefore
 // proves it holds the nonce by signing it. That is not an extra secret — it is the
 // one already in the link, used rather than taken on trust.
-export const INVITE = 'rkeychat-invite'
-export const LOGIN = 'rkeychat-login' // the old direction (the account's device made the link): still read, never made by the app
-export const DEVICE = 'rkeychat-device' // a new device's own sign-in code
-export const PROOF = 'rkeychat-handover'
+// The link kinds, reading a link, and the proof of holding its nonce live in handover.js: another app (pearcast)
+// joins a room through the same handover, from the same file (docs/rooms-on-spaces.md, point 5).
+export { INVITE, LOGIN, DEVICE, PROOF, readLink, proofBody, signProof, checkProof }
 
-export function readLink (code) {
-  const s = String(code ?? '').trim()
-  const d = s.startsWith('pearcore://') || s.includes('://') ? decodeShareLink(s) : null
-  if (!d) throw new Error("that isn't a pearcore link")
-  const [kind] = String(d.spaceName ?? '').split(':')
-  if (kind !== INVITE && kind !== LOGIN && kind !== DEVICE) throw new Error(`that link is for "${d.spaceName}", not an rKeyChat invitation`)
-  return { action: kind === INVITE ? 'room' : kind === DEVICE ? 'device' : 'login', sharelink: s, nonce: d.nonce, spaceName: d.spaceName, publicKey: String(d.publicKey ?? '').toLowerCase() }
-}
 // the bare key inside a key reference ("ed25519:ab12…" -> "ab12…"): a device's rKey key is its pearcore key
 const keyHex = (ref) => { const r = String(ref ?? ''); return r.slice(r.indexOf(':') + 1).toLowerCase() }
 // Is this Space one the sign-in made (an invitation's, a device's code)? By its name: `<kind>:<six hex>`. The sweep
@@ -106,14 +96,6 @@ export function describeLink (code) {
   if (kind === DEVICE) return { kind: 'device', nonce: d.nonce }
   if (kind === LOGIN) return { kind: 'login', nonce: d.nonce }
   return { kind: 'space', name: d.spaceName }
-}
-
-// Proof that the holder of a key also holds the nonce from the link. Domain-separated
-// and bound to this space, so it cannot be lifted into another one.
-export const proofBody = (topic, nonce) => ({ topic, nonce })
-export const signProof = async (signer, topic, nonce) => bytesToHex(await signer.sign(digest(PROOF, proofBody(topic, nonce))))
-export const checkProof = (ref, sig, topic, nonce) => {
-  try { return verifySig(ref, sig, digest(PROOF, proofBody(topic, nonce))) } catch { return false }
 }
 
 export class Login {
