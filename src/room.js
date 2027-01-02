@@ -8,7 +8,9 @@
 import { EventEmitter } from 'node:events'
 import * as fsSync from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
-import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES } from 'rkey'
+import { Chain, enroll, revoke, reinstate, consent, verifyConsent, RULES, createSpace, grant as grantStatement, remove as removeStatement, ban as banStatement } from 'rkey'
+import { spaceState, nameOfAccount } from './space-state.js'
+import { isLane, laneMessage } from './rkey-lane.js'
 import { checkedList, helloSaid, OLD_LISTS } from './list-cost.js'
 import { openKept, keepSeal } from './list-seal.js' // what the member lists cost a start (2026-12-30)
 import { deleteFileRecord, getDownloadRecord, queryFileRegistryRecords, updateFileRegistryRecord } from 'pearcore/src/utils/files.utils.js'
@@ -41,6 +43,8 @@ export const FEED_SKIP = ['react', 'redact', 'invite']
 // statements of account trees (moved, adopt); a room list uses none of them, so a device on rules 2 follows every
 // room this version writes, and is not listed as older (olderDevices). Presence still says the rules this code knows.
 export const ROOM_RULES = 2
+// A room of the new model keeps its space's statements here (docs/rooms-on-spaces.md)
+export const SPACE_FILE = 'space.json'
 export const ACCOUNT_GATED = ['project', 'home', 'seat', 'auto', 'watch', 'close', 'answer', 'grant', 'propose', 'resolve', 'allow', 'device-out', 'takeover', 'adopt', 'adopted', 'agent-ask']
 // The two ways a device leaves the owner's account: the owner takes it out, or it signs out by itself (and the
 // device that holds the account key writes that down). In the record both are the root's plain removal of the
@@ -93,8 +97,12 @@ const SIGN_NO_LASTS = 5 * 60_000 // a no from the account stands for so long bef
 // path too (Room.untangleFiles): a path made of the file's own hash, so it can hold nothing else.
 const ownPathOf = (att) => { const m = /^\/chat\/([^/]+)$/.exec(att?.path ?? ''); return m && att.hash ? `/chat/~${String(att.hash).slice(0, 8)}/${m[1]}` : null }
 export class Room extends EventEmitter {
-  constructor ({ core, store, room, device, root = null, participants = {}, downloads = null, signers = null }) {
+  constructor ({ core, store, room, device, root = null, participants = {}, downloads = null, signers = null, book = null }) {
     super()
+    // A room of the new model (docs/rooms-on-spaces.md): who is in is the space's statements and the account trees in
+    // `book`, not a chain of its own. Fixed when the room is made; nothing turns one kind into the other.
+    this.book = room.model === 'space' ? book : null
+    if (room.model === 'space' && !book) throw new Error('a room of the new model needs the account book')
     // on the device with the account's key: whether a computer of the account may sign its agents in (Guy's switch,
     // per computer, in Settings). (ref, name) => boolean; none: every computer may
     this.maySign = typeof signers === 'function' ? signers : () => true
@@ -149,7 +157,12 @@ export class Room extends EventEmitter {
         this.before.push(row)
       } catch (err) { console.error(`[account] ${room.name}: a member list this project moved from cannot be used here (${err.message})`) }
     })
-    const entries = store.readJSON(chainFileOf(room, room.root), null)
+    if (this.book) {
+      // its statements, kept in its own folder; the trees they name are in the book
+      this.book.directory.addStatements(this.spaceTopic, room.creator, store.readJSON(SPACE_FILE, []))
+      this.book.on('changed', () => this.emit('changed'))
+    }
+    const entries = this.book ? null : store.readJSON(chainFileOf(room, room.root), null)
     // a list this device checked and sealed is not checked again at every start (list-seal.js, 2026-12-30)
     this.chain = entries ? openKept(store, chainFileOf(room, room.root), entries) : null
     this.#tidyPending()
@@ -160,6 +173,49 @@ export class Room extends EventEmitter {
   }
 
   get isOwner () { return !!this.rootSigner }
+  // A room of the new model (docs/rooms-on-spaces.md)
+  get spaceModel () { return !!this.book }
+
+  // A way of changing members that is not yet written for a room of the new model refuses in words, never half works
+  // (docs/rooms-on-spaces.md, point 3).
+  #oldModelOnly (what) { if (this.book) throw new Error(`${what}: not yet in a room of the new model`) }
+
+  // ---------- the new model: the space's statements ----------
+
+  /** The space's statements this device holds. */
+  spaceStatements () { return this.book?.directory.spaces.get(this.spaceTopic)?.all() ?? [] }
+
+  /** Take statements and trees (from a peer, or signed here); keep what is new. @returns whether anything changed */
+  takeSpace ({ statements = [], accounts = [] } = {}) {
+    if (!this.book) return false
+    let changed = false
+    for (const entries of Array.isArray(accounts) ? accounts : []) {
+      try { if (this.book.take(entries)) changed = true } catch (err) { if (DEBUG) console.error(`[${this.cfg.name}] a tree that does not check (${err.message})`) }
+    }
+    const n = this.book.directory.addStatements(this.spaceTopic, this.cfg.creator, Array.isArray(statements) ? statements : [])
+    if (n) { this.store.writeJSON(SPACE_FILE, this.spaceStatements()); changed = true }
+    if (changed) { this.#syncWhitelist().catch(() => {}); this.emit('changed') }
+    return changed
+  }
+
+  /** Sign a statement of this space with this device's key (its account must be the owner or an admin for it to count). */
+  async #signStatement (make, body) {
+    const st = await make(this.device, { topic: this.spaceTopic, ...body })
+    this.takeSpace({ statements: [st] })
+    await this.#sendSpace()
+    return st
+  }
+
+  async #sendSpace (on = null) {
+    if (!this.book) return false
+    const msg = laneMessage({ topic: this.spaceTopic, creator: this.cfg.creator, statements: this.spaceStatements(), accounts: this.book.treesFor(this.spaceTopic) })
+    const space = await this.space(on ?? this.spaceTopic)
+    if (!space) return false
+    try { await this.core.messages.send(space, msg); return true } catch { return false }
+  }
+
+  /** The grant in force for an account here, if any. */
+  grantOf (account) { return this.book?.directory.spaces.get(this.spaceTopic)?.state().grants.get(account) ?? null }
   // The project's own id: what its records name, where its store is. It never changes, whatever key the account has.
   get topic () { return this.cfg.topic }
   // The pearcore space the project is carried in now. After a move it is a new one (only the device that made a
@@ -322,6 +378,7 @@ export class Room extends EventEmitter {
       // the lists this project moved from go first: what was said under them is judged by them
       for (const b of this.before) if (b.chain) await this.#send('chain', { entries: b.chain.toJSON(), pending: [] })
       if (this.chain) await this.#send('chain', { entries: this.chain.toJSON(), pending: this.pending })
+      if (this.book) await this.#sendSpace()
       if (this.leftBehind.length) await this.#send('left-behind', { statements: this.leftBehind })
       // this device's person said yes to a move: it asks to come along until the new list holds it
       const follow = await this.#followBody().catch((err) => { console.error(`[account] ${this.cfg.name}: could not ask to follow (${err.message})`); return null })
@@ -431,6 +488,13 @@ export class Room extends EventEmitter {
   // A computer with 36 statements pending in three projects asked this thousands of times a pass and answered nothing
   // else for half an hour (2026-12-13). Nobody changes the list it hands out; a change makes a new one.
   get state () {
+    if (this.book) {
+      const m = this.spaceMemo
+      if (m && m.v === this.book.version && m.n === this.spaceStatements().length) return m.state
+      const state = spaceState(this.book.directory, this.spaceTopic)
+      this.spaceMemo = { v: this.book.version, n: this.spaceStatements().length, state }
+      return state
+    }
     const c = this.chain
     if (!c) return null
     const m = this.stateMemo
@@ -475,6 +539,7 @@ export class Room extends EventEmitter {
 
   /** The owner leaves keys of the lists before behind (`on`), or takes that back. Signed, kept, sent to everyone. */
   async leaveBehind (keys, on = true) {
+    this.#oldModelOnly('leaving keys behind after a move')
     if (!this.isOwner) throw new Error('only the room owner can remove others')
     const st = await makeLeftBehind(this.rootSigner, { room: this.topic, keys, on })
     this.#takeLeftBehind([st])
@@ -905,7 +970,10 @@ export class Room extends EventEmitter {
 
   async #onSpaceMessage ({ message, content }) {
     // a project taken off this device is stopped and its folder is gone: what still arrives for it is not written
-    if (!this.topics.includes(message.topic) || this.stopped || !isOurs(content)) return
+    if (!this.topics.includes(message.topic) || this.stopped) return
+    // who is in a space of the new model: rKey's own message (rkey-lane.js), the same for every app
+    if (this.book && isLane(content) && content.type === 'space' && content.topic === this.spaceTopic) { this.lastRx = Date.now(); this.takeSpace(content); return }
+    if (!isOurs(content)) return
     this.lastRx = Date.now()
     const fromDevice = edRef(message.publicKey)
     // the space it came in on: an answer goes back there, and nowhere else
@@ -1313,7 +1381,7 @@ export class Room extends EventEmitter {
 
   async #syncWhitelistNow () {
     const space = await this.space()
-    if (!space || !this.chain) return
+    if (!space || !this.state) return
     // a space another device made: that device keeps it (a space that does not say who made it: the owner's rule)
     if (space.publicKey ? space.publicKey !== this.device.ref.slice(8) : !this.isOwner) return
     const hosts = this.members()
@@ -1340,6 +1408,7 @@ export class Room extends EventEmitter {
   // (reinstate), not asked to consent again. Without it, a key the owner removed is passed over: an invitation
   // never brings back somebody the owner put out (the owner's Add back does).
   async approve (request, { asOwner = false, addBack = asOwner } = {}) {
+    if (this.book) return this.#approveSpace(request, { asOwner })
     if (!this.isOwner) throw new Error('only the room owner can approve')
     const root = this.chain.root
     const asked = [request.device?.ref, ...(request.participants ?? []).flatMap((p) => [p.account?.ref, p.ref])].filter((ref) => ref && this.putOut(ref))
@@ -1391,9 +1460,92 @@ export class Room extends EventEmitter {
     return ops.length + back.length
   }
 
+  // A room of the new model lets somebody in (docs/rooms-on-spaces.md). The request carries the trees that hold its
+  // keys (`accounts`: the person's, and each agent's). The owner's own device goes into the owner's tree, once, for
+  // every room; anybody else's account is granted here: a person `contribute`, an agent `contribute` run by the
+  // person who came with it. Signed by this device's key, which counts while its account is the owner or an admin.
+  async #approveSpace (request, { asOwner = false } = {}) {
+    const owner = this.state?.root ?? this.cfg.root
+    for (const entries of Array.isArray(request.accounts) ? request.accounts : []) {
+      try { this.book.take(entries) } catch (err) { throw new Error(`a tree in the request does not check (${err.message})`) }
+    }
+    const d = request.device
+    let n = 0
+    const people = (request.participants ?? []).slice().sort((a, b) => (a.role === 'human' ? 0 : 1) - (b.role === 'human' ? 0 : 1))
+    let operator = null
+    for (const p of people) {
+      const name = String(p.name).toLowerCase()
+      const ownDevice = asOwner && p.role === 'human' && this.local[name]?.role === 'human'
+      if (ownDevice) {
+        if (!this.rootSigner) throw new Error("only the device with the account's key signs a device into it")
+        const tree = this.book.chain(owner)
+        const add = async (key, c, after, scope, label) => {
+          if (tree.state.isActive(key)) return
+          await this.book.append(owner, await enroll(this.rootSigner, { root: owner, key, consent: c, consentAfter: after, scope, label }), this.rootSigner)
+          n++
+        }
+        if (d) await add(d.ref, d.consent, d.after, ['device'], `device:${d.name}`)
+        await add(p.ref, p.consent, p.after, ['person'], d?.name ? `${name}@${d.name}` : name)
+        operator = owner
+        continue
+      }
+      const account = this.book.accountOf(p.ref)
+      if (!account) throw new Error(`${name} came without the tree that holds their key`)
+      if (p.role === 'human') operator = account
+      if (account === owner || this.grantOf(account)) continue
+      if (this.book.directory.spaces.get(this.spaceTopic)?.state().bans.has(account)) continue // banned stays out
+      await this.#signStatement(grantStatement, { account, verb: 'contribute', ...(p.role === 'human' ? {} : { operatedBy: operator ?? this.book.accountOf(this.device.ref) }) })
+      n++
+    }
+    if (n) await this.#sendSpace()
+    this.emit('changed')
+    return n
+  }
+
+  // A room of the new model takes a person out: the grant their account holds is removed (or the account banned).
+  // Their agents go with them (an agent is out when the account that runs it is). Their keys stay theirs: only this
+  // space stops answering them.
+  async #removeSpace (name, reason) {
+    const row = this.members().find((m) => m.depth === 1 && m.name === name && !isDeviceLabel(m.label))
+    if (!row) throw new Error(`nobody called ${name} in this room`)
+    const account = row.ref
+    if (reason === 'banned') await this.#signStatement(banStatement, { account })
+    else {
+      const g = this.grantOf(account)
+      if (!g) throw new Error(`${name} is not in this room`)
+      await this.#signStatement(removeStatement, { grant: g.id })
+    }
+    const keys = this.members().filter((m) => m.parent === account).map((m) => m.ref)
+    return { revoked: [account], devices: keys.filter((r) => isDeviceLabel(this.state.get(r)?.label)), keys }
+  }
+
+  // A room of the new model signs an agent of this computer in: the agent's account is its own tree (its root, its
+  // session key), and this room grants it `contribute`, run by this device's account. "The agents are just members
+  // in this new space like anyone else" (Guy, 2027-01-01).
+  async #signAgentInSpace (name, p) {
+    const s = this.state
+    if (!s) return 'waiting'
+    if (s.isActive(p.signer.ref) && s.can(p.signer.ref, SCOPES.chat)) return 'back'
+    const lead = p.account && p.account.ref !== p.signer.ref ? p.account : p.signer
+    let tree = this.book.chain(lead.ref)
+    if (!tree) {
+      tree = await this.book.create(lead, { label: name })
+      if (lead !== p.signer) await this.book.append(lead.ref, await enroll(lead, { root: lead.ref, key: p.signer.ref, consent: await consent(p.signer, lead.ref), scope: ['agent'], label: `${name}@${this.#deviceName()}` }), lead)
+    }
+    const operator = this.book.accountOf(this.device.ref)
+    if (!operator) return 'waiting'
+    const st = this.book.directory.spaces.get(this.spaceTopic)?.state()
+    if (st?.bans.has(lead.ref)) return 'barred'
+    const role = operator === st?.owner ? 'owner' : st?.roles.get(operator)
+    if (role !== 'owner' && role !== 'admin') return 'waiting' // the owner or an admin lets it in
+    if (!this.grantOf(lead.ref)) await this.#signStatement(grantStatement, { account: lead.ref, verb: 'contribute', operatedBy: operator })
+    return 'signed'
+  }
+
   // Bring a revoked account back: re-enroll its root with the consent it gave
   // before, then replay the enrollments it signed for its own session keys.
   async readopt (ref) {
+    this.#oldModelOnly('bringing an account back')
     if (!this.isOwner) throw new Error('only the room owner can re-adopt')
     const root = this.chain.root
     const last = this.chain.entries.findLast((x) => x.op?.t === 'enroll' && x.op.key === ref)?.op
@@ -1434,6 +1586,7 @@ export class Room extends EventEmitter {
   // Remove a person: every top-level key with that name (what hangs under them goes with them), then the devices
   // that are left with nobody in the room. By name after a key roll means the old keys, unless it is a ban.
   async removePerson (name, reason = 'removed') {
+    if (this.book) return this.#removeSpace(name, reason)
     if (!this.isOwner) throw new Error('only the room owner can remove others')
     const all = this.members(); const byRef = (ref) => all.find((x) => x.ref === ref)
     // a top key: under the root, or an agent's account a computer of the account signed in under its own key
@@ -1458,6 +1611,7 @@ export class Room extends EventEmitter {
   // Put a person the owner removed back, at once: their keys as they were, and the devices that went with them.
   // Nothing is asked of them (rKey reinstate). A person who left by themselves is invited again instead.
   async addBack (name) {
+    this.#oldModelOnly('adding someone back')
     if (!this.isOwner) throw new Error('only the room owner can add someone back')
     const root = this.chain.root
     const cut = this.members().filter((m) => m.name === name && !m.label?.startsWith('device:') && m.revokedBy)
@@ -1492,6 +1646,7 @@ export class Room extends EventEmitter {
 
   /** One key put back (the old `unban`): the same undo, for a single key. */
   async addBackKey (ref) {
+    this.#oldModelOnly('adding a key back')
     if (!this.isOwner) throw new Error('only the room owner can add a key back')
     if (!this.putOut(ref)) throw new Error('that key was not removed by you')
     await this.chain.append(await reinstate(this.rootSigner, { root: this.chain.root, key: ref, after: this.state.get(ref).revoked.sig }), this.rootSigner)
@@ -1516,6 +1671,7 @@ export class Room extends EventEmitter {
   }
 
   async revoke (ref, reason = 'removed') {
+    this.#oldModelOnly('taking a key out')
     if (!this.isOwner) throw new Error('only the room owner can revoke others')
     await this.chain.append(await revoke(this.rootSigner, { root: this.chain.root, key: ref, reason }), this.rootSigner)
     this.#chainChanged()
@@ -1631,6 +1787,7 @@ export class Room extends EventEmitter {
   async signAgentIn (name, { again = false } = {}) {
     const p = this.local[name]
     if (!p?.signer || p.role !== 'agent') return 'unmatched'
+    if (this.book) return this.#signAgentInSpace(name, p)
     const s = this.state
     if (!this.chain || !s) return 'waiting'
     const root = this.chain.root
@@ -1696,6 +1853,7 @@ export class Room extends EventEmitter {
    * Its key file is not touched. Returns true when something was said.
    */
   async takeAgentOut (name) {
+    this.#oldModelOnly('taking an agent out')
     const p = this.local[name]
     const s = this.state
     if (!p?.signer || !s || !this.chain) return false
@@ -1863,6 +2021,7 @@ export class Room extends EventEmitter {
   // { asOwner }) puts back exactly these keys. A device is matched to the names on it by its name in the labels
   // (`guy@zorin`, `device:zorin`), like everywhere else in this file.
   async removeDevice (ref, { agents = true } = {}) {
+    this.#oldModelOnly('taking a device out')
     if (!this.isOwner) throw new Error('only the device that holds the account key removes a device')
     if (ref === this.device.ref) throw new Error('this device holds the account key: it is not removed from its own account')
     const none = { persons: [], agents: [], device: false, stays: [] }
@@ -1911,6 +2070,7 @@ export class Room extends EventEmitter {
 
   // A local participant or this device removes itself; works without the owner.
   async leave (name) {
+    this.#oldModelOnly('leaving')
     const signer = name ? this.local[name]?.signer : this.device
     if (!signer) throw new Error(`no local key for ${name}`)
     const op = await revoke(signer, { root: this.chain.root, key: signer.ref })
@@ -3142,8 +3302,8 @@ export class Room extends EventEmitter {
   isOwnerKey (ref, ts = null) {
     if (ts != null) for (const b of this.before) if (b.chain && ts <= b.at && b.chain.state.get(ref)) return this.#ownerKeyIn(b.chain, b.chain.state, ownerOf(b.chain), ref)
     const s = this.state
-    if (!s || !this.chain) return false
-    return this.#ownerKeyIn(this.chain, s, this.ownerName(), ref)
+    if (!s || (!this.chain && !this.book)) return false
+    return this.#ownerKeyIn(this.chain ?? { root: s.root }, s, this.ownerName(), ref)
   }
 
   #ownerKeyIn (chain, s, owner, ref) {
@@ -3163,6 +3323,7 @@ export class Room extends EventEmitter {
   // The owner's name here: the first person this room's own root enrolled, the one who made the room. The owner's
   // other devices come in under that name (approve, asOwner); an invitation may never use it.
   ownerName () {
+    if (this.book) { const c = this.book.chain(this.state?.root); return c ? nameOfAccount(c) : null }
     const entries = this.chain?.entries ?? []
     if (this.ownerNameAt === entries.length) return this.ownerNameCached
     const name = this.chain ? ownerOf(this.chain) : null
