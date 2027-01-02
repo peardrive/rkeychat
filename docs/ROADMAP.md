@@ -565,6 +565,23 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   is done or waits for him while it is in the pocket (a notification: open, it needs something that is on when
   the phone is not). Open, his: which machine is the host (a build needs the folders, Xcode and the signing keys,
   so not a rented one for that).
+  **Any host, chosen per agent** (Guy, 2027-01-02: "I want to pick any host, I have Hermes on Mini and Linux, and
+  I have Claude Code and Grok Bot on MacBook Pro. When I'm setting up an agent, I should simply be able to choose
+  which device that agent lives on and what model/service it uses"; and, a side question: "can we make it so that
+  a single PPQ agent can keep context and swap the models mid run? Or should I setup the agent as a particular
+  model and consistent context and only create a new one if I want to try a different model?"). Today: Add agent
+  (`AddPeerFlow`) asks the device, then the agent, then the name; for this device it offers Claude and the
+  services it holds a key for; for another device it offers one choice, "Claude", that device's own default
+  (`agentOptions`, `POST /api/agents/add` sends only `engine`). The model is asked nowhere on the page: the daemon
+  changes it in an open session with the context kept (`setAgentModel`, `session/set_config_option`), from the
+  terminal only. Wanted, nothing built: 1. each device says what it can run (its engines: Claude Code, Hermes,
+  Grok; its services with a key, by name only), so step 2 of Add agent offers that device's real list from any
+  device; 2. the request to another device carries the service and the model; 3. the model on the agent's page
+  (under its name, beside the mode: asked first, "The agent's mode: what is still to answer"), changed between
+  messages, context kept; 4. `grok` as an engine over ACP. Said back on the side question: one agent, one
+  context, the model a setting of it; a new agent only for a clean start or to compare two side by side. Not
+  checked: which of PPQ's models answer in the format our engine speaks; what a switch between model families
+  does to a long conversation.
 - **The iPhone's folder moves at every install: keep no whole path** (Guy, 2026-12-24: "How do we fundamentally solve
   the new folder on iPhone problem? This makes no sense to me that we have a problem staying connected to local
   files"; 2026-12-27: "fix the iPhones moving folder"). Built, a6e4583 and `rkeychat--mobile` e31e85d, in no build
