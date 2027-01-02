@@ -19,7 +19,10 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   2. A room of the new model (`rkeychat room create NAME --space`): a space's statements and account trees, read as
      the member list a chain gives. Let in, take out, agents as their own accounts. Done, cc305f8 to ff551f9; proven
      on real pearcore by `scripts/proof-space-room.mjs` (two practice devices, all checks pass).
-  3. pearcast joins such a room, lists its files and talks in it, agents included. Next.
+  3. pearcast joins such a room, lists its files and talks in it, agents included. Done in pearcast's `rkey` branch
+     (80b9d42), from rKeyChat's protocol pack (`scripts/pack-protocol.mjs`: proto.js, handover.js, space-ask.js);
+     pearcast's `npm run test:rkeychat-room` runs it against this branch, all checks pass. It joins as an account
+     of its own for now (listed under its name, answered by the agents as a guest is).
   4. The ways of changing members not yet written for the new model (they refuse in words now): a device out, a
      person leaving, add back, the account's move (now `moved`/`adopt`).
   5. Then the migration of rooms of today, with their history (the shape is already the same: the doc's last part).
