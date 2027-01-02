@@ -554,6 +554,17 @@ Started 2026-11-24 from the `projects` branch; the ideas below were carried from
   space is the disk"), which needs an engine that runs under Bare: today the phone starts no agent. A loop on
   somebody else's machines (an SDK deploy) is the last choice: our permission card cannot gate it and the space's
   key would live there. Not checked: what `grok agent serve` is.
+  **His answer, the same day:** "Definitely an agent that runs when I'm not there. My 99% of the time interaction
+  will be opening my phone to record a thought or discuss some plans or start a build and then putting it right
+  back in my pocket. I need it to be working while my phone is off and simply take messages from me while I have
+  it open." So: (b), the always-on host, and the phone is where things are said, not where they run. What that
+  asks of the app, in the order it matters, nothing built: 1. what is said on the phone is handed over in the
+  seconds it is open, and the phone shows that the host has it (today nothing says so); 2. the phone hears again
+  after the pocket ("The phone's backend goes deaf after the app was away") and its list of spaces is taken ("The
+  phone's list of spaces is refused by every device"); 3. the host-only device; 4. the phone learns that an agent
+  is done or waits for him while it is in the pocket (a notification: open, it needs something that is on when
+  the phone is not). Open, his: which machine is the host (a build needs the folders, Xcode and the signing keys,
+  so not a rented one for that).
 - **The iPhone's folder moves at every install: keep no whole path** (Guy, 2026-12-24: "How do we fundamentally solve
   the new folder on iPhone problem? This makes no sense to me that we have a problem staying connected to local
   files"; 2026-12-27: "fix the iPhones moving folder"). Built, a6e4583 and `rkeychat--mobile` e31e85d, in no build
