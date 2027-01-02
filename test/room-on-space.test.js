@@ -101,6 +101,7 @@ test('a room of the new model: a person let in, an agent signed in, everybody se
     assert.deepEqual(names(pc.room), ['guy', 'jeff', 'kimi'])
     assert.deepEqual(names(mac.room), names(pc.room))
     assert.equal(pc.room.participantsList().find((p) => p.name === 'kimi').role, 'agent')
+    assert.equal(pc.room.participantsList().find((p) => p.name === 'jeff').role, 'human', 'a guest is a person, not an agent')
 
     // they talk: the agent's message reaches Jeff, Jeff's reaches the Mac
     await mac.room.post('kimi', 'hello from the agent')
@@ -132,4 +133,15 @@ test('a room\'s card says it is of the new model, and who the space is named aft
   assert.equal(back.model, 'space'); assert.equal(back.creator, creator)
   assert.throws(() => readCard({ ...card, model: 'other' }))
   assert.equal(readCard(roomCard({ name: 'old', sharelink: 'pearcore://y', root: 'bip340:aa', topic: 'ef'.repeat(32) })).model, undefined, 'a room of today stays one')
+})
+
+test('an agent whose key is its account (rkeychat add) is signed in under its name, and listed as in', async () => {
+  const w = await world()
+  try {
+    const solo = generate('ed25519')
+    w.mac.room.local.solo = { signer: solo, role: 'agent' }
+    assert.equal(await w.mac.room.signAgentIn('solo'), 'signed')
+    const row = w.mac.room.participantsList().find((p) => p.name === 'solo')
+    assert.deepEqual({ role: row?.role, status: row?.status }, { role: 'agent', status: 'active' })
+  } finally { await w.done() }
 })

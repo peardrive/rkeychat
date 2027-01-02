@@ -38,7 +38,7 @@ test('the owner, a guest and an agent: one member list of the shape a room chain
   assert.equal(s.root, guy.root.ref)
   assert.ok(s.can(mac.ref, SCOPES.host), 'the owner\'s device carries the space')
   assert.ok(s.can(guy.keys.mac.person.ref, SCOPES.admin), 'the owner\'s person key is an admin')
-  assert.ok(s.can(jeff.keys.pc.person.ref, SCOPES.chat) && !s.can(jeff.keys.pc.person.ref, SCOPES.admin), 'a guest writes, is no admin')
+  assert.ok(s.can(jeff.keys.pc.person.ref, SCOPES.chat) && s.can(jeff.keys.pc.person.ref, SCOPES.admin), 'a guest writes, and carries rKeyChat\'s mark of a person, as a guest of today does')
   assert.ok(s.can(jeff.keys.pc.dev.ref, SCOPES.host), 'the guest\'s device reads the space')
   assert.ok(s.can(kimi.keys.mac.person.ref, SCOPES.agent), 'the agent is an agent')
   assert.equal(s.get(jeff.root.ref).parent, guy.root.ref, 'another account hangs under the owner')

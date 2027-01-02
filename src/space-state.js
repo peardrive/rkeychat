@@ -19,19 +19,23 @@ import { DEVICE_PLAIN, DEVICE_WIDE, isDeviceLabel } from './device-signs.js'
 
 const nameOfLabel = (label = '') => String(label).split('@')[0]
 
-/** What a role lets a person's or agent's key do, in rKeyChat's words. */
+/**
+ * What a role lets a person's or agent's key do, in rKeyChat's words. A person who may write carries `admin` as a
+ * guest in a room today does: in rKeyChat that scope is the mark of a person (participantsList: admin → human), and
+ * what only the owner may do is held by isOwnerKey, not by it (ACCOUNT_GATED). Found 2027-01-02 on the practice
+ * proof: a guest without it was listed as an agent.
+ */
 export function scopesOfVerb (verb, { agent = false } = {}) {
   if (!verb || rank(verb) < rank('contribute')) return ['bind']
-  const out = ['bind', SCOPES.chat]
-  if (agent) out.push(SCOPES.agent)
-  else if (rank(verb) >= rank('admin')) out.push(SCOPES.admin)
-  return out
+  return agent ? ['bind', SCOPES.chat, SCOPES.agent] : ['bind', SCOPES.chat, SCOPES.admin]
 }
 
 /** The name an account goes by: the name of the first person or agent key in its tree. */
 export function nameOfAccount (chain) {
   for (const m of chain.state.members()) if (m.depth > 0 && m.label && !isDeviceLabel(m.label)) return nameOfLabel(m.label)
-  return chain.state.get(chain.root)?.label ?? null
+  // an account of one key (an agent whose session key is its account): the name its first entry gave it
+  const g = chain.entries?.[0]?.op
+  return (g?.label && g.label !== 'root' ? g.label : null) ?? chain.state.get(chain.root)?.label ?? null
 }
 
 // Why a key is not active in its account: its own removal, or the removal of a key above it (copied as it is, so
@@ -89,7 +93,12 @@ export function spaceState (directory, topic) {
     const verb = role ?? g.verb
     const scope = scopesOfVerb(verb, { agent })
     const out = role ? null : { reason: st.bans.has(account) ? 'banned' : 'removed', ts: endOf(account), by: owner }
-    put(account, owner, nameOfAccount(chain) ?? account.slice(0, 16), ['bind', 'delegate', SCOPES.host, ...scope.slice(1)], out ?? revokedOf(chain.state, account))
+    // An account with keys under it reads as an account root does in a room today (it carries `delegate`). An
+    // account of one key writes itself, as a session key does: without `delegate`, or rKeyChat would take it for an
+    // account whose every key is gone (participantsList; found 2027-01-02 on the practice proof, an agent added with
+    // `rkeychat add`, whose key is its account).
+    const alone = chain.state.members().every((m) => m.depth === 0)
+    put(account, owner, nameOfAccount(chain) ?? account.slice(0, 16), alone ? ['bind', SCOPES.host, ...scope.slice(1)] : ['bind', 'delegate', SCOPES.host, ...scope.slice(1)], out ?? revokedOf(chain.state, account))
     const reads = !!verb && rank(verb) >= rank('serve')
     keysOf(chain, account, (label) => isDeviceLabel(label) ? (reads ? DEVICE_PLAIN : ['bind']) : scope)
   }
