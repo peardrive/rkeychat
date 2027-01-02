@@ -273,6 +273,6 @@ test('pearcore: a new account writes down no path, and sign-in names the folders
   assert.match(read('core.js'), /roots/)
   // and rKeyChat names its data folder to pearcore and to every room's store
   const daemon = readFileSync(new URL('../src/daemon.js', import.meta.url), 'utf8')
-  assert.match(daemon, /createCore\(\{[^\n]*roots: keptRoots\(\) \}\)/)
+  assert.match(daemon, /createCore\(\{[^\n]*roots: keptRoots\(\)(, accessPolicy)? \}\)/)
   assert.equal((daemon.match(/new RoomStore\(/g) ?? []).length, (daemon.match(/new RoomStore\([^\n]*\{ roots: keptRoots\(\) \}\)/g) ?? []).length, 'every store is told')
 })

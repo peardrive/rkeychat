@@ -965,6 +965,9 @@ export class Login {
         participants: this.app.participants,
         state: held.length === 1 ? held[0].state : null
       })
+      // the trees that hold this device's keys go with it: a room of the new model lets an account in, not keys
+      // (docs/rooms-on-spaces.md); a room of today takes no notice of them
+      if (typeof this.app.accountTrees === 'function') request.accounts = await this.app.accountTrees().catch(() => [])
       const space = this.offers.get(topic)?.space ?? message.space ?? await this.#spaceFor(topic)
       c.again = () => this.app.core.messages.send(space, envelope('login-req', { proof: c.proof, device: this.app.device.ref, request })).catch(() => {})
       c.again()

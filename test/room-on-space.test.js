@@ -122,3 +122,14 @@ test('a room of the new model: a person let in, an agent signed in, everybody se
     await assert.rejects(() => mac.room.leave('guy'), /not yet in a room of the new model/)
   } finally { await w.done() }
 })
+
+test('a room\'s card says it is of the new model, and who the space is named after', async () => {
+  const { roomCard, readCard } = await import('../src/room-card.js')
+  const creator = `ed25519:${'ab'.repeat(32)}`
+  const card = roomCard({ name: 'house', sharelink: 'pearcore://x', root: 'bip340:aa', topic: 'cd'.repeat(32), model: 'space', creator })
+  assert.deepEqual({ model: card.model, creator: card.creator }, { model: 'space', creator })
+  const back = readCard(card)
+  assert.equal(back.model, 'space'); assert.equal(back.creator, creator)
+  assert.throws(() => readCard({ ...card, model: 'other' }))
+  assert.equal(readCard(roomCard({ name: 'old', sharelink: 'pearcore://y', root: 'bip340:aa', topic: 'ef'.repeat(32) })).model, undefined, 'a room of today stays one')
+})

@@ -458,8 +458,8 @@ export function serve ({ app }) {
 
     'GET /api/rooms': () => app.list(),
     'POST /api/rooms': async (req) => {
-      const { name, members = [] } = await body(req)
-      const room = await app.createRoom(name, { members })
+      const { name, members = [], model } = await body(req)
+      const room = await app.createRoom(name, { members, model })
       return snapshot(room)
     },
     'GET /api/people': () => ({

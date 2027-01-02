@@ -22,7 +22,7 @@ daemon
 
 rooms
   rkeychat rooms                       list rooms
-  rkeychat room create NAME            new room (you own it)
+  rkeychat room create NAME            new room (you own it); --space: on the new model (docs/rooms-on-spaces.md)
   rkeychat invite [--room R]           owner: make an invitation to a room: a pearcore:// link, good once, for an hour
   rkeychat room join LINK              use an invitation; waits until the owner approves
   rkeychat invitations [grant|deny|cancel TOPIC]   what is outstanding, and who is waiting on you
@@ -139,6 +139,7 @@ const { values: opt, positionals: pos } = parseArgs({
     tools: { type: 'string' },
     acp: { type: 'boolean' },
     'with-agents': { type: 'boolean' },
+    space: { type: 'boolean' },
     'leave-locked': { type: 'boolean' },
     'keep-agents': { type: 'boolean' },
     retire: { type: 'string' },
@@ -438,8 +439,9 @@ switch (cmd) {
       break
     }
     if (sub === 'create') {
-      const r = await api('POST', '/api/rooms', { name: pos.join(' ') || die('usage: rkeychat room create NAME') })
-      console.log(`created "${r.name}". Invite others: rkeychat invite --room "${r.name}"`)
+      // --space: a room of the new model (docs/rooms-on-spaces.md): a space and account trees, not a chain of its own
+      const r = await api('POST', '/api/rooms', { name: pos.join(' ') || die('usage: rkeychat room create NAME [--space]'), model: opt.space ? 'space' : undefined })
+      console.log(`created "${r.name}"${opt.space ? ' (new model)' : ''}. Invite others: rkeychat invite --room "${r.name}"`)
     } else if (sub === 'join') {
       // An invitation is a pearcore:// link (rkeychat invite --room R on the owner's device). It is used in band:
       // the owner is asked to approve, and nothing is pasted back. There is no other kind (docs/links.md).

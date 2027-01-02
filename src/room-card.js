@@ -22,6 +22,9 @@ const HEX64 = /^[0-9a-f]{64}$/
 export function roomCard (room) {
   const card = { name: room.name, sharelink: room.sharelink, root: room.root, topic: room.topic }
   if (room.space) card.space = room.space
+  // a room of the new model (docs/rooms-on-spaces.md): the device that joins opens it as one, and knows the key the
+  // space is named after, the only key that can say whose it is
+  if (room.model === 'space') { card.model = 'space'; card.creator = room.creator }
   if (room.before?.length) card.before = room.before.map((b) => ({ root: b.root, space: b.space, statement: b.statement }))
   return card
 }
@@ -38,6 +41,10 @@ export function readCard (card) {
   if (card.space !== undefined) {
     if (typeof card.space !== 'string' || !HEX64.test(card.space)) throw new Error('that is not a room\'s card')
     out.space = card.space
+  }
+  if (card.model !== undefined) {
+    if (card.model !== 'space' || typeof card.creator !== 'string' || !/^ed25519:[0-9a-f]{64}$/.test(card.creator)) throw new Error('that is not a room\'s card')
+    out.model = 'space'; out.creator = card.creator
   }
   if (card.before !== undefined) {
     if (!Array.isArray(card.before) || card.before.length > 20) throw new Error('that is not a room\'s card')

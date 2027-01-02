@@ -25,7 +25,9 @@ import { DOWNLOAD_MODES, downloadRule } from './file-keep.js'
 import { writeManifest } from './app-space.js'
 import { EventEmitter } from 'node:events'
 import { createCore } from 'pearcore/src/core.js'
-import { Chain, generate, consent, enroll, signerFromSecret } from 'rkey'
+import { Chain, generate, consent, enroll, signerFromSecret, createSpace } from 'rkey'
+import { AccountBook } from './account-book.js'
+import { SPACE_FILE } from './room.js'
 import { loadConfig, saveConfig, dataDir, participantSigners, rootSigner, deviceSigner, migrate, addParticipant, agentKeyAt, agentKeyFileIn, agentLivingIn, readKeyFile, unusableConfig } from './config.js'
 import { RoomStore } from './store.js'
 import { keptRoots, findPath } from './kept-path.js'
@@ -61,11 +63,13 @@ function checkEngine (engine) {
   return engine
 }
 
-async function openCore (cfg) {
+async function openCore (cfg, { accessPolicy = null } = {}) {
   // RKEYCHAT_BOOTSTRAP ('host:port'): the one meeting point this copy is given. Only the practice profile of a test
   // build sets it (scripts/start.sh --practice, scripts/practice-network.mjs), so that copy never reaches the real network.
   // `roots`: pearcore keeps no whole path into the data folder either (kept-path.js): its records name the folder
-  const core = await createCore({ rootPath: join(dataDir(), 'pearcore'), bootstrap: process.env.RKEYCHAT_BOOTSTRAP || null, roots: keptRoots() })
+  // `accessPolicy`: the account book's answers for the spaces of the new model (docs/rooms-on-spaces.md); every other
+  // space is answered by pearcore's own read list, as before
+  const core = await createCore({ rootPath: join(dataDir(), 'pearcore'), bootstrap: process.env.RKEYCHAT_BOOTSTRAP || null, roots: keptRoots(), accessPolicy })
   // pearcore (through c8633de) attaches its file-watcher handlers unbound, so the
   // first change to a shared file crashes the process. Bind them before it starts watching.
   const reg = core.managers?.spaceFiles?.localFileRegistry
@@ -99,8 +103,10 @@ export function seatActiveIn (room, name) {
 }
 
 export class App extends EventEmitter {
-  constructor ({ cfg, core, device }) {
+  constructor ({ cfg, core, device, book = null }) {
     super()
+    // the account trees and the spaces of the new model this device knows (docs/rooms-on-spaces.md)
+    this.book = book ?? new AccountBook()
     this.cfg = cfg
     this.core = core
     this.device = device
@@ -218,6 +224,7 @@ export class App extends EventEmitter {
       device: this.device,
       root: root && root.ref === rcfg.root ? root : null,
       participants,
+      book: this.book,
       downloads: () => this.downloads(),
       // the account's switch, per computer: whether it may sign its agents in (cfg.signersOff, on this device only)
       signers: (ref) => !(this.cfg.signersOff ?? []).some((x) => x.ref === ref)
@@ -2268,10 +2275,69 @@ export class App extends EventEmitter {
   // Create a room with just the people you pick. Local humans are always in;
   // local agents only if named; people from your other rooms get signed in
   // with the consent they already gave your root, then invited automatically.
-  async createRoom (name, { members = [] } = {}) {
+  // This person's account tree (docs/rooms-on-spaces.md): the root, this device's key and the person's key here.
+  // Made on the device with the account's key; on any other device it is the tree that device was signed into.
+  async ownTree () {
+    const root = this.cfg.root ? rootSigner(this.cfg) : null
+    if (!root) return this.book.accountOf(this.device.ref) ? this.book.chain(this.book.accountOf(this.device.ref)) : null
+    const r = root.ref
+    const tree = this.book.chain(r) ?? await this.book.create(root)
+    const add = async (signer, scope, label) => {
+      if (tree.state.isActive(signer.ref)) return
+      await this.book.append(r, await enroll(root, { root: r, key: signer.ref, consent: await consent(signer, r), scope, label }), root)
+    }
+    await add(this.device, ['device'], `device:${this.cfg.deviceName}`)
+    const human = this.human
+    const p = human && this.participants[human]
+    if (p?.signer) await add(p.signer, ['person'], `${human}@${this.cfg.deviceName}`)
+    return tree
+  }
+
+  /** The trees a request to join carries: this person's, and each agent's this device holds. */
+  async accountTrees () {
+    const own = await this.ownTree().catch(() => null)
+    const out = own ? [own.toJSON()] : []
+    for (const p of Object.values(this.participants)) {
+      const lead = p.role === 'agent' && (p.account ?? p.signer)
+      const t = lead && this.book.chain(lead.ref)
+      if (t) out.push(t.toJSON())
+    }
+    return out
+  }
+
+  // A room of the new model: the pearcore space this device makes, its `create` statement signed by this device's key
+  // (the key the space is named after), owned by this person's account. No chain of its own.
+  async #createSpaceRoom (name, { members = [] } = {}) {
+    if (this.#keyElsewhere()) throw new Error("a room of the new model is made on the device with the account's key, for now")
+    const root = this.root()
+    await this.ownTree()
+    const space = await this.core.space.create({
+      spaceName: `rkeychat:${name}`,
+      permissionRead: false,
+      readWhitelist: [this.device.ref.slice(8)],
+      permissionBroadcast: false,
+      broadcastWhitelist: [this.device.ref.slice(8)]
+    })
+    const rcfg = { name, topic: space.topicHash, sharelink: space.sharelink, root: root.ref, model: 'space', creator: this.device.ref, dir: `rooms/${space.topicHash.slice(0, 16)}` }
+    const st = await createSpace(this.device, { topic: space.topicHash, owner: root.ref, name })
+    new RoomStore(join(dataDir(), rcfg.dir), { roots: keptRoots() }).writeJSON(SPACE_FILE, [st])
+    this.cfg.rooms.push(rcfg)
+    saveConfig(this.cfg)
+    const room = await this.#open(rcfg)
+    this.#manifest(room, 'chat').catch((err) => console.error(`[${name}] manifest:`, err.message))
+    for (const m of members) {
+      if (this.participants[m]?.role !== 'agent') continue
+      try { await room.signAgentIn(m) } catch (err) { console.error(`[${name}] couldn't sign ${m} in:`, err.message) }
+    }
+    return room
+  }
+
+  async createRoom (name, { members = [], model } = {}) {
     name = String(name ?? '').trim()
     if (!name) throw new Error('a room needs a name')
     if (this.cfg.rooms.some((r) => r.name === name)) throw new Error(`you already have a room called "${name}"`)
+    if (model === 'space') return this.#createSpaceRoom(name, { members })
+    if (model !== undefined && model !== null) throw new Error(`unknown kind of room "${model}"`)
     const elsewhere = this.#keyElsewhere()
     const root = elsewhere ? this.#draftSigner() : this.root()
     const r = root.ref
@@ -2505,8 +2571,9 @@ export async function bootDaemon ({ createRoomName } = {}) {
   if (!loaded) throw new Error('no config — run `rkeychat init` first')
   if (unusableConfig(loaded)) throw new Error(`the config in ${dataDir()} cannot start this device: its keys are not in it. Nothing was changed. To go on as a new device (the projects' records and folders here are kept, the old database is moved aside): rkeychat init --name NAME --human YOU, then sign in from a device of the account`)
   const cfg = migrate(loaded)
-  const { core, device } = await openCore(cfg)
-  const app = new App({ cfg, core, device })
+  const book = new AccountBook({ file: join(dataDir(), 'accounts.json') })
+  const { core, device } = await openCore(cfg, { accessPolicy: book.directory.policy() })
+  const app = new App({ cfg, core, device, book })
   await app.init()
   app.login = new Login(app)
   // knocks this device was waiting on, and the owner's open invitations, outlive a restart (src/login.js)

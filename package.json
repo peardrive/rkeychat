@@ -29,7 +29,7 @@
     "pearcore": "file:vendor/pearcore-40c3d3e-bare.8.tgz",
     "pearkit": "github:peardrive/pearkit#bac710e",
     "qrcode": "^1.5.4",
-    "rkey": "file:vendor/rkey-7b88136.tgz",
+    "rkey": "file:vendor/rkey-a9a16a4.tgz",
     "sherpa-onnx-node": "^1.13.8",
     "ws": "^8.22.0",
     "sodium-universal": "^5.0.1"

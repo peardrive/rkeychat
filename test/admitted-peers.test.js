@@ -79,5 +79,5 @@ test('a pearcore that has no such exemption is left as it is', () => {
 
 test('the app sets it where every way of running passes: the App, made once per device', () => {
   const src = readFileSync(new URL('../src/daemon.js', import.meta.url), 'utf8')
-  assert.match(src, /constructor \(\{ cfg, core, device \}\)[\s\S]{0,400}exemptAdmitted\(core, \(\) => \[\.\.\.this\.rooms\.values\(\)\]\.map\(\(r\) => r\.room\)\)/)
+  assert.match(src, /constructor \(\{ cfg, core, device(, book = null)? \}\)[\s\S]{0,600}exemptAdmitted\(core, \(\) => \[\.\.\.this\.rooms\.values\(\)\]\.map\(\(r\) => r\.room\)\)/)
 })
